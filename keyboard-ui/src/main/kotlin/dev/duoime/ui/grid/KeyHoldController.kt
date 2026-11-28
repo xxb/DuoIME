@@ -43,7 +43,7 @@ class KeyHoldController(
     var activePopupLabel: String? = null
         private set
 
-    fun onKeyDown(pointerId: Long, keyIndex: Int, key: KeySpec) {
+    fun onKeyDown(pointerId: Long, keyIndex: Int, key: KeySpec, popupLabel: String? = key.secondaryLabel) {
         cancelPointer(pointerId)
         if (!key.enabled) return
         val secondaryAction = if (key.repeatable) null else key.resolveSecondaryAction()
@@ -66,7 +66,7 @@ class KeyHoldController(
                 if (isActive && holds[pointerId] === entry) {
                     entry.longPressed = true
                     activePopupKeyIndex = keyIndex
-                    activePopupLabel = key.secondaryLabel
+                    activePopupLabel = popupLabel
                     onVisualChanged()
                 }
             }

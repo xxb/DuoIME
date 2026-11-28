@@ -139,7 +139,7 @@ class KeyGridFlickController {
             )
         }
 
-        val disarmed = if (absDy < thresholdPx) disarm(state) else false
+        val disarmed = disarm(state)
         if (state.armedDirection == KeyFlickDirection.NONE && absDx > keyWidth * SIDEWAYS_ABORT_WIDTH_RATIO) {
             state.aborted = true
             refreshActivePopup()
@@ -149,6 +149,23 @@ class KeyGridFlickController {
             refreshActivePopup()
         }
         return KeyFlickMoveResult(visualChanged = disarmed)
+    }
+
+    /**
+     * Evaluates the release coordinates `(x, y)` before resolving [onPointerUp], ensuring fast
+     * flicks that cross threshold on the `UP` frame arm properly and armed flicks that return
+     * inside threshold (or drift diagonally/sideways) on the `UP` frame disarm/abort cleanly.
+     */
+    fun onPointerUp(
+        pointerId: Long,
+        x: Float,
+        y: Float,
+        ctx: KeyFlickContext,
+        resolvePopupLabel: (KeySpec, KeyPopupVariant) -> String? = ::defaultFlickPopupLabel
+    ): Pair<KeyFlickMoveResult, KeyFlickUpOutcome> {
+        val moveResult = onPointerMove(pointerId, x, y, ctx, resolvePopupLabel)
+        val outcome = onPointerUp(pointerId)
+        return moveResult to outcome
     }
 
     fun onPointerUp(pointerId: Long): KeyFlickUpOutcome {

@@ -4,6 +4,7 @@ package dev.duoime.ui.grid
 
 import dev.duoime.core.layout.BuiltInLayouts
 import dev.duoime.core.layout.KeyCodes
+import dev.duoime.core.model.ChineseVariant
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyboardPanel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -19,25 +20,35 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class KeyGridFlickTest {
 
-    private fun qwertyHitMap(includeNumberRow: Boolean = false, shifted: Boolean = false): KeyGridHitMap =
-        KeyGridGeometry.computeHitMap(
-            layout = BuiltInLayouts.qwerty(includeNumberRow = includeNumberRow, shifted = shifted),
-            widthPx = 1000f,
-            heightPx = 400f,
-            horizontalGapPx = 8f,
-            verticalGapPx = 8f
-        )
+    private fun qwertyHitMap(
+        includeNumberRow: Boolean = false,
+        shifted: Boolean = false,
+        englishMode: Boolean = false,
+        variant: ChineseVariant = ChineseVariant.SIMPLIFIED
+    ): KeyGridHitMap = KeyGridGeometry.computeHitMap(
+        layout = BuiltInLayouts.qwerty(
+            includeNumberRow = includeNumberRow,
+            shifted = shifted,
+            englishMode = englishMode,
+            variant = variant
+        ),
+        widthPx = 1000f,
+        heightPx = 400f,
+        horizontalGapPx = 8f,
+        verticalGapPx = 8f
+    )
 
     private fun centerOf(hitMap: KeyGridHitMap, idx: Int): Pair<Float, Float> =
         ((hitMap.left(idx) + hitMap.right(idx)) * 0.5f) to ((hitMap.top(idx) + hitMap.bottom(idx)) * 0.5f)
 
     @Test
     fun bidirectionalUpAndDownFlickEmitsSecondaryAndTertiaryAndRespectsReverseToggle() {
-        val hitMap = qwertyHitMap(includeNumberRow = false, shifted = false)
+        val hitMap = qwertyHitMap(includeNumberRow = false, shifted = false, englishMode = false)
         val qIdx = hitMap.keys.indexOfFirst { it.id == "key_q" }
         val (qx, qy) = centerOf(hitMap, qIdx)
         val controller = KeyGridFlickController()
         val normalCtx = KeyFlickContext(hitMap = hitMap, density = 2f, reverseFlickDirection = false)
+        val upperQEngineAction = KeyAction.Engine(KeyCodes.keysymForChar('Q'))
 
         // Default orientation: flick UP -> secondary ("1")
         controller.onPointerDown(1L, qIdx, qx, qy)
@@ -50,13 +61,13 @@ class KeyGridFlickTest {
         assertEquals(KeyFlickUpOutcome.Armed(qIdx, KeyAction.Text("1")), controller.onPointerUp(1L))
         assertNull(controller.activePopup)
 
-        // Default orientation: flick DOWN -> tertiary ("Q")
+        // Default orientation: flick DOWN -> tertiary ("Q", Engine keysym in Chinese mode)
         controller.onPointerDown(2L, qIdx, qx, qy)
         val downRes = controller.onPointerMove(2L, qx - 3f, qy + 50f, normalCtx)
         assertTrue(downRes.cancelHold)
         assertEquals(KeyFlickDirection.DOWN, controller.armedDirectionFor(2L))
         assertEquals(KeyFlickPopupState(qIdx, KeyPopupVariant.TERTIARY, "Q"), controller.activePopup)
-        assertEquals(KeyFlickUpOutcome.Armed(qIdx, KeyAction.Text("Q")), controller.onPointerUp(2L))
+        assertEquals(KeyFlickUpOutcome.Armed(qIdx, upperQEngineAction), controller.onPointerUp(2L))
         assertNull(controller.activePopup)
 
         // Reversed orientation: flick DOWN -> secondary ("1"), flick UP -> tertiary ("Q")
@@ -69,12 +80,21 @@ class KeyGridFlickTest {
         controller.onPointerDown(4L, qIdx, qx, qy)
         controller.onPointerMove(4L, qx, qy - 50f, reversedCtx)
         assertEquals(KeyFlickPopupState(qIdx, KeyPopupVariant.TERTIARY, "Q"), controller.activePopup)
-        assertEquals(KeyFlickUpOutcome.Armed(qIdx, KeyAction.Text("Q")), controller.onPointerUp(4L))
+        assertEquals(KeyFlickUpOutcome.Armed(qIdx, upperQEngineAction), controller.onPointerUp(4L))
+
+        // English mode routes tertiary directly via KeyAction.Text
+        val enMap = qwertyHitMap(englishMode = true)
+        val enQIdx = enMap.keys.indexOfFirst { it.id == "key_q" }
+        val (eqx, eqy) = centerOf(enMap, enQIdx)
+        val enCtx = KeyFlickContext(hitMap = enMap, density = 2f, reverseFlickDirection = false)
+        controller.onPointerDown(5L, enQIdx, eqx, eqy)
+        controller.onPointerMove(5L, eqx, eqy + 50f, enCtx)
+        assertEquals(KeyFlickUpOutcome.Armed(enQIdx, KeyAction.Text("Q")), controller.onPointerUp(5L))
     }
 
     @Test
     fun shiftedAndNumberRowLayoutsHandleTertiaryAndUndefinedSecondaryDirectionsCleanly() {
-        val shiftedMap = qwertyHitMap(includeNumberRow = true, shifted = true)
+        val shiftedMap = qwertyHitMap(includeNumberRow = true, shifted = true, englishMode = true)
         val qIdx = shiftedMap.keys.indexOfFirst { it.id == "key_q" }
         val (qx, qy) = centerOf(shiftedMap, qIdx)
         val controller = KeyGridFlickController()
@@ -88,7 +108,7 @@ class KeyGridFlickTest {
         assertNull(controller.activePopup)
         assertEquals(KeyFlickUpOutcome.PrimaryOrHold(qIdx), controller.onPointerUp(1L))
 
-        // Shifted 'Q' flick DOWN emits lowercase tertiary "q"
+        // Shifted English 'Q' flick DOWN emits lowercase tertiary "q"
         controller.onPointerDown(2L, qIdx, qx, qy)
         controller.onPointerMove(2L, qx, qy + 50f, ctx)
         assertEquals(KeyFlickPopupState(qIdx, KeyPopupVariant.TERTIARY, "q"), controller.activePopup)
@@ -104,6 +124,78 @@ class KeyGridFlickTest {
             KeyFlickUpOutcome.Armed(symIdx, KeyAction.OpenPanel(KeyboardPanel.NUMBER)),
             controller.onPointerUp(3L)
         )
+    }
+
+    @Test
+    fun releasePositionEvaluatesFastFlickArmingDisarmOnReturnAndDiagonalDriftAbort() {
+        val hitMap = qwertyHitMap(englishMode = true)
+        val qIdx = hitMap.keys.indexOfFirst { it.id == "key_q" }
+        val (qx, qy) = centerOf(hitMap, qIdx)
+        val qWidth = hitMap.right(qIdx) - hitMap.left(qIdx)
+        val controller = KeyGridFlickController()
+        val ctx = KeyFlickContext(hitMap = hitMap, density = 2f, reverseFlickDirection = false)
+
+        // 1) Fast flick crossing threshold only on the UP frame (no intermediate MOVE) -> arms & commits "1"
+        controller.onPointerDown(1L, qIdx, qx, qy)
+        val (fastMove, fastOutcome) = controller.onPointerUp(1L, qx, qy - 52f, ctx)
+        assertTrue(fastMove.cancelHold)
+        assertEquals(KeyFlickUpOutcome.Armed(qIdx, KeyAction.Text("1")), fastOutcome)
+        assertNull(controller.activePopup)
+
+        // 2) Armed flick returning inside threshold on the UP frame -> disarms & commits primary key
+        controller.onPointerDown(2L, qIdx, qx, qy)
+        controller.onPointerMove(2L, qx, qy - 52f, ctx)
+        assertEquals(KeyFlickDirection.UP, controller.armedDirectionFor(2L))
+        val (_, returnOutcome) = controller.onPointerUp(2L, qx, qy - 4f, ctx)
+        assertEquals(KeyFlickUpOutcome.PrimaryOrHold(qIdx), returnOutcome)
+        assertNull(controller.activePopup)
+
+        // 3) Armed vertical flick drifting diagonally (absDy >= threshold but failing 1.15x vertical dominance)
+        //    must disarm immediately, and dragging further sideways (> 1.25 * keyWidth) must abort cleanly!
+        controller.onPointerDown(3L, qIdx, qx, qy)
+        controller.onPointerMove(3L, qx, qy - 52f, ctx)
+        assertEquals(KeyFlickDirection.UP, controller.armedDirectionFor(3L))
+        val diagDisarm = controller.onPointerMove(3L, qx + 60f, qy - 52f, ctx)
+        assertTrue("Diagonal drift past 1.15x cone must disarm", diagDisarm.visualChanged)
+        assertFalse(diagDisarm.newlyAborted)
+        assertEquals(KeyFlickDirection.NONE, controller.armedDirectionFor(3L))
+        assertNull(controller.activePopup)
+
+        val diagAbort = controller.onPointerMove(3L, qx + qWidth * 1.4f, qy - 52f, ctx)
+        assertTrue("Continued diagonal drag past 1.25*keyWidth must abort", diagAbort.newlyAborted)
+        assertTrue(diagAbort.cancelHold)
+        assertEquals(KeyFlickUpOutcome.Aborted, controller.onPointerUp(3L))
+    }
+
+    @Test
+    fun allowLongPressFalseBadgesDoNotFireLiteralTextOnVerticalFlick() {
+        val tradMap = qwertyHitMap(variant = ChineseVariant.TRADITIONAL)
+        val langIdx = tradMap.keys.indexOfFirst { it.id == "mode_lang" }
+        assertEquals("繁", tradMap.keys[langIdx].secondaryLabel)
+        assertFalse(tradMap.keys[langIdx].allowLongPress)
+        assertNull(tradMap.keys[langIdx].resolveSecondaryAction())
+
+        val (lx, ly) = centerOf(tradMap, langIdx)
+        val controller = KeyGridFlickController()
+        val tradCtx = KeyFlickContext(hitMap = tradMap, density = 2f, reverseFlickDirection = false)
+        controller.onPointerDown(1L, langIdx, lx, ly)
+        controller.onPointerMove(1L, lx, ly - 52f, tradCtx)
+        assertEquals(KeyFlickDirection.NONE, controller.armedDirectionFor(1L))
+        assertNull(controller.activePopup)
+        assertEquals(KeyFlickUpOutcome.PrimaryOrHold(langIdx), controller.onPointerUp(1L))
+
+        // Composing T9 digit key ("2" hint with allowLongPress = false) also ignores vertical flick
+        val t9CompMap = KeyGridGeometry.computeHitMap(BuiltInLayouts.t9(isComposing = true), 1000f, 400f, 8f, 8f)
+        val t9TwoIdx = t9CompMap.keys.indexOfFirst { it.id == "t9_2" }
+        assertEquals("2", t9CompMap.keys[t9TwoIdx].secondaryLabel)
+        assertFalse(t9CompMap.keys[t9TwoIdx].allowLongPress)
+        val (tx, ty) = centerOf(t9CompMap, t9TwoIdx)
+        val t9Ctx = KeyFlickContext(hitMap = t9CompMap, density = 2f, reverseFlickDirection = false)
+        controller.onPointerDown(2L, t9TwoIdx, tx, ty)
+        controller.onPointerMove(2L, tx, ty - 52f, t9Ctx)
+        assertEquals(KeyFlickDirection.NONE, controller.armedDirectionFor(2L))
+        assertNull(controller.activePopup)
+        assertEquals(KeyFlickUpOutcome.PrimaryOrHold(t9TwoIdx), controller.onPointerUp(2L))
     }
 
     @Test
@@ -149,7 +241,10 @@ class KeyGridFlickTest {
         assertTrue(tracker.isKeyPressed(qIdx))
         assertFalse(tracker.isKeyPressed(aIdx))
         flicks.onPointerMove(1L, ax, ay, ctx)
-        assertEquals(KeyFlickUpOutcome.Armed(qIdx, KeyAction.Text("Q")), flicks.onPointerUp(1L))
+        assertEquals(
+            KeyFlickUpOutcome.Armed(qIdx, KeyAction.Engine(KeyCodes.keysymForChar('Q'))),
+            flicks.onPointerUp(1L)
+        )
         assertEquals(qIdx, tracker.onPointerUp(1L))
 
         // 2) Press 'q' and slide sideways past 1.25 * keyWidth -> aborts, clears press highlight, emits nothing
@@ -196,7 +291,10 @@ class KeyGridFlickTest {
         holds.cancelPointer(1L)
         assertEquals(-1, holds.activePopupKeyIndex)
         assertEquals(KeyFlickPopupState(qIdx, KeyPopupVariant.TERTIARY, "Q"), flicks.activePopup)
-        assertEquals(KeyFlickUpOutcome.Armed(qIdx, KeyAction.Text("Q")), flicks.onPointerUp(1L))
+        assertEquals(
+            KeyFlickUpOutcome.Armed(qIdx, KeyAction.Engine(KeyCodes.keysymForChar('Q'))),
+            flicks.onPointerUp(1L)
+        )
 
         // 2) Two-thumb rollover: finger 1 flicks 'q' UP ("1"), finger 2 taps 'p' concurrently
         flicks.onPointerDown(10L, qIdx, qx, qy)

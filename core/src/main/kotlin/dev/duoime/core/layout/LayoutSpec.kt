@@ -577,13 +577,18 @@ object BuiltInLayouts {
         } else {
             KeyAction.Engine(keysym = KeyCodes.keysymForChar(displayChar))
         }
+        val tertiaryAction = if (englishMode) {
+            KeyAction.Text(altChar.toString())
+        } else {
+            KeyAction.Engine(keysym = KeyCodes.keysymForChar(altChar))
+        }
         return KeySpec(
             id = "key_$baseChar",
             label = displayChar.toString(),
             secondaryLabel = secondaryLabel,
             action = action,
             tertiaryLabel = altChar.toString(),
-            tertiaryAction = KeyAction.Text(altChar.toString()),
+            tertiaryAction = tertiaryAction,
             zone = FeedbackZone.LETTER
         )
     }

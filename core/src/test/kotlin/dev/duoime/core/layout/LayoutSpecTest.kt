@@ -108,11 +108,17 @@ class LayoutSpecTest {
         assertEquals("q", withNumbersShiftedEn.rows[1].keys[0].tertiaryLabel)
         assertEquals(KeyAction.Text("q"), withNumbersShiftedEn.rows[1].keys[0].resolveTertiaryAction())
 
-        // Unshifted letter keys expose alternate-case tertiary action; disabled keys resolve null
+        // Unshifted Chinese letter keys route tertiary uppercase through KeyAction.Engine (matching primary)
         val unshiftedQ = base.rows[0].keys[0]
         assertEquals("1", unshiftedQ.secondaryLabel)
         assertEquals("Q", unshiftedQ.tertiaryLabel)
-        assertEquals(KeyAction.Text("Q"), unshiftedQ.resolveTertiaryAction())
+        assertEquals(KeyAction.Engine(KeyCodes.keysymForChar('Q')), unshiftedQ.resolveTertiaryAction())
+        val shiftedCnQ = BuiltInLayouts.qwerty(shifted = true, englishMode = false).rows[0].keys[0]
+        assertEquals("q", shiftedCnQ.tertiaryLabel)
+        assertEquals(KeyAction.Engine(KeyCodes.keysymForChar('q')), shiftedCnQ.resolveTertiaryAction())
+        // English unshifted letter keys route tertiary uppercase through KeyAction.Text
+        val unshiftedEnQ = BuiltInLayouts.qwerty(shifted = false, englishMode = true).rows[0].keys[0]
+        assertEquals(KeyAction.Text("Q"), unshiftedEnQ.resolveTertiaryAction())
         val disabledQ = unshiftedQ.copy(enabled = false)
         assertNull(disabledQ.resolveSecondaryAction())
         assertNull(disabledQ.resolveTertiaryAction())

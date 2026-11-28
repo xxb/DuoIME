@@ -72,12 +72,12 @@ class KeyHoldControllerTest {
         assertEquals(-1, controller.activePopupKeyIndex)
         assertEquals(KeyAction.Engine(KeyCodes.keysymForChar('q')), controller.onKeyUp(1L, qKey))
 
-        // Long press (>= 380ms) activates secondary popup and commits "1"
-        controller.onKeyDown(pointerId = 2L, keyIndex = 0, key = qKey)
+        // Long press (>= 380ms) activates localized secondary popup and commits "1"
+        controller.onKeyDown(pointerId = 2L, keyIndex = 0, key = qKey, popupLabel = "1-loc")
         advanceTimeBy(390L)
         runCurrent()
         assertEquals(0, controller.activePopupKeyIndex)
-        assertEquals("1", controller.activePopupLabel)
+        assertEquals("1-loc", controller.activePopupLabel)
         assertTrue(visualTicks > 0)
         assertEquals(KeyAction.Text("1"), controller.onKeyUp(2L, qKey))
         assertEquals(-1, controller.activePopupKeyIndex)

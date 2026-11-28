@@ -956,11 +956,22 @@ class KeyboardControllerOrthogonalStateTest {
         sink.events.clear()
 
         val aKey = controller.uiState.value.activeLayout.rows[1].keys[0]
-        assertEquals(KeyAction.Text("A"), aKey.resolveTertiaryAction())
+        assertEquals(KeyAction.Engine(KeyCodes.keysymForChar('A')), aKey.resolveTertiaryAction())
         controller.dispatchKeyAction(aKey.resolveTertiaryAction()!!)
         advanceUntilIdle()
         assertFalse(controller.uiState.value.snapshot.isComposing)
-        assertEquals(listOf("commit:你", "compose:<clear>", "commit:A"), sink.events)
+        assertEquals(listOf("commit:你A", "compose:<clear>"), sink.events)
+
+        // When shifted in Chinese mode, tertiary lowercase 'a' routes through KeyAction.Engine and composes Pinyin
+        sink.events.clear()
+        controller.dispatchKeyAction(KeyAction.Shift)
+        advanceUntilIdle()
+        val shiftedAKey = controller.uiState.value.activeLayout.rows[1].keys[0]
+        assertEquals(KeyAction.Engine(KeyCodes.keysymForChar('a')), shiftedAKey.resolveTertiaryAction())
+        controller.dispatchKeyAction(shiftedAKey.resolveTertiaryAction()!!)
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.isComposing)
+        assertEquals("a", controller.uiState.value.snapshot.composingText)
         controller.close()
     }
 }

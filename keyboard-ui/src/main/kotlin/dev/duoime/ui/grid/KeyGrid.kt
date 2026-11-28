@@ -238,12 +238,26 @@ private fun handlePointerDown(
     if (idx < 0) return false
     val key = hitMap.keys[idx]
     if (!key.enabled) return false
+    val labels = dispatch.labelsState.value
     renderState.flickController.onPointerDown(pid, idx, change.position.x, change.position.y)
-    renderState.holdController.onKeyDown(pid, idx, key)
-    val feedbackLabel = dispatch.labelsState.value.resolvePrimary(key)
+    renderState.holdController.onKeyDown(pid, idx, key, popupLabel = labels.resolveSecondary(key))
+    val feedbackLabel = labels.resolvePrimary(key)
     dispatch.onPressDownState.value(FeedbackKey(key.action, feedbackLabel, key.zone))
     return true
 }
+
+private fun buildFlickContext(renderState: GridRenderState, dispatch: GridPointerDispatch): KeyFlickContext =
+    KeyFlickContext(
+        hitMap = renderState.hitMap,
+        density = dispatch.densityState.value,
+        reverseFlickDirection = dispatch.reverseFlickState.value
+    )
+
+private fun resolveLocalizedFlickPopupLabel(labels: KeyGridLabels, key: KeySpec, variant: KeyPopupVariant): String? =
+    when (variant) {
+        KeyPopupVariant.SECONDARY -> labels.resolveSecondary(key)
+        KeyPopupVariant.TERTIARY -> key.tertiaryLabel
+    }
 
 private fun handlePointerMove(
     change: PointerInputChange,
@@ -257,17 +271,8 @@ private fun handlePointerMove(
         pointerId = pid,
         x = change.position.x,
         y = change.position.y,
-        ctx = KeyFlickContext(
-            hitMap = renderState.hitMap,
-            density = dispatch.densityState.value,
-            reverseFlickDirection = dispatch.reverseFlickState.value
-        ),
-        resolvePopupLabel = { key, variant ->
-            when (variant) {
-                KeyPopupVariant.SECONDARY -> labels.resolveSecondary(key)
-                KeyPopupVariant.TERTIARY -> key.tertiaryLabel
-            }
-        }
+        ctx = buildFlickContext(renderState, dispatch),
+        resolvePopupLabel = { key, variant -> resolveLocalizedFlickPopupLabel(labels, key, variant) }
     )
     if (moveResult.cancelHold) {
         renderState.holdController.cancelPointer(pid)
@@ -285,7 +290,20 @@ private fun handlePointerUp(
 ): Boolean {
     val hitMap = renderState.hitMap
     val pid = change.id.value
-    val flickOutcome = renderState.flickController.onPointerUp(pid)
+    val labels = dispatch.labelsState.value
+    val (moveResult, flickOutcome) = renderState.flickController.onPointerUp(
+        pointerId = pid,
+        x = change.position.x,
+        y = change.position.y,
+        ctx = buildFlickContext(renderState, dispatch),
+        resolvePopupLabel = { key, variant -> resolveLocalizedFlickPopupLabel(labels, key, variant) }
+    )
+    if (moveResult.cancelHold) {
+        renderState.holdController.cancelPointer(pid)
+    }
+    if (moveResult.newlyAborted) {
+        renderState.pointerTracker.onPointerCancel(pid)
+    }
     val releasedIdx = renderState.pointerTracker.onPointerUp(pid)
     change.consume()
     return when (flickOutcome) {
