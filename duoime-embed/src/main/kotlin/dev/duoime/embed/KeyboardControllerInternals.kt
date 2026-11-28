@@ -620,7 +620,11 @@ internal suspend fun resolveDirectPasteCandidate(
     sinkDispatcher: CoroutineDispatcher
 ): String? = withContext(sinkDispatcher) { hostCallbacks.readDirectPasteText() }
     ?.takeIf { it.isNotEmpty() }
-    ?: clipboardEntries.firstOrNull()?.text?.takeIf { it.isNotEmpty() }
+    ?: clipboardEntries
+        .asSequence()
+        .filter { it.text.isNotEmpty() }
+        .maxByOrNull { it.updatedAtMillis }
+        ?.text
 
 internal suspend fun cleanComposingForSchemaTransition(
     engine: InputEngine,

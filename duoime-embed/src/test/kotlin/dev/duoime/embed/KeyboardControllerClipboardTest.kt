@@ -212,15 +212,37 @@ class KeyboardControllerClipboardTest {
         assertEquals(KeyboardPanel.PRIMARY, controller.uiState.value.derived.panel)
         assertEquals("LIVE_DIRECT_CLIP", sink.commits.last())
 
-        // 2) Live clipboard null -> falls back to top stored clipboard entry
+        // 2) Live clipboard null -> falls back to newest entry by updatedAtMillis even when older entry is pinned first
         liveClipboardText = null
         controller.updateClipboardState(
-            entries = listOf(ClipboardEntry(id = "h1", text = "STORED_FALLBACK")),
+            entries = listOf(
+                ClipboardEntry(
+                    id = "p1",
+                    text = "OLDER_PINNED",
+                    pinned = true,
+                    createdAtMillis = 10L,
+                    updatedAtMillis = 100L
+                ),
+                ClipboardEntry(
+                    id = "u1",
+                    text = "NEWEST_UNPINNED",
+                    pinned = false,
+                    createdAtMillis = 20L,
+                    updatedAtMillis = 500L
+                ),
+                ClipboardEntry(
+                    id = "u2",
+                    text = "OLDER_UNPINNED",
+                    pinned = false,
+                    createdAtMillis = 15L,
+                    updatedAtMillis = 200L
+                )
+            ),
             recordingEnabled = true
         )
         controller.dispatchKeyAction(KeyAction.PasteLatestClipboard)
         advanceUntilIdle()
-        assertEquals("STORED_FALLBACK", sink.commits.last())
+        assertEquals("NEWEST_UNPINNED", sink.commits.last())
         assertEquals(KeyboardPanel.PRIMARY, controller.uiState.value.derived.panel)
 
         // 3) Both live clipboard and history empty -> opens CLIPBOARD panel

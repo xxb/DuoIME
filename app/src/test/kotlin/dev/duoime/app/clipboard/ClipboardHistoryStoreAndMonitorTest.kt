@@ -4,7 +4,9 @@ package dev.duoime.app.clipboard
 
 import android.content.SharedPreferences
 import dev.duoime.app.ime.resolveClipboardRecordingPolicy
+import dev.duoime.app.ime.resolveDirectPasteText
 import dev.duoime.app.settings.DuoImeSettings
+import dev.duoime.core.model.ClipboardEntry
 import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.FieldKind
 import java.io.File
@@ -643,5 +645,74 @@ class ClipboardHistoryStoreAndMonitorTest {
             cold2.entries.value.first().pinned
         )
         exec2.shutdown()
+    }
+
+    @Test
+    fun directPastePreservesFullOverlongLiveClipAndFallsBackToNewestEntryByTimestamp() {
+        val longLiveText = "x".repeat(ClipboardHistoryStore.MAX_CLIP_CHARS + 512) + "_END"
+        val historyWithOlderPinFirst = listOf(
+            ClipboardEntry(
+                id = "p1",
+                text = "older-pinned",
+                pinned = true,
+                createdAtMillis = 10L,
+                updatedAtMillis = 100L
+            ),
+            ClipboardEntry(
+                id = "u1",
+                text = "newest-recent",
+                pinned = false,
+                createdAtMillis = 20L,
+                updatedAtMillis = 500L
+            ),
+            ClipboardEntry(
+                id = "u2",
+                text = "mid-recent",
+                pinned = false,
+                createdAtMillis = 15L,
+                updatedAtMillis = 300L
+            )
+        )
+
+        // Full live system clip (> 4096 chars) is returned intact without history truncation
+        val liveResult = resolveDirectPasteText(
+            liveCandidate = ClipCandidate(text = longLiveText, isSensitive = false, timestampMillis = 999L),
+            historyEntries = historyWithOlderPinFirst
+        )
+        assertEquals(longLiveText.length, liveResult?.length)
+        assertEquals(longLiveText, liveResult)
+
+        // When live clip is unavailable/empty, fallback picks newest entry by updatedAtMillis (not older pinned head)
+        assertEquals(
+            "newest-recent",
+            resolveDirectPasteText(liveCandidate = null, historyEntries = historyWithOlderPinFirst)
+        )
+        assertEquals(
+            "newest-recent",
+            resolveDirectPasteText(
+                liveCandidate = ClipCandidate(text = "", isSensitive = false, timestampMillis = 1000L),
+                historyEntries = historyWithOlderPinFirst
+            )
+        )
+
+        // When pinned entry IS the newest by updatedAtMillis, it wins
+        val pinnedNewest = listOf(
+            ClipboardEntry(
+                id = "p1",
+                text = "newest-pinned",
+                pinned = true,
+                createdAtMillis = 10L,
+                updatedAtMillis = 800L
+            ),
+            ClipboardEntry(
+                id = "u1",
+                text = "older-recent",
+                pinned = false,
+                createdAtMillis = 20L,
+                updatedAtMillis = 500L
+            )
+        )
+        assertEquals("newest-pinned", resolveDirectPasteText(liveCandidate = null, historyEntries = pinnedNewest))
+        assertNull(resolveDirectPasteText(liveCandidate = null, historyEntries = emptyList()))
     }
 }

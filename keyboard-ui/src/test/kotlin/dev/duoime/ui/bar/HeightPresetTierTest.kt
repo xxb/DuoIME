@@ -47,6 +47,17 @@ class HeightPresetTierTest {
         assertEquals(0.68f, heightFractionFromTrackX(100f, 200f), 0.01f)
         assertEquals(0.0f, heightTrackRatio(0.40f), 0.0001f)
         assertEquals(1.0f, heightTrackRatio(0.95f), 0.0001f)
+
+        // Padded slider track (padX = thumbRadius = 16px on 232px canvas -> trackWidth = 200px) maps 1:1 with drawn thumb
+        val padX = 16f
+        val canvasWidth = 232f
+        val trackWidth = canvasWidth - padX * 2f
+        assertEquals(0.40f, heightFractionFromTrackX(padX, canvasWidth, padX), 0.0001f)
+        assertEquals(0.40f, heightFractionFromTrackX(0f, canvasWidth, padX), 0.0001f)
+        val thumb75X = padX + trackWidth * heightTrackRatio(0.75f)
+        assertEquals(0.75f, heightFractionFromTrackX(thumb75X, canvasWidth, padX), 0.0001f)
+        assertEquals(0.95f, heightFractionFromTrackX(canvasWidth - padX, canvasWidth, padX), 0.0001f)
+        assertEquals(0.95f, heightFractionFromTrackX(canvasWidth, canvasWidth, padX), 0.0001f)
     }
 
     @Test

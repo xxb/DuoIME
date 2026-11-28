@@ -53,16 +53,19 @@ class DuoClipboardPanelMetaTest {
         val enabledActions = DuoToolbarMeta.visibleActions(
             DuoToolbarState(pins = pins, canUseClipboard = true, drawerOpen = false)
         )
+        assertTrue(KeyAction.PasteLatestClipboard in enabledActions)
         assertTrue(openClipboardAction in enabledActions)
 
         val disabledActions = DuoToolbarMeta.visibleActions(
             DuoToolbarState(pins = pins, canUseClipboard = false, drawerOpen = false)
         )
+        assertFalse(KeyAction.PasteLatestClipboard in disabledActions)
         assertFalse(openClipboardAction in disabledActions)
 
         val drawerOpenActions = DuoToolbarMeta.visibleActions(
             DuoToolbarState(pins = pins, canUseClipboard = true, drawerOpen = true)
         )
+        assertFalse(KeyAction.PasteLatestClipboard in drawerOpenActions)
         assertFalse(openClipboardAction in drawerOpenActions)
     }
 }

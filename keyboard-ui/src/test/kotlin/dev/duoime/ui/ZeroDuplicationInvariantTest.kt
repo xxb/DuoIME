@@ -48,6 +48,7 @@ class ZeroDuplicationInvariantTest {
         OPEN_SYMBOL,
         OPEN_NUMBER,
         OPEN_CLIPBOARD,
+        PASTE_LATEST_CLIPBOARD,
         SWITCH_VARIANT,
         SCHEME_SWITCH,
         TOGGLE_DRAWER,
@@ -343,6 +344,11 @@ class ZeroDuplicationInvariantTest {
                 0,
                 counts[NavBucket.OPEN_CLIPBOARD.ordinal]
             )
+            assertEquals(
+                "PasteLatestClipboard must be hidden when !canUseClipboard in $label",
+                0,
+                counts[NavBucket.PASTE_LATEST_CLIPBOARD.ordinal]
+            )
         }
         assertEquals(
             "Incognito tile must not appear in slim quick drawer in $label",
@@ -422,6 +428,7 @@ class ZeroDuplicationInvariantTest {
                     KeyboardPanel.CLIPBOARD -> record(NavBucket.OPEN_CLIPBOARD)
                     KeyboardPanel.PRIMARY -> Unit
                 }
+                KeyAction.PasteLatestClipboard -> record(NavBucket.PASTE_LATEST_CLIPBOARD)
                 KeyAction.SwitchVariant -> record(NavBucket.SWITCH_VARIANT)
                 is KeyAction.SelectChineseScheme -> {
                     // A segmented [26|9] toggle counts as ONE scheme-switch control per component;

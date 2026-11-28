@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import dev.duoime.app.BuildConfig
 import dev.duoime.app.MainActivity
 import dev.duoime.app.R
+import dev.duoime.app.clipboard.ClipCandidate
 import dev.duoime.app.clipboard.ClipboardHistoryStore
 import dev.duoime.app.clipboard.ClipboardRecordingPolicy
 import dev.duoime.app.clipboard.DuoImeClipboardRegistry
@@ -75,6 +76,7 @@ import dev.duoime.app.settings.LiveSettingsPlacementAction
 import dev.duoime.app.settings.RimeWorkspaceCoordinator
 import dev.duoime.app.settings.resolveLiveSettingsAction
 import dev.duoime.core.engine.InputSink
+import dev.duoime.core.model.ClipboardEntry
 import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.FieldKind
 import dev.duoime.core.model.KeyboardPanel
@@ -774,12 +776,27 @@ class DuoImeService : InputMethodService() {
     }
 }
 
+/**
+ * Resolves text for direct clipboard paste without modifying [ClipboardHistoryStore] or
+ * `lastSeenClipSignature`: prefers the full non-empty live system clip (untruncated, since it is
+ * not persisted to history) and falls back to the newest non-empty history entry by
+ * [ClipboardEntry.updatedAtMillis] (rather than list head, where older pinned items appear first).
+ */
+internal fun resolveDirectPasteText(liveCandidate: ClipCandidate?, historyEntries: List<ClipboardEntry>): String? {
+    val live = liveCandidate?.text?.takeIf { it.isNotEmpty() }
+    if (live != null) return live
+    return historyEntries
+        .asSequence()
+        .filter { it.text.isNotEmpty() }
+        .maxByOrNull { it.updatedAtMillis }
+        ?.text
+}
+
 private fun readDirectPasteFromSystemOrStore(context: Context, store: ClipboardHistoryStore): String? {
     val cm = runCatching {
         context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
     }.getOrNull()
-    val liveText = readPrimaryClipCandidate(cm)?.text?.let(ClipboardHistoryStore::truncateText)
-    return liveText ?: store.entries.value.firstOrNull()?.text?.let(ClipboardHistoryStore::truncateText)
+    return resolveDirectPasteText(readPrimaryClipCandidate(cm), store.entries.value)
 }
 
 private fun resolveInlineDisplayBoundsPx(

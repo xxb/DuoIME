@@ -32,6 +32,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -62,6 +63,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal const val HEIGHT_RESIZE_STEP: Float = 0.02f
+internal const val HEIGHT_SLIDER_THUMB_RADIUS_DP: Float = 8f
 
 /**
  * Pure-JVM helpers for [DuoHeightResizeControl] quantization, stepping, and drag track mapping.
@@ -75,11 +77,13 @@ internal fun quantizeHeightFraction(fraction: Float): Float {
 internal fun stepHeightFraction(current: Float, delta: Float): Float =
     quantizeHeightFraction(DisplayPlacementPolicy.clampHeightFraction(current) + delta)
 
-internal fun heightFractionFromTrackX(xPx: Float, widthPx: Float): Float {
-    if (!xPx.isFinite() || !widthPx.isFinite() || widthPx <= 0f) {
+internal fun heightFractionFromTrackX(xPx: Float, widthPx: Float, padXPx: Float = 0f): Float {
+    if (!xPx.isFinite() || !widthPx.isFinite() || !padXPx.isFinite() || widthPx <= 0f) {
         return DisplayPlacementPolicy.DEFAULT_HEIGHT_FRACTION
     }
-    val ratio = (xPx / widthPx).coerceIn(0f, 1f)
+    val safePad = padXPx.coerceIn(0f, widthPx * 0.5f)
+    val trackWidth = (widthPx - safePad * 2f).coerceAtLeast(1f)
+    val ratio = ((xPx - safePad) / trackWidth).coerceIn(0f, 1f)
     val span = DisplayPlacementPolicy.MAX_HEIGHT_FRACTION - DisplayPlacementPolicy.MIN_HEIGHT_FRACTION
     return quantizeHeightFraction(DisplayPlacementPolicy.MIN_HEIGHT_FRACTION + ratio * span)
 }
@@ -355,12 +359,14 @@ private fun HeightDragTrack(
     modifier: Modifier = Modifier
 ) {
     val currentOnAction = rememberUpdatedState(onAction)
+    val density = LocalDensity.current
+    val padXPx = with(density) { HEIGHT_SLIDER_THUMB_RADIUS_DP.dp.toPx() }
     val ratio = heightTrackRatio(heightFraction)
 
     Canvas(
         modifier = modifier
             .semantics { contentDescription = sliderDescription }
-            .pointerInput(Unit) {
+            .pointerInput(padXPx) {
                 awaitPointerEventScope {
                     var activePointerId: Long? = null
                     while (true) {
@@ -371,11 +377,11 @@ private fun HeightDragTrack(
                             if (change.pressed && !change.previousPressed && activePointerId == null) {
                                 activePointerId = pid
                                 change.consume()
-                                val next = heightFractionFromTrackX(change.position.x, widthPx)
+                                val next = heightFractionFromTrackX(change.position.x, widthPx, padXPx)
                                 currentOnAction.value(KeyAction.SetHeightFraction(next, persist = false))
                             } else if (activePointerId == pid) {
                                 change.consume()
-                                val next = heightFractionFromTrackX(change.position.x, widthPx)
+                                val next = heightFractionFromTrackX(change.position.x, widthPx, padXPx)
                                 if (change.pressed) {
                                     currentOnAction.value(KeyAction.SetHeightFraction(next, persist = false))
                                 } else {
@@ -389,7 +395,7 @@ private fun HeightDragTrack(
             }
     ) {
         val trackHeight = 6.dp.toPx()
-        val thumbRadius = 8.dp.toPx()
+        val thumbRadius = HEIGHT_SLIDER_THUMB_RADIUS_DP.dp.toPx()
         val padX = thumbRadius
         val trackWidth = (size.width - padX * 2f).coerceAtLeast(1f)
         val centerY = size.height * 0.5f

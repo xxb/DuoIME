@@ -150,7 +150,10 @@ object DuoToolbarMeta {
                 add(KeyAction.SelectChineseScheme(scheme26))
                 add(KeyAction.SelectChineseScheme(ChineseScheme.PINYIN_T9))
             }
-            QuickPin.CLIPBOARD -> if (state.canUseClipboard) add(KeyAction.OpenPanel(KeyboardPanel.CLIPBOARD))
+            QuickPin.CLIPBOARD -> if (state.canUseClipboard) {
+                add(KeyAction.PasteLatestClipboard)
+                add(KeyAction.OpenPanel(KeyboardPanel.CLIPBOARD))
+            }
             QuickPin.SWAP_SCREEN -> if (state.canSwapScreen) add(KeyAction.SwapScreen)
             QuickPin.VARIANT -> if (state.canToggleLanguage) add(KeyAction.SwitchVariant)
             QuickPin.NUMBER_ROW -> add(KeyAction.ToggleNumberRow)
