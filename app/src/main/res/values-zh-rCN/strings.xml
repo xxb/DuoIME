@@ -6,6 +6,12 @@
 
     <string name="app_subtitle">离线双屏 Compose 输入法 • 引擎：%1$s</string>
 
+    <string name="card_language_title">应用语言</string>
+    <string name="app_lang_system">跟随系统</string>
+    <string name="app_lang_zh_cn">简体中文</string>
+    <string name="app_lang_zh_tw">繁體中文</string>
+    <string name="app_lang_en">English</string>
+
     <string name="pin_banner_text">系统“固定输入法到副屏”已开启 — 点击打开 DuoIME 设置以启用智能双屏换屏</string>
 
     <string name="card_setup_title">1. 启用 DuoIME</string>
@@ -38,6 +44,10 @@
     <string name="status_unpaired_peer">自动识别内置副屏（尚未校准）</string>
     <string name="display_state_on">亮屏</string>
     <string name="display_state_off">息屏</string>
+    <string name="display_kind_built_in">内置屏</string>
+    <string name="display_kind_external">外接屏</string>
+    <string name="display_kind_virtual">虚拟屏</string>
+    <string name="display_kind_presentation_only">演示屏</string>
     <string name="display_list_item">• Display #%1$d：%2$d×%3$d [%4$s, %5$s]</string>
     <string name="btn_pair_display">配对 Display #%1$d</string>
     <string name="btn_no_peer_found">未检测到可用副屏</string>
@@ -99,6 +109,7 @@
     <string name="theme_preset_light">浅色</string>
     <string name="theme_preset_eink">墨水屏</string>
     <string name="pref_number_row">显示顶部数字行（26键）</string>
+    <string name="pref_reverse_flick">反转按键上下滑（下滑符号 / 上滑大小写）</string>
     <string name="pref_always_incognito">始终无痕模式（禁用词频学习）</string>
     <string name="pref_clipboard_enabled">剪贴板历史记录</string>
     <string name="pref_clipboard_summary">本机离线保存：%1$d 条（%2$d 条置顶）</string>

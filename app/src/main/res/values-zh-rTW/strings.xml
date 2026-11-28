@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DuoIME</string>
+    <string name="ime_name">DuoIME</string>
+    <string name="subtype_pinyin">中文 / 英文 (DuoIME)</string>
+
+    <string name="app_subtitle">離線雙螢幕 Compose 輸入法 • 引擎：%1$s</string>
+
+    <string name="card_language_title">介面語言</string>
+    <string name="app_lang_system">跟隨系統</string>
+    <string name="app_lang_zh_cn">简体中文</string>
+    <string name="app_lang_zh_tw">繁體中文</string>
+    <string name="app_lang_en">English</string>
+
+    <string name="pin_banner_text">系統「固定輸入法到副螢幕」已開啟 — 點擊開啟 DuoIME 設定以啟用智慧雙螢幕換屏</string>
+
+    <string name="card_setup_title">1. 啟用 DuoIME</string>
+    <string name="status_ime_enabled">已啟用</string>
+    <string name="status_ime_disabled">尚未啟用</string>
+    <string name="status_ime_selected">目前預設輸入法</string>
+    <string name="status_ime_unselected">未設為目前輸入法</string>
+    <string name="status_ime_summary">系統輸入法：%1$s • %2$s</string>
+    <string name="btn_enable_ime">啟用輸入法</string>
+    <string name="btn_select_ime">切換輸入法</string>
+
+    <string name="card_overlay_title">2. 對螢幕懸浮視窗權限</string>
+    <string name="status_overlay_api_unsupported">需要 Android 11 (API 30+) — 目前使用同螢幕模式</string>
+    <string name="status_overlay_granted">已授權 — 支援對螢幕懸浮鍵盤</string>
+    <string name="status_overlay_denied">未授權 — 目前自動回退為同螢幕模式</string>
+    <string name="status_overlay_summary">顯示在其他應用程式上層：%1$s</string>
+    <string name="btn_grant_overlay">授予懸浮視窗權限</string>
+
+    <string name="card_pin_title">3. 系統「固定副螢幕輸入法」偵測</string>
+    <string name="status_pin_active">已開啟 (ime_fixed=1) — 系統正將鍵盤鎖定在單螢幕</string>
+    <string name="status_pin_off">已關閉 (ime_fixed=0) — DuoIME 可自由控制雙螢幕顯示</string>
+    <string name="status_pin_unknown">目前系統無法讀取 — 若系統鎖定副螢幕請手動開啟下方開關</string>
+    <string name="status_pin_summary">目前偵測狀態：%1$s</string>
+    <string name="pin_instructions">在 Retroid Pocket Duo 上，請前往掌機/雙螢幕設定 → 鍵盤，關閉「固定輸入法到副螢幕」開關，以解鎖一鍵換屏與自由高度調整。</string>
+    <string name="toggle_manual_pin">系統鎖定輸入法位置（手動回退）</string>
+    <string name="status_pin_manual_overridden">目前以系統偵測結果為準；下方手動開關目前不生效，僅保留以便手動關閉。</string>
+
+    <string name="card_calibration_title">4. 雙螢幕配對校準</string>
+    <string name="status_paired_peer">已配對內建副螢幕：Display #%1$d</string>
+    <string name="status_unpaired_peer">自動偵測內建副螢幕（尚未校準）</string>
+    <string name="display_state_on">亮螢幕</string>
+    <string name="display_state_off">息螢幕</string>
+    <string name="display_kind_built_in">內建螢幕</string>
+    <string name="display_kind_external">外接螢幕</string>
+    <string name="display_kind_virtual">虛擬螢幕</string>
+    <string name="display_kind_presentation_only">簡報螢幕</string>
+    <string name="display_list_item">• Display #%1$d：%2$d×%3$d [%4$s, %5$s]</string>
+    <string name="btn_pair_display">配對 Display #%1$d</string>
+    <string name="btn_no_peer_found">未偵測到可用副螢幕</string>
+    <string name="btn_clear_pairing">清除配對</string>
+
+    <string name="card_scratchpad_title">5. 輸入測試框</string>
+    <string name="scratchpad_label">點擊此處測試雙螢幕懸浮、一鍵換屏、26鍵、九宮格、英文</string>
+
+    <string name="card_engine_title">6. 輸入引擎</string>
+    <string name="engine_backend_rime">Rime</string>
+    <string name="engine_backend_lite">Lite</string>
+    <string name="engine_status_rime_versioned">Rime (librime %1$s)</string>
+    <string name="engine_status_lite_fallback">Lite（已自動回退）</string>
+    <string name="engine_status_passthrough">直通英文（回退）</string>
+    <string name="engine_status_starting">啟動中…</string>
+    <string name="engine_status_configured_rime">Rime（開啟鍵盤時啟動）</string>
+    <string name="engine_status_configured_lite">Lite（開啟鍵盤時啟動）</string>
+    <string name="engine_active_summary">目前引擎狀態：%1$s</string>
+    <string name="engine_fallback_warning">目前裝置未能啟動 Rime（可能缺少本機原生函式庫或部署失敗），DuoIME 已自動回退以確保正常打字。</string>
+    <string name="engine_description">Rime 完全離線執行，內建 26 鍵拼音、九宮格拼音與小鶴雙拼方案，支援 OpenCC 簡繁切換、無痕模式，以及透過系統檔案選擇器離線匯入自訂 Rime 方案。</string>
+    <string name="rime_schemas_title">Rime 方案與設定管理</string>
+    <string name="rime_schemas_empty">正在載入 Rime 方案…</string>
+    <string name="rime_schema_tag_builtin">內建</string>
+    <string name="rime_schema_tag_custom">自訂</string>
+    <string name="rime_schema_item_label">%1$s（%2$s）</string>
+    <string name="rime_btn_import_zip">匯入 .zip</string>
+    <string name="rime_btn_import_folder">匯入資料夾</string>
+    <string name="rime_btn_deploy">重新部署</string>
+    <string name="rime_btn_reset">重設方案</string>
+    <string name="btn_cancel">取消</string>
+    <string name="rime_busy_importing">正在匯入並部署 Rime 設定…</string>
+    <string name="rime_busy_deploying">正在重新部署 Rime 設定…</string>
+    <string name="rime_busy_resetting">正在重設為內建 Rime 方案…</string>
+    <string name="rime_feedback_imported">已成功匯入 %1$d 個自訂方案（共 %2$d 個檔案）並完成部署。</string>
+    <string name="rime_feedback_deployed">Rime 設定重新部署成功。</string>
+    <string name="rime_feedback_reset">已還原 DuoIME 內建初始方案。</string>
+    <string name="rime_feedback_failed">Rime 操作失敗：%1$s</string>
+    <string name="rime_feedback_failed_rolled_back">Rime 操作失敗（%1$s），已自動還原至原有設定。</string>
+    <string name="rime_license_dialog_title">第三方 Rime 方案說明</string>
+    <string name="rime_license_dialog_body">DuoIME 僅內建寬鬆授權（BSD/MIT/Apache/BSL）元件。您自行匯入的第三方 Rime 方案包（如 GPL/LGPL 社群方案）可能包含詞庫與 Lua 指令碼（librime-lua），這些指令碼僅在本機應用程式私有沙箱內離線執行，全程零網路/儲存權限且停用雲端備份。請僅從可信來源匯入 Rime 方案包。</string>
+    <string name="rime_license_dialog_confirm">選擇檔案</string>
+    <string name="rime_reset_dialog_title">重設 Rime 設定？</string>
+    <string name="rime_reset_dialog_body">此操作將清除 DuoIME 私有目錄中匯入的自訂 Rime 方案與設定，並還原內建初始方案。</string>
+    <string name="rime_err_empty_archive">未找到可匯入的檔案</string>
+    <string name="rime_err_no_yaml">未偵測到 Rime .yaml 設定檔</string>
+    <string name="rime_err_too_many_files">檔案數量超過上限（2,000 個）</string>
+    <string name="rime_err_file_too_large">單一檔案超過 64 MiB 上限</string>
+    <string name="rime_err_total_too_large">匯入總大小超過 200 MiB 上限</string>
+    <string name="rime_err_unsafe_path">存在不安全的路徑或過深目錄巢狀</string>
+    <string name="rime_err_forbidden_type">包含不支援的可執行或二進位檔案類型</string>
+    <string name="rime_err_invalid_yaml">YAML 設定語法無效</string>
+    <string name="rime_err_io">讀取所選檔案失敗</string>
+    <string name="rime_err_deploy_failed">Rime 部署編譯失敗</string>
+    <string name="rime_err_missing_schema">匯入的方案未能成功編譯生效</string>
+
+    <string name="card_prefs_title">7. 鍵盤偏好設定</string>
+    <string name="pref_theme_label">鍵盤主題</string>
+    <string name="theme_preset_dark">深色</string>
+    <string name="theme_preset_light">淺色</string>
+    <string name="theme_preset_eink">墨水屏</string>
+    <string name="pref_number_row">顯示頂部數字行（26鍵）</string>
+    <string name="pref_reverse_flick">反轉按鍵上下滑動（下滑符號 / 上滑大小寫）</string>
+    <string name="pref_always_incognito">始終無痕模式（停用詞頻學習）</string>
+    <string name="pref_clipboard_enabled">剪貼簿歷史紀錄</string>
+    <string name="pref_clipboard_summary">本機離線儲存：%1$d 筆（%2$d 筆釘選）</string>
+    <string name="btn_clear_clipboard">清除全部</string>
+    <string name="pref_same_screen">鍵盤保持同螢幕顯示</string>
+    <string name="pref_height_label">鍵盤高度：%1$d%%</string>
+    <string name="height_preset_compact">矮</string>
+    <string name="height_preset_standard">中</string>
+    <string name="height_preset_tall">高</string>
+    <string name="pref_height_range_subtitle">同螢幕約 %1$d–%2$d%% · 對螢幕 %3$d–%4$d%%</string>
+
+    <string name="card_feedback_title">8. 按鍵音效與觸覺回饋</string>
+    <string name="pref_haptic_enabled">按鍵震動回饋</string>
+    <string name="pref_haptic_strength_label">震動強度：%1$d / 5</string>
+    <string name="pref_sound_enabled">按鍵音效</string>
+    <string name="pref_sound_follow_ringer">跟隨系統靜音/震動模式</string>
+    <string name="pref_sound_follow_ringer_desc">關閉時走媒體音量通道（掌機/平板靜音時仍可發聲）；開啟後在系統靜音或震動模式下自動靜音。</string>
+    <string name="pref_sound_ringer_muted_warning">目前裝置處於靜音或震動模式，開啟此項時按鍵音效已靜音。</string>
+    <string name="pref_sound_volume_label">音效音量：%1$d%%</string>
+    <string name="pref_sound_style_label">音效風格</string>
+    <string name="btn_preview_sound">試聽目前音效</string>
+    <string name="sound_style_mechanical">經典機械軸</string>
+    <string name="sound_style_arcade_combo">街機連擊</string>
+    <string name="sound_style_retro_8bit">8-Bit 復古</string>
+    <string name="sound_style_scifi_synth">科幻合成</string>
+    <string name="sound_style_grand_piano">平台鋼琴</string>
+    <string name="sound_style_guzheng">國風古箏</string>
+    <string name="sound_style_kalimba">音樂盒·拇指琴</string>
+    <string name="sound_style_marimba">馬林巴·空靈鼓</string>
+    <string name="sound_style_jazz_rhodes">爵士電鋼琴</string>
+    <string name="sound_style_harp_nylon">豎琴·古典吉他</string>
+    <string name="sound_style_bronze_chime">編鐘·玉磬</string>
+    <string name="sound_style_drum_kit">原聲爵士鼓</string>
+    <string name="sound_style_band_ensemble">樂團混搭</string>
+
+    <string name="card_overrides_title">9. 單應用強制同螢幕清單</string>
+    <string name="overrides_description">為指定套件名稱強制使用同螢幕模式（例如禁止懸浮視窗的銀行/支付應用）。</string>
+    <string name="overrides_package_hint">com.example.app</string>
+    <string name="btn_add_package">新增</string>
+    <string name="overrides_empty">尚無強制同螢幕應用程式。</string>
+
+    <string name="card_privacy_title">隱私與開源授權</string>
+    <string name="privacy_summary">零網路權限、停用雲端備份 (allowBackup=false)，密碼輸入欄自動回退至同螢幕英文並停用詞頻學習。</string>
+    <string name="license_summary">採用 BSD-3-Clause 開源授權，完整保留內建 :engine-lite 與 :engine-rime 元件的 MIT / Apache-2.0 / BSL-1.0 / BSD-2-Clause 開源聲明。</string>
+</resources>

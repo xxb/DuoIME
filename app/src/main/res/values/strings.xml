@@ -6,6 +6,12 @@
 
     <string name="app_subtitle">Offline dual-screen Compose IME • Engine: %1$s</string>
 
+    <string name="card_language_title">Language</string>
+    <string name="app_lang_system">Follow System</string>
+    <string name="app_lang_zh_cn">简体中文</string>
+    <string name="app_lang_zh_tw">繁體中文</string>
+    <string name="app_lang_en">English</string>
+
     <string name="pin_banner_text">System \'Pin IME\' is active — tap to open DuoIME settings for smart dual-screen swap</string>
 
     <string name="card_setup_title">1. Setup DuoIME</string>
@@ -38,6 +44,10 @@
     <string name="status_unpaired_peer">Auto-detect built-in peer (not calibrated yet)</string>
     <string name="display_state_on">ON</string>
     <string name="display_state_off">OFF</string>
+    <string name="display_kind_built_in">Built-in</string>
+    <string name="display_kind_external">External</string>
+    <string name="display_kind_virtual">Virtual</string>
+    <string name="display_kind_presentation_only">Presentation</string>
     <string name="display_list_item">• Display #%1$d: %2$d×%3$d [%4$s, %5$s]</string>
     <string name="btn_pair_display">Pair Display #%1$d</string>
     <string name="btn_no_peer_found">No Peer Screen Found</string>
@@ -99,6 +109,7 @@
     <string name="theme_preset_light">Light</string>
     <string name="theme_preset_eink">E-Ink</string>
     <string name="pref_number_row">Show Number Row (QWERTY)</string>
+    <string name="pref_reverse_flick">Reverse Key Flick (Down=Symbol, Up=Case)</string>
     <string name="pref_always_incognito">Always Incognito (No Learning)</string>
     <string name="pref_clipboard_enabled">Clipboard History</string>
     <string name="pref_clipboard_summary">Saved offline: %1$d clips (%2$d pinned)</string>

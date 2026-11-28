@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import dev.duoime.app.R
 import dev.duoime.app.dualscreen.DisplayClassifier
 import dev.duoime.app.dualscreen.RawDisplayInfo
+import dev.duoime.core.policy.DisplayKind
 import dev.duoime.core.policy.DisplayPlacementPolicy
 import dev.duoime.embed.KeyboardController
 import kotlin.math.abs
@@ -134,13 +135,14 @@ internal fun DisplayCalibrationCard(
                 } else {
                     stringResource(R.string.display_state_off)
                 }
+                val kindStr = displayKindLabel(display.kind)
                 Text(
                     text = stringResource(
                         R.string.display_list_item,
                         display.displayId,
                         display.widthPx,
                         display.heightPx,
-                        display.kind.name,
+                        kindStr,
                         stateStr
                     ),
                     style = MaterialTheme.typography.bodySmall
@@ -165,6 +167,14 @@ internal fun DisplayCalibrationCard(
             }
         }
     }
+}
+
+@Composable
+private fun displayKindLabel(kind: DisplayKind): String = when (kind) {
+    DisplayKind.BUILT_IN -> stringResource(R.string.display_kind_built_in)
+    DisplayKind.EXTERNAL -> stringResource(R.string.display_kind_external)
+    DisplayKind.VIRTUAL -> stringResource(R.string.display_kind_virtual)
+    DisplayKind.PRESENTATION_ONLY -> stringResource(R.string.display_kind_presentation_only)
 }
 
 @Composable

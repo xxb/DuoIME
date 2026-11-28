@@ -26,6 +26,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.Density
 import dev.duoime.app.ime.ImeComposeOwner
+import dev.duoime.app.settings.AppLanguage
+import dev.duoime.app.settings.ProvideLocalizedContext
 import dev.duoime.core.engine.InputSink
 import dev.duoime.core.policy.DisplayPlacementPolicy
 import dev.duoime.embed.ChromePolicy
@@ -38,6 +40,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 private data class OverlayRenderConfig(
     val themePreset: DuoThemePreset = DuoThemePreset.DARK,
+    val appLanguage: AppLanguage = AppLanguage.SYSTEM,
     val hostChrome: HostChrome = HostChrome.NONE,
     val bottomInsetPx: Int = 0,
     val physicalDensity: Float = 2.0f
@@ -74,9 +77,12 @@ class OverlayHost(
     private val controller: KeyboardController,
     private val inputSink: InputSink,
     initialHostChrome: HostChrome = HostChrome.NONE,
+    initialAppLanguage: AppLanguage = AppLanguage.SYSTEM,
     private val onOverlayHiddenByHost: () -> Unit
 ) {
-    private val renderConfigFlow = MutableStateFlow(OverlayRenderConfig(hostChrome = initialHostChrome))
+    private val renderConfigFlow = MutableStateFlow(
+        OverlayRenderConfig(hostChrome = initialHostChrome, appLanguage = initialAppLanguage)
+    )
     private val showTracker = OverlayShowTracker(
         scope = scope,
         onHiddenConfirmed = onOverlayHiddenByHost
@@ -98,6 +104,12 @@ class OverlayHost(
 
     fun updateHostChrome(hostChrome: HostChrome) {
         renderConfigFlow.value = renderConfigFlow.value.copy(hostChrome = hostChrome)
+    }
+
+    fun updateAppLanguage(appLanguage: AppLanguage) {
+        if (renderConfigFlow.value.appLanguage != appLanguage) {
+            renderConfigFlow.value = renderConfigFlow.value.copy(appLanguage = appLanguage)
+        }
     }
 
     fun isShowingOn(displayId: Int, heightFraction: Float, themePreset: DuoThemePreset): Boolean {
@@ -265,24 +277,26 @@ class OverlayHost(
             owner.attachToView(this)
             setContent {
                 val cfg by renderConfigFlow.collectAsState()
-                CompositionLocalProvider(
-                    LocalDensity provides Density(density = cfg.physicalDensity, fontScale = 1f)
-                ) {
-                    val bottomPadDp = with(LocalDensity.current) { cfg.bottomInsetPx.toDp() }
-                    val bgColor = cfg.themePreset.toColorTokens().keyboardBackground
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(bgColor)
-                            .padding(bottom = bottomPadDp)
+                ProvideLocalizedContext(cfg.appLanguage) {
+                    CompositionLocalProvider(
+                        LocalDensity provides Density(density = cfg.physicalDensity, fontScale = 1f)
                     ) {
-                        DuoImeKeyboard(
-                            controller = controller,
-                            sink = inputSink,
-                            chromePolicy = ChromePolicy.APP_DEFAULT.copy(themePreset = cfg.themePreset),
-                            hostChrome = cfg.hostChrome,
-                            modifier = Modifier.fillMaxSize()
-                        )
+                        val bottomPadDp = with(LocalDensity.current) { cfg.bottomInsetPx.toDp() }
+                        val bgColor = cfg.themePreset.toColorTokens().keyboardBackground
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(bgColor)
+                                .padding(bottom = bottomPadDp)
+                        ) {
+                            DuoImeKeyboard(
+                                controller = controller,
+                                sink = inputSink,
+                                chromePolicy = ChromePolicy.APP_DEFAULT.copy(themePreset = cfg.themePreset),
+                                hostChrome = cfg.hostChrome,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
                     }
                 }
             }

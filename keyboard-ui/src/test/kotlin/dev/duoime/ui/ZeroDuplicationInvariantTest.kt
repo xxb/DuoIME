@@ -54,6 +54,7 @@ class ZeroDuplicationInvariantTest {
         TOGGLE_DRAWER,
         ADJUST_HEIGHT,
         TOGGLE_NUMBER_ROW,
+        TOGGLE_REVERSE_FLICK,
         TOGGLE_INCOGNITO,
         SWAP_SCREEN,
         SWITCH_IME,
@@ -351,6 +352,11 @@ class ZeroDuplicationInvariantTest {
             )
         }
         assertEquals(
+            "ToggleReverseFlick must appear once in quick drawer and never outside it in $label",
+            if (surfaceState.drawerOpen) 1 else 0,
+            counts[NavBucket.TOGGLE_REVERSE_FLICK.ordinal]
+        )
+        assertEquals(
             "Incognito tile must not appear in slim quick drawer in $label",
             0,
             counts[NavBucket.TOGGLE_INCOGNITO.ordinal]
@@ -441,6 +447,7 @@ class ZeroDuplicationInvariantTest {
                 KeyAction.ToggleDrawer -> record(NavBucket.TOGGLE_DRAWER)
                 KeyAction.CycleHeight, is KeyAction.SetHeightFraction -> record(NavBucket.ADJUST_HEIGHT)
                 KeyAction.ToggleNumberRow -> record(NavBucket.TOGGLE_NUMBER_ROW)
+                KeyAction.ToggleReverseFlick -> record(NavBucket.TOGGLE_REVERSE_FLICK)
                 KeyAction.ToggleIncognito -> record(NavBucket.TOGGLE_INCOGNITO)
                 KeyAction.SwapScreen -> record(NavBucket.SWAP_SCREEN)
                 KeyAction.SwitchIme -> record(NavBucket.SWITCH_IME)

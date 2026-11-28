@@ -37,6 +37,8 @@ import dev.duoime.core.layout.LayoutSpec
 import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
+import dev.duoime.ui.i18n.KeyGridLabels
+import dev.duoime.ui.i18n.rememberKeyGridLabels
 import dev.duoime.ui.theme.DuoColorTokens
 import dev.duoime.ui.theme.LocalDuoColors
 import dev.duoime.ui.theme.LocalDuoDimensions
@@ -45,10 +47,13 @@ private class GridRenderState(val holdController: KeyHoldController) {
     var hitMap: KeyGridHitMap = KeyGridHitMap.EMPTY
     var lastSize: IntSize = IntSize.Zero
     var lastLayoutId: String = ""
+    var lastLabelsCacheKey: String = ""
     var cachedPrimaryLayouts: List<TextLayoutResult> = emptyList()
     var cachedSecondaryLayouts: List<TextLayoutResult?> = emptyList()
     var cachedPopupLayouts: List<TextLayoutResult?> = emptyList()
+    var cachedTertiaryPopupLayouts: List<TextLayoutResult?> = emptyList()
     val pointerTracker: MultiTouchPointerTracker = MultiTouchPointerTracker()
+    val flickController: KeyGridFlickController = KeyGridFlickController()
 }
 
 private data class GridLayoutMetrics(val hGapPx: Float, val vGapPx: Float, val density: Float)
@@ -56,13 +61,17 @@ private data class GridLayoutMetrics(val hGapPx: Float, val vGapPx: Float, val d
 private class GridPointerDispatch(
     val enabledState: State<Boolean>,
     val onKeyActionState: State<(KeyAction) -> Unit>,
-    val onPressDownState: State<(FeedbackKey) -> Unit>
+    val onPressDownState: State<(FeedbackKey) -> Unit>,
+    val reverseFlickState: State<Boolean>,
+    val labelsState: State<KeyGridLabels>,
+    val densityState: State<Float>
 )
 
 /**
  * High-frame-rate Compose key grid using:
  * - One `pointerInput` per grid with layout-phase `FloatArray` hit-testing
- * - Multi-touch tracking by `pointerId`, Backspace auto-repeat, and long-press secondary symbol popup
+ * - Origin-key-locked multi-touch tracking by `pointerId`, Backspace auto-repeat, long-press
+ *   secondary preview, bidirectional vertical flick (`secondary`/`tertiary`), and sideways abort
  * - Press and popup visual invalidation read strictly in the draw phase via [MutableIntState]
  * - Cached [TextMeasurer] layouts rendered via `drawText` (no per-key `Text()` composables)
  */
@@ -74,7 +83,9 @@ fun KeyGrid(
     onKeyAction: (KeyAction) -> Unit,
     modifier: Modifier = Modifier,
     onKeyPressDown: (FeedbackKey) -> Unit = {},
-    onKeyRepeat: (FeedbackKey) -> Unit = {}
+    onKeyRepeat: (FeedbackKey) -> Unit = {},
+    reverseFlickDirection: Boolean = false,
+    labels: KeyGridLabels = rememberKeyGridLabels()
 ) {
     val colors = LocalDuoColors.current
     val dimensions = LocalDuoDimensions.current
@@ -82,10 +93,11 @@ fun KeyGrid(
     val textMeasurer = rememberTextMeasurer()
     val coroutineScope = rememberCoroutineScope()
 
+    val safeDensity = density.density.coerceAtLeast(1f)
     val metrics = GridLayoutMetrics(
         hGapPx = with(density) { dimensions.keyHorizontalGap.toPx() },
         vGapPx = with(density) { dimensions.keyVerticalGap.toPx() },
-        density = density.density.coerceAtLeast(1f)
+        density = safeDensity
     )
     val cornerRadiusPx = with(density) { dimensions.keyCornerRadius.toPx() }
 
@@ -95,11 +107,17 @@ fun KeyGrid(
     val currentOnKeyAction = rememberUpdatedState(onKeyAction)
     val currentOnKeyPressDown = rememberUpdatedState(onKeyPressDown)
     val currentOnKeyRepeat = rememberUpdatedState(onKeyRepeat)
+    val currentReverseFlick = rememberUpdatedState(reverseFlickDirection)
+    val currentLabels = rememberUpdatedState(labels)
+    val currentDensity = rememberUpdatedState(safeDensity)
     val pointerDispatch = remember {
         GridPointerDispatch(
             enabledState = currentEnabled,
             onKeyActionState = currentOnKeyAction,
-            onPressDownState = currentOnKeyPressDown
+            onPressDownState = currentOnKeyPressDown,
+            reverseFlickState = currentReverseFlick,
+            labelsState = currentLabels,
+            densityState = currentDensity
         )
     }
     val renderState = remember(coroutineScope) {
@@ -114,11 +132,16 @@ fun KeyGrid(
     }
 
     DisposableEffect(renderState) {
-        onDispose { renderState.holdController.cancelAll() }
+        onDispose {
+            renderState.holdController.cancelAll()
+            renderState.flickController.cancelAll()
+        }
     }
 
-    if (renderState.lastLayoutId != layout.id && renderState.lastSize != IntSize.Zero) {
-        updateRenderCache(renderState, layout, renderState.lastSize, metrics, textMeasurer)
+    if ((renderState.lastLayoutId != layout.id || renderState.lastLabelsCacheKey != labels.cacheKey) &&
+        renderState.lastSize != IntSize.Zero
+    ) {
+        updateRenderCache(renderState, layout, labels, renderState.lastSize, metrics, textMeasurer)
         pressDrawTrigger.intValue++
     }
 
@@ -126,8 +149,13 @@ fun KeyGrid(
         modifier = modifier
             .fillMaxSize()
             .onSizeChanged { newSize ->
-                if (newSize != renderState.lastSize || renderState.lastLayoutId != currentLayout.value.id) {
-                    updateRenderCache(renderState, currentLayout.value, newSize, metrics, textMeasurer)
+                val activeLayout = currentLayout.value
+                val activeLabels = currentLabels.value
+                if (newSize != renderState.lastSize ||
+                    renderState.lastLayoutId != activeLayout.id ||
+                    renderState.lastLabelsCacheKey != activeLabels.cacheKey
+                ) {
+                    updateRenderCache(renderState, activeLayout, activeLabels, newSize, metrics, textMeasurer)
                     pressDrawTrigger.intValue++
                 }
             }
@@ -153,12 +181,14 @@ private suspend fun PointerInputScope.handleKeyGridPointers(
     dispatch: GridPointerDispatch
 ) {
     val tracker = renderState.pointerTracker
+    val flicks = renderState.flickController
     awaitPointerEventScope {
         while (true) {
             val event = awaitPointerEvent()
             if (!dispatch.enabledState.value) {
-                if (tracker.activePointerCount > 0) {
+                if (tracker.activePointerCount > 0 || flicks.activePointerCount > 0) {
                     tracker.cancelAll()
+                    flicks.cancelAll()
                     renderState.holdController.cancelAll()
                     pressDrawTrigger.intValue++
                 }
@@ -181,52 +211,115 @@ private fun processPointerChange(
     change: PointerInputChange,
     renderState: GridRenderState,
     dispatch: GridPointerDispatch
+): Boolean = when {
+    change.isConsumed -> handlePointerCancel(change.id.value, renderState)
+    change.pressed && !change.previousPressed -> handlePointerDown(change, renderState, dispatch)
+    !change.pressed && change.previousPressed -> handlePointerUp(change, renderState, dispatch)
+    change.pressed -> handlePointerMove(change, renderState, dispatch)
+    else -> false
+}
+
+private fun handlePointerCancel(pid: Long, renderState: GridRenderState): Boolean {
+    renderState.holdController.cancelPointer(pid)
+    val flickCleared = renderState.flickController.onPointerCancel(pid)
+    val pressCleared = renderState.pointerTracker.onPointerCancel(pid)
+    return flickCleared || pressCleared
+}
+
+private fun handlePointerDown(
+    change: PointerInputChange,
+    renderState: GridRenderState,
+    dispatch: GridPointerDispatch
 ): Boolean {
     val hitMap = renderState.hitMap
-    val tracker = renderState.pointerTracker
-    val holds = renderState.holdController
     val pid = change.id.value
-    return when {
-        change.isConsumed -> {
-            holds.cancelPointer(pid)
-            tracker.onPointerCancel(pid)
-        }
-        change.pressed && !change.previousPressed -> {
-            val idx = tracker.onPointerDown(pid, change.position.x, change.position.y, hitMap)
-            change.consume()
-            if (idx >= 0) {
-                val key = hitMap.keys[idx]
-                if (!key.enabled) return false
-                holds.onKeyDown(pid, idx, key)
-                dispatch.onPressDownState.value(FeedbackKey(key.action, key.label, key.zone))
-                true
-            } else {
-                false
+    val idx = renderState.pointerTracker.onPointerDown(pid, change.position.x, change.position.y, hitMap)
+    change.consume()
+    if (idx < 0) return false
+    val key = hitMap.keys[idx]
+    if (!key.enabled) return false
+    renderState.flickController.onPointerDown(pid, idx, change.position.x, change.position.y)
+    renderState.holdController.onKeyDown(pid, idx, key)
+    val feedbackLabel = dispatch.labelsState.value.resolvePrimary(key)
+    dispatch.onPressDownState.value(FeedbackKey(key.action, feedbackLabel, key.zone))
+    return true
+}
+
+private fun handlePointerMove(
+    change: PointerInputChange,
+    renderState: GridRenderState,
+    dispatch: GridPointerDispatch
+): Boolean {
+    val pid = change.id.value
+    change.consume()
+    val labels = dispatch.labelsState.value
+    val moveResult = renderState.flickController.onPointerMove(
+        pointerId = pid,
+        x = change.position.x,
+        y = change.position.y,
+        ctx = KeyFlickContext(
+            hitMap = renderState.hitMap,
+            density = dispatch.densityState.value,
+            reverseFlickDirection = dispatch.reverseFlickState.value
+        ),
+        resolvePopupLabel = { key, variant ->
+            when (variant) {
+                KeyPopupVariant.SECONDARY -> labels.resolveSecondary(key)
+                KeyPopupVariant.TERTIARY -> key.tertiaryLabel
             }
         }
-        !change.pressed && change.previousPressed -> {
-            val releasedIdx = tracker.onPointerUp(pid)
-            change.consume()
-            if (releasedIdx in hitMap.keys.indices) {
-                val releasedKey = hitMap.keys[releasedIdx]
-                val action = if (releasedKey.enabled) holds.onKeyUp(pid, releasedKey) else null
+    )
+    if (moveResult.cancelHold) {
+        renderState.holdController.cancelPointer(pid)
+    }
+    if (moveResult.newlyAborted) {
+        renderState.pointerTracker.onPointerCancel(pid)
+    }
+    return moveResult.visualChanged || moveResult.newlyAborted
+}
+
+private fun handlePointerUp(
+    change: PointerInputChange,
+    renderState: GridRenderState,
+    dispatch: GridPointerDispatch
+): Boolean {
+    val hitMap = renderState.hitMap
+    val pid = change.id.value
+    val flickOutcome = renderState.flickController.onPointerUp(pid)
+    val releasedIdx = renderState.pointerTracker.onPointerUp(pid)
+    change.consume()
+    return when (flickOutcome) {
+        is KeyFlickUpOutcome.Armed -> {
+            renderState.holdController.cancelPointer(pid)
+            dispatch.onKeyActionState.value(flickOutcome.action)
+            true
+        }
+        KeyFlickUpOutcome.Aborted -> {
+            renderState.holdController.cancelPointer(pid)
+            true
+        }
+        is KeyFlickUpOutcome.PrimaryOrHold -> {
+            val idx = if (releasedIdx >= 0) releasedIdx else flickOutcome.originIdx
+            if (idx in hitMap.keys.indices) {
+                val releasedKey = hitMap.keys[idx]
+                val action = if (releasedKey.enabled) {
+                    renderState.holdController.onKeyUp(pid, releasedKey)
+                } else {
+                    null
+                }
                 if (action != null) {
                     dispatch.onKeyActionState.value(action)
                 }
                 true
             } else {
-                holds.cancelPointer(pid)
+                renderState.holdController.cancelPointer(pid)
                 false
             }
         }
-        change.pressed -> {
-            val prevIdx = tracker.keyForPointer(pid)
-            val nextIdx = tracker.onPointerMove(pid, change.position.x, change.position.y, hitMap)
-            holds.onKeyChanged(pid, nextIdx)
-            change.consume()
-            prevIdx != nextIdx
+        KeyFlickUpOutcome.NotTracked -> {
+            renderState.holdController.cancelPointer(pid)
+            releasedIdx >= 0
         }
-        else -> false
     }
 }
 
@@ -280,9 +373,11 @@ private fun measurePrimaryLabelFittingWidth(
     return measured
 }
 
+@Suppress("LongParameterList")
 private fun updateRenderCache(
     state: GridRenderState,
     layout: LayoutSpec,
+    labels: KeyGridLabels,
     size: IntSize,
     metrics: GridLayoutMetrics,
     textMeasurer: TextMeasurer
@@ -291,6 +386,7 @@ private fun updateRenderCache(
     val previousHitMap = state.hitMap
     state.lastSize = size
     state.lastLayoutId = layout.id
+    state.lastLabelsCacheKey = labels.cacheKey
     val hitMap = KeyGridGeometry.computeHitMap(
         layout = layout,
         widthPx = size.width.toFloat(),
@@ -306,6 +402,7 @@ private fun updateRenderCache(
     )
     if (!preservePointers) {
         state.pointerTracker.reset(hitMap.size)
+        state.flickController.cancelAll()
         state.holdController.cancelAll()
     }
 
@@ -324,19 +421,24 @@ private fun updateRenderCache(
         val maxTextWidthPx = (keyWidthPx - horizontalPadPx * 2f).coerceAtLeast(1f)
         measurePrimaryLabelFittingWidth(
             textMeasurer = textMeasurer,
-            text = key.label,
+            text = labels.resolvePrimary(key),
             baseFontSp = basePrimaryFontSp,
             maxWidthPx = maxTextWidthPx
         )
     }
     state.cachedSecondaryLayouts = hitMap.keys.map { key ->
-        key.secondaryLabel?.let { sec ->
+        labels.resolveSecondary(key)?.let { sec ->
             textMeasurer.measure(text = sec, style = secondaryStyle, softWrap = false, maxLines = 1)
         }
     }
     state.cachedPopupLayouts = hitMap.keys.map { key ->
-        key.secondaryLabel?.let { sec ->
+        labels.resolveSecondary(key)?.let { sec ->
             textMeasurer.measure(text = sec, style = popupStyle, softWrap = false, maxLines = 1)
+        }
+    }
+    state.cachedTertiaryPopupLayouts = hitMap.keys.map { key ->
+        key.tertiaryLabel?.let { tert ->
+            textMeasurer.measure(text = tert, style = popupStyle, softWrap = false, maxLines = 1)
         }
     }
 }
@@ -379,22 +481,32 @@ private fun DrawScope.drawKeyGrid(
         )
         drawKeyLabels(renderState, i, textColor, secondaryColor)
     }
-    val popupIndex = renderState.holdController.activePopupKeyIndex
-    if (enabled && popupIndex in 0 until hitMap.size) {
-        drawLongPressPopup(renderState, popupIndex, colors, radius)
+    if (enabled) {
+        val flickPopup = renderState.flickController.activePopup
+        val holdPopupIndex = renderState.holdController.activePopupKeyIndex
+        when {
+            flickPopup != null && flickPopup.keyIndex in 0 until hitMap.size ->
+                drawKeyPreviewPopup(renderState, flickPopup.keyIndex, flickPopup.variant, colors, radius)
+            holdPopupIndex in 0 until hitMap.size ->
+                drawKeyPreviewPopup(renderState, holdPopupIndex, KeyPopupVariant.SECONDARY, colors, radius)
+        }
     }
     if (!enabled) {
         drawRect(color = colors.disabledScrim)
     }
 }
 
-private fun DrawScope.drawLongPressPopup(
+private fun DrawScope.drawKeyPreviewPopup(
     renderState: GridRenderState,
     index: Int,
+    variant: KeyPopupVariant,
     colors: DuoColorTokens,
     radius: CornerRadius
 ) {
-    val popupLayout = renderState.cachedPopupLayouts.getOrNull(index) ?: return
+    val popupLayout = when (variant) {
+        KeyPopupVariant.SECONDARY -> renderState.cachedPopupLayouts.getOrNull(index)
+        KeyPopupVariant.TERTIARY -> renderState.cachedTertiaryPopupLayouts.getOrNull(index)
+    } ?: return
     val hitMap = renderState.hitMap
     val keyLeft = hitMap.left(index)
     val keyTop = hitMap.top(index)

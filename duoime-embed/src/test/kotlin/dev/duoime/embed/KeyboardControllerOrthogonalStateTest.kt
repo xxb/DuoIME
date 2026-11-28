@@ -920,4 +920,47 @@ class KeyboardControllerOrthogonalStateTest {
         recoveringController.close()
         controller.close()
     }
+
+    @Test
+    fun reverseFlickTogglesPrefsAndTertiaryUppercaseFlushesChineseCompositionCleanly() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val persistedPrefs = mutableListOf<KeyboardPrefs>()
+        val sink = RecordingSink(SinkCapabilities.STANDARD_IME)
+        val controller = KeyboardController(
+            scope = this,
+            config = KeyboardControllerConfig(engineDispatcher = dispatcher, sinkDispatcher = dispatcher),
+            engineFactory = { LiteInputEngine.createDefault() },
+            hostCallbacks = KeyboardHostCallbacks(onPrefsChanged = { persistedPrefs += it })
+        )
+        controller.attachSink(sink)
+        advanceUntilIdle()
+
+        assertFalse(controller.uiState.value.prefs.reverseFlickDirection)
+        assertFalse(controller.uiState.value.derived.reverseFlickDirection)
+
+        controller.dispatchKeyAction(KeyAction.ToggleReverseFlick)
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.prefs.reverseFlickDirection)
+        assertTrue(controller.uiState.value.derived.reverseFlickDirection)
+        assertEquals(true, persistedPrefs.lastOrNull()?.reverseFlickDirection)
+
+        controller.setReverseFlickDirection(false)
+        advanceUntilIdle()
+        assertFalse(controller.uiState.value.prefs.reverseFlickDirection)
+        assertFalse(controller.uiState.value.derived.reverseFlickDirection)
+
+        // Composing Chinese Pinyin "ni", then committing tertiary uppercase 'A' flushes preedit cleanly
+        typeEngineChars(controller, "ni")
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.isComposing)
+        sink.events.clear()
+
+        val aKey = controller.uiState.value.activeLayout.rows[1].keys[0]
+        assertEquals(KeyAction.Text("A"), aKey.resolveTertiaryAction())
+        controller.dispatchKeyAction(aKey.resolveTertiaryAction()!!)
+        advanceUntilIdle()
+        assertFalse(controller.uiState.value.snapshot.isComposing)
+        assertEquals(listOf("commit:你", "compose:<clear>", "commit:A"), sink.events)
+        controller.close()
+    }
 }

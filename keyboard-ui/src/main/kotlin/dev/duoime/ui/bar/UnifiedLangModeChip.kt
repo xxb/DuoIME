@@ -110,12 +110,26 @@ internal fun resolveUnifiedLangGesture(
     return if (insideBounds) UnifiedLangGesture.TAP_TOGGLE_LANG else null
 }
 
-internal fun formatUnifiedLangLabel(language: Language, scheme: ChineseScheme): String {
-    val langPrefix = if (language == Language.CHINESE) "中" else "英"
+internal fun formatUnifiedLangLabel(language: Language, scheme: ChineseScheme): String = formatUnifiedLangLabel(
+    language = language,
+    scheme = scheme,
+    zhPrefix = "中",
+    enPrefix = "英",
+    xiaoheTag = "双"
+)
+
+internal fun formatUnifiedLangLabel(
+    language: Language,
+    scheme: ChineseScheme,
+    zhPrefix: String,
+    enPrefix: String,
+    xiaoheTag: String
+): String {
+    val langPrefix = if (language == Language.CHINESE) zhPrefix else enPrefix
     val schemeTag = when (scheme) {
         ChineseScheme.PINYIN_26 -> "26"
         ChineseScheme.PINYIN_T9 -> "9"
-        ChineseScheme.XIAOHE_SHUANGPIN -> "双"
+        ChineseScheme.XIAOHE_SHUANGPIN -> xiaoheTag
     }
     return "$langPrefix·$schemeTag"
 }
@@ -137,6 +151,7 @@ internal class UnifiedLangGestureController(
     val pressedState: MutableState<Boolean>,
     private val holdDelayMs: Long = UNIFIED_LANG_HOLD_DELAY_MS
 ) {
+    internal var labelProvider: (Language, ChineseScheme) -> String = ::formatUnifiedLangLabel
     var activePointerId: Long? = null
         private set
 
@@ -233,7 +248,7 @@ internal class UnifiedLangGestureController(
                 KeyAction.SelectChineseScheme(nextQuickChineseScheme(state.activeChineseScheme))
             UnifiedLangGesture.FLICK_DOWN_VARIANT -> KeyAction.SwitchVariant
         }
-        val label = formatUnifiedLangLabel(state.effectiveLanguage, state.activeChineseScheme)
+        val label = labelProvider(state.effectiveLanguage, state.activeChineseScheme)
         onKeyPressDownState.value(FeedbackKey(action, label, FeedbackZone.TOOLBAR))
         onActionState.value(action)
     }
@@ -354,6 +369,25 @@ private fun resolveUnifiedChipPalette(
     return UnifiedChipPalette(background = bg, foreground = fg, hint = hint)
 }
 
+@Immutable
+private data class UnifiedLangShortTokens(
+    val zh: String,
+    val en: String,
+    val xiaohe: String,
+    val trad: String
+)
+
+@Composable
+private fun rememberUnifiedLangShortTokens(): UnifiedLangShortTokens {
+    val zh = stringResource(R.string.duo_lang_chip_short_zh)
+    val en = stringResource(R.string.duo_lang_chip_short_en)
+    val xiaohe = stringResource(R.string.duo_lang_chip_short_xiaohe)
+    val trad = stringResource(R.string.duo_lang_chip_short_trad)
+    return remember(zh, en, xiaohe, trad) {
+        UnifiedLangShortTokens(zh = zh, en = en, xiaohe = xiaohe, trad = trad)
+    }
+}
+
 /**
  * Stationary fixed-width (`88.dp`) ShellDeck-style unified language / scheme / variant button
  * mounted directly in [DuoToolbar]'s outer `Row` (outside `LazyRow`) so vertical flicks never
@@ -374,6 +408,8 @@ internal fun UnifiedLangModeChip(
     val currentState = rememberUpdatedState(state)
     val currentOnAction = rememberUpdatedState(onAction)
     val currentOnKeyPressDown = rememberUpdatedState(onKeyPressDown)
+    val shortTokens = rememberUnifiedLangShortTokens()
+    val currentShortTokens = rememberUpdatedState(shortTokens)
     val pressedState = remember { mutableStateOf(false) }
     val gestureController = remember(coroutineScope) {
         UnifiedLangGestureController(
@@ -382,7 +418,12 @@ internal fun UnifiedLangModeChip(
             onActionState = currentOnAction,
             onKeyPressDownState = currentOnKeyPressDown,
             pressedState = pressedState
-        )
+        ).apply {
+            labelProvider = { lang, sch ->
+                val tokens = currentShortTokens.value
+                formatUnifiedLangLabel(lang, sch, zhPrefix = tokens.zh, enPrefix = tokens.en, xiaoheTag = tokens.xiaohe)
+            }
+        }
     }
 
     LaunchedEffect(state.canToggleLanguage) {
@@ -441,7 +482,7 @@ internal fun UnifiedLangModeChip(
     ) {
         if (state.variant == ChineseVariant.TRADITIONAL) {
             BasicText(
-                text = "繁",
+                text = shortTokens.trad,
                 maxLines = 1,
                 style = TextStyle(
                     color = palette.hint,
@@ -462,7 +503,13 @@ internal fun UnifiedLangModeChip(
             modifier = Modifier.align(Alignment.TopEnd)
         )
         BasicText(
-            text = formatUnifiedLangLabel(state.effectiveLanguage, state.activeChineseScheme),
+            text = formatUnifiedLangLabel(
+                language = state.effectiveLanguage,
+                scheme = state.activeChineseScheme,
+                zhPrefix = shortTokens.zh,
+                enPrefix = shortTokens.en,
+                xiaoheTag = shortTokens.xiaohe
+            ),
             maxLines = 1,
             style = TextStyle(
                 color = palette.foreground,

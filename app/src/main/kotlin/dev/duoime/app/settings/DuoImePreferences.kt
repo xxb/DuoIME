@@ -42,7 +42,9 @@ enum class EngineBackend {
 data class DuoImeSettings(
     val engineBackend: EngineBackend = EngineBackend.RIME,
     val themePreset: DuoThemePreset = DuoThemePreset.DARK,
+    val appLanguage: AppLanguage = AppLanguage.SYSTEM,
     val includeNumberRow: Boolean = false,
+    val reverseFlickDirection: Boolean = false,
     val preferredLanguage: Language = Language.CHINESE,
     val chineseScheme: ChineseScheme = ChineseScheme.PINYIN_26,
     val chineseVariant: ChineseVariant = ChineseVariant.SIMPLIFIED,
@@ -68,7 +70,8 @@ data class DuoImeSettings(
         chineseScheme = chineseScheme,
         variant = chineseVariant,
         includeNumberRow = includeNumberRow,
-        incognito = alwaysIncognito
+        incognito = alwaysIncognito,
+        reverseFlickDirection = reverseFlickDirection
     )
 
     fun withKeyboardPrefs(keyboardPrefs: KeyboardPrefs): DuoImeSettings = copy(
@@ -76,7 +79,8 @@ data class DuoImeSettings(
         chineseScheme = keyboardPrefs.chineseScheme,
         chineseVariant = keyboardPrefs.variant,
         includeNumberRow = keyboardPrefs.includeNumberRow,
-        alwaysIncognito = keyboardPrefs.incognito
+        alwaysIncognito = keyboardPrefs.incognito,
+        reverseFlickDirection = keyboardPrefs.reverseFlickDirection
     )
 
     fun toFeedbackOptions(): KeyFeedbackOptions = KeyFeedbackOptions(
@@ -112,7 +116,7 @@ class DuoImePreferences internal constructor(
     private val prefs: SharedPreferences
 ) {
     constructor(context: Context) : this(
-        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        (context.applicationContext ?: context).getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     )
 
     fun load(): DuoImeSettings {
@@ -123,17 +127,22 @@ class DuoImePreferences internal constructor(
             ?.toSet()
             .orEmpty()
         val alwaysIncognito = prefs.getBoolean(KEY_ALWAYS_INCOGNITO, false)
+        val reverseFlickDirection = prefs.getBoolean(KEY_REVERSE_FLICK_DIRECTION, false)
         val keyboardPrefs = resolvePersistedKeyboardPrefs(
             rawLanguage = prefs.getString(KEY_PREFERRED_LANGUAGE, null),
             rawScheme = prefs.getString(KEY_CHINESE_SCHEME, null),
             rawVariant = prefs.getString(KEY_CHINESE_VARIANT, null),
             rawLegacyInputMode = prefs.getString(KEY_LEGACY_INPUT_MODE, null),
             includeNumberRow = prefs.getBoolean(KEY_NUMBER_ROW, false)
-        ).copy(incognito = alwaysIncognito)
+        ).copy(
+            incognito = alwaysIncognito,
+            reverseFlickDirection = reverseFlickDirection
+        )
         val themePreset = resolvePersistedThemePreset(
             rawThemePreset = prefs.getString(KEY_THEME_PRESET, null),
             legacyDarkTheme = prefs.getBoolean(KEY_DARK_THEME, true)
         )
+        val appLanguage = AppLanguage.fromNameOrDefault(prefs.getString(KEY_APP_LANGUAGE, null))
         val engineBackend = EngineBackend.fromNameOrDefault(prefs.getString(KEY_ENGINE_BACKEND, null))
         val customRimeSchemaId = prefs.getString(KEY_CUSTOM_RIME_SCHEMA_ID, null)
             ?.trim()
@@ -141,7 +150,9 @@ class DuoImePreferences internal constructor(
         return DuoImeSettings(
             engineBackend = engineBackend,
             themePreset = themePreset,
+            appLanguage = appLanguage,
             includeNumberRow = keyboardPrefs.includeNumberRow,
+            reverseFlickDirection = keyboardPrefs.reverseFlickDirection,
             preferredLanguage = keyboardPrefs.language,
             chineseScheme = keyboardPrefs.chineseScheme,
             chineseVariant = keyboardPrefs.variant,
@@ -177,8 +188,10 @@ class DuoImePreferences internal constructor(
         val editor = prefs.edit()
             .putString(KEY_ENGINE_BACKEND, settings.engineBackend.name)
             .putString(KEY_THEME_PRESET, settings.themePreset.name)
+            .putString(KEY_APP_LANGUAGE, settings.appLanguage.name)
             .putBoolean(KEY_DARK_THEME, settings.darkTheme)
             .putBoolean(KEY_NUMBER_ROW, settings.includeNumberRow)
+            .putBoolean(KEY_REVERSE_FLICK_DIRECTION, settings.reverseFlickDirection)
             .putString(KEY_PREFERRED_LANGUAGE, settings.preferredLanguage.name)
             .putString(KEY_CHINESE_SCHEME, settings.chineseScheme.name)
             .putString(KEY_CHINESE_VARIANT, settings.chineseVariant.name)
@@ -302,8 +315,10 @@ class DuoImePreferences internal constructor(
         private const val PREFS_NAME = "duoime_settings"
         internal const val KEY_ENGINE_BACKEND = "engine_backend"
         internal const val KEY_THEME_PRESET = "theme_preset"
+        internal const val KEY_APP_LANGUAGE = "app_language"
         internal const val KEY_DARK_THEME = "dark_theme"
         private const val KEY_NUMBER_ROW = "include_number_row"
+        internal const val KEY_REVERSE_FLICK_DIRECTION = "reverse_flick_direction"
         internal const val KEY_PREFERRED_LANGUAGE = "preferred_language"
         internal const val KEY_CHINESE_SCHEME = "chinese_scheme"
         internal const val KEY_CHINESE_VARIANT = "chinese_variant"

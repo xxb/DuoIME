@@ -203,6 +203,7 @@ private fun DuoImeKeyboardContent(
         fieldKind = derived.fieldKind,
         drawerOpen = derived.drawerOpen,
         includeNumberRow = derived.includeNumberRow,
+        reverseFlickDirection = derived.reverseFlickDirection,
         canSwapScreen = hostChrome.canSwapScreen,
         canSwitchIme = hostChrome.canSwitchIme,
         showDismiss = hostChrome.showDismiss,

@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -52,9 +53,11 @@ import dev.duoime.app.dualscreen.DisplayClassifier
 import dev.duoime.app.dualscreen.RawDisplayInfo
 import dev.duoime.app.dualscreen.SystemImePinDetector
 import dev.duoime.app.ime.DuoImeEngineStatusRegistry
+import dev.duoime.app.settings.AppLanguage
 import dev.duoime.app.settings.DisplayCalibrationCard
 import dev.duoime.app.settings.DuoImePreferences
 import dev.duoime.app.settings.DuoImeSettings
+import dev.duoime.app.settings.DuoLocaleHelper
 import dev.duoime.app.settings.EngineSettingsCard
 import dev.duoime.app.settings.FeedbackSettingsCard
 import dev.duoime.app.settings.HeightControlSection
@@ -70,6 +73,16 @@ import dev.duoime.ui.theme.DuoThemePreset
  * Onboarding, dual-screen calibration, live typing testbed, and preferences Activity for DuoIME (`:app`).
  */
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: Context) {
+        val appLanguage = DuoImePreferences(newBase).load().appLanguage
+        val wrapped = if (appLanguage == AppLanguage.SYSTEM) {
+            newBase
+        } else {
+            DuoLocaleHelper.wrapContext(newBase, appLanguage)
+        }
+        super.attachBaseContext(wrapped)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = DuoImePreferences(this)
@@ -92,6 +105,14 @@ class MainActivity : ComponentActivity() {
                         settings = settings,
                         onSettingsChanged = { updated ->
                             settings = prefs.saveGeneralSettingsPreservingKeyboardPrefs(updated)
+                        },
+                        onAppLanguageSelected = { selected ->
+                            if (selected != settings.appLanguage) {
+                                settings = prefs.saveGeneralSettingsPreservingKeyboardPrefs(
+                                    settings.copy(appLanguage = selected)
+                                )
+                                recreate()
+                            }
                         }
                     )
                 }
@@ -137,7 +158,11 @@ private fun queryOnboardingSnapshot(context: Context): DeviceOnboardingSnapshot 
 }
 
 @Composable
-private fun DuoImeSettingsScreen(settings: DuoImeSettings, onSettingsChanged: (DuoImeSettings) -> Unit) {
+private fun DuoImeSettingsScreen(
+    settings: DuoImeSettings,
+    onSettingsChanged: (DuoImeSettings) -> Unit,
+    onAppLanguageSelected: (AppLanguage) -> Unit
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val engineStatus by DuoImeEngineStatusRegistry.status.collectAsState()
@@ -169,6 +194,11 @@ private fun DuoImeSettingsScreen(settings: DuoImeSettings, onSettingsChanged: (D
                 formatEngineStatusLabel(settings.engineBackend, engineStatus)
             ),
             style = MaterialTheme.typography.bodyMedium
+        )
+
+        AppLanguageCard(
+            selected = settings.appLanguage,
+            onSelected = onAppLanguageSelected
         )
 
         SetupStatusCard(
@@ -326,6 +356,11 @@ private fun PreferencesCard(settings: DuoImeSettings, onSettingsChanged: (DuoIme
                 onCheckedChange = { onSettingsChanged(settings.copy(includeNumberRow = it)) }
             )
             SettingSwitchRow(
+                title = stringResource(R.string.pref_reverse_flick),
+                checked = settings.reverseFlickDirection,
+                onCheckedChange = { onSettingsChanged(settings.copy(reverseFlickDirection = it)) }
+            )
+            SettingSwitchRow(
                 title = stringResource(R.string.pref_always_incognito),
                 checked = settings.alwaysIncognito,
                 onCheckedChange = { onSettingsChanged(settings.copy(alwaysIncognito = it)) }
@@ -400,6 +435,52 @@ private fun ThemePresetSelector(selected: DuoThemePreset, onSelected: (DuoThemeP
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(text = label)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppLanguageCard(selected: AppLanguage, onSelected: (AppLanguage) -> Unit) {
+    val rows = listOf(
+        listOf(
+            AppLanguage.SYSTEM to stringResource(R.string.app_lang_system),
+            AppLanguage.ZH_CN to stringResource(R.string.app_lang_zh_cn)
+        ),
+        listOf(
+            AppLanguage.ZH_TW to stringResource(R.string.app_lang_zh_tw),
+            AppLanguage.EN to stringResource(R.string.app_lang_en)
+        )
+    )
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(text = stringResource(R.string.card_language_title), style = MaterialTheme.typography.titleMedium)
+            for (pair in rows) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    for ((lang, label) in pair) {
+                        if (selected == lang) {
+                            Button(
+                                onClick = { onSelected(lang) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(text = label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = { onSelected(lang) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(text = label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                     }
                 }
             }

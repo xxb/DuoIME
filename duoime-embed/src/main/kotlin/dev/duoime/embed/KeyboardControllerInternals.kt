@@ -68,6 +68,8 @@ internal sealed interface NavCommand {
 
     data class SetNumberRow(val enabled: Boolean) : NavCommand
 
+    data class SetReverseFlick(val enabled: Boolean) : NavCommand
+
     data class SetIncognito(val enabled: Boolean) : NavCommand
 
     data object ToggleIncognito : NavCommand
@@ -364,6 +366,7 @@ internal fun mapKeyActionToNavCommand(action: KeyAction, prefs: KeyboardPrefs): 
 private fun mapPrefKeyActionToNavCommand(action: KeyAction, prefs: KeyboardPrefs): NavCommand? = when (action) {
     is KeyAction.ToggleIncognito -> NavCommand.ToggleIncognito
     is KeyAction.ToggleNumberRow -> NavCommand.SetNumberRow(!prefs.includeNumberRow)
+    is KeyAction.ToggleReverseFlick -> NavCommand.SetReverseFlick(!prefs.reverseFlickDirection)
     is KeyAction.SwitchVariant -> NavCommand.SetVariant(
         if (prefs.variant == ChineseVariant.TRADITIONAL) ChineseVariant.SIMPLIFIED else ChineseVariant.TRADITIONAL
     )
@@ -469,6 +472,7 @@ internal fun reduceNavTransitionCommand(
         NavTransitionOutcome(KeyboardNavReducer.toggleShift(prefs, session), recordMemory = false)
     is NavCommand.SetVariant,
     is NavCommand.SetNumberRow,
+    is NavCommand.SetReverseFlick,
     is NavCommand.SetIncognito,
     is NavCommand.ToggleIncognito -> null
 }

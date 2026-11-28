@@ -171,7 +171,9 @@ private data class ToolbarIconDescriptions(
     val dismiss: String,
     val numberRow: String,
     val height: String,
-    val switchIme: String
+    val switchIme: String,
+    val variantSimp: String,
+    val variantTrad: String
 )
 
 /**
@@ -199,7 +201,9 @@ fun DuoToolbar(
         dismiss = stringResource(R.string.duo_toolbar_dismiss),
         numberRow = stringResource(R.string.duo_toolbar_number_row),
         height = stringResource(R.string.duo_toolbar_height),
-        switchIme = stringResource(R.string.duo_toolbar_switch_ime)
+        switchIme = stringResource(R.string.duo_toolbar_switch_ime),
+        variantSimp = stringResource(R.string.duo_toolbar_variant_simp),
+        variantTrad = stringResource(R.string.duo_toolbar_variant_trad)
     )
     val issueTag = state.engineIssueTag
     val showUnifiedLangChip = !state.drawerOpen && state.langKeyPlacement == LangKeyPlacement.TOOLBAR
@@ -336,7 +340,11 @@ private fun LazyListScope.toolbarPinItems(
                 }
             }
             QuickPin.VARIANT -> item(key = "pin_variant") {
-                val label = if (state.variant == ChineseVariant.TRADITIONAL) "繁" else "简"
+                val label = if (state.variant == ChineseVariant.TRADITIONAL) {
+                    descriptions.variantTrad
+                } else {
+                    descriptions.variantSimp
+                }
                 ToolbarChip(
                     label = label,
                     selected = state.variant == ChineseVariant.TRADITIONAL,
@@ -489,6 +497,7 @@ private fun EngineIssueChip(tag: String, colors: DuoColorTokens, onDismiss: () -
         fontSize = fontSizeSp.sp,
         fontWeight = FontWeight.SemiBold
     )
+    val dismissDesc = stringResource(R.string.duo_toolbar_dismiss_engine_warning, tag)
     val indication = if (LocalDuoThemePreset.current == DuoThemePreset.EINK) null else LocalIndication.current
     Row(
         modifier = Modifier
@@ -498,7 +507,7 @@ private fun EngineIssueChip(tag: String, colors: DuoColorTokens, onDismiss: () -
             .widthIn(max = 148.dp)
             .semantics {
                 role = Role.Button
-                contentDescription = "Dismiss engine warning: $tag"
+                contentDescription = dismissDesc
             }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },

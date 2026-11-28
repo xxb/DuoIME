@@ -194,6 +194,8 @@ class KeyboardController(
 
     fun setIncludeNumberRow(enabled: Boolean) = sendNav(NavCommand.SetNumberRow(enabled))
 
+    fun setReverseFlickDirection(enabled: Boolean) = sendNav(NavCommand.SetReverseFlick(enabled))
+
     fun setIncognito(enabled: Boolean) = sendNav(NavCommand.SetIncognito(enabled))
 
     fun toggleIncognito() = sendNav(NavCommand.ToggleIncognito)
@@ -549,6 +551,7 @@ class KeyboardController(
                 engine.setOption(EngineOptions.TRADITIONALIZATION, command.variant == ChineseVariant.TRADITIONAL)
             }
             is NavCommand.SetNumberRow -> prefs = prefs.copy(includeNumberRow = command.enabled)
+            is NavCommand.SetReverseFlick -> prefs = prefs.copy(reverseFlickDirection = command.enabled)
             is NavCommand.SetIncognito -> applyIncognitoUpdate(
                 engine,
                 KeyboardNavReducer.setIncognito(prefs, session, effectiveConstraints(), command.enabled)

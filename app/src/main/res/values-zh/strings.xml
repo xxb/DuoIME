@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DuoIME</string>
+    <string name="ime_name">DuoIME</string>
+    <string name="subtype_pinyin">中文 / 英文 (DuoIME)</string>
+
+    <string name="app_subtitle">离线双屏 Compose 输入法 • 引擎：%1$s</string>
+
+    <string name="card_language_title">应用语言</string>
+    <string name="app_lang_system">跟随系统</string>
+    <string name="app_lang_zh_cn">简体中文</string>
+    <string name="app_lang_zh_tw">繁體中文</string>
+    <string name="app_lang_en">English</string>
+
+    <string name="pin_banner_text">系统“固定输入法到副屏”已开启 — 点击打开 DuoIME 设置以启用智能双屏换屏</string>
+
+    <string name="card_setup_title">1. 启用 DuoIME</string>
+    <string name="status_ime_enabled">已启用</string>
+    <string name="status_ime_disabled">尚未启用</string>
+    <string name="status_ime_selected">当前默认输入法</string>
+    <string name="status_ime_unselected">未设为当前输入法</string>
+    <string name="status_ime_summary">系统输入法：%1$s • %2$s</string>
+    <string name="btn_enable_ime">启用输入法</string>
+    <string name="btn_select_ime">切换输入法</string>
+
+    <string name="card_overlay_title">2. 对屏悬浮窗权限</string>
+    <string name="status_overlay_api_unsupported">需要 Android 11 (API 30+) — 当前使用同屏模式</string>
+    <string name="status_overlay_granted">已授权 — 支持对屏悬浮键盘</string>
+    <string name="status_overlay_denied">未授权 — 当前自动回退为同屏模式</string>
+    <string name="status_overlay_summary">显示在其他应用上层：%1$s</string>
+    <string name="btn_grant_overlay">授予悬浮窗权限</string>
+
+    <string name="card_pin_title">3. 系统“固定副屏输入法”检测</string>
+    <string name="status_pin_active">已开启 (ime_fixed=1) — 系统正将键盘锁定在单屏</string>
+    <string name="status_pin_off">已关闭 (ime_fixed=0) — DuoIME 可自由控制双屏显示</string>
+    <string name="status_pin_unknown">当前系统无法读取 — 若系统锁定副屏请手动打开下方开关</string>
+    <string name="status_pin_summary">当前检测状态：%1$s</string>
+    <string name="pin_instructions">在 Retroid Pocket Duo 上，请前往掌机/双屏设置 → 键盘，关闭“固定输入法到副屏”开关，以解锁一键换屏与自由高度调节。</string>
+    <string name="toggle_manual_pin">系统锁定输入法位置（手动回退）</string>
+    <string name="status_pin_manual_overridden">当前以系统检测结果为准；下方手动开关目前不生效，仅保留以便手动关闭。</string>
+
+    <string name="card_calibration_title">4. 双屏配对校准</string>
+    <string name="status_paired_peer">已配对内置副屏：Display #%1$d</string>
+    <string name="status_unpaired_peer">自动识别内置副屏（尚未校准）</string>
+    <string name="display_state_on">亮屏</string>
+    <string name="display_state_off">息屏</string>
+    <string name="display_kind_built_in">内置屏</string>
+    <string name="display_kind_external">外接屏</string>
+    <string name="display_kind_virtual">虚拟屏</string>
+    <string name="display_kind_presentation_only">演示屏</string>
+    <string name="display_list_item">• Display #%1$d：%2$d×%3$d [%4$s, %5$s]</string>
+    <string name="btn_pair_display">配对 Display #%1$d</string>
+    <string name="btn_no_peer_found">未检测到可用副屏</string>
+    <string name="btn_clear_pairing">清除配对</string>
+
+    <string name="card_scratchpad_title">5. 输入测试框</string>
+    <string name="scratchpad_label">点击此处测试双屏悬浮、一键换屏、26键、九键、英文</string>
+
+    <string name="card_engine_title">6. 输入引擎</string>
+    <string name="engine_backend_rime">Rime</string>
+    <string name="engine_backend_lite">Lite</string>
+    <string name="engine_status_rime_versioned">Rime (librime %1$s)</string>
+    <string name="engine_status_lite_fallback">Lite（已自动回退）</string>
+    <string name="engine_status_passthrough">直通英文（回退）</string>
+    <string name="engine_status_starting">启动中…</string>
+    <string name="engine_status_configured_rime">Rime（打开键盘时启动）</string>
+    <string name="engine_status_configured_lite">Lite（打开键盘时启动）</string>
+    <string name="engine_active_summary">当前引擎状态：%1$s</string>
+    <string name="engine_fallback_warning">当前设备未能启动 Rime（可能缺少本地原生库或部署失败），DuoIME 已自动回退以保证正常打字。</string>
+    <string name="engine_description">Rime 完全离线运行，内置 26 键拼音、九宫格拼音和小鹤双拼方案，支持 OpenCC 简繁切换、无痕模式，以及通过系统文件选择器离线导入自定义 Rime 方案。</string>
+    <string name="rime_schemas_title">Rime 方案与配置管理</string>
+    <string name="rime_schemas_empty">正在加载 Rime 方案…</string>
+    <string name="rime_schema_tag_builtin">内置</string>
+    <string name="rime_schema_tag_custom">自定义</string>
+    <string name="rime_schema_item_label">%1$s（%2$s）</string>
+    <string name="rime_btn_import_zip">导入 .zip</string>
+    <string name="rime_btn_import_folder">导入文件夹</string>
+    <string name="rime_btn_deploy">重新部署</string>
+    <string name="rime_btn_reset">重置方案</string>
+    <string name="btn_cancel">取消</string>
+    <string name="rime_busy_importing">正在导入并部署 Rime 配置…</string>
+    <string name="rime_busy_deploying">正在重新部署 Rime 配置…</string>
+    <string name="rime_busy_resetting">正在重置为内置 Rime 方案…</string>
+    <string name="rime_feedback_imported">已成功导入 %1$d 个自定义方案（共 %2$d 个文件）并完成部署。</string>
+    <string name="rime_feedback_deployed">Rime 配置重新部署成功。</string>
+    <string name="rime_feedback_reset">已恢复 DuoIME 内置初始方案。</string>
+    <string name="rime_feedback_failed">Rime 操作失败：%1$s</string>
+    <string name="rime_feedback_failed_rolled_back">Rime 操作失败（%1$s），已自动回滚到原有配置。</string>
+    <string name="rime_license_dialog_title">第三方 Rime 方案说明</string>
+    <string name="rime_license_dialog_body">DuoIME 仅内置宽松许可（BSD/MIT/Apache/BSL）组件。您自行导入的第三方 Rime 方案包（如 GPL/LGPL 社区方案）可能包含词库与 Lua 脚本（librime-lua），这些脚本仅在本机应用私有沙箱内离线运行，全程零网络/存储权限且禁用云备份。请仅从可信来源导入 Rime 方案包。</string>
+    <string name="rime_license_dialog_confirm">选择文件</string>
+    <string name="rime_reset_dialog_title">重置 Rime 配置？</string>
+    <string name="rime_reset_dialog_body">此操作将清除 DuoIME 私有目录中导入的自定义 Rime 方案与配置，并恢复内置初始方案。</string>
+    <string name="rime_err_empty_archive">未找到可导入的文件</string>
+    <string name="rime_err_no_yaml">未检测到 Rime .yaml 配置文件</string>
+    <string name="rime_err_too_many_files">文件数量超过上限（2,000 个）</string>
+    <string name="rime_err_file_too_large">单个文件超过 64 MiB 上限</string>
+    <string name="rime_err_total_too_large">导入总大小超过 200 MiB 上限</string>
+    <string name="rime_err_unsafe_path">存在不安全的路径或过深目录嵌套</string>
+    <string name="rime_err_forbidden_type">包含不支持的可执行或二进制文件类型</string>
+    <string name="rime_err_invalid_yaml">YAML 配置语法无效</string>
+    <string name="rime_err_io">读取所选文件失败</string>
+    <string name="rime_err_deploy_failed">Rime 部署编译失败</string>
+    <string name="rime_err_missing_schema">导入的方案未能成功编译生效</string>
+
+    <string name="card_prefs_title">7. 键盘偏好设置</string>
+    <string name="pref_theme_label">键盘主题</string>
+    <string name="theme_preset_dark">深色</string>
+    <string name="theme_preset_light">浅色</string>
+    <string name="theme_preset_eink">墨水屏</string>
+    <string name="pref_number_row">显示顶部数字行（26键）</string>
+    <string name="pref_reverse_flick">反转按键上下滑（下滑符号 / 上滑大小写）</string>
+    <string name="pref_always_incognito">始终无痕模式（禁用词频学习）</string>
+    <string name="pref_clipboard_enabled">剪贴板历史记录</string>
+    <string name="pref_clipboard_summary">本机离线保存：%1$d 条（%2$d 条置顶）</string>
+    <string name="btn_clear_clipboard">清空全部</string>
+    <string name="pref_same_screen">键盘保持同屏显示</string>
+    <string name="pref_height_label">键盘高度：%1$d%%</string>
+    <string name="height_preset_compact">矮</string>
+    <string name="height_preset_standard">中</string>
+    <string name="height_preset_tall">高</string>
+    <string name="pref_height_range_subtitle">同屏约 %1$d–%2$d%% · 对屏 %3$d–%4$d%%</string>
+
+    <string name="card_feedback_title">8. 按键音效与触感反馈</string>
+    <string name="pref_haptic_enabled">按键振动反馈</string>
+    <string name="pref_haptic_strength_label">振动强度：%1$d / 5</string>
+    <string name="pref_sound_enabled">按键音效</string>
+    <string name="pref_sound_follow_ringer">跟随系统静音/振动模式</string>
+    <string name="pref_sound_follow_ringer_desc">关闭时走媒体音量通道（掌机/平板静音时仍可发声）；开启后在系统静音或振动模式下自动静音。</string>
+    <string name="pref_sound_ringer_muted_warning">当前设备处于静音或振动模式，开启此项时按键音效已静音。</string>
+    <string name="pref_sound_volume_label">音效音量：%1$d%%</string>
+    <string name="pref_sound_style_label">音效风格</string>
+    <string name="btn_preview_sound">试听当前音效</string>
+    <string name="sound_style_mechanical">经典机械轴</string>
+    <string name="sound_style_arcade_combo">街机连击</string>
+    <string name="sound_style_retro_8bit">8-Bit 复古</string>
+    <string name="sound_style_scifi_synth">科幻合成</string>
+    <string name="sound_style_grand_piano">三角钢琴</string>
+    <string name="sound_style_guzheng">国风古筝</string>
+    <string name="sound_style_kalimba">八音盒·拇指琴</string>
+    <string name="sound_style_marimba">马林巴·空灵鼓</string>
+    <string name="sound_style_jazz_rhodes">爵士电钢</string>
+    <string name="sound_style_harp_nylon">竖琴·古典吉他</string>
+    <string name="sound_style_bronze_chime">编钟·玉磬</string>
+    <string name="sound_style_drum_kit">原声架子鼓</string>
+    <string name="sound_style_band_ensemble">乐队混搭</string>
+
+    <string name="card_overrides_title">9. 单应用强制同屏列表</string>
+    <string name="overrides_description">为指定包名强制使用同屏模式（例如禁止悬浮窗的银行/支付应用）。</string>
+    <string name="overrides_package_hint">com.example.app</string>
+    <string name="btn_add_package">添加</string>
+    <string name="overrides_empty">暂无强制同屏应用。</string>
+
+    <string name="card_privacy_title">隐私与开源许可</string>
+    <string name="privacy_summary">零网络权限、禁用云备份 (allowBackup=false)，密码输入框自动回退至同屏英文并关闭词频学习。</string>
+    <string name="license_summary">采用 BSD-3-Clause 开源协议，完整保留内置 :engine-lite 与 :engine-rime 组件的 MIT / Apache-2.0 / BSL-1.0 / BSD-2-Clause 开源声明。</string>
+</resources>

@@ -73,6 +73,7 @@ import dev.duoime.app.dualscreen.SystemImePinDetector
 import dev.duoime.app.settings.DuoImePreferences
 import dev.duoime.app.settings.DuoImeSettings
 import dev.duoime.app.settings.LiveSettingsPlacementAction
+import dev.duoime.app.settings.ProvideLocalizedContext
 import dev.duoime.app.settings.RimeWorkspaceCoordinator
 import dev.duoime.app.settings.resolveLiveSettingsAction
 import dev.duoime.core.engine.InputSink
@@ -237,6 +238,7 @@ class DuoImeService : InputMethodService() {
                 controller = controller,
                 inputSink = overlaySinkProxy,
                 initialHostChrome = buildHostChrome(initialPeerEligible),
+                initialAppLanguage = initialSettings.appLanguage,
                 onOverlayHiddenByHost = { sessionController.onOverlayHiddenByHost() }
             ).also { overlayHost = it }.let { host ->
                 createOverlaySurfaceAdapter(host) { id -> displayManager?.getDisplay(id) }
@@ -329,38 +331,16 @@ class DuoImeService : InputMethodService() {
             density = physicalDensity
         )
         val heightDp = with(systemDensity) { heightPx.toDp() }
-        val bgColor = settings.themePreset.toColorTokens().keyboardBackground
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(bgColor)
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout))
-        ) {
-            if (decision.warnSystemImePin) {
-                SystemImePinBanner(
-                    themePreset = settings.themePreset,
-                    onClick = { openSettingsActivity() }
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(heightDp)
-            ) {
-                CompositionLocalProvider(
-                    LocalDensity provides Density(density = physicalDensity, fontScale = 1f)
-                ) {
-                    DuoImeKeyboard(
-                        controller = controller,
-                        sink = inlineSinkProxy,
-                        chromePolicy = ChromePolicy.APP_DEFAULT.copy(themePreset = settings.themePreset),
-                        hostChrome = buildHostChrome(hasEligiblePeerDisplay),
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-            }
-        }
+        InlineImeSurfaceBody(
+            settings = settings,
+            warnSystemImePin = decision.warnSystemImePin,
+            heightDp = heightDp,
+            physicalDensity = physicalDensity,
+            controller = controller,
+            sink = inlineSinkProxy,
+            hostChrome = buildHostChrome(hasEligiblePeerDisplay),
+            onOpenSettings = ::openSettingsActivity
+        )
     }
 
     override fun onComputeInsets(outInsets: Insets) {
@@ -701,40 +681,14 @@ class DuoImeService : InputMethodService() {
     private fun refreshSettings() {
         val previous = settingsFlow.value
         val latest = preferences.load()
-        settingsFlow.value = latest
-        cachedFeedbackOptions = latest.toFeedbackOptions()
-        val latestPrefs = latest.toKeyboardPrefs()
-        if (latestPrefs != previous.toKeyboardPrefs()) {
-            controller.updatePrefs(latestPrefs)
-        }
-        if (kotlin.math.abs(latest.heightFraction - previous.heightFraction) >= 0.0001f) {
-            controller.updateHeightFraction(latest.heightFraction)
-        }
-        if (latest.engineBackend != previous.engineBackend) {
-            reloadEngineBackend(latest)
-        } else if (latest.customRimeSchemaId != previous.customRimeSchemaId) {
-            controller.updateSchemaMappings(resolveModeSchemaIds(latest))
-        }
+        syncSettingsIntoRuntime(previous, latest)
     }
 
     private fun applyLiveSettings(updated: DuoImeSettings) {
         if (isServiceDestroyed) return
         val previous = settingsFlow.value
         if (updated == previous) return
-        settingsFlow.value = updated
-        cachedFeedbackOptions = updated.toFeedbackOptions()
-        val updatedPrefs = updated.toKeyboardPrefs()
-        if (updatedPrefs != previous.toKeyboardPrefs()) {
-            controller.updatePrefs(updatedPrefs)
-        }
-        if (kotlin.math.abs(updated.heightFraction - previous.heightFraction) >= 0.0001f) {
-            controller.updateHeightFraction(updated.heightFraction)
-        }
-        if (updated.engineBackend != previous.engineBackend) {
-            reloadEngineBackend(updated)
-        } else if (updated.customRimeSchemaId != previous.customRimeSchemaId) {
-            controller.updateSchemaMappings(resolveModeSchemaIds(updated))
-        }
+        syncSettingsIntoRuntime(previous, updated)
         if (!sessionController.isInputViewActive) return
 
         when (resolveLiveSettingsAction(previous, updated)) {
@@ -743,6 +697,26 @@ class DuoImeService : InputMethodService() {
             LiveSettingsPlacementAction.RELEVANT_ENVIRONMENT_CHANGED ->
                 sessionController.onRelevantEnvironmentChanged()
             LiveSettingsPlacementAction.NONE -> Unit
+        }
+    }
+
+    private fun syncSettingsIntoRuntime(previous: DuoImeSettings, updated: DuoImeSettings) {
+        settingsFlow.value = updated
+        cachedFeedbackOptions = updated.toFeedbackOptions()
+        val updatedPrefs = updated.toKeyboardPrefs()
+        if (updatedPrefs != previous.toKeyboardPrefs()) {
+            controller.updatePrefs(updatedPrefs)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && updated.appLanguage != previous.appLanguage) {
+            overlayHost?.updateAppLanguage(updated.appLanguage)
+        }
+        if (kotlin.math.abs(updated.heightFraction - previous.heightFraction) >= 0.0001f) {
+            controller.updateHeightFraction(updated.heightFraction)
+        }
+        if (updated.engineBackend != previous.engineBackend) {
+            reloadEngineBackend(updated)
+        } else if (updated.customRimeSchemaId != previous.customRimeSchemaId) {
+            controller.updateSchemaMappings(resolveModeSchemaIds(updated))
         }
     }
 
@@ -878,6 +852,53 @@ internal fun resolveHardwareCandidatePageDirection(
         KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_PAGE_UP -> if (hasPrevPage) false else null
         KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_PAGE_DOWN -> if (hasNextPage) true else null
         else -> null
+    }
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun InlineImeSurfaceBody(
+    settings: DuoImeSettings,
+    warnSystemImePin: Boolean,
+    heightDp: androidx.compose.ui.unit.Dp,
+    physicalDensity: Float,
+    controller: KeyboardController,
+    sink: InputSink,
+    hostChrome: HostChrome,
+    onOpenSettings: () -> Unit
+) {
+    val bgColor = settings.themePreset.toColorTokens().keyboardBackground
+    ProvideLocalizedContext(settings.appLanguage) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(bgColor)
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout))
+        ) {
+            if (warnSystemImePin) {
+                SystemImePinBanner(
+                    themePreset = settings.themePreset,
+                    onClick = onOpenSettings
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(heightDp)
+            ) {
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = physicalDensity, fontScale = 1f)
+                ) {
+                    DuoImeKeyboard(
+                        controller = controller,
+                        sink = sink,
+                        chromePolicy = ChromePolicy.APP_DEFAULT.copy(themePreset = settings.themePreset),
+                        hostChrome = hostChrome,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+        }
     }
 }
 

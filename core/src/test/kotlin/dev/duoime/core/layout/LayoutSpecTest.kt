@@ -104,6 +104,18 @@ class LayoutSpecTest {
         assertEquals("1", withNumbersShiftedEn.rows[0].keys[0].label)
         assertEquals("Q", withNumbersShiftedEn.rows[1].keys[0].label)
         assertEquals(KeyAction.Text("Q"), withNumbersShiftedEn.rows[1].keys[0].action)
+        assertNull(withNumbersShiftedEn.rows[1].keys[0].secondaryLabel)
+        assertEquals("q", withNumbersShiftedEn.rows[1].keys[0].tertiaryLabel)
+        assertEquals(KeyAction.Text("q"), withNumbersShiftedEn.rows[1].keys[0].resolveTertiaryAction())
+
+        // Unshifted letter keys expose alternate-case tertiary action; disabled keys resolve null
+        val unshiftedQ = base.rows[0].keys[0]
+        assertEquals("1", unshiftedQ.secondaryLabel)
+        assertEquals("Q", unshiftedQ.tertiaryLabel)
+        assertEquals(KeyAction.Text("Q"), unshiftedQ.resolveTertiaryAction())
+        val disabledQ = unshiftedQ.copy(enabled = false)
+        assertNull(disabledQ.resolveSecondaryAction())
+        assertNull(disabledQ.resolveTertiaryAction())
     }
 
     @Test

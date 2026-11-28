@@ -21,6 +21,8 @@ data class KeySpec(
     val secondaryLabel: String? = null,
     val action: KeyAction,
     val secondaryAction: KeyAction? = null,
+    val tertiaryLabel: String? = null,
+    val tertiaryAction: KeyAction? = null,
     val weight: Float = 1f,
     val zone: FeedbackZone = FeedbackZone.LETTER,
     val repeatable: Boolean = false,
@@ -31,12 +33,22 @@ data class KeySpec(
     val allowLongPress: Boolean = true
 ) {
     /**
-     * Resolves the action triggered by a long-press on this key, or `null` if long-press is
-     * disabled ([allowLongPress] == `false`) or no secondary symbol/action is configured.
+     * Resolves the action triggered by a long-press or upward flick on this key, or `null` if
+     * disabled ([enabled] == `false`), long-press/secondary is disabled
+     * ([allowLongPress] == `false`), or no secondary symbol/action is configured.
      */
     fun resolveSecondaryAction(): KeyAction? {
-        if (!allowLongPress) return null
+        if (!enabled || !allowLongPress) return null
         return secondaryAction ?: secondaryLabel?.let { KeyAction.Text(it) }
+    }
+
+    /**
+     * Resolves the action triggered by a downward (or reversed upward) flick on this key, or
+     * `null` if disabled ([enabled] == `false`) or no tertiary symbol/action is configured.
+     */
+    fun resolveTertiaryAction(): KeyAction? {
+        if (!enabled) return null
+        return tertiaryAction ?: tertiaryLabel?.let { KeyAction.Text(it) }
     }
 }
 
@@ -559,6 +571,7 @@ object BuiltInLayouts {
         secondaryLabel: String? = null
     ): KeySpec {
         val displayChar = if (shifted) baseChar.uppercaseChar() else baseChar
+        val altChar = if (shifted) baseChar.lowercaseChar() else baseChar.uppercaseChar()
         val action = if (englishMode) {
             KeyAction.Text(displayChar.toString())
         } else {
@@ -569,6 +582,8 @@ object BuiltInLayouts {
             label = displayChar.toString(),
             secondaryLabel = secondaryLabel,
             action = action,
+            tertiaryLabel = altChar.toString(),
+            tertiaryAction = KeyAction.Text(altChar.toString()),
             zone = FeedbackZone.LETTER
         )
     }

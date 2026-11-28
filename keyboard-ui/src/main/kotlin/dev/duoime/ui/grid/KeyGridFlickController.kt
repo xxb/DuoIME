@@ -1,0 +1,276 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 DuoIME Contributors
+package dev.duoime.ui.grid
+
+import androidx.compose.runtime.Immutable
+import dev.duoime.core.layout.KeySpec
+import dev.duoime.core.model.KeyAction
+import kotlin.math.abs
+
+/**
+ * Physical vertical flick direction detected relative to a pointer's `DOWN` origin.
+ */
+enum class KeyFlickDirection {
+    NONE,
+    UP,
+    DOWN
+}
+
+/**
+ * Semantic popup layer shown above an origin key during long-press or bidirectional vertical flick.
+ */
+enum class KeyPopupVariant {
+    SECONDARY,
+    TERTIARY
+}
+
+/**
+ * Live preview popup state rendered above [keyIndex] without allocating in `DrawScope`.
+ */
+@Immutable
+data class KeyFlickPopupState(
+    val keyIndex: Int,
+    val variant: KeyPopupVariant,
+    val label: String
+)
+
+/**
+ * Immutable context passed into [KeyGridFlickController.onPointerMove].
+ */
+data class KeyFlickContext(
+    val hitMap: KeyGridHitMap,
+    val density: Float,
+    val reverseFlickDirection: Boolean = false
+)
+
+/**
+ * Side-effect summary returned from [KeyGridFlickController.onPointerMove].
+ */
+data class KeyFlickMoveResult(
+    val cancelHold: Boolean = false,
+    val newlyAborted: Boolean = false,
+    val visualChanged: Boolean = false
+)
+
+/**
+ * Release outcome resolved by [KeyGridFlickController.onPointerUp].
+ */
+sealed interface KeyFlickUpOutcome {
+    data object NotTracked : KeyFlickUpOutcome
+
+    data object Aborted : KeyFlickUpOutcome
+
+    data class Armed(val originIdx: Int, val action: KeyAction) : KeyFlickUpOutcome
+
+    data class PrimaryOrHold(val originIdx: Int) : KeyFlickUpOutcome
+}
+
+/**
+ * Pure-JVM origin-key-locked bidirectional flick & sideways-abort controller for [KeyGrid]:
+ * - Locks every `pointerId` strictly to its `DOWN` key (`originIdx`), preventing neighbor-key
+ *   retargeting during vertical flicks or slight thumb drift.
+ * - Detects vertical-dominant flicks (`abs(dy) >= thresholdPx && abs(dy) > abs(dx) * 1.15f`)
+ *   against `thresholdPx = (keyHeight * 0.45f).coerceIn(12.dp, 22.dp)`, mapping logical UP to
+ *   [KeySpec.resolveSecondaryAction] and logical DOWN to [KeySpec.resolveTertiaryAction] (swapped
+ *   when [KeyFlickContext.reverseFlickDirection] is `true`).
+ * - Disarms cleanly when the thumb slides back inside `thresholdPx` so release emits the primary key.
+ * - Aborts cleanly on far sideways slide (`!repeatable && armed == NONE && abs(dx) > keyWidth * 1.25f`)
+ *   so the caller immediately clears the pressed highlight and hold timer without firing any neighbor key.
+ */
+class KeyGridFlickController {
+    private class PointerFlickState(
+        val originIdx: Int,
+        val downX: Float,
+        val downY: Float
+    ) {
+        var armedDirection: KeyFlickDirection = KeyFlickDirection.NONE
+        var armedVariant: KeyPopupVariant? = null
+        var armedAction: KeyAction? = null
+        var armedLabel: String? = null
+        var aborted: Boolean = false
+    }
+
+    private val pointers = LinkedHashMap<Long, PointerFlickState>(4)
+
+    val activePointerCount: Int get() = pointers.size
+
+    var activePopup: KeyFlickPopupState? = null
+        private set
+
+    fun onPointerDown(pointerId: Long, originIdx: Int, x: Float, y: Float) {
+        if (originIdx < 0) return
+        pointers[pointerId] = PointerFlickState(originIdx = originIdx, downX = x, downY = y)
+    }
+
+    fun onPointerMove(
+        pointerId: Long,
+        x: Float,
+        y: Float,
+        ctx: KeyFlickContext,
+        resolvePopupLabel: (KeySpec, KeyPopupVariant) -> String? = ::defaultFlickPopupLabel
+    ): KeyFlickMoveResult {
+        val state = pointers[pointerId] ?: return KeyFlickMoveResult()
+        if (state.aborted || state.originIdx !in ctx.hitMap.keys.indices) {
+            return KeyFlickMoveResult()
+        }
+        val originKey = ctx.hitMap.keys[state.originIdx]
+        if (!originKey.enabled || originKey.repeatable) {
+            return KeyFlickMoveResult()
+        }
+        if (!x.isFinite() || !y.isFinite()) {
+            return KeyFlickMoveResult()
+        }
+
+        val keyWidth = (ctx.hitMap.right(state.originIdx) - ctx.hitMap.left(state.originIdx)).coerceAtLeast(1f)
+        val keyHeight = (ctx.hitMap.bottom(state.originIdx) - ctx.hitMap.top(state.originIdx)).coerceAtLeast(1f)
+        val dx = x - state.downX
+        val dy = y - state.downY
+        val absDx = abs(dx)
+        val absDy = abs(dy)
+        val thresholdPx = computeFlickThresholdPx(keyHeight, ctx.density)
+
+        if (absDy >= thresholdPx && absDy > absDx * VERTICAL_DOMINANCE_RATIO) {
+            return handleVerticalFlick(
+                state = state,
+                originKey = originKey,
+                dy = dy,
+                reverseFlickDirection = ctx.reverseFlickDirection,
+                resolvePopupLabel = resolvePopupLabel
+            )
+        }
+
+        val disarmed = if (absDy < thresholdPx) disarm(state) else false
+        if (state.armedDirection == KeyFlickDirection.NONE && absDx > keyWidth * SIDEWAYS_ABORT_WIDTH_RATIO) {
+            state.aborted = true
+            refreshActivePopup()
+            return KeyFlickMoveResult(cancelHold = true, newlyAborted = true, visualChanged = true)
+        }
+        if (disarmed) {
+            refreshActivePopup()
+        }
+        return KeyFlickMoveResult(visualChanged = disarmed)
+    }
+
+    fun onPointerUp(pointerId: Long): KeyFlickUpOutcome {
+        val state = pointers.remove(pointerId) ?: return KeyFlickUpOutcome.NotTracked
+        val outcome = when {
+            state.armedDirection != KeyFlickDirection.NONE && state.armedAction != null ->
+                KeyFlickUpOutcome.Armed(state.originIdx, state.armedAction!!)
+            state.aborted -> KeyFlickUpOutcome.Aborted
+            else -> KeyFlickUpOutcome.PrimaryOrHold(state.originIdx)
+        }
+        refreshActivePopup()
+        return outcome
+    }
+
+    fun onPointerCancel(pointerId: Long): Boolean {
+        val removed = pointers.remove(pointerId) != null
+        val prevPopup = activePopup
+        refreshActivePopup()
+        return removed || prevPopup != activePopup
+    }
+
+    fun cancelAll() {
+        pointers.clear()
+        activePopup = null
+    }
+
+    fun armedDirectionFor(pointerId: Long): KeyFlickDirection =
+        pointers[pointerId]?.armedDirection ?: KeyFlickDirection.NONE
+
+    fun isPointerAborted(pointerId: Long): Boolean = pointers[pointerId]?.aborted == true
+
+    private fun handleVerticalFlick(
+        state: PointerFlickState,
+        originKey: KeySpec,
+        dy: Float,
+        reverseFlickDirection: Boolean,
+        resolvePopupLabel: (KeySpec, KeyPopupVariant) -> String?
+    ): KeyFlickMoveResult {
+        val rawDir = if (dy < 0f) KeyFlickDirection.UP else KeyFlickDirection.DOWN
+        val logicalDir = resolveLogicalFlickDirection(rawDir, reverseFlickDirection)
+        val variant = if (logicalDir == KeyFlickDirection.UP) KeyPopupVariant.SECONDARY else KeyPopupVariant.TERTIARY
+        val action = when (variant) {
+            KeyPopupVariant.SECONDARY -> originKey.resolveSecondaryAction()
+            KeyPopupVariant.TERTIARY -> originKey.resolveTertiaryAction()
+        }
+        if (action == null) {
+            val disarmed = disarm(state)
+            if (disarmed) refreshActivePopup()
+            return KeyFlickMoveResult(cancelHold = true, newlyAborted = false, visualChanged = disarmed)
+        }
+
+        val label = resolvePopupLabel(originKey, variant)
+        val changed = state.armedDirection != rawDir ||
+            state.armedVariant != variant ||
+            state.armedAction != action ||
+            state.armedLabel != label
+        state.armedDirection = rawDir
+        state.armedVariant = variant
+        state.armedAction = action
+        state.armedLabel = label
+        val prevPopup = activePopup
+        activePopup = label?.let { KeyFlickPopupState(state.originIdx, variant, it) } ?: findLatestPopup()
+        return KeyFlickMoveResult(
+            cancelHold = true,
+            newlyAborted = false,
+            visualChanged = changed || prevPopup != activePopup
+        )
+    }
+
+    private fun disarm(state: PointerFlickState): Boolean {
+        if (state.armedDirection == KeyFlickDirection.NONE) return false
+        state.armedDirection = KeyFlickDirection.NONE
+        state.armedVariant = null
+        state.armedAction = null
+        state.armedLabel = null
+        return true
+    }
+
+    private fun refreshActivePopup() {
+        activePopup = findLatestPopup()
+    }
+
+    private fun findLatestPopup(): KeyFlickPopupState? {
+        var latest: KeyFlickPopupState? = null
+        for (entry in pointers.values) {
+            val variant = entry.armedVariant
+            val label = entry.armedLabel
+            if (!entry.aborted && entry.armedDirection != KeyFlickDirection.NONE && variant != null && label != null) {
+                latest = KeyFlickPopupState(entry.originIdx, variant, label)
+            }
+        }
+        return latest
+    }
+
+    companion object {
+        const val MIN_FLICK_THRESHOLD_DP: Float = 12f
+        const val MAX_FLICK_THRESHOLD_DP: Float = 22f
+        const val KEY_HEIGHT_FLICK_RATIO: Float = 0.45f
+        const val VERTICAL_DOMINANCE_RATIO: Float = 1.15f
+        const val SIDEWAYS_ABORT_WIDTH_RATIO: Float = 1.25f
+
+        fun computeFlickThresholdPx(keyHeightPx: Float, density: Float): Float {
+            val safeDensity = density.coerceAtLeast(1f)
+            val minPx = MIN_FLICK_THRESHOLD_DP * safeDensity
+            val maxPx = MAX_FLICK_THRESHOLD_DP * safeDensity
+            val safeHeight = if (keyHeightPx.isFinite()) keyHeightPx.coerceAtLeast(1f) else minPx
+            return (safeHeight * KEY_HEIGHT_FLICK_RATIO).coerceIn(minPx, maxPx)
+        }
+
+        fun resolveLogicalFlickDirection(
+            rawDirection: KeyFlickDirection,
+            reverseFlickDirection: Boolean
+        ): KeyFlickDirection = when {
+            rawDirection == KeyFlickDirection.NONE -> KeyFlickDirection.NONE
+            !reverseFlickDirection -> rawDirection
+            rawDirection == KeyFlickDirection.UP -> KeyFlickDirection.DOWN
+            else -> KeyFlickDirection.UP
+        }
+    }
+}
+
+internal fun defaultFlickPopupLabel(key: KeySpec, variant: KeyPopupVariant): String? = when (variant) {
+    KeyPopupVariant.SECONDARY -> key.secondaryLabel
+    KeyPopupVariant.TERTIARY -> key.tertiaryLabel
+}

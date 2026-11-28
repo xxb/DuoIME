@@ -132,7 +132,8 @@ data class KeyboardPrefs(
     val chineseScheme: ChineseScheme = ChineseScheme.PINYIN_26,
     val variant: ChineseVariant = ChineseVariant.SIMPLIFIED,
     val includeNumberRow: Boolean = false,
-    val incognito: Boolean = false
+    val incognito: Boolean = false,
+    val reverseFlickDirection: Boolean = false
 )
 
 /**
@@ -185,7 +186,8 @@ data class DerivedKeyboardState(
     val candidatePaging: CandidatePaging?,
     val fieldKind: FieldKind,
     val effectiveIncognito: Boolean = false,
-    val canToggleIncognito: Boolean = true
+    val canToggleIncognito: Boolean = true,
+    val reverseFlickDirection: Boolean = false
 )
 
 /**
@@ -244,7 +246,8 @@ fun deriveKeyboardState(
         candidatePaging = constraints.candidatePagingOverride,
         fieldKind = constraints.kind,
         effectiveIncognito = prefs.incognito || constraints.noLearning,
-        canToggleIncognito = !constraints.noLearning
+        canToggleIncognito = !constraints.noLearning,
+        reverseFlickDirection = prefs.reverseFlickDirection
     )
 }
 

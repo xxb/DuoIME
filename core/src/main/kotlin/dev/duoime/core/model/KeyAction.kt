@@ -48,6 +48,8 @@ sealed interface KeyAction {
 
     data object ToggleNumberRow : KeyAction
 
+    data object ToggleReverseFlick : KeyAction
+
     data class SelectSymbolTab(val tab: SymbolTabId) : KeyAction
 
     data class CommitPanelSymbol(val text: String, val keepOpen: Boolean = false) : KeyAction

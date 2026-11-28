@@ -41,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -54,7 +55,9 @@ import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyboardPanel
 import dev.duoime.core.model.Language
 import dev.duoime.core.model.SymbolTabId
+import dev.duoime.ui.R
 import dev.duoime.ui.grid.KeyHoldController
+import dev.duoime.ui.i18n.symbolTabLabelRes
 import dev.duoime.ui.theme.DuoColorTokens
 import dev.duoime.ui.theme.DuoThemePreset
 import dev.duoime.ui.theme.LocalDuoColors
@@ -133,13 +136,14 @@ fun DuoSymbolPanel(
             verticalAlignment = Alignment.CenterVertically
         ) {
             items(items = tabs, key = { it.id.name }) { tab ->
+                val tabLabel = stringResource(symbolTabLabelRes(tab.id))
                 SymbolTabChip(
-                    label = tab.label,
+                    label = tabLabel,
                     selected = tab.id == state.activeTab,
                     colors = colors,
                     onClick = {
                         val action = KeyAction.SelectSymbolTab(tab.id)
-                        onKeyPressDown(FeedbackKey(action, tab.label, FeedbackZone.TOOLBAR))
+                        onKeyPressDown(FeedbackKey(action, tabLabel, FeedbackZone.TOOLBAR))
                         onAction(action)
                     }
                 )
@@ -257,6 +261,8 @@ private fun SymbolBottomActionBar(
 ) {
     val colors = LocalDuoColors.current
     val dimensions = LocalDuoDimensions.current
+    val backLabel = stringResource(R.string.duo_symbol_back)
+    val spaceLabel = stringResource(R.string.duo_symbol_space)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -265,12 +271,12 @@ private fun SymbolBottomActionBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         SymbolActionButton(
-            label = "返回",
+            label = backLabel,
             highlighted = false,
             colors = colors,
             modifier = Modifier.weight(1.2f),
             onClick = {
-                onKeyPressDown(FeedbackKey(KeyAction.ClosePanel, "返回", FeedbackZone.ACTION))
+                onKeyPressDown(FeedbackKey(KeyAction.ClosePanel, backLabel, FeedbackZone.ACTION))
                 onAction(KeyAction.ClosePanel)
             }
         )
@@ -296,12 +302,12 @@ private fun SymbolBottomActionBar(
             }
         )
         SymbolActionButton(
-            label = "空格",
+            label = spaceLabel,
             highlighted = false,
             colors = colors,
             modifier = Modifier.weight(1.8f),
             onClick = {
-                onKeyPressDown(FeedbackKey(KeyAction.Space, "空格", FeedbackZone.SPACE))
+                onKeyPressDown(FeedbackKey(KeyAction.Space, spaceLabel, FeedbackZone.SPACE))
                 onAction(KeyAction.Space)
             }
         )

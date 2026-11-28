@@ -80,6 +80,7 @@ data class DuoKeyboardSurfaceState(
     val fieldKind: FieldKind = FieldKind.TEXT,
     val drawerOpen: Boolean = false,
     val includeNumberRow: Boolean = false,
+    val reverseFlickDirection: Boolean = false,
     val canSwapScreen: Boolean = true,
     val canSwitchIme: Boolean = true,
     val showDismiss: Boolean = true,
@@ -192,7 +193,8 @@ fun DuoKeyboardSurfaceState.toQuickDrawerState(): DuoQuickDrawerState = DuoQuick
     effectiveLanguage = effectiveLanguage,
     langKeyPlacement = langKeyPlacement,
     toolbarPins = toolbarPins,
-    toolbarMode = toolbarMode
+    toolbarMode = toolbarMode,
+    reverseFlickDirection = reverseFlickDirection
 )
 
 /**
@@ -347,6 +349,7 @@ private fun SurfaceBody(
             onKeyAction = callbacks.onKeyAction,
             onKeyPressDown = callbacks.onKeyPressDown,
             onKeyRepeat = callbacks.onKeyRepeat,
+            reverseFlickDirection = state.reverseFlickDirection,
             modifier = modifier.padding(
                 horizontal = dimensions.gridHorizontalPadding,
                 vertical = dimensions.gridVerticalPadding
@@ -382,6 +385,7 @@ private fun T9GridWithLeftRail(
                 onKeyAction = callbacks.onKeyAction,
                 onKeyPressDown = callbacks.onKeyPressDown,
                 onKeyRepeat = callbacks.onKeyRepeat,
+                reverseFlickDirection = state.reverseFlickDirection,
                 modifier = Modifier.fillMaxSize()
             )
             T9LeftRail(

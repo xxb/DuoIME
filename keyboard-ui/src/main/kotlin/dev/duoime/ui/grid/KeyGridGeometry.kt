@@ -512,22 +512,14 @@ class MultiTouchPointerTracker {
         return idx
     }
 
+    /**
+     * Keeps [pointerId] strictly locked to its `DOWN` origin key instead of retargeting onto
+     * neighboring keys during vertical flicks or slight thumb drift.
+     */
+    @Suppress("UnusedParameter")
     fun onPointerMove(pointerId: Long, x: Float, y: Float, hitMap: KeyGridHitMap): Int {
-        if (!activePointers.containsKey(pointerId)) return -1
         ensureCapacity(hitMap.size)
-        val prev = activePointers[pointerId] ?: -1
-        val next = KeyGridGeometry.hitTestIndex(hitMap, x, y)
-        if (next == prev) return next
-        if (prev in pressedCounts.indices && pressedCounts[prev] > 0) {
-            pressedCounts[prev]--
-        }
-        if (next >= 0) {
-            activePointers[pointerId] = next
-            pressedCounts[next]++
-        } else {
-            activePointers.remove(pointerId)
-        }
-        return next
+        return activePointers[pointerId] ?: -1
     }
 
     /**

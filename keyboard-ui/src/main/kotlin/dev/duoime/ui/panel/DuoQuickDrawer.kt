@@ -40,6 +40,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.duoime.core.model.ChineseScheme
@@ -111,7 +113,8 @@ data class DuoQuickDrawerState(
     val effectiveLanguage: Language = Language.CHINESE,
     val langKeyPlacement: LangKeyPlacement = LangKeyPlacement.TOOLBAR,
     val toolbarPins: List<QuickPin> = DEFAULT_TOOLBAR_PINS,
-    val toolbarMode: ToolbarMode = ToolbarMode.FULL
+    val toolbarMode: ToolbarMode = ToolbarMode.FULL,
+    val reverseFlickDirection: Boolean = false
 )
 
 internal fun DuoQuickDrawerState.showsLanguageControls(): Boolean = langKeyPlacement != LangKeyPlacement.TOOLBAR
@@ -144,6 +147,7 @@ object DuoQuickDrawerMeta {
             )
         )
         add(KeyAction.ToggleNumberRow)
+        add(KeyAction.ToggleReverseFlick)
         if (state.showsSwapScreenTile()) add(KeyAction.SwapScreen)
         if (state.canSwitchIme) add(KeyAction.SwitchIme)
     }
@@ -174,7 +178,7 @@ fun DuoQuickDrawer(
                 horizontal = dimensions.gridHorizontalPadding,
                 vertical = dimensions.gridVerticalPadding
             ),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         if (state.showsLanguageControls()) {
             DrawerLanguageRow(
@@ -194,7 +198,7 @@ fun DuoQuickDrawer(
             onKeyPressDown = onKeyPressDown,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(42.dp)
+                .height(38.dp)
         )
 
         DrawerUtilityRow(
@@ -216,18 +220,32 @@ private fun DrawerLanguageRow(
     onKeyPressDown: (FeedbackKey) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val langLabel = stringResource(
+        if (state.effectiveLanguage == Language.CHINESE) {
+            R.string.duo_drawer_lang_zh
+        } else {
+            R.string.duo_drawer_lang_en
+        }
+    )
+    val variantLabel = stringResource(
+        if (state.variant == ChineseVariant.TRADITIONAL) {
+            R.string.duo_drawer_variant_trad
+        } else {
+            R.string.duo_drawer_variant_simp
+        }
+    )
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         if (state.langKeyPlacement == LangKeyPlacement.GRID) {
             DrawerActionTile(
-                label = if (state.effectiveLanguage == Language.CHINESE) "中/英·中" else "中/英·英",
+                label = langLabel,
                 selected = state.effectiveLanguage == Language.CHINESE,
                 enabled = state.canToggleLanguage,
                 modifier = Modifier.weight(1f),
                 onClick = {
-                    onKeyPressDown(FeedbackKey(KeyAction.ToggleLanguage, "中/英", FeedbackZone.TOOLBAR))
+                    onKeyPressDown(FeedbackKey(KeyAction.ToggleLanguage, langLabel, FeedbackZone.TOOLBAR))
                     onAction(KeyAction.ToggleLanguage)
                 }
             )
@@ -240,12 +258,12 @@ private fun DrawerLanguageRow(
             modifier = Modifier.weight(1.6f)
         )
         DrawerActionTile(
-            label = if (state.variant == ChineseVariant.TRADITIONAL) "简/繁·繁" else "简/繁·简",
+            label = variantLabel,
             selected = state.variant == ChineseVariant.TRADITIONAL,
             enabled = state.canToggleLanguage,
             modifier = Modifier.weight(1f),
             onClick = {
-                onKeyPressDown(FeedbackKey(KeyAction.SwitchVariant, "简/繁", FeedbackZone.TOOLBAR))
+                onKeyPressDown(FeedbackKey(KeyAction.SwitchVariant, variantLabel, FeedbackZone.TOOLBAR))
                 onAction(KeyAction.SwitchVariant)
             }
         )
@@ -499,40 +517,61 @@ private fun DrawerUtilityRow(
     onKeyPressDown: (FeedbackKey) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val numRowLabel = stringResource(
+        if (state.includeNumberRow) R.string.duo_drawer_number_row_on else R.string.duo_drawer_number_row_off
+    )
+    val revFlickLabel = stringResource(
+        if (state.reverseFlickDirection) R.string.duo_drawer_reverse_flick_on else R.string.duo_drawer_reverse_flick_off
+    )
+    val swapLabel = stringResource(
+        if (state.isOverlayMode) R.string.duo_drawer_swap_overlay else R.string.duo_drawer_swap_inline
+    )
+    val switchImeLabel = stringResource(R.string.duo_drawer_switch_ime)
+
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         DrawerActionTile(
-            label = if (state.includeNumberRow) "数字行 · 开" else "数字行 · 关",
+            label = numRowLabel,
             selected = state.includeNumberRow,
             enabled = true,
             modifier = Modifier.weight(1f),
             onClick = {
-                onKeyPressDown(FeedbackKey(KeyAction.ToggleNumberRow, "数字行", FeedbackZone.TOOLBAR))
+                onKeyPressDown(FeedbackKey(KeyAction.ToggleNumberRow, numRowLabel, FeedbackZone.TOOLBAR))
                 onAction(KeyAction.ToggleNumberRow)
+            }
+        )
+        DrawerActionTile(
+            label = revFlickLabel,
+            selected = state.reverseFlickDirection,
+            enabled = true,
+            modifier = Modifier.weight(1f),
+            onClick = {
+                onKeyPressDown(FeedbackKey(KeyAction.ToggleReverseFlick, revFlickLabel, FeedbackZone.TOOLBAR))
+                onAction(KeyAction.ToggleReverseFlick)
             }
         )
         if (state.showsSwapScreenTile()) {
             DrawerActionTile(
-                label = if (state.isOverlayMode) "换屏 · 异屏" else "换屏 · 同屏",
+                label = swapLabel,
                 selected = state.isOverlayMode,
                 enabled = true,
                 modifier = Modifier.weight(1f),
                 onClick = {
-                    onKeyPressDown(FeedbackKey(KeyAction.SwapScreen, "换屏", FeedbackZone.TOOLBAR))
+                    onKeyPressDown(FeedbackKey(KeyAction.SwapScreen, swapLabel, FeedbackZone.TOOLBAR))
                     onAction(KeyAction.SwapScreen)
                 }
             )
         }
         if (state.canSwitchIme) {
             DrawerActionTile(
-                label = "切换输入法",
+                label = switchImeLabel,
                 selected = false,
                 enabled = true,
                 modifier = Modifier.weight(1f),
                 onClick = {
-                    onKeyPressDown(FeedbackKey(KeyAction.SwitchIme, "切换输入法", FeedbackZone.TOOLBAR))
+                    onKeyPressDown(FeedbackKey(KeyAction.SwitchIme, switchImeLabel, FeedbackZone.TOOLBAR))
                     onAction(KeyAction.SwitchIme)
                 }
             )
@@ -558,6 +597,9 @@ private fun SchemeSegmentedRow(
     } else {
         ChineseScheme.PINYIN_26
     }
+    val label26 = stringResource(R.string.duo_drawer_scheme_26)
+    val labelT9 = stringResource(R.string.duo_drawer_scheme_t9)
+
     Row(
         modifier = modifier
             .fillMaxHeight()
@@ -568,24 +610,24 @@ private fun SchemeSegmentedRow(
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         DrawerSegmentOption(
-            label = "26键",
+            label = label26,
             selected = !isT9,
             enabled = enabled,
             modifier = Modifier.weight(1f),
             onClick = {
                 val action = KeyAction.SelectChineseScheme(target26)
-                onKeyPressDown(FeedbackKey(action, "26键", FeedbackZone.TOOLBAR))
+                onKeyPressDown(FeedbackKey(action, label26, FeedbackZone.TOOLBAR))
                 onAction(action)
             }
         )
         DrawerSegmentOption(
-            label = "九宫格",
+            label = labelT9,
             selected = isT9,
             enabled = enabled,
             modifier = Modifier.weight(1f),
             onClick = {
                 val action = KeyAction.SelectChineseScheme(ChineseScheme.PINYIN_T9)
-                onKeyPressDown(FeedbackKey(action, "九宫格", FeedbackZone.TOOLBAR))
+                onKeyPressDown(FeedbackKey(action, labelT9, FeedbackZone.TOOLBAR))
                 onAction(action)
             }
         )
@@ -618,16 +660,19 @@ private fun DrawerSegmentOption(
                 indication = indication,
                 enabled = enabled,
                 onClick = onClick
-            ),
+            )
+            .padding(horizontal = 4.dp),
         contentAlignment = Alignment.Center
     ) {
         BasicText(
             text = label,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             style = TextStyle(
                 color = fg,
                 fontSize = LocalDuoDimensions.current.barButtonFontSp.sp,
-                fontWeight = if (selected && enabled) FontWeight.SemiBold else FontWeight.Medium
+                fontWeight = if (selected && enabled) FontWeight.SemiBold else FontWeight.Medium,
+                textAlign = TextAlign.Center
             )
         )
     }
@@ -663,16 +708,18 @@ private fun DrawerActionTile(
                 enabled = enabled,
                 onClick = onClick
             )
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 4.dp),
         contentAlignment = Alignment.Center
     ) {
         BasicText(
             text = label,
-            maxLines = 1,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
             style = TextStyle(
                 color = fg,
                 fontSize = dimensions.barButtonFontSp.sp,
-                fontWeight = if (selected && enabled) FontWeight.SemiBold else FontWeight.Medium
+                fontWeight = if (selected && enabled) FontWeight.SemiBold else FontWeight.Medium,
+                textAlign = TextAlign.Center
             )
         )
     }
