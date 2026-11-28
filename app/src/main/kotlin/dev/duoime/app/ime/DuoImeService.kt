@@ -138,7 +138,6 @@ class DuoImeService : InputMethodService() {
     private var displayManager: DisplayManager? = null
     private var pinObserverHandle: AutoCloseable? = null
     private var prefsObserverHandle: AutoCloseable? = null
-    private var clipboardClearHandle: AutoCloseable? = null
     private var overlayHost: OverlayHost? = null
     private var inlineInputView: View? = null
     private var cachedFeedbackOptions: KeyFeedbackOptions = KeyFeedbackOptions()
@@ -146,7 +145,8 @@ class DuoImeService : InputMethodService() {
 
     private var activeEditorConnection: InputConnection? = null
     private var lastEditorInfo: EditorInfo? = null
-    private var currentEditorContext: EditorContext = EditorContext()
+    private var currentEditorContext: EditorContext? = null
+    private var isClipboardViewActive: Boolean = false
     private var lastSourceDisplayId: Int = Display.INVALID_DISPLAY
     private var lastDisplayActiveStates: Map<Int, Boolean> = emptyMap()
 
@@ -173,10 +173,11 @@ class DuoImeService : InputMethodService() {
         cachedFeedbackOptions = initialSettings.toFeedbackOptions()
         feedbackController = KeyFeedbackController(this)
         clipboardStore = DuoImeClipboardRegistry.getStore(applicationContext)
-        clipboardMonitor = SystemClipboardMonitor(this, clipboardStore) { currentClipboardPolicy() }
-        clipboardClearHandle = DuoImeClipboardRegistry.registerClearListener {
-            clipboardMonitor.markCurrentClipSeen()
-        }
+        clipboardMonitor = SystemClipboardMonitor(
+            context = this,
+            store = clipboardStore,
+            signatureStore = DuoImeClipboardRegistry.getSignatureStore(applicationContext)
+        ) { currentClipboardPolicy() }
         engineSessionFactory = DuoImeEngineSessionFactory(
             appContext = applicationContext,
             distributionVersion = BuildConfig.VERSION_NAME
@@ -228,7 +229,6 @@ class DuoImeService : InputMethodService() {
                 controller.updateClipboardState(entries, enabled)
             }
         }
-        clipboardMonitor.start()
 
         displayManager = (getSystemService(DISPLAY_SERVICE) as? DisplayManager)?.also { dm ->
             dm.registerDisplayListener(displayListener, mainHandler)
@@ -438,7 +438,14 @@ class DuoImeService : InputMethodService() {
         refreshEligiblePeerDisplay()
         lastEditorInfo = info
         applyEditorInfo(info, restarting = restarting)
-        clipboardMonitor.syncCurrentPrimaryClip(currentClipboardPolicy())
+        isClipboardViewActive = true
+        val clipboardPolicy = currentClipboardPolicy()
+        if (clipboardPolicy != null) {
+            clipboardMonitor.start()
+            clipboardMonitor.syncCurrentPrimaryClip(clipboardPolicy)
+        } else {
+            clipboardMonitor.stop()
+        }
         composeOwner.onResume()
         sessionController.onStartInputView()
     }
@@ -474,6 +481,7 @@ class DuoImeService : InputMethodService() {
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        stopClipboardMonitoring()
         sessionController.onFinishInputView()
         feedbackController.onInputHidden()
         flushComposingOn()
@@ -483,6 +491,7 @@ class DuoImeService : InputMethodService() {
     }
 
     override fun onWindowHidden() {
+        stopClipboardMonitoring()
         sessionController.onWindowHidden()
         feedbackController.onInputHidden()
         composeOwner.onPauseToCreated()
@@ -490,6 +499,7 @@ class DuoImeService : InputMethodService() {
     }
 
     override fun onFinishInput() {
+        stopClipboardMonitoring()
         sessionController.onFinishInput()
         flushComposingOn()
         activeEditorConnection = null
@@ -500,6 +510,7 @@ class DuoImeService : InputMethodService() {
 
     override fun onDestroy() {
         isServiceDestroyed = true
+        stopClipboardMonitoring()
         sessionController.onDestroy()
         inlineInputView = null
         feedbackController.release()
@@ -508,9 +519,6 @@ class DuoImeService : InputMethodService() {
         pinObserverHandle = null
         runCatching { prefsObserverHandle?.close() }
         prefsObserverHandle = null
-        runCatching { clipboardClearHandle?.close() }
-        clipboardClearHandle = null
-        clipboardMonitor.stop()
         RimeWorkspaceCoordinator.detachController(controller)
         controller.close()
         serviceScope.coroutineContext[Job]?.invokeOnCompletion {
@@ -558,15 +566,17 @@ class DuoImeService : InputMethodService() {
         canUseClipboard = true
     )
 
-    private fun currentClipboardPolicy(): ClipboardRecordingPolicy {
-        val settings = settingsFlow.value
-        val constraints = currentEditorContext.toInputConstraints()
-        return ClipboardRecordingPolicy(
-            recordingEnabled = settings.clipboardEnabled,
-            isIncognito = settings.alwaysIncognito || constraints.noLearning || currentEditorContext.incognito,
-            isPasswordField = currentEditorContext.isPassword || constraints.kind == FieldKind.PASSWORD
-        )
+    private fun stopClipboardMonitoring() {
+        isClipboardViewActive = false
+        currentEditorContext = null
+        clipboardMonitor.stop()
     }
+
+    private fun currentClipboardPolicy(): ClipboardRecordingPolicy? = resolveClipboardRecordingPolicy(
+        isInputViewActive = isClipboardViewActive,
+        settings = settingsFlow.value,
+        editorContext = currentEditorContext
+    )
 
     private fun refreshEligiblePeerDisplay(): Boolean {
         val rawDisplays = displayManager?.displays?.map(DisplayClassifier::fromAndroidDisplay).orEmpty()
@@ -758,7 +768,7 @@ class DuoImeService : InputMethodService() {
         val capabilities = EditorInfoMapper.resolveSinkCapabilities(info)
         inputSink.updateCapabilities(capabilities)
         val context = EditorInfoMapper.fromEditorInfo(info, userIncognito = false)
-        currentEditorContext = context
+        currentEditorContext = if (info == null) null else context
         controller.updateEditorContext(context, restarting = restarting)
     }
 
@@ -773,6 +783,25 @@ class DuoImeService : InputMethodService() {
         }
         runCatching { startActivity(intent) }
     }
+}
+
+/**
+ * Pure-JVM clipboard recording policy resolver enforcing active-input-view and live-`EditorContext`
+ * gating (returns `null` when no input view or live `EditorInfo` is active so background listener
+ * callbacks fail closed without mutating `lastSeenClipSignature`).
+ */
+internal fun resolveClipboardRecordingPolicy(
+    isInputViewActive: Boolean,
+    settings: DuoImeSettings,
+    editorContext: EditorContext?
+): ClipboardRecordingPolicy? {
+    if (!isInputViewActive || editorContext == null) return null
+    val constraints = editorContext.toInputConstraints()
+    return ClipboardRecordingPolicy(
+        recordingEnabled = settings.clipboardEnabled,
+        isIncognito = settings.alwaysIncognito || constraints.noLearning || editorContext.incognito,
+        isPasswordField = editorContext.isPassword || constraints.kind == FieldKind.PASSWORD
+    )
 }
 
 /**

@@ -2,13 +2,13 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.app.clipboard
 
+import android.content.ClipboardManager
 import android.content.Context
 import dev.duoime.core.model.ClipboardEntry
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.UUID
-import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,7 +36,7 @@ private data class PersistedClipboardEntry(
 private sealed interface PendingClipboardOp {
     data class Add(val id: String, val text: String, val timestampMillis: Long) : PendingClipboardOp
 
-    data class TogglePin(val id: String, val timestampMillis: Long) : PendingClipboardOp
+    data class SetPinned(val id: String, val pinned: Boolean, val timestampMillis: Long) : PendingClipboardOp
 
     data class Delete(val id: String) : PendingClipboardOp
 
@@ -96,17 +96,23 @@ class ClipboardHistoryStore internal constructor(
         val snapshotToWrite: List<ClipboardEntry>?
         var changed = false
         synchronized(lock) {
-            val next = applyTogglePin(currentEntries, id, now)
-            if (next != currentEntries) {
-                changed = true
-                currentEntries = next
-                _entries.value = next
-            }
-            if (!hydrated) {
-                pendingOps.add(PendingClipboardOp.TogglePin(id, now))
-                snapshotToWrite = null
-            } else if (changed) {
-                snapshotToWrite = next
+            val target = currentEntries.firstOrNull { it.id == id }
+            val targetPinned = target?.let { !it.pinned }
+            if (targetPinned != null) {
+                val next = applySetPinned(currentEntries, id, targetPinned, now)
+                if (next != currentEntries) {
+                    changed = true
+                    currentEntries = next
+                    _entries.value = next
+                }
+                if (!hydrated) {
+                    pendingOps.add(PendingClipboardOp.SetPinned(id, targetPinned, now))
+                    snapshotToWrite = null
+                } else if (changed) {
+                    snapshotToWrite = next
+                } else {
+                    snapshotToWrite = null
+                }
             } else {
                 snapshotToWrite = null
             }
@@ -259,10 +265,16 @@ class ClipboardHistoryStore internal constructor(
             return normalizeAndSort(combined) to updatedEntry.id
         }
 
-        private fun applyTogglePin(entries: List<ClipboardEntry>, id: String, nowMillis: Long): List<ClipboardEntry> {
+        private fun applySetPinned(
+            entries: List<ClipboardEntry>,
+            id: String,
+            pinned: Boolean,
+            nowMillis: Long
+        ): List<ClipboardEntry> {
             val target = entries.firstOrNull { it.id == id } ?: return entries
-            val toggled = target.copy(pinned = !target.pinned, updatedAtMillis = nowMillis)
-            val combined = listOf(toggled) + entries.filterNot { it.id == id }
+            if (target.pinned == pinned) return entries
+            val updated = target.copy(pinned = pinned, updatedAtMillis = nowMillis)
+            val combined = listOf(updated) + entries.filterNot { it.id == id }
             return normalizeAndSort(combined)
         }
 
@@ -287,9 +299,9 @@ class ClipboardHistoryStore internal constructor(
                         }
                         state = next
                     }
-                    is PendingClipboardOp.TogglePin -> {
+                    is PendingClipboardOp.SetPinned -> {
                         val targetId = idRemap[op.id] ?: op.id
-                        state = applyTogglePin(state, targetId, op.timestampMillis)
+                        state = applySetPinned(state, targetId, op.pinned, op.timestampMillis)
                     }
                     is PendingClipboardOp.Delete -> {
                         val targetId = idRemap[op.id] ?: op.id
@@ -370,14 +382,17 @@ class ClipboardHistoryStore internal constructor(
 }
 
 /**
- * Single-process registry sharing one [ClipboardHistoryStore] across `DuoImeService` and
- * `MainActivity`, plus notifying active monitors on Settings-initiated clears so the active
- * system clip is not resurrected.
+ * Single-process registry sharing one [ClipboardHistoryStore] and persisted [ClipSignatureStore]
+ * across `DuoImeService` and `MainActivity`.
+ *
+ * `clearAllFromSettings()` persists the active system clip signature directly into the shared
+ * [ClipSignatureStore] (even if `DuoImeService` is not running) before clearing history so the
+ * cleared clip is never resurrected on the next IME start.
  */
 internal object DuoImeClipboardRegistry {
     private val lock = Any()
     private var storeInstance: ClipboardHistoryStore? = null
-    private val clearListeners = CopyOnWriteArraySet<() -> Unit>()
+    private var signatureStoreInstance: ClipSignatureStore? = null
 
     fun getStore(context: Context): ClipboardHistoryStore {
         val existing = storeInstance
@@ -389,13 +404,35 @@ internal object DuoImeClipboardRegistry {
         }
     }
 
-    fun registerClearListener(listener: () -> Unit): AutoCloseable {
-        clearListeners.add(listener)
-        return AutoCloseable { clearListeners.remove(listener) }
+    fun getSignatureStore(context: Context): ClipSignatureStore {
+        val existing = signatureStoreInstance
+        if (existing != null) return existing
+        return synchronized(lock) {
+            signatureStoreInstance ?: SharedPreferencesClipSignatureStore(
+                context.applicationContext.getSharedPreferences(
+                    SharedPreferencesClipSignatureStore.PREFS_NAME,
+                    Context.MODE_PRIVATE
+                )
+            ).also { signatureStoreInstance = it }
+        }
     }
 
     fun clearAllFromSettings(context: Context) {
-        clearListeners.forEach { runCatching { it() } }
-        getStore(context).clear(includePinned = true)
+        val appContext = context.applicationContext
+        val cm = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clearAllWithSuppression(
+            store = getStore(appContext),
+            clipReader = { readPrimaryClipCandidate(cm) },
+            signatureStore = getSignatureStore(appContext)
+        )
+    }
+
+    internal fun clearAllWithSuppression(
+        store: ClipboardHistoryStore,
+        clipReader: () -> ClipCandidate?,
+        signatureStore: ClipSignatureStore
+    ) {
+        markCandidateSeen(clipReader(), signatureStore)
+        store.clear(includePinned = true)
     }
 }

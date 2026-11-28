@@ -2,6 +2,11 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.app.clipboard
 
+import android.content.SharedPreferences
+import dev.duoime.app.ime.resolveClipboardRecordingPolicy
+import dev.duoime.app.settings.DuoImeSettings
+import dev.duoime.core.model.EditorContext
+import dev.duoime.core.model.FieldKind
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.AbstractExecutorService
@@ -9,6 +14,7 @@ import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -327,5 +333,312 @@ class ClipboardHistoryStoreAndMonitorTest {
         val recopiedClip = deletedClip.copy(timestampMillis = 700L)
         assertTrue(engine.processCandidate(recopiedClip, openPolicy) { recorded += it })
         assertEquals(listOf("first-clip", "ephemeral"), recorded)
+    }
+
+    private class FakeListenerRegistrar : ClipboardListenerRegistrar {
+        var registerCount: Int = 0
+        var unregisterCount: Int = 0
+        var isRegistered: Boolean = false
+        private var callback: (() -> Unit)? = null
+
+        override fun register(onClipChanged: () -> Unit) {
+            registerCount++
+            isRegistered = true
+            callback = onClipChanged
+        }
+
+        override fun unregister() {
+            unregisterCount++
+            isRegistered = false
+        }
+
+        fun fireLastCallback() {
+            callback?.invoke()
+        }
+    }
+
+    private class SimpleSharedPreferences : SharedPreferences {
+        private val map = LinkedHashMap<String, Any?>()
+
+        override fun getAll(): MutableMap<String, *> = LinkedHashMap(map)
+
+        override fun getString(key: String, defValue: String?): String? = map[key] as? String ?: defValue
+
+        override fun getStringSet(key: String, defValues: MutableSet<String>?): MutableSet<String>? = defValues
+
+        override fun getInt(key: String, defValue: Int): Int = map[key] as? Int ?: defValue
+
+        override fun getLong(key: String, defValue: Long): Long = map[key] as? Long ?: defValue
+
+        override fun getFloat(key: String, defValue: Float): Float = map[key] as? Float ?: defValue
+
+        override fun getBoolean(key: String, defValue: Boolean): Boolean = map[key] as? Boolean ?: defValue
+
+        override fun contains(key: String): Boolean = map.containsKey(key)
+
+        override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
+            private val updates = LinkedHashMap<String, Any?>()
+
+            override fun putString(key: String, value: String?): SharedPreferences.Editor = apply {
+                updates[key] = value
+            }
+
+            override fun putStringSet(key: String, values: MutableSet<String>?): SharedPreferences.Editor = this
+
+            override fun putInt(key: String, value: Int): SharedPreferences.Editor = this
+
+            override fun putLong(key: String, value: Long): SharedPreferences.Editor = this
+
+            override fun putFloat(key: String, value: Float): SharedPreferences.Editor = this
+
+            override fun putBoolean(key: String, value: Boolean): SharedPreferences.Editor = this
+
+            override fun remove(key: String): SharedPreferences.Editor = apply { updates[key] = null }
+
+            override fun clear(): SharedPreferences.Editor = this
+
+            override fun commit(): Boolean {
+                apply()
+                return true
+            }
+
+            override fun apply() {
+                for ((k, v) in updates) {
+                    if (v == null) map.remove(k) else map[k] = v
+                }
+            }
+        }
+
+        override fun registerOnSharedPreferenceChangeListener(
+            listener: SharedPreferences.OnSharedPreferenceChangeListener
+        ) = Unit
+
+        override fun unregisterOnSharedPreferenceChangeListener(
+            listener: SharedPreferences.OnSharedPreferenceChangeListener
+        ) = Unit
+    }
+
+    @Test
+    fun persistedSignatureStoreSuppressesSkippedAndClearedClipsAcrossServiceRecreationAndDeadServiceClear() {
+        val backingPrefs = SimpleSharedPreferences()
+        val file = newTempHistoryFile()
+        val openPolicy = ClipboardRecordingPolicy(recordingEnabled = true, isIncognito = false, isPasswordField = false)
+        val passwordPolicy =
+            ClipboardRecordingPolicy(recordingEnabled = true, isIncognito = false, isPasswordField = true)
+
+        // 1) Service instance #1 skips a password clip, then is destroyed; instance #2 restores signature
+        var systemClip: ClipCandidate? =
+            ClipCandidate(text = "secret-pass", isSensitive = false, timestampMillis = 100L)
+        val store1 = ClipboardHistoryStore(storageFile = file)
+        store1.awaitPendingIo()
+        val monitor1 = SystemClipboardMonitor(
+            clipReader = { systemClip },
+            listenerRegistrar = FakeListenerRegistrar(),
+            store = store1,
+            signatureStore = SharedPreferencesClipSignatureStore(backingPrefs),
+            policyProvider = { passwordPolicy }
+        )
+        assertFalse(monitor1.syncCurrentPrimaryClip())
+        assertTrue(store1.entries.value.isEmpty())
+
+        // Simulated service recreation: fresh SystemClipboardMonitor backed by the same persisted prefs
+        val monitor2 = SystemClipboardMonitor(
+            clipReader = { systemClip },
+            listenerRegistrar = FakeListenerRegistrar(),
+            store = store1,
+            signatureStore = SharedPreferencesClipSignatureStore(backingPrefs),
+            policyProvider = { openPolicy }
+        )
+        assertFalse(
+            "Password clip skipped before service recreation must not be recorded on next IME start",
+            monitor2.syncCurrentPrimaryClip()
+        )
+        assertTrue(store1.entries.value.isEmpty())
+
+        // 2) Record a normal clip, then run Settings Clear All while NO service monitor is active
+        systemClip = ClipCandidate(text = "normal-clip", isSensitive = false, timestampMillis = 200L)
+        assertTrue(monitor2.syncCurrentPrimaryClip())
+        assertEquals(listOf("normal-clip"), store1.entries.value.map { it.text })
+
+        // New clip copied before Clear All while service is dead
+        systemClip = ClipCandidate(text = "pre-clear-clip", isSensitive = false, timestampMillis = 300L)
+        DuoImeClipboardRegistry.clearAllWithSuppression(
+            store = store1,
+            clipReader = { systemClip },
+            signatureStore = SharedPreferencesClipSignatureStore(backingPrefs)
+        )
+        assertTrue(store1.entries.value.isEmpty())
+        assertNotNull(SharedPreferencesClipSignatureStore(backingPrefs).read())
+
+        // Fresh service monitor #3 starts after dead-service Clear All -> clip must NOT resurrect
+        val monitor3 = SystemClipboardMonitor(
+            clipReader = { systemClip },
+            listenerRegistrar = FakeListenerRegistrar(),
+            store = store1,
+            signatureStore = SharedPreferencesClipSignatureStore(backingPrefs),
+            policyProvider = { openPolicy }
+        )
+        assertFalse(
+            "Cleared clip must not resurrect after dead-service Settings Clear All",
+            monitor3.syncCurrentPrimaryClip()
+        )
+        assertTrue(store1.entries.value.isEmpty())
+
+        // Genuinely re-copied clip with newer timestamp IS recorded
+        systemClip = ClipCandidate(text = "pre-clear-clip", isSensitive = false, timestampMillis = 400L)
+        assertTrue(monitor3.syncCurrentPrimaryClip())
+        assertEquals(listOf("pre-clear-clip"), store1.entries.value.map { it.text })
+
+        store1.awaitPendingIo()
+        store1.shutdown()
+    }
+
+    @Test
+    fun monitorGatesListenerOnActiveInputViewAndFailsClosedWhenEditorContextIsCleared() {
+        val file = newTempHistoryFile()
+        val store = ClipboardHistoryStore(storageFile = file)
+        store.awaitPendingIo()
+        val sigStore = InMemoryClipSignatureStore()
+        val registrar = FakeListenerRegistrar()
+        var currentClip: ClipCandidate? = ClipCandidate(text = "bg-secret", isSensitive = false, timestampMillis = 100L)
+        var isViewActive = false
+        var activeContext: EditorContext? = null
+
+        val monitor = SystemClipboardMonitor(
+            clipReader = { currentClip },
+            listenerRegistrar = registrar,
+            store = store,
+            signatureStore = sigStore,
+            policyProvider = {
+                resolveClipboardRecordingPolicy(
+                    isInputViewActive = isViewActive,
+                    settings = DuoImeSettings(clipboardEnabled = true),
+                    editorContext = activeContext
+                )
+            }
+        )
+
+        // Before start(): not registered and null policy fails closed without advancing signature
+        assertFalse(registrar.isRegistered)
+        assertNull(resolveClipboardRecordingPolicy(false, DuoImeSettings(), EditorContext(fieldKind = FieldKind.TEXT)))
+        assertNull(resolveClipboardRecordingPolicy(true, DuoImeSettings(), null))
+        assertFalse(monitor.syncCurrentPrimaryClip())
+        assertNull(sigStore.read())
+        assertTrue(store.entries.value.isEmpty())
+
+        // Start on active normal editor -> registers listener & records
+        isViewActive = true
+        activeContext = EditorContext(fieldKind = FieldKind.TEXT)
+        monitor.start()
+        assertTrue(registrar.isRegistered)
+        assertEquals(1, registrar.registerCount)
+        assertTrue(monitor.syncCurrentPrimaryClip())
+        assertEquals(listOf("bg-secret"), store.entries.value.map { it.text })
+
+        // Stop on finishInputView/windowHidden/finishInput -> unregisters AND ignores late in-flight callbacks
+        isViewActive = false
+        activeContext = null
+        monitor.stop()
+        assertFalse(registrar.isRegistered)
+        assertEquals(1, registrar.unregisterCount)
+
+        currentClip = ClipCandidate(text = "copied-while-hidden", isSensitive = false, timestampMillis = 200L)
+        registrar.fireLastCallback()
+        assertEquals(
+            "Late listener callback after stop() must not record",
+            listOf("bg-secret"),
+            store.entries.value.map { it.text }
+        )
+        assertEquals(
+            "Late listener callback after stop() must not advance signature",
+            extractClipSignature("bg-secret", 100L),
+            sigStore.read()
+        )
+
+        // Active password editor policy sets isPasswordField = true
+        val pwdPolicy = resolveClipboardRecordingPolicy(
+            isInputViewActive = true,
+            settings = DuoImeSettings(clipboardEnabled = true),
+            editorContext = EditorContext(isPassword = true, fieldKind = FieldKind.PASSWORD)
+        )
+        assertNotNull(pwdPolicy)
+        assertTrue(pwdPolicy!!.isPasswordField)
+        assertTrue(pwdPolicy.isIncognito)
+
+        // Null/empty ClipData snapshot safely returns null without throwing
+        assertNull(extractCandidateFromClipData(null))
+
+        store.awaitPendingIo()
+        store.shutdown()
+    }
+
+    @Test
+    fun coldStartHydrationReplaysTargetPinStateWithoutUnpinningAlreadyPinnedDiskEntry() {
+        val file = newTempHistoryFile()
+        var now = 20_000L
+        val seed = ClipboardHistoryStore(storageFile = file, clockMillis = {
+            now += 10L
+            now
+        })
+        seed.awaitPendingIo()
+        seed.addClip("already-pinned")
+        val seedId = seed.entries.value.first().id
+        seed.togglePin(seedId)
+        assertTrue(seed.entries.value.first().pinned)
+        seed.awaitPendingIo()
+        seed.shutdown()
+
+        // Cold start: before hydration runs, re-copying "already-pinned" exposes provisional unpinned entry;
+        // user taps Pin (intending pinned = true) -> replay must KEEP pinned = true, not flip to false!
+        val exec1 = ManualExecutorService()
+        var seq1 = 0
+        val cold1 = ClipboardHistoryStore(
+            storageFile = file,
+            ioExecutor = exec1,
+            clockMillis = {
+                now += 10L
+                now
+            },
+            idGenerator = { "pre-${++seq1}" }
+        )
+        cold1.addClip("already-pinned")
+        val provisionalId = cold1.entries.value.first().id
+        assertFalse(cold1.entries.value.first().pinned)
+        assertTrue(cold1.togglePin(provisionalId))
+        assertTrue(cold1.entries.value.first().pinned)
+
+        exec1.drainAll()
+        assertEquals(1, cold1.entries.value.size)
+        assertTrue(
+            "Replaying SetPinned(true) over already-pinned disk entry must keep pinned = true",
+            cold1.entries.value.first().pinned
+        )
+        // Subsequent clear recent must preserve it
+        cold1.clear(includePinned = false)
+        assertEquals(listOf("already-pinned"), cold1.entries.value.map { it.text })
+        exec1.drainAll()
+        exec1.shutdown()
+
+        // Also verify pin -> unpin before hydration ends unpinned
+        val exec2 = ManualExecutorService()
+        val cold2 = ClipboardHistoryStore(
+            storageFile = file,
+            ioExecutor = exec2,
+            clockMillis = {
+                now += 10L
+                now
+            },
+            idGenerator = { "pre2-${++seq1}" }
+        )
+        cold2.addClip("already-pinned")
+        val prov2 = cold2.entries.value.first().id
+        assertTrue(cold2.togglePin(prov2)) // targetPinned = true
+        assertTrue(cold2.togglePin(prov2)) // targetPinned = false
+        exec2.drainAll()
+        assertFalse(
+            "Replaying SetPinned(true) followed by SetPinned(false) must end unpinned",
+            cold2.entries.value.first().pinned
+        )
+        exec2.shutdown()
     }
 }
