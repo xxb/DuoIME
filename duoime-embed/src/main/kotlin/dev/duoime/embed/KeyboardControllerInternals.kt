@@ -12,6 +12,9 @@ import dev.duoime.core.layout.KeyCodes
 import dev.duoime.core.layout.LayoutSpec
 import dev.duoime.core.model.ChineseScheme
 import dev.duoime.core.model.ChineseVariant
+import dev.duoime.core.model.ClipboardEntry
+import dev.duoime.core.model.ClipboardPauseReason
+import dev.duoime.core.model.ClipboardState
 import dev.duoime.core.model.DerivedKeyboardState
 import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.EngineSnapshot
@@ -34,7 +37,9 @@ import dev.duoime.core.model.resolveEffectiveLangKeyPlacement
 import dev.duoime.core.protocol.ExtensionToolbarButton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withContext
 
 internal sealed interface NavCommand {
     data object ToggleLanguage : NavCommand
@@ -122,6 +127,11 @@ internal sealed interface ControllerEvent {
     data class RunWithEngine(
         val action: (InputEngine) -> Any?,
         val result: CompletableDeferred<Any?>
+    ) : ControllerEvent
+
+    data class ClipboardStateChanged(
+        val entries: List<ClipboardEntry>,
+        val recordingEnabled: Boolean
     ) : ControllerEvent
 }
 
@@ -500,12 +510,60 @@ internal fun applyHostPolicyDefaults(
     )
 }
 
+internal fun resolveClipboardPauseReason(
+    recordingEnabled: Boolean,
+    derived: DerivedKeyboardState,
+    editorContext: EditorContext
+): ClipboardPauseReason = when {
+    !recordingEnabled -> ClipboardPauseReason.DISABLED
+    editorContext.isPassword || derived.fieldKind == FieldKind.PASSWORD -> ClipboardPauseReason.PASSWORD_FIELD
+    derived.effectiveIncognito || editorContext.incognito -> ClipboardPauseReason.INCOGNITO
+    else -> ClipboardPauseReason.NONE
+}
+
+internal fun buildClipboardState(
+    entries: List<ClipboardEntry>,
+    recordingEnabled: Boolean,
+    derived: DerivedKeyboardState,
+    editorContext: EditorContext
+): ClipboardState = ClipboardState(
+    entries = entries,
+    recordingEnabled = recordingEnabled,
+    pauseReason = resolveClipboardPauseReason(recordingEnabled, derived, editorContext)
+)
+
+internal fun resolveDirectTextAction(action: KeyAction): Pair<String, Boolean>? = when (action) {
+    is KeyAction.Text -> action.text to false
+    is KeyAction.CommitPanelSymbol -> action.text to action.keepOpen
+    is KeyAction.CommitClipboardEntry -> action.text to action.keepOpen
+    else -> null
+}
+
+internal suspend fun dispatchHostCallbackAction(
+    action: KeyAction,
+    hostCallbacks: KeyboardHostCallbacks,
+    sinkDispatcher: CoroutineDispatcher
+) {
+    when (action) {
+        is KeyAction.SwapScreen -> withContext(sinkDispatcher) { hostCallbacks.onSwapScreenRequested() }
+        is KeyAction.SwitchIme -> withContext(sinkDispatcher) { hostCallbacks.onSwitchImeRequested() }
+        is KeyAction.Dismiss -> withContext(sinkDispatcher) { hostCallbacks.onDismissRequested() }
+        is KeyAction.ToggleClipboardPin -> withContext(sinkDispatcher) { hostCallbacks.onToggleClipboardPin(action.id) }
+        is KeyAction.DeleteClipboardEntry ->
+            withContext(sinkDispatcher) { hostCallbacks.onDeleteClipboardEntry(action.id) }
+        is KeyAction.ClearClipboard -> withContext(
+            sinkDispatcher
+        ) { hostCallbacks.onClearClipboard(action.includePinned) }
+        else -> Unit
+    }
+}
+
 internal fun resolveKeyboardLayout(
     derived: DerivedKeyboardState,
     prefs: KeyboardPrefs,
     isComposing: Boolean = false
 ): LayoutSpec = when (derived.panel) {
-    KeyboardPanel.SYMBOL -> BuiltInLayouts.symbolsV0(mode = derived.activeMode)
+    KeyboardPanel.SYMBOL, KeyboardPanel.CLIPBOARD -> BuiltInLayouts.symbolsV0(mode = derived.activeMode)
     KeyboardPanel.NUMBER -> BuiltInLayouts.numberPad(fieldKind = derived.fieldKind, mode = derived.activeMode)
     KeyboardPanel.PRIMARY -> when (derived.activeMode) {
         InputMode.PINYIN_26 -> BuiltInLayouts.qwerty(

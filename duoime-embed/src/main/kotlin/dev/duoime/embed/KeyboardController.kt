@@ -9,6 +9,7 @@ import dev.duoime.core.engine.InputEngine
 import dev.duoime.core.engine.InputSink
 import dev.duoime.core.model.ChineseScheme
 import dev.duoime.core.model.ChineseVariant
+import dev.duoime.core.model.ClipboardEntry
 import dev.duoime.core.model.DerivedKeyboardState
 import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.EngineSnapshot
@@ -85,6 +86,8 @@ class KeyboardController(
     private var heightFraction: Float = DisplayPlacementPolicy.clampHeightFraction(config.initialHeightFraction)
     private var isOverlayMode: Boolean = config.initialOverlayMode
     private var editorContext: EditorContext = EditorContext()
+    private var clipboardEntries: List<ClipboardEntry> = emptyList()
+    private var clipboardRecordingEnabled: Boolean = true
 
     private val _uiState = MutableStateFlow(buildUiState(isEngineReady = false, snapshot = EngineSnapshot.EMPTY))
     val uiState: StateFlow<KeyboardUiState> = _uiState.asStateFlow()
@@ -179,6 +182,9 @@ class KeyboardController(
         sendEvent(ControllerEvent.EditorChanged(context, restarting))
 
     fun updateOverlayMode(isOverlay: Boolean) = sendEvent(ControllerEvent.HostStateChanged(isOverlay = isOverlay))
+
+    fun updateClipboardState(entries: List<ClipboardEntry>, recordingEnabled: Boolean) =
+        sendEvent(ControllerEvent.ClipboardStateChanged(entries, recordingEnabled))
 
     fun updateHostPolicy(
         langKeyPlacement: LangKeyPlacement = LangKeyPlacement.TOOLBAR,
@@ -381,6 +387,11 @@ class KeyboardController(
                 publishState(engine)
             }
             is ControllerEvent.UpdateSchemaMappings -> handleUpdateSchemaMappings(engine, event)
+            is ControllerEvent.ClipboardStateChanged -> {
+                clipboardEntries = event.entries
+                clipboardRecordingEnabled = event.recordingEnabled
+                publishState(engine)
+            }
             else -> Unit
         }
     }
@@ -599,9 +610,11 @@ class KeyboardController(
             handleNavCommand(engine, navCommand)
             return
         }
+        resolveDirectTextAction(action)?.let { (text, keepPanelOpen) ->
+            handleDirectText(engine, text, keepPanelOpen = keepPanelOpen)
+            return
+        }
         when (action) {
-            is KeyAction.Text -> handleDirectText(engine, action.text)
-            is KeyAction.CommitPanelSymbol -> handleDirectText(engine, action.text, keepPanelOpen = action.keepOpen)
             is KeyAction.Code -> withSink { it.sendKey(action.keyCode, action.metaState) }
             is KeyAction.Engine -> {
                 sinkDispatcher.dispatchEngineKey(engine, EngineKeyEvent(action.keysym, action.mask))
@@ -627,17 +640,8 @@ class KeyboardController(
                 sinkDispatcher.syncComposingOnly(engine.state.value)
                 publishState(engine)
             }
-            else -> handleHostKeyAction(engine, action)
-        }
-    }
-
-    private suspend fun handleHostKeyAction(engine: InputEngine, action: KeyAction) {
-        when (action) {
-            is KeyAction.SwapScreen -> withContext(config.sinkDispatcher) { hostCallbacks.onSwapScreenRequested() }
             is KeyAction.CycleHeight -> cycleHeightPreset(engine)
-            is KeyAction.SwitchIme -> withContext(config.sinkDispatcher) { hostCallbacks.onSwitchImeRequested() }
-            is KeyAction.Dismiss -> withContext(config.sinkDispatcher) { hostCallbacks.onDismissRequested() }
-            else -> Unit
+            else -> dispatchHostCallbackAction(action, hostCallbacks, config.sinkDispatcher)
         }
     }
 
@@ -729,7 +733,8 @@ class KeyboardController(
             constraints = effective,
             derived = derived,
             windowCandidates = candidateWindow.items,
-            hasMoreWindowCandidates = candidateWindow.hasMore
+            hasMoreWindowCandidates = candidateWindow.hasMore,
+            clipboardState = buildClipboardState(clipboardEntries, clipboardRecordingEnabled, derived, editorContext)
         )
     }
 

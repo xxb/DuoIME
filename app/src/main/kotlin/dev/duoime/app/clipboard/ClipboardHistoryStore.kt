@@ -1,0 +1,401 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 DuoIME Contributors
+package dev.duoime.app.clipboard
+
+import android.content.Context
+import dev.duoime.core.model.ClipboardEntry
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+@Serializable
+private data class PersistedClipboardFile(
+    val version: Int = 1,
+    val entries: List<PersistedClipboardEntry> = emptyList()
+)
+
+@Serializable
+private data class PersistedClipboardEntry(
+    val id: String,
+    val text: String,
+    val pinned: Boolean = false,
+    val createdAtMillis: Long = 0L,
+    val updatedAtMillis: Long = createdAtMillis
+)
+
+private sealed interface PendingClipboardOp {
+    data class Add(val id: String, val text: String, val timestampMillis: Long) : PendingClipboardOp
+
+    data class TogglePin(val id: String, val timestampMillis: Long) : PendingClipboardOp
+
+    data class Delete(val id: String) : PendingClipboardOp
+
+    data class Clear(val includePinned: Boolean) : PendingClipboardOp
+}
+
+/**
+ * Local offline clipboard history store backed by atomic JSON persistence in app-private storage
+ * (`filesDir/duoime/clipboard/history.json`, `allowBackup=false`).
+ *
+ * Cold-start hydration safety: initial disk hydration and all subsequent writes execute on the
+ * same single-thread background executor. Any mutations arriving before disk hydration completes
+ * update in-memory state immediately and are queued in [pendingOps] for deterministic replay over
+ * the loaded disk state (with ID remapping on exact-text dedup), preventing both cold-start
+ * history wipes and deleted/cleared item resurrection.
+ */
+class ClipboardHistoryStore internal constructor(
+    private val storageFile: File,
+    private val ioExecutor: ExecutorService = createDefaultIoExecutor(),
+    private val clockMillis: () -> Long = System::currentTimeMillis,
+    private val idGenerator: () -> String = { UUID.randomUUID().toString() }
+) {
+    private val lock = Any()
+    private val pendingOps = ArrayList<PendingClipboardOp>()
+    private var currentEntries: List<ClipboardEntry> = emptyList()
+    private var hydrated: Boolean = false
+
+    private val _entries = MutableStateFlow<List<ClipboardEntry>>(emptyList())
+    val entries: StateFlow<List<ClipboardEntry>> = _entries.asStateFlow()
+
+    init {
+        ioExecutor.execute { hydrateFromDisk() }
+    }
+
+    fun addClip(rawText: String): Boolean {
+        val normalized = normalizeClipText(rawText) ?: return false
+        val now = clockMillis()
+        val candidateId = idGenerator()
+        val snapshotToWrite: List<ClipboardEntry>?
+        synchronized(lock) {
+            val (next, _) = applyAdd(currentEntries, candidateId, normalized, now)
+            currentEntries = next
+            _entries.value = next
+            if (!hydrated) {
+                pendingOps.add(PendingClipboardOp.Add(candidateId, normalized, now))
+                snapshotToWrite = null
+            } else {
+                snapshotToWrite = next
+            }
+        }
+        snapshotToWrite?.let { enqueueWrite(it) }
+        return true
+    }
+
+    fun togglePin(id: String): Boolean {
+        val now = clockMillis()
+        val snapshotToWrite: List<ClipboardEntry>?
+        var changed = false
+        synchronized(lock) {
+            val next = applyTogglePin(currentEntries, id, now)
+            if (next != currentEntries) {
+                changed = true
+                currentEntries = next
+                _entries.value = next
+            }
+            if (!hydrated) {
+                pendingOps.add(PendingClipboardOp.TogglePin(id, now))
+                snapshotToWrite = null
+            } else if (changed) {
+                snapshotToWrite = next
+            } else {
+                snapshotToWrite = null
+            }
+        }
+        snapshotToWrite?.let { enqueueWrite(it) }
+        return changed
+    }
+
+    fun delete(id: String): Boolean {
+        val snapshotToWrite: List<ClipboardEntry>?
+        var changed = false
+        synchronized(lock) {
+            val next = applyDelete(currentEntries, id)
+            if (next != currentEntries) {
+                changed = true
+                currentEntries = next
+                _entries.value = next
+            }
+            if (!hydrated) {
+                pendingOps.add(PendingClipboardOp.Delete(id))
+                snapshotToWrite = null
+            } else if (changed) {
+                snapshotToWrite = next
+            } else {
+                snapshotToWrite = null
+            }
+        }
+        snapshotToWrite?.let { enqueueWrite(it) }
+        return changed
+    }
+
+    fun clear(includePinned: Boolean = false) {
+        val snapshotToWrite: List<ClipboardEntry>?
+        synchronized(lock) {
+            val next = applyClear(currentEntries, includePinned)
+            val changed = next != currentEntries
+            currentEntries = next
+            _entries.value = next
+            if (!hydrated) {
+                pendingOps.add(PendingClipboardOp.Clear(includePinned))
+                snapshotToWrite = null
+            } else if (changed) {
+                snapshotToWrite = next
+            } else {
+                snapshotToWrite = null
+            }
+        }
+        snapshotToWrite?.let { enqueueWrite(it) }
+    }
+
+    /**
+     * Blocks until all queued hydration and persistence tasks complete (used by pure-JVM tests).
+     */
+    internal fun awaitPendingIo() {
+        ioExecutor.submit {}.get()
+    }
+
+    internal fun shutdown() {
+        ioExecutor.shutdown()
+    }
+
+    private fun hydrateFromDisk() {
+        val loaded = readSnapshotFromDisk(storageFile)
+        val mergedToPersist: List<ClipboardEntry>?
+        synchronized(lock) {
+            val hadPending = pendingOps.isNotEmpty()
+            val merged = replayPendingOps(loaded, pendingOps)
+            pendingOps.clear()
+            currentEntries = merged
+            hydrated = true
+            _entries.value = merged
+            mergedToPersist = if (hadPending) merged else null
+        }
+        mergedToPersist?.let { writeSnapshotToDisk(storageFile, it) }
+    }
+
+    private fun enqueueWrite(snapshot: List<ClipboardEntry>) {
+        ioExecutor.execute { writeSnapshotToDisk(storageFile, snapshot) }
+    }
+
+    companion object {
+        const val MAX_UNPINNED: Int = 30
+        const val MAX_PINNED: Int = 20
+        const val MAX_CLIP_CHARS: Int = 4_096
+        internal const val STORE_SUBPATH: String = "duoime/clipboard/history.json"
+
+        private val json = Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+        }
+
+        private fun createDefaultIoExecutor(): ExecutorService = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "duoime-clipboard-io").apply { isDaemon = true }
+        }
+
+        /**
+         * Rejects blank clips and safely truncates overlong clips to [MAX_CLIP_CHARS] without
+         * splitting trailing UTF-16 surrogate pairs.
+         */
+        fun normalizeClipText(raw: String): String? {
+            if (raw.isBlank()) return null
+            if (raw.length <= MAX_CLIP_CHARS) return raw
+            val end = if (raw[MAX_CLIP_CHARS - 1].isHighSurrogate()) MAX_CLIP_CHARS - 1 else MAX_CLIP_CHARS
+            return raw.substring(0, end)
+        }
+
+        internal fun normalizeAndSort(entries: List<ClipboardEntry>): List<ClipboardEntry> {
+            val deduped = LinkedHashMap<String, ClipboardEntry>(entries.size)
+            for (entry in entries) {
+                val safeText = normalizeClipText(entry.text) ?: continue
+                val existing = deduped[safeText]
+                if (existing == null || entry.updatedAtMillis > existing.updatedAtMillis) {
+                    deduped[safeText] = entry.copy(
+                        text = safeText,
+                        pinned = entry.pinned || (existing?.pinned == true)
+                    )
+                } else if (entry.pinned && !existing.pinned) {
+                    deduped[safeText] = existing.copy(pinned = true)
+                }
+            }
+            val rawPinned = deduped.values.filter { it.pinned }.sortedByDescending { it.updatedAtMillis }
+            val keptPinned = rawPinned.take(MAX_PINNED)
+            val demotedPinned = rawPinned.drop(MAX_PINNED).map { it.copy(pinned = false) }
+            val keptUnpinned = (deduped.values.filter { !it.pinned } + demotedPinned)
+                .sortedByDescending { it.updatedAtMillis }
+                .take(MAX_UNPINNED)
+            return keptPinned + keptUnpinned
+        }
+
+        private fun applyAdd(
+            entries: List<ClipboardEntry>,
+            candidateId: String,
+            normalizedText: String,
+            nowMillis: Long
+        ): Pair<List<ClipboardEntry>, String> {
+            val existing = entries.firstOrNull { it.text == normalizedText }
+            val updatedEntry = if (existing != null) {
+                existing.copy(updatedAtMillis = nowMillis)
+            } else {
+                ClipboardEntry(
+                    id = candidateId,
+                    text = normalizedText,
+                    pinned = false,
+                    createdAtMillis = nowMillis,
+                    updatedAtMillis = nowMillis
+                )
+            }
+            val remaining = entries.filterNot { it.id == updatedEntry.id }
+            val combined = listOf(updatedEntry) + remaining
+            return normalizeAndSort(combined) to updatedEntry.id
+        }
+
+        private fun applyTogglePin(entries: List<ClipboardEntry>, id: String, nowMillis: Long): List<ClipboardEntry> {
+            val target = entries.firstOrNull { it.id == id } ?: return entries
+            val toggled = target.copy(pinned = !target.pinned, updatedAtMillis = nowMillis)
+            val combined = listOf(toggled) + entries.filterNot { it.id == id }
+            return normalizeAndSort(combined)
+        }
+
+        private fun applyDelete(entries: List<ClipboardEntry>, id: String): List<ClipboardEntry> =
+            entries.filterNot { it.id == id }
+
+        private fun applyClear(entries: List<ClipboardEntry>, includePinned: Boolean): List<ClipboardEntry> =
+            if (includePinned) emptyList() else entries.filter { it.pinned }
+
+        private fun replayPendingOps(
+            diskEntries: List<ClipboardEntry>,
+            ops: List<PendingClipboardOp>
+        ): List<ClipboardEntry> {
+            var state = normalizeAndSort(diskEntries)
+            val idRemap = HashMap<String, String>()
+            for (op in ops) {
+                when (op) {
+                    is PendingClipboardOp.Add -> {
+                        val (next, resolvedId) = applyAdd(state, op.id, op.text, op.timestampMillis)
+                        if (resolvedId != op.id) {
+                            idRemap[op.id] = resolvedId
+                        }
+                        state = next
+                    }
+                    is PendingClipboardOp.TogglePin -> {
+                        val targetId = idRemap[op.id] ?: op.id
+                        state = applyTogglePin(state, targetId, op.timestampMillis)
+                    }
+                    is PendingClipboardOp.Delete -> {
+                        val targetId = idRemap[op.id] ?: op.id
+                        state = applyDelete(state, targetId)
+                    }
+                    is PendingClipboardOp.Clear -> {
+                        state = applyClear(state, op.includePinned)
+                    }
+                }
+            }
+            return state
+        }
+
+        @Suppress("TooGenericExceptionCaught")
+        private fun readSnapshotFromDisk(file: File): List<ClipboardEntry> {
+            if (!file.isFile) return emptyList()
+            return try {
+                val raw = file.readText(Charsets.UTF_8)
+                val parsed = json.decodeFromString<PersistedClipboardFile>(raw)
+                val mapped = parsed.entries.mapNotNull { item ->
+                    val safeText = normalizeClipText(item.text) ?: return@mapNotNull null
+                    val safeId = item.id.trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                    ClipboardEntry(
+                        id = safeId,
+                        text = safeText,
+                        pinned = item.pinned,
+                        createdAtMillis = item.createdAtMillis,
+                        updatedAtMillis = item.updatedAtMillis
+                    )
+                }
+                normalizeAndSort(mapped)
+            } catch (_: Throwable) {
+                emptyList()
+            }
+        }
+
+        @Suppress("TooGenericExceptionCaught")
+        private fun writeSnapshotToDisk(file: File, entries: List<ClipboardEntry>) {
+            val parent = file.parentFile ?: return
+            if (!parent.exists()) {
+                parent.mkdirs()
+            }
+            val payload = PersistedClipboardFile(
+                version = 1,
+                entries = entries.map { item ->
+                    PersistedClipboardEntry(
+                        id = item.id,
+                        text = item.text,
+                        pinned = item.pinned,
+                        createdAtMillis = item.createdAtMillis,
+                        updatedAtMillis = item.updatedAtMillis
+                    )
+                }
+            )
+            val encoded = json.encodeToString(payload)
+            val tmpFile = File(parent, ".${file.name}.tmp.${System.nanoTime()}")
+            try {
+                tmpFile.writeText(encoded, Charsets.UTF_8)
+                try {
+                    Files.move(
+                        tmpFile.toPath(),
+                        file.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE
+                    )
+                } catch (_: Throwable) {
+                    Files.move(tmpFile.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                }
+            } catch (_: Throwable) {
+                // Best-effort persistence: never crash IME service on transient storage failure.
+            } finally {
+                if (tmpFile.exists()) {
+                    tmpFile.delete()
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Single-process registry sharing one [ClipboardHistoryStore] across `DuoImeService` and
+ * `MainActivity`, plus notifying active monitors on Settings-initiated clears so the active
+ * system clip is not resurrected.
+ */
+internal object DuoImeClipboardRegistry {
+    private val lock = Any()
+    private var storeInstance: ClipboardHistoryStore? = null
+    private val clearListeners = CopyOnWriteArraySet<() -> Unit>()
+
+    fun getStore(context: Context): ClipboardHistoryStore {
+        val existing = storeInstance
+        if (existing != null) return existing
+        return synchronized(lock) {
+            storeInstance ?: ClipboardHistoryStore(
+                storageFile = File(context.applicationContext.filesDir, ClipboardHistoryStore.STORE_SUBPATH)
+            ).also { storeInstance = it }
+        }
+    }
+
+    fun registerClearListener(listener: () -> Unit): AutoCloseable {
+        clearListeners.add(listener)
+        return AutoCloseable { clearListeners.remove(listener) }
+    }
+
+    fun clearAllFromSettings(context: Context) {
+        clearListeners.forEach { runCatching { it() } }
+        getStore(context).clear(includePinned = true)
+    }
+}

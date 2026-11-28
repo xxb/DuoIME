@@ -100,6 +100,9 @@
     <string name="theme_preset_eink">墨水屏</string>
     <string name="pref_number_row">显示顶部数字行（26键）</string>
     <string name="pref_always_incognito">始终无痕模式（禁用词频学习）</string>
+    <string name="pref_clipboard_enabled">剪贴板历史记录</string>
+    <string name="pref_clipboard_summary">本机离线保存：%1$d 条（%2$d 条置顶）</string>
+    <string name="btn_clear_clipboard">清空全部</string>
     <string name="pref_same_screen">键盘保持同屏显示</string>
     <string name="pref_height_label">键盘高度：%1$d%%</string>
     <string name="height_preset_compact">矮</string>

@@ -60,9 +60,12 @@ class HardwarePagingTest {
             assertNull(
                 resolveHardwareCandidatePageDirection(key, isComposing = false, activePanel = KeyboardPanel.PRIMARY)
             )
-            // Active SYMBOL panel -> pass through (null) even while composing
+            // Active SYMBOL or CLIPBOARD panel -> pass through (null) even while composing
             assertNull(
                 resolveHardwareCandidatePageDirection(key, isComposing = true, activePanel = KeyboardPanel.SYMBOL)
+            )
+            assertNull(
+                resolveHardwareCandidatePageDirection(key, isComposing = true, activePanel = KeyboardPanel.CLIPBOARD)
             )
         }
     }

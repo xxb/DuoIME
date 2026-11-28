@@ -41,6 +41,7 @@ import dev.duoime.core.model.ChineseVariant
 import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
+import dev.duoime.core.model.KeyboardPanel
 import dev.duoime.core.model.LangKeyPlacement
 import dev.duoime.core.model.Language
 import dev.duoime.core.model.QuickPin
@@ -95,7 +96,9 @@ data class DuoToolbarState(
     val pins: List<QuickPin> = DEFAULT_TOOLBAR_PINS,
     val extensionButtons: List<ExtensionToolbarButton> = emptyList(),
     val engineIssueTag: String? = null,
-    val langKeyPlacement: LangKeyPlacement = LangKeyPlacement.TOOLBAR
+    val langKeyPlacement: LangKeyPlacement = LangKeyPlacement.TOOLBAR,
+    val canUseClipboard: Boolean = false,
+    val activePanel: KeyboardPanel = KeyboardPanel.PRIMARY
 )
 
 private fun DuoToolbarState.effectivePins(): List<QuickPin> {
@@ -139,6 +142,7 @@ object DuoToolbarMeta {
                 add(KeyAction.SelectChineseScheme(scheme26))
                 add(KeyAction.SelectChineseScheme(ChineseScheme.PINYIN_T9))
             }
+            QuickPin.CLIPBOARD -> if (state.canUseClipboard) add(KeyAction.OpenPanel(KeyboardPanel.CLIPBOARD))
             QuickPin.SWAP_SCREEN -> if (state.canSwapScreen) add(KeyAction.SwapScreen)
             QuickPin.VARIANT -> if (state.canToggleLanguage) add(KeyAction.SwitchVariant)
             QuickPin.NUMBER_ROW -> add(KeyAction.ToggleNumberRow)
@@ -171,6 +175,10 @@ fun DuoToolbar(
         HeightPresetTier.STANDARD -> stringResource(R.string.duo_height_preset_standard)
         HeightPresetTier.TALL -> stringResource(R.string.duo_height_preset_tall)
     }
+    val pinLabels = ToolbarPinLabels(
+        height = heightLabel,
+        clipboard = stringResource(R.string.duo_toolbar_clipboard)
+    )
     val issueTag = state.engineIssueTag
     val showUnifiedLangChip = !state.drawerOpen && state.langKeyPlacement == LangKeyPlacement.TOOLBAR
 
@@ -236,7 +244,7 @@ fun DuoToolbar(
             if (!state.drawerOpen) {
                 toolbarPinItems(
                     state = state,
-                    heightLabel = heightLabel,
+                    labels = pinLabels,
                     colors = colors,
                     onAction = onAction,
                     onKeyPressDown = onKeyPressDown
@@ -258,9 +266,14 @@ fun DuoToolbar(
     }
 }
 
+private data class ToolbarPinLabels(
+    val height: String,
+    val clipboard: String
+)
+
 private fun LazyListScope.toolbarPinItems(
     state: DuoToolbarState,
-    heightLabel: String,
+    labels: ToolbarPinLabels,
     colors: DuoColorTokens,
     onAction: (KeyAction) -> Unit,
     onKeyPressDown: (FeedbackKey) -> Unit
@@ -274,6 +287,20 @@ private fun LazyListScope.toolbarPinItems(
                     colors = colors,
                     onAction = onAction
                 )
+            }
+            QuickPin.CLIPBOARD -> if (state.canUseClipboard) {
+                item(key = "pin_clipboard") {
+                    ToolbarChip(
+                        label = labels.clipboard,
+                        selected = state.activePanel == KeyboardPanel.CLIPBOARD,
+                        colors = colors,
+                        onClick = {
+                            val action = KeyAction.OpenPanel(KeyboardPanel.CLIPBOARD)
+                            onKeyPressDown(FeedbackKey(action, labels.clipboard, FeedbackZone.TOOLBAR))
+                            onAction(action)
+                        }
+                    )
+                }
             }
             QuickPin.SWAP_SCREEN -> if (state.canSwapScreen) {
                 item(key = "pin_swap") {
@@ -315,11 +342,11 @@ private fun LazyListScope.toolbarPinItems(
             }
             QuickPin.HEIGHT -> item(key = "pin_height") {
                 ToolbarChip(
-                    label = heightLabel,
+                    label = labels.height,
                     selected = false,
                     colors = colors,
                     onClick = {
-                        onKeyPressDown(FeedbackKey(KeyAction.CycleHeight, heightLabel, FeedbackZone.TOOLBAR))
+                        onKeyPressDown(FeedbackKey(KeyAction.CycleHeight, labels.height, FeedbackZone.TOOLBAR))
                         onAction(KeyAction.CycleHeight)
                     }
                 )

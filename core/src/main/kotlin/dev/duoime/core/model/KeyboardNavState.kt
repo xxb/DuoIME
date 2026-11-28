@@ -27,7 +27,8 @@ enum class ChineseScheme {
 enum class KeyboardPanel {
     PRIMARY,
     NUMBER,
-    SYMBOL
+    SYMBOL,
+    CLIPBOARD
 }
 
 /**
@@ -105,6 +106,7 @@ fun resolveEffectiveLangKeyPlacement(requested: LangKeyPlacement, toolbarMode: T
  */
 enum class QuickPin {
     SCHEME_SWITCH,
+    CLIPBOARD,
     SWAP_SCREEN,
     VARIANT,
     NUMBER_ROW,
@@ -210,11 +212,7 @@ fun deriveKeyboardState(
         session.languageOverride ?: constraints.initialLanguage ?: prefs.language
     }
     val canToggleLanguage = constraints.allowChinese
-    val panel = when {
-        constraints.forcedPanel == null -> session.panel
-        session.panel == KeyboardPanel.SYMBOL -> KeyboardPanel.SYMBOL
-        else -> constraints.forcedPanel
-    }
+    val panel = resolveDerivedPanel(session.panel, constraints.forcedPanel)
     val panelLocked = if (panel == KeyboardPanel.PRIMARY) false else session.panelLocked
     val activeMode = when (effectiveLanguage) {
         Language.ENGLISH -> InputMode.ENGLISH
@@ -253,6 +251,12 @@ fun deriveKeyboardState(
 private val DEFAULT_CHINESE_SCHEME_SCHEMA_IDS: Map<ChineseScheme, String> = mapOf(
     ChineseScheme.XIAOHE_SHUANGPIN to EngineSchemas.DOUBLE_PINYIN_FLYPY
 )
+
+private fun resolveDerivedPanel(sessionPanel: KeyboardPanel, forcedPanel: KeyboardPanel?): KeyboardPanel = when {
+    forcedPanel == null -> sessionPanel
+    sessionPanel == KeyboardPanel.SYMBOL || sessionPanel == KeyboardPanel.CLIPBOARD -> sessionPanel
+    else -> forcedPanel
+}
 
 private fun resolveActiveSchemaId(
     effectiveLanguage: Language,
@@ -442,11 +446,7 @@ object KeyboardNavReducer {
         restarting: Boolean
     ): KeyboardNavUpdate {
         if (restarting) {
-            val clampedPanel = when {
-                constraints.forcedPanel == null -> session.panel
-                session.panel == KeyboardPanel.SYMBOL -> KeyboardPanel.SYMBOL
-                else -> constraints.forcedPanel
-            }
+            val clampedPanel = resolveDerivedPanel(session.panel, constraints.forcedPanel)
             val clampedSession = session.copy(
                 panel = clampedPanel,
                 panelLocked = if (clampedPanel == KeyboardPanel.PRIMARY) false else session.panelLocked,

@@ -388,4 +388,33 @@ class DuoImePreferencesTest {
         assertNull(cleared.customRimeSchemaId)
         assertFalse(backing.contains(DuoImePreferences.KEY_CUSTOM_RIME_SCHEMA_ID))
     }
+
+    @Test
+    fun clipboardEnabledDefaultsTruePersistsAndPreservesLiveKeyboardPrefsOnGeneralSave() {
+        val backing = InMemorySharedPreferences()
+        val prefs = DuoImePreferences(backing)
+        assertTrue(prefs.load().clipboardEnabled)
+
+        val staleMainSnapshot = prefs.load()
+        prefs.updateKeyboardPrefs(
+            KeyboardPrefs(
+                language = Language.ENGLISH,
+                chineseScheme = ChineseScheme.PINYIN_T9,
+                variant = ChineseVariant.TRADITIONAL
+            )
+        )
+
+        val disabled = prefs.saveGeneralSettingsPreservingKeyboardPrefs(
+            staleMainSnapshot.copy(clipboardEnabled = false)
+        )
+        assertFalse(disabled.clipboardEnabled)
+        assertEquals(Language.ENGLISH, disabled.preferredLanguage)
+        assertEquals(ChineseScheme.PINYIN_T9, disabled.chineseScheme)
+        assertEquals(ChineseVariant.TRADITIONAL, disabled.chineseVariant)
+        assertFalse(DuoImePreferences(backing).load().clipboardEnabled)
+
+        val reEnabled = prefs.saveGeneralSettingsPreservingKeyboardPrefs(disabled.copy(clipboardEnabled = true))
+        assertTrue(reEnabled.clipboardEnabled)
+        assertTrue(DuoImePreferences(backing).load().clipboardEnabled)
+    }
 }

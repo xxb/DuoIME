@@ -134,7 +134,10 @@ class DuoImeEmbedSdkTest {
     @Test
     fun chromePolicyAndHostChromeResolveCapabilitiesAndEinkPagedDefault() {
         assertEquals(listOf(QuickPin.SCHEME_SWITCH), ChromePolicy.EMBED_DEFAULT.pins)
-        assertEquals(listOf(QuickPin.SCHEME_SWITCH, QuickPin.SWAP_SCREEN), ChromePolicy.APP_DEFAULT.pins)
+        assertEquals(
+            listOf(QuickPin.SCHEME_SWITCH, QuickPin.CLIPBOARD, QuickPin.SWAP_SCREEN),
+            ChromePolicy.APP_DEFAULT.pins
+        )
         assertEquals(LangKeyPlacement.TOOLBAR, ChromePolicy.EMBED_DEFAULT.langKeyPlacement)
         assertEquals(LangKeyPlacement.TOOLBAR, ChromePolicy.APP_DEFAULT.langKeyPlacement)
 
@@ -160,16 +163,19 @@ class DuoImeEmbedSdkTest {
         assertFalse(HostChrome.NONE.canSwapScreen)
         assertFalse(HostChrome.NONE.canSwitchIme)
         assertFalse(HostChrome.NONE.showDismiss)
+        assertFalse(HostChrome.NONE.canUseClipboard)
 
         val partial = HostChrome(onDismiss = {})
         assertFalse(partial.canSwapScreen)
         assertFalse(partial.canSwitchIme)
         assertTrue(partial.showDismiss)
+        assertFalse(partial.canUseClipboard)
 
-        val full = HostChrome(onSwapScreen = {}, onSwitchIme = {}, onDismiss = {})
+        val full = HostChrome(onSwapScreen = {}, onSwitchIme = {}, onDismiss = {}, canUseClipboard = true)
         assertTrue(full.canSwapScreen)
         assertTrue(full.canSwitchIme)
         assertTrue(full.showDismiss)
+        assertTrue(full.canUseClipboard)
     }
 
     @Test

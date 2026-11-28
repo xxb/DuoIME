@@ -54,6 +54,10 @@ import androidx.compose.ui.unit.sp
 import dev.duoime.app.BuildConfig
 import dev.duoime.app.MainActivity
 import dev.duoime.app.R
+import dev.duoime.app.clipboard.ClipboardHistoryStore
+import dev.duoime.app.clipboard.ClipboardRecordingPolicy
+import dev.duoime.app.clipboard.DuoImeClipboardRegistry
+import dev.duoime.app.clipboard.SystemClipboardMonitor
 import dev.duoime.app.dualscreen.DisplayClassifier
 import dev.duoime.app.dualscreen.DualScreenSessionController
 import dev.duoime.app.dualscreen.OverlayHost
@@ -67,8 +71,11 @@ import dev.duoime.app.settings.LiveSettingsPlacementAction
 import dev.duoime.app.settings.RimeWorkspaceCoordinator
 import dev.duoime.app.settings.resolveLiveSettingsAction
 import dev.duoime.core.engine.InputSink
+import dev.duoime.core.model.EditorContext
+import dev.duoime.core.model.FieldKind
 import dev.duoime.core.model.KeyboardPanel
 import dev.duoime.core.model.KeyboardPrefs
+import dev.duoime.core.model.toInputConstraints
 import dev.duoime.core.policy.DisplayPlacementInput
 import dev.duoime.core.policy.PlacementDecision
 import dev.duoime.core.policy.PlacementReason
@@ -90,6 +97,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -122,10 +132,13 @@ class DuoImeService : InputMethodService() {
     private lateinit var controller: KeyboardController
     private lateinit var sessionController: DualScreenSessionController
     private lateinit var feedbackController: KeyFeedbackController
+    private lateinit var clipboardStore: ClipboardHistoryStore
+    private lateinit var clipboardMonitor: SystemClipboardMonitor
 
     private var displayManager: DisplayManager? = null
     private var pinObserverHandle: AutoCloseable? = null
     private var prefsObserverHandle: AutoCloseable? = null
+    private var clipboardClearHandle: AutoCloseable? = null
     private var overlayHost: OverlayHost? = null
     private var inlineInputView: View? = null
     private var cachedFeedbackOptions: KeyFeedbackOptions = KeyFeedbackOptions()
@@ -133,6 +146,7 @@ class DuoImeService : InputMethodService() {
 
     private var activeEditorConnection: InputConnection? = null
     private var lastEditorInfo: EditorInfo? = null
+    private var currentEditorContext: EditorContext = EditorContext()
     private var lastSourceDisplayId: Int = Display.INVALID_DISPLAY
     private var lastDisplayActiveStates: Map<Int, Boolean> = emptyMap()
 
@@ -158,6 +172,11 @@ class DuoImeService : InputMethodService() {
         settingsFlow.value = initialSettings
         cachedFeedbackOptions = initialSettings.toFeedbackOptions()
         feedbackController = KeyFeedbackController(this)
+        clipboardStore = DuoImeClipboardRegistry.getStore(applicationContext)
+        clipboardMonitor = SystemClipboardMonitor(this, clipboardStore) { currentClipboardPolicy() }
+        clipboardClearHandle = DuoImeClipboardRegistry.registerClearListener {
+            clipboardMonitor.markCurrentClipSeen()
+        }
         engineSessionFactory = DuoImeEngineSessionFactory(
             appContext = applicationContext,
             distributionVersion = BuildConfig.VERSION_NAME
@@ -182,7 +201,16 @@ class DuoImeService : InputMethodService() {
                 onHeightFractionChanged = { fraction -> handleHeightChanged(fraction) },
                 onPrefsChanged = { updatedPrefs -> handleKeyboardPrefsChanged(updatedPrefs) },
                 onFeedbackKey = { key -> feedbackController.onKeyPress(key, cachedFeedbackOptions) },
-                onRepeatFeedbackKey = { key -> feedbackController.onKeyRepeat(key, cachedFeedbackOptions) }
+                onRepeatFeedbackKey = { key -> feedbackController.onKeyRepeat(key, cachedFeedbackOptions) },
+                onToggleClipboardPin = { id -> clipboardStore.togglePin(id) },
+                onDeleteClipboardEntry = { id ->
+                    clipboardMonitor.markCurrentClipSeen()
+                    clipboardStore.delete(id)
+                },
+                onClearClipboard = { includePinned ->
+                    clipboardMonitor.markCurrentClipSeen()
+                    clipboardStore.clear(includePinned)
+                }
             ),
             fallbackEngineFactory = initialEnginePlan.fallbackFactory
         )
@@ -192,6 +220,15 @@ class DuoImeService : InputMethodService() {
                 engineSessionFactory.syncUiState(uiState)
             }
         }
+        serviceScope.launch {
+            combine(
+                clipboardStore.entries,
+                settingsFlow.map { it.clipboardEnabled }.distinctUntilChanged()
+            ) { entries, enabled -> entries to enabled }.collect { (entries, enabled) ->
+                controller.updateClipboardState(entries, enabled)
+            }
+        }
+        clipboardMonitor.start()
 
         displayManager = (getSystemService(DISPLAY_SERVICE) as? DisplayManager)?.also { dm ->
             dm.registerDisplayListener(displayListener, mainHandler)
@@ -401,6 +438,7 @@ class DuoImeService : InputMethodService() {
         refreshEligiblePeerDisplay()
         lastEditorInfo = info
         applyEditorInfo(info, restarting = restarting)
+        clipboardMonitor.syncCurrentPrimaryClip(currentClipboardPolicy())
         composeOwner.onResume()
         sessionController.onStartInputView()
     }
@@ -470,6 +508,9 @@ class DuoImeService : InputMethodService() {
         pinObserverHandle = null
         runCatching { prefsObserverHandle?.close() }
         prefsObserverHandle = null
+        runCatching { clipboardClearHandle?.close() }
+        clipboardClearHandle = null
+        clipboardMonitor.stop()
         RimeWorkspaceCoordinator.detachController(controller)
         controller.close()
         serviceScope.coroutineContext[Job]?.invokeOnCompletion {
@@ -513,8 +554,19 @@ class DuoImeService : InputMethodService() {
             null
         },
         onSwitchIme = { showImePicker() },
-        onDismiss = { handleDismissRequested() }
+        onDismiss = { handleDismissRequested() },
+        canUseClipboard = true
     )
+
+    private fun currentClipboardPolicy(): ClipboardRecordingPolicy {
+        val settings = settingsFlow.value
+        val constraints = currentEditorContext.toInputConstraints()
+        return ClipboardRecordingPolicy(
+            recordingEnabled = settings.clipboardEnabled,
+            isIncognito = settings.alwaysIncognito || constraints.noLearning || currentEditorContext.incognito,
+            isPasswordField = currentEditorContext.isPassword || constraints.kind == FieldKind.PASSWORD
+        )
+    }
 
     private fun refreshEligiblePeerDisplay(): Boolean {
         val rawDisplays = displayManager?.displays?.map(DisplayClassifier::fromAndroidDisplay).orEmpty()
@@ -706,6 +758,7 @@ class DuoImeService : InputMethodService() {
         val capabilities = EditorInfoMapper.resolveSinkCapabilities(info)
         inputSink.updateCapabilities(capabilities)
         val context = EditorInfoMapper.fromEditorInfo(info, userIncognito = false)
+        currentEditorContext = context
         controller.updateEditorContext(context, restarting = restarting)
     }
 
@@ -734,7 +787,7 @@ internal fun resolveHardwareCandidatePageDirection(
     hasPrevPage: Boolean = true,
     hasNextPage: Boolean = true
 ): Boolean? {
-    if (!isComposing || activePanel == KeyboardPanel.SYMBOL) return null
+    if (!isComposing || activePanel == KeyboardPanel.SYMBOL || activePanel == KeyboardPanel.CLIPBOARD) return null
     return when (keyCode) {
         KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_PAGE_UP -> if (hasPrevPage) false else null
         KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_PAGE_DOWN -> if (hasNextPage) true else null

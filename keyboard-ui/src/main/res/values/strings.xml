@@ -17,4 +17,16 @@
     <string name="duo_lang_chip_action_switch_variant">Toggle Simplified or Traditional Chinese</string>
     <string name="duo_drawer_incognito_on">Incognito · On</string>
     <string name="duo_drawer_incognito_off">Incognito · Off</string>
+    <string name="duo_toolbar_clipboard">Clipboard</string>
+    <string name="duo_clipboard_empty">No copied text yet</string>
+    <string name="duo_clipboard_paused_disabled">Clipboard history is turned off</string>
+    <string name="duo_clipboard_paused_password">Recording paused in password field</string>
+    <string name="duo_clipboard_paused_incognito">Recording paused in incognito mode</string>
+    <string name="duo_clipboard_pin">Pin clip</string>
+    <string name="duo_clipboard_unpin">Unpin clip</string>
+    <string name="duo_clipboard_delete">Delete clip</string>
+    <string name="duo_clipboard_back">Back</string>
+    <string name="duo_clipboard_lock">Keep clipboard open</string>
+    <string name="duo_clipboard_clear_recent">Clear recent</string>
+    <string name="duo_clipboard_clear_all">Clear all</string>
 </resources>

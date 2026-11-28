@@ -338,4 +338,82 @@ class KeyboardNavStateTest {
         )
         assertTrue("Guarded setIncognito(false) must not weaken editor noLearning", guardedSetOff.prefs.incognito)
     }
+
+    @Test
+    fun clipboardPanelOpensTogglesStaysAllowedOverForcedNumberAndResetsOnFreshEnter() {
+        val prefs = KeyboardPrefs()
+        val text = InputConstraints(kind = FieldKind.TEXT)
+
+        // Open CLIPBOARD -> unlocked, closes drawer; second tap toggles back to PRIMARY
+        val opened = KeyboardNavReducer.openPanel(prefs, SessionState(drawerOpen = true), text, KeyboardPanel.CLIPBOARD)
+        assertEquals(KeyboardPanel.CLIPBOARD, opened.session.panel)
+        assertFalse(opened.session.panelLocked)
+        assertFalse(opened.session.drawerOpen)
+        val toggledBack = KeyboardNavReducer.openPanel(prefs, opened.session, text, KeyboardPanel.CLIPBOARD)
+        assertEquals(KeyboardPanel.PRIMARY, toggledBack.session.panel)
+        assertFalse(toggledBack.session.panelLocked)
+
+        // Allowed over forced NUMBER panel in deriveKeyboardState and restarting enterEditor
+        val numConstraints = InputConstraints(
+            kind = FieldKind.NUMBER,
+            allowChinese = false,
+            forcedPanel = KeyboardPanel.NUMBER
+        )
+        val openOverNum = KeyboardNavReducer.openPanel(prefs, SessionState(), numConstraints, KeyboardPanel.CLIPBOARD)
+        assertEquals(KeyboardPanel.CLIPBOARD, deriveKeyboardState(prefs, openOverNum.session, numConstraints).panel)
+
+        val lockedSession = KeyboardNavReducer.togglePanelLock(prefs, openOverNum.session, numConstraints).session
+        assertTrue(lockedSession.panelLocked)
+
+        val restarted = KeyboardNavReducer.enterEditor(
+            prefs = prefs,
+            session = lockedSession,
+            constraints = numConstraints,
+            rememberedLanguage = null,
+            restarting = true
+        )
+        assertEquals(KeyboardPanel.CLIPBOARD, restarted.session.panel)
+        assertTrue(restarted.session.panelLocked)
+
+        // Fresh enter resets CLIPBOARD back to forcedPanel (NUMBER) or PRIMARY (TEXT)
+        val freshNum = KeyboardNavReducer.enterEditor(
+            prefs = prefs,
+            session = lockedSession,
+            constraints = numConstraints,
+            rememberedLanguage = null,
+            restarting = false
+        )
+        assertEquals(KeyboardPanel.PRIMARY, freshNum.session.panel)
+        assertEquals(KeyboardPanel.NUMBER, deriveKeyboardState(prefs, freshNum.session, numConstraints).panel)
+        assertFalse(freshNum.session.panelLocked)
+
+        val freshText = KeyboardNavReducer.enterEditor(
+            prefs = prefs,
+            session = lockedSession,
+            constraints = text,
+            rememberedLanguage = null,
+            restarting = false
+        )
+        assertEquals(KeyboardPanel.PRIMARY, freshText.session.panel)
+        assertFalse(freshText.session.panelLocked)
+
+        // Closing CLIPBOARD on forced NUMBER returns to NUMBER
+        val closed = KeyboardNavReducer.closePanel(prefs, openOverNum.session, numConstraints)
+        assertEquals(KeyboardPanel.NUMBER, deriveKeyboardState(prefs, closed.session, numConstraints).panel)
+
+        // ClipboardState derived helpers
+        val state = ClipboardState(
+            entries = listOf(
+                ClipboardEntry(id = "p1", text = "pinned", pinned = true),
+                ClipboardEntry(id = "u1", text = "recent-1", pinned = false),
+                ClipboardEntry(id = "u2", text = "recent-2", pinned = false)
+            ),
+            recordingEnabled = false,
+            pauseReason = ClipboardPauseReason.DISABLED
+        )
+        assertTrue(state.isPaused)
+        assertEquals(1, state.pinnedCount)
+        assertEquals(2, state.unpinnedCount)
+        assertFalse(ClipboardState().isPaused)
+    }
 }

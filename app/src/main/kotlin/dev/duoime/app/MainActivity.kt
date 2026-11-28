@@ -39,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -46,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.duoime.app.clipboard.DuoImeClipboardRegistry
 import dev.duoime.app.dualscreen.DisplayClassifier
 import dev.duoime.app.dualscreen.RawDisplayInfo
 import dev.duoime.app.dualscreen.SystemImePinDetector
@@ -303,6 +305,10 @@ private fun TypingTestCard(text: String, onTextChanged: (String) -> Unit) {
 
 @Composable
 private fun PreferencesCard(settings: DuoImeSettings, onSettingsChanged: (DuoImeSettings) -> Unit) {
+    val context = LocalContext.current
+    val clipboardEntries by remember(context) {
+        DuoImeClipboardRegistry.getStore(context).entries
+    }.collectAsState()
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -324,6 +330,32 @@ private fun PreferencesCard(settings: DuoImeSettings, onSettingsChanged: (DuoIme
                 checked = settings.alwaysIncognito,
                 onCheckedChange = { onSettingsChanged(settings.copy(alwaysIncognito = it)) }
             )
+            SettingSwitchRow(
+                title = stringResource(R.string.pref_clipboard_enabled),
+                checked = settings.clipboardEnabled,
+                onCheckedChange = { onSettingsChanged(settings.copy(clipboardEnabled = it)) }
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.pref_clipboard_summary,
+                        clipboardEntries.size,
+                        clipboardEntries.count { it.pinned }
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedButton(
+                    onClick = { DuoImeClipboardRegistry.clearAllFromSettings(context) },
+                    enabled = clipboardEntries.isNotEmpty()
+                ) {
+                    Text(text = stringResource(R.string.btn_clear_clipboard))
+                }
+            }
             SettingSwitchRow(
                 title = stringResource(R.string.pref_same_screen),
                 checked = settings.swapToSameScreen,

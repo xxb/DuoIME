@@ -7,6 +7,7 @@ import dev.duoime.core.engine.EngineSchemas
 import dev.duoime.core.layout.BuiltInLayouts
 import dev.duoime.core.layout.LayoutSpec
 import dev.duoime.core.model.ChineseScheme
+import dev.duoime.core.model.ClipboardState
 import dev.duoime.core.model.DerivedKeyboardState
 import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.EngineSnapshot
@@ -62,7 +63,8 @@ data class KeyboardUiState(
     val constraints: InputConstraints = InputConstraints(),
     val derived: DerivedKeyboardState = deriveKeyboardState(prefs, session, constraints),
     val windowCandidates: List<WindowCandidateItem> = emptyList(),
-    val hasMoreWindowCandidates: Boolean = false
+    val hasMoreWindowCandidates: Boolean = false,
+    val clipboardState: ClipboardState = ClipboardState()
 )
 
 /**
@@ -101,5 +103,8 @@ data class KeyboardHostCallbacks(
     val onHeightFractionChanged: (Float) -> Unit = {},
     val onPrefsChanged: (KeyboardPrefs) -> Unit = {},
     val onFeedbackKey: (FeedbackKey) -> Unit = {},
-    val onRepeatFeedbackKey: (FeedbackKey) -> Unit = {}
+    val onRepeatFeedbackKey: (FeedbackKey) -> Unit = {},
+    val onToggleClipboardPin: (String) -> Unit = {},
+    val onDeleteClipboardEntry: (String) -> Unit = {},
+    val onClearClipboard: (Boolean) -> Unit = {}
 )

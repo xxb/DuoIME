@@ -23,6 +23,7 @@ import dev.duoime.core.layout.BuiltInLayouts
 import dev.duoime.core.layout.LayoutSpec
 import dev.duoime.core.model.CandidatePaging
 import dev.duoime.core.model.ChineseScheme
+import dev.duoime.core.model.ClipboardState
 import dev.duoime.core.model.EngineSnapshot
 import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FieldKind
@@ -45,6 +46,8 @@ import dev.duoime.ui.grid.KeyGrid
 import dev.duoime.ui.grid.KeyGridGeometry
 import dev.duoime.ui.grid.T9LeftRail
 import dev.duoime.ui.grid.T9LeftRailState
+import dev.duoime.ui.panel.DuoClipboardPanel
+import dev.duoime.ui.panel.DuoClipboardPanelState
 import dev.duoime.ui.panel.DuoQuickDrawer
 import dev.duoime.ui.panel.DuoQuickDrawerState
 import dev.duoime.ui.panel.DuoSymbolPanel
@@ -87,7 +90,9 @@ data class DuoKeyboardSurfaceState(
     val toolbarMode: ToolbarMode = ToolbarMode.FULL,
     val langKeyPlacement: LangKeyPlacement = LangKeyPlacement.TOOLBAR,
     val isIncognito: Boolean = false,
-    val canToggleIncognito: Boolean = true
+    val canToggleIncognito: Boolean = true,
+    val clipboardState: ClipboardState = ClipboardState(),
+    val canUseClipboard: Boolean = false
 )
 
 /**
@@ -150,7 +155,9 @@ fun DuoKeyboardSurfaceState.toToolbarState(): DuoToolbarState = DuoToolbarState(
     pins = toolbarPins,
     extensionButtons = extensionButtons,
     engineIssueTag = engineIssueTag,
-    langKeyPlacement = langKeyPlacement
+    langKeyPlacement = langKeyPlacement,
+    canUseClipboard = canUseClipboard,
+    activePanel = activePanel
 )
 
 /**
@@ -315,6 +322,15 @@ private fun SurfaceBody(
             onAction = callbacks.onKeyAction,
             onKeyPressDown = callbacks.onKeyPressDown,
             onKeyRepeat = callbacks.onKeyRepeat,
+            modifier = modifier
+        )
+        state.activePanel == KeyboardPanel.CLIPBOARD -> DuoClipboardPanel(
+            state = DuoClipboardPanelState(
+                clipboard = state.clipboardState,
+                panelLocked = state.panelLocked
+            ),
+            onAction = callbacks.onKeyAction,
+            onKeyPressDown = callbacks.onKeyPressDown,
             modifier = modifier
         )
         hasLeftSlot(state.layout) -> T9GridWithLeftRail(

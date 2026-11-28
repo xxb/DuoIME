@@ -25,6 +25,7 @@ import dev.duoime.core.model.toInputConstraints
 import dev.duoime.ui.bar.CandidateBarMeta
 import dev.duoime.ui.bar.DEFAULT_TOOLBAR_PINS
 import dev.duoime.ui.bar.DuoToolbarMeta
+import dev.duoime.ui.panel.DuoClipboardPanelMeta
 import dev.duoime.ui.panel.DuoQuickDrawerMeta
 import dev.duoime.ui.panel.DuoSymbolPanelMeta
 import org.junit.Assert.assertEquals
@@ -45,6 +46,7 @@ class ZeroDuplicationInvariantTest {
         TOGGLE_LANGUAGE,
         OPEN_SYMBOL,
         OPEN_NUMBER,
+        OPEN_CLIPBOARD,
         SWITCH_VARIANT,
         SCHEME_SWITCH,
         TOGGLE_DRAWER,
@@ -59,7 +61,8 @@ class ZeroDuplicationInvariantTest {
     private data class HostCapabilities(
         val canSwapScreen: Boolean,
         val canSwitchIme: Boolean,
-        val showDismiss: Boolean
+        val showDismiss: Boolean,
+        val canUseClipboard: Boolean
     )
 
     @Test
@@ -76,7 +79,9 @@ class ZeroDuplicationInvariantTest {
             for (canSwap in listOf(false, true)) {
                 for (canSwitchIme in listOf(false, true)) {
                     for (showDismiss in listOf(false, true)) {
-                        add(HostCapabilities(canSwap, canSwitchIme, showDismiss))
+                        for (canUseClipboard in listOf(false, true)) {
+                            add(HostCapabilities(canSwap, canSwitchIme, showDismiss, canUseClipboard))
+                        }
                     }
                 }
             }
@@ -203,7 +208,8 @@ class ZeroDuplicationInvariantTest {
                             toolbarMode = toolbarMode,
                             langKeyPlacement = effectivePlacement,
                             isIncognito = derived.effectiveIncognito,
-                            canToggleIncognito = derived.canToggleIncognito
+                            canToggleIncognito = derived.canToggleIncognito,
+                            canUseClipboard = caps.canUseClipboard
                         )
                         verifySingleSurfaceState(
                             surfaceState = surfaceState,
@@ -302,6 +308,13 @@ class ZeroDuplicationInvariantTest {
         if (!surfaceState.showDismiss) {
             assertEquals("Dismiss must be hidden when !showDismiss in $label", 0, counts[NavBucket.DISMISS.ordinal])
         }
+        if (!surfaceState.canUseClipboard) {
+            assertEquals(
+                "Clipboard must be hidden when !canUseClipboard in $label",
+                0,
+                counts[NavBucket.OPEN_CLIPBOARD.ordinal]
+            )
+        }
         if (surfaceState.drawerOpen && surfaceState.canToggleIncognito) {
             assertEquals(
                 "ToggleIncognito must appear once in quick drawer when canToggleIncognito in $label",
@@ -328,7 +341,7 @@ class ZeroDuplicationInvariantTest {
             fieldKind = derived.fieldKind,
             mode = derived.activeMode
         )
-        KeyboardPanel.SYMBOL -> BuiltInLayouts.symbolsV0(derived.activeMode)
+        KeyboardPanel.SYMBOL, KeyboardPanel.CLIPBOARD -> BuiltInLayouts.symbolsV0(derived.activeMode)
         KeyboardPanel.PRIMARY -> when (derived.activeMode) {
             InputMode.PINYIN_T9 -> BuiltInLayouts.t9(
                 isComposing = isComposing,
@@ -358,6 +371,9 @@ class ZeroDuplicationInvariantTest {
         if (derived.panel == KeyboardPanel.SYMBOL) {
             return DuoSymbolPanelMeta.bottomBarActions()
         }
+        if (derived.panel == KeyboardPanel.CLIPBOARD) {
+            return DuoClipboardPanelMeta.bottomBarActions()
+        }
         val primaryActions = layout.rows.flatMap { it.keys }.filter { !it.isSlot }.map { it.action }
         val secondaryActions = layout.rows.flatMap { it.keys }
             .filter { !it.isSlot }
@@ -381,6 +397,7 @@ class ZeroDuplicationInvariantTest {
                 is KeyAction.OpenPanel -> when (action.panel) {
                     KeyboardPanel.SYMBOL -> record(NavBucket.OPEN_SYMBOL)
                     KeyboardPanel.NUMBER -> record(NavBucket.OPEN_NUMBER)
+                    KeyboardPanel.CLIPBOARD -> record(NavBucket.OPEN_CLIPBOARD)
                     KeyboardPanel.PRIMARY -> Unit
                 }
                 KeyAction.SwitchVariant -> record(NavBucket.SWITCH_VARIANT)

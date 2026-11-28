@@ -50,6 +50,14 @@ sealed interface KeyAction {
 
     data class CommitPanelSymbol(val text: String, val keepOpen: Boolean = false) : KeyAction
 
+    data class CommitClipboardEntry(val id: String, val text: String, val keepOpen: Boolean = false) : KeyAction
+
+    data class ToggleClipboardPin(val id: String) : KeyAction
+
+    data class DeleteClipboardEntry(val id: String) : KeyAction
+
+    data class ClearClipboard(val includePinned: Boolean = false) : KeyAction
+
     data object SwitchVariant : KeyAction
 
     data object SwapScreen : KeyAction

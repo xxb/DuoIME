@@ -17,4 +17,16 @@
     <string name="duo_lang_chip_action_switch_variant">切换简繁体</string>
     <string name="duo_drawer_incognito_on">无痕 · 开</string>
     <string name="duo_drawer_incognito_off">无痕 · 关</string>
+    <string name="duo_toolbar_clipboard">剪贴板</string>
+    <string name="duo_clipboard_empty">暂无剪贴板记录</string>
+    <string name="duo_clipboard_paused_disabled">剪贴板记录已关闭</string>
+    <string name="duo_clipboard_paused_password">密码框已暂停记录</string>
+    <string name="duo_clipboard_paused_incognito">无痕模式已暂停记录</string>
+    <string name="duo_clipboard_pin">置顶条目</string>
+    <string name="duo_clipboard_unpin">取消置顶</string>
+    <string name="duo_clipboard_delete">删除条目</string>
+    <string name="duo_clipboard_back">返回</string>
+    <string name="duo_clipboard_lock">锁定剪贴板面板</string>
+    <string name="duo_clipboard_clear_recent">清空记录</string>
+    <string name="duo_clipboard_clear_all">清空全部</string>
 </resources>

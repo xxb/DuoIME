@@ -213,7 +213,9 @@ private fun DuoImeKeyboardContent(
         toolbarMode = chromePolicy.toolbarMode,
         langKeyPlacement = surfaceLangPlacement,
         isIncognito = derived.effectiveIncognito,
-        canToggleIncognito = derived.canToggleIncognito
+        canToggleIncognito = derived.canToggleIncognito,
+        clipboardState = state.clipboardState,
+        canUseClipboard = hostChrome.canUseClipboard
     )
 
     DuoTheme(preset = chromePolicy.themePreset) {

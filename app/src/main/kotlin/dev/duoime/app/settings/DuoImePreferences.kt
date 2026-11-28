@@ -58,7 +58,8 @@ data class DuoImeSettings(
     val soundStyle: KeySoundStyle = KeySoundStyle.MECHANICAL,
     val soundVolume: Float = KeyFeedbackOptions.DEFAULT_SOUND_VOLUME,
     val followSystemRingerMode: Boolean = false,
-    val customRimeSchemaId: String? = null
+    val customRimeSchemaId: String? = null,
+    val clipboardEnabled: Boolean = true
 ) {
     val darkTheme: Boolean
         get() = themePreset == DuoThemePreset.DARK
@@ -162,7 +163,8 @@ class DuoImePreferences internal constructor(
                 prefs.getFloat(KEY_SOUND_VOLUME, KeyFeedbackOptions.DEFAULT_SOUND_VOLUME)
             ),
             followSystemRingerMode = prefs.getBoolean(KEY_FOLLOW_SYSTEM_RINGER_MODE, false),
-            customRimeSchemaId = customRimeSchemaId
+            customRimeSchemaId = customRimeSchemaId,
+            clipboardEnabled = prefs.getBoolean(KEY_CLIPBOARD_ENABLED, true)
         )
     }
 
@@ -193,6 +195,7 @@ class DuoImePreferences internal constructor(
             .putString(KEY_SOUND_STYLE, settings.soundStyle.name)
             .putFloat(KEY_SOUND_VOLUME, KeyFeedbackOptions.clampSoundVolume(settings.soundVolume))
             .putBoolean(KEY_FOLLOW_SYSTEM_RINGER_MODE, settings.followSystemRingerMode)
+            .putBoolean(KEY_CLIPBOARD_ENABLED, settings.clipboardEnabled)
         if (sanitizedCustomSchema == null) {
             editor.remove(KEY_CUSTOM_RIME_SCHEMA_ID)
         } else {
@@ -318,6 +321,7 @@ class DuoImePreferences internal constructor(
         private const val KEY_SOUND_VOLUME = "sound_volume"
         private const val KEY_FOLLOW_SYSTEM_RINGER_MODE = "follow_system_ringer_mode"
         internal const val KEY_CUSTOM_RIME_SCHEMA_ID = "custom_rime_schema_id"
+        internal const val KEY_CLIPBOARD_ENABLED = "clipboard_enabled"
         private const val NO_PAIRED_DISPLAY = -1
 
         internal fun resolvePersistedThemePreset(rawThemePreset: String?, legacyDarkTheme: Boolean): DuoThemePreset {
