@@ -82,13 +82,16 @@ class ClipboardHistoryStoreAndMonitorTest {
         assertFalse(store.addClip("   \n\t  "))
         assertTrue(store.entries.value.isEmpty())
 
-        // Surrogate-pair-safe truncation at MAX_CLIP_CHARS (4096)
+        // Surrogate-pair-safe truncation at MAX_CLIP_CHARS (4096) via shared truncateText helper
+        assertNull(ClipboardHistoryStore.truncateText(""))
+        assertEquals("  ", ClipboardHistoryStore.truncateText("  "))
         val emoji = "\uD83D\uDE00" // 2 UTF-16 code units
         val boundaryInput = "a".repeat(ClipboardHistoryStore.MAX_CLIP_CHARS - 1) + emoji
-        val truncated = ClipboardHistoryStore.normalizeClipText(boundaryInput)
+        val truncated = ClipboardHistoryStore.truncateText(boundaryInput)
         assertNotNull(truncated)
         assertEquals(ClipboardHistoryStore.MAX_CLIP_CHARS - 1, truncated!!.length)
         assertFalse(truncated.last().isHighSurrogate())
+        assertEquals(truncated, ClipboardHistoryStore.normalizeClipText(boundaryInput))
 
         val exactOverlong = "b".repeat(ClipboardHistoryStore.MAX_CLIP_CHARS + 50)
         assertEquals(

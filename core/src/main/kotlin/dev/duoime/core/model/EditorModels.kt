@@ -132,6 +132,15 @@ fun EditorContext.toInputConstraints(): InputConstraints {
     )
 }
 
+/**
+ * Returns `true` when this [FieldKind] supports inserting a literal newline via the dedicated
+ * newline key (`PASSWORD`, `URI`, and `EMAIL` fields disable it).
+ */
+fun FieldKind.allowsNewline(): Boolean = when (this) {
+    FieldKind.PASSWORD, FieldKind.URI, FieldKind.EMAIL -> false
+    else -> true
+}
+
 private fun FieldKind.isNumericFieldKind(): Boolean = when (this) {
     FieldKind.NUMBER,
     FieldKind.DECIMAL,

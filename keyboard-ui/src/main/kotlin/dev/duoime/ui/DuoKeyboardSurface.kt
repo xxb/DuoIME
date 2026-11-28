@@ -191,8 +191,8 @@ fun DuoKeyboardSurfaceState.toQuickDrawerState(): DuoQuickDrawerState = DuoQuick
     canSwitchIme = canSwitchIme,
     effectiveLanguage = effectiveLanguage,
     langKeyPlacement = langKeyPlacement,
-    isIncognito = isIncognito,
-    canToggleIncognito = canToggleIncognito
+    toolbarPins = toolbarPins,
+    toolbarMode = toolbarMode
 )
 
 /**

@@ -170,8 +170,9 @@ internal fun DisplayCalibrationCard(
 @Composable
 internal fun HeightControlSection(heightFraction: Float, onHeightChanged: (Float) -> Unit) {
     val pct = (DisplayPlacementPolicy.clampHeightFraction(heightFraction) * 100f).roundToInt()
-    val inlineRange = DuoImePreferences.inlineHeightPercentRange(KeyboardController.HEIGHT_PRESETS)
-    val overlayRange = DuoImePreferences.overlayHeightPercentRange(KeyboardController.HEIGHT_PRESETS)
+    val fullBounds = listOf(DisplayPlacementPolicy.MIN_HEIGHT_FRACTION, DisplayPlacementPolicy.MAX_HEIGHT_FRACTION)
+    val inlineRange = DuoImePreferences.inlineHeightPercentRange(fullBounds)
+    val overlayRange = DuoImePreferences.overlayHeightPercentRange(fullBounds)
     Text(text = stringResource(R.string.pref_height_label, pct), style = MaterialTheme.typography.bodyMedium)
     Text(
         text = stringResource(
@@ -189,16 +190,12 @@ internal fun HeightControlSection(heightFraction: Float, onHeightChanged: (Float
         valueRange = DisplayPlacementPolicy.MIN_HEIGHT_FRACTION..DisplayPlacementPolicy.MAX_HEIGHT_FRACTION
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val presetLabels = listOf(
-            stringResource(R.string.height_preset_compact),
-            stringResource(R.string.height_preset_standard),
-            stringResource(R.string.height_preset_tall)
-        )
-        KeyboardController.HEIGHT_PRESETS.forEachIndexed { idx, preset ->
+        KeyboardController.HEIGHT_PRESETS.forEach { preset ->
+            val presetPct = (preset * 100f).roundToInt()
             FilterChip(
                 selected = abs(heightFraction - preset) < 0.02f,
                 onClick = { onHeightChanged(preset) },
-                label = { Text(presetLabels.getOrElse(idx) { presetLabels.last() }) }
+                label = { Text("$presetPct%") }
             )
         }
     }

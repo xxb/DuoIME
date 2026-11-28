@@ -106,5 +106,6 @@ data class KeyboardHostCallbacks(
     val onRepeatFeedbackKey: (FeedbackKey) -> Unit = {},
     val onToggleClipboardPin: (String) -> Unit = {},
     val onDeleteClipboardEntry: (String) -> Unit = {},
-    val onClearClipboard: (Boolean) -> Unit = {}
+    val onClearClipboard: (Boolean) -> Unit = {},
+    val readDirectPasteText: () -> String? = { null }
 )

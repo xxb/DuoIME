@@ -155,16 +155,33 @@ object DisplayClassifier {
 
     /**
      * Returns `true` when at least two distinct active [DisplayKind.BUILT_IN] displays are
-     * currently available, matching `DisplayPlacementPolicy.resolve` eligibility for the
-     * dual-screen `[换屏]` capability in `HostChrome`.
+     * currently available and, when [sourceDisplayId] is supplied, the source display is itself
+     * built-in (non-`BUILT_IN` virtual/external/presentation sources fail closed to `false`) with
+     * an active built-in peer on a different display ID.
      */
-    fun hasEligiblePeerDisplay(displays: List<RawDisplayInfo>, pairedPeerDisplayId: Int? = null): Boolean =
-        hasEligiblePeerDisplay(classifyDisplays(displays, pairedPeerDisplayId))
+    fun hasEligiblePeerDisplay(
+        displays: List<RawDisplayInfo>,
+        pairedPeerDisplayId: Int? = null,
+        sourceDisplayId: Int? = null
+    ): Boolean = hasEligiblePeerDisplay(
+        candidates = classifyDisplays(displays, pairedPeerDisplayId),
+        sourceDisplayId = sourceDisplayId
+    )
 
-    fun hasEligiblePeerDisplay(candidates: List<DisplayCandidate>): Boolean =
-        candidates.filter { it.isOn && it.kind == DisplayKind.BUILT_IN }
+    fun hasEligiblePeerDisplay(candidates: List<DisplayCandidate>, sourceDisplayId: Int? = null): Boolean {
+        if (sourceDisplayId != null) {
+            val source = candidates.firstOrNull { it.displayId == sourceDisplayId }
+            if (source != null && source.kind != DisplayKind.BUILT_IN) {
+                return false
+            }
+            val activeBuiltIns = candidates.filter { it.isOn && it.kind == DisplayKind.BUILT_IN }
+                .distinctBy { it.displayId }
+            return activeBuiltIns.size >= 2 && activeBuiltIns.any { it.displayId != sourceDisplayId }
+        }
+        return candidates.filter { it.isOn && it.kind == DisplayKind.BUILT_IN }
             .distinctBy { it.displayId }
             .size >= 2
+    }
 
     internal fun parseTypeFromDescription(description: String): Int? {
         if (description.isBlank()) return null

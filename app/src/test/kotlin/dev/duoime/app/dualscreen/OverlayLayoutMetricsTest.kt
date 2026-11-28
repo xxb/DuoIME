@@ -45,15 +45,26 @@ class OverlayLayoutMetricsTest {
         assertEquals(684, m75.contentHeightPx)
         assertTrue(m75.windowHeightPx <= 960 - 48)
 
-        // 90% with tall 3-button nav + cutout MUST cap at (displayHeight - topInset) so status bar is untouched
-        val m90TallNav = OverlayLayoutCalculator.computeOverlayLayoutMetrics(
+        // 95% with tall 3-button nav + cutout MUST cap at (displayHeight - topInset) so status bar is untouched
+        val m95TallNav = OverlayLayoutCalculator.computeOverlayLayoutMetrics(
             displayHeightPx = 960,
             topInsetPx = 64,
             bottomInsetPx = 128,
-            heightFraction = 0.90f
+            heightFraction = 0.95f
         )
-        assertEquals(960 - 64, m90TallNav.windowHeightPx)
-        assertEquals(960 - 64 - 128, m90TallNav.contentHeightPx)
+        assertEquals(960 - 64, m95TallNav.windowHeightPx)
+        assertEquals(960 - 64 - 128, m95TallNav.contentHeightPx)
+
+        // 40% compact floor produces readable non-zero content above bottom inset
+        val m40 = OverlayLayoutCalculator.computeOverlayLayoutMetrics(
+            displayHeightPx = 960,
+            topInsetPx = 0,
+            bottomInsetPx = 48,
+            heightFraction = 0.40f
+        )
+        assertEquals(432, m40.windowHeightPx) // 0.40 * 960 + 48
+        assertEquals(384, m40.contentHeightPx)
+        assertTrue(m40.windowHeightPx < m60.windowHeightPx)
     }
 
     @Test
@@ -189,5 +200,9 @@ class OverlayLayoutMetricsTest {
             assertEquals(1, fallbackCalls)
             assertTrue(tracker.shouldSkipShow(2, 0.75f, themePreset = DuoThemePreset.DARK, isWindowVisible = true))
             assertFalse(tracker.shouldSkipShow(2, 0.75f, themePreset = DuoThemePreset.EINK, isWindowVisible = true))
+
+            // In-place live height drag updates showTracker so subsequent Settings persist echo skips re-show
+            tracker.updatePresentation(heightFraction = 0.52f, themePreset = DuoThemePreset.DARK)
+            assertTrue(tracker.shouldSkipShow(2, 0.52f, themePreset = DuoThemePreset.DARK, isWindowVisible = true))
         }
 }

@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.Density
 import dev.duoime.app.ime.ImeComposeOwner
 import dev.duoime.core.engine.InputSink
+import dev.duoime.core.policy.DisplayPlacementPolicy
 import dev.duoime.embed.ChromePolicy
 import dev.duoime.embed.DuoImeKeyboard
 import dev.duoime.embed.HostChrome
@@ -157,6 +158,22 @@ class OverlayHost(
         lp.flags = HIDDEN_FLAGS
         root.visibility = View.GONE
         runCatching { wm.updateViewLayout(root, lp) }
+    }
+
+    fun updateHeightFraction(heightFraction: Float) {
+        val clamped = DisplayPlacementPolicy.clampHeightFraction(heightFraction)
+        showTracker.updatePresentation(clamped, renderConfigFlow.value.themePreset)
+        val wm = windowManager ?: return
+        val root = rootView ?: return
+        val lp = layoutParams ?: return
+        val metrics = computeMetricsForWindowManager(wm, clamped)
+        if (renderConfigFlow.value.bottomInsetPx != metrics.bottomInsetPx) {
+            renderConfigFlow.value = renderConfigFlow.value.copy(bottomInsetPx = metrics.bottomInsetPx)
+        }
+        if (lp.height != metrics.windowHeightPx) {
+            lp.height = metrics.windowHeightPx
+            runCatching { wm.updateViewLayout(root, lp) }
+        }
     }
 
     fun updatePresentation(heightFraction: Float, themePreset: DuoThemePreset) {

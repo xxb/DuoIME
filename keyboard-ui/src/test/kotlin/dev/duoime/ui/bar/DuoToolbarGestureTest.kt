@@ -15,6 +15,7 @@ import dev.duoime.core.model.ChineseVariant
 import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
+import dev.duoime.core.model.KeyboardPanel
 import dev.duoime.core.model.Language
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -418,5 +419,143 @@ class DuoToolbarGestureTest {
         assertTrue(SemanticsProperties.Disabled in disabledConfig)
         assertFalse(SemanticsActions.OnClick in disabledConfig)
         assertFalse(SemanticsActions.CustomActions in disabledConfig)
+    }
+
+    @Test
+    fun clipboardChipTapHoldVerticalFlicksLazyRowYieldAndSemanticsBehaveCleanly() = runTest(StandardTestDispatcher()) {
+        val actions = mutableListOf<KeyAction>()
+        val feedback = mutableListOf<FeedbackKey>()
+        val toolbarState = mutableStateOf(
+            DuoToolbarState(canUseClipboard = true, activePanel = KeyboardPanel.PRIMARY)
+        )
+        val controller = ClipboardChipGestureController(
+            scope = this,
+            dispatch = ClipboardGestureDispatch(
+                stateRef = toolbarState,
+                labelRef = mutableStateOf("Clipboard"),
+                onActionState = mutableStateOf<(KeyAction) -> Unit>({ actions += it }),
+                onKeyPressDownState = mutableStateOf<(FeedbackKey) -> Unit>({ feedback += it })
+            ),
+            pressedState = mutableStateOf(false)
+        )
+        // Compact 42x36dp chip at density=2 -> 84x72px; flickThreshold=36px (18dp), touchSlop=16px
+        val metrics = ClipboardChipMetrics(widthPx = 84f, heightPx = 72f, flickThresholdPx = 36f, touchSlopPx = 16f)
+
+        // 1) Tap inside bounds when panel closed -> PasteLatestClipboard
+        controller.processPointerChange(
+            pointerChange(1L, Offset(42f, 36f), pressed = true, previousPressed = false),
+            metrics
+        )
+        assertTrue(controller.pressedState.value)
+        val tapUp = pointerChange(1L, Offset(44f, 38f), pressed = false, previousPressed = true)
+        controller.processPointerChange(tapUp, metrics)
+        assertTrue(tapUp.isConsumed)
+        assertEquals(listOf<KeyAction>(KeyAction.PasteLatestClipboard), actions)
+        assertFalse(controller.pressedState.value)
+
+        // 2) Tap when CLIPBOARD panel open -> ClosePanel
+        actions.clear()
+        toolbarState.value = toolbarState.value.copy(activePanel = KeyboardPanel.CLIPBOARD)
+        controller.processPointerChange(
+            pointerChange(2L, Offset(42f, 36f), pressed = true, previousPressed = false),
+            metrics
+        )
+        controller.processPointerChange(
+            pointerChange(2L, Offset(42f, 36f), pressed = false, previousPressed = true),
+            metrics
+        )
+        assertEquals(listOf<KeyAction>(KeyAction.ClosePanel), actions)
+
+        // 3) 380ms hold -> OpenPanel(CLIPBOARD), trailing release suppressed by fired guard
+        actions.clear()
+        toolbarState.value = toolbarState.value.copy(activePanel = KeyboardPanel.PRIMARY)
+        controller.processPointerChange(
+            pointerChange(3L, Offset(42f, 36f), pressed = true, previousPressed = false),
+            metrics
+        )
+        advanceTimeBy(379L)
+        runCurrent()
+        assertTrue(actions.isEmpty())
+        advanceTimeBy(1L)
+        runCurrent()
+        assertEquals(listOf<KeyAction>(KeyAction.OpenPanel(KeyboardPanel.CLIPBOARD)), actions)
+        val afterHoldUp = pointerChange(3L, Offset(42f, 36f), pressed = false, previousPressed = true)
+        controller.processPointerChange(afterHoldUp, metrics)
+        assertTrue(afterHoldUp.isConsumed)
+        assertEquals("Release after hold must not duplicate trigger", 1, actions.size)
+
+        // 4) Vertical flick DOWN exiting chip bottom Y bounds (y = 85 > 72) -> locks vertical, consumes,
+        // fires OpenPanel(CLIPBOARD) immediately, no duplicate on release!
+        actions.clear()
+        controller.processPointerChange(
+            pointerChange(4L, Offset(42f, 40f), pressed = true, previousPressed = false),
+            metrics
+        )
+        val downMove1 = pointerChange(4L, Offset(44f, 60f), pressed = true, previousPressed = true)
+        controller.processPointerChange(downMove1, metrics)
+        assertTrue("Vertical lock must consume move past touchSlop", downMove1.isConsumed)
+        assertTrue(controller.verticalLocked)
+        assertTrue(actions.isEmpty())
+        val downMove2 = pointerChange(4L, Offset(45f, 85f), pressed = true, previousPressed = true)
+        controller.processPointerChange(downMove2, metrics)
+        assertTrue("Flick crossing 18dp outside bottom Y bounds must consume", downMove2.isConsumed)
+        assertEquals(listOf<KeyAction>(KeyAction.OpenPanel(KeyboardPanel.CLIPBOARD)), actions)
+        controller.processPointerChange(
+            pointerChange(4L, Offset(45f, 95f), pressed = false, previousPressed = true),
+            metrics
+        )
+        assertEquals("Release after vertical flick must not fire again", 1, actions.size)
+
+        // 5) Vertical flick UP exiting top Y bounds (y = -15 < 0) -> OpenPanel(CLIPBOARD)
+        actions.clear()
+        controller.processPointerChange(
+            pointerChange(5L, Offset(42f, 25f), pressed = true, previousPressed = false),
+            metrics
+        )
+        val upMove = pointerChange(5L, Offset(40f, -15f), pressed = true, previousPressed = true)
+        controller.processPointerChange(upMove, metrics)
+        assertTrue(upMove.isConsumed)
+        assertEquals(listOf<KeyAction>(KeyAction.OpenPanel(KeyboardPanel.CLIPBOARD)), actions)
+        controller.processPointerChange(
+            pointerChange(5L, Offset(40f, -20f), pressed = false, previousPressed = true),
+            metrics
+        )
+        assertEquals(1, actions.size)
+
+        // 6) Horizontal-dominant drag yields cleanly to parent LazyRow WITHOUT consuming move
+        actions.clear()
+        controller.processPointerChange(
+            pointerChange(6L, Offset(42f, 36f), pressed = true, previousPressed = false),
+            metrics
+        )
+        val horizMove = pointerChange(6L, Offset(64f, 38f), pressed = true, previousPressed = true)
+        controller.processPointerChange(horizMove, metrics)
+        assertFalse("Horizontal drag must NOT be consumed so LazyRow scrolls", horizMove.isConsumed)
+        assertNull(controller.activePointerId)
+        assertFalse(controller.pressedState.value)
+        advanceTimeBy(500L)
+        runCurrent()
+        assertTrue(actions.isEmpty())
+
+        // 7) Semantics expose Role.Button, onClick (paste), and custom action (history)
+        actions.clear()
+        val spec = ClipboardChipAccessibilitySpec(
+            contentDescription = "Clipboard",
+            primaryActionLabel = "Paste latest clip",
+            historyActionLabel = "Open clipboard history"
+        )
+        val semanticsConfig = SemanticsConfiguration()
+        semanticsConfig.applyClipboardChipSemantics(spec, controller::emitGesture)
+        assertEquals(Role.Button, semanticsConfig[SemanticsProperties.Role])
+        assertEquals(listOf("Clipboard"), semanticsConfig[SemanticsProperties.ContentDescription])
+        assertEquals("Paste latest clip", semanticsConfig[SemanticsActions.OnClick].label)
+        assertTrue(semanticsConfig[SemanticsActions.OnClick].action?.invoke() == true)
+        assertEquals(1, semanticsConfig[SemanticsActions.CustomActions].size)
+        assertEquals("Open clipboard history", semanticsConfig[SemanticsActions.CustomActions][0].label)
+        assertTrue(semanticsConfig[SemanticsActions.CustomActions][0].action())
+        assertEquals(
+            listOf<KeyAction>(KeyAction.PasteLatestClipboard, KeyAction.OpenPanel(KeyboardPanel.CLIPBOARD)),
+            actions
+        )
     }
 }

@@ -230,6 +230,56 @@ private fun processPointerChange(
     }
 }
 
+private const val MIN_PRIMARY_FONT_SP: Float = 9f
+private const val PRIMARY_FONT_STEP_SP: Float = 1f
+
+/**
+ * Pure-JVM helper computing the largest single-line font size (`<= baseFontSp`, down to
+ * [minFontSp]) whose measured width stays within [maxWidthPx].
+ */
+internal fun fitPrimaryFontSp(
+    baseFontSp: Float,
+    maxWidthPx: Float,
+    measureWidthPx: (Float) -> Float,
+    minFontSp: Float = MIN_PRIMARY_FONT_SP,
+    stepSp: Float = PRIMARY_FONT_STEP_SP
+): Float {
+    val safeMin = minFontSp.coerceAtLeast(1f)
+    val safeStep = stepSp.coerceAtLeast(0.5f)
+    var candidate = baseFontSp.coerceAtLeast(safeMin)
+    if (maxWidthPx <= 0f) return candidate
+    while (candidate > safeMin && measureWidthPx(candidate) > maxWidthPx) {
+        candidate = (candidate - safeStep).coerceAtLeast(safeMin)
+    }
+    return candidate
+}
+
+private fun measurePrimaryLabelFittingWidth(
+    textMeasurer: TextMeasurer,
+    text: String,
+    baseFontSp: Float,
+    maxWidthPx: Float
+): TextLayoutResult {
+    var fontSp = baseFontSp.coerceAtLeast(MIN_PRIMARY_FONT_SP)
+    var measured = textMeasurer.measure(
+        text = text,
+        style = TextStyle(fontSize = fontSp.sp, fontWeight = FontWeight.Medium),
+        softWrap = false,
+        maxLines = 1
+    )
+    if (maxWidthPx <= 0f) return measured
+    while (measured.size.width > maxWidthPx && fontSp > MIN_PRIMARY_FONT_SP) {
+        fontSp = (fontSp - PRIMARY_FONT_STEP_SP).coerceAtLeast(MIN_PRIMARY_FONT_SP)
+        measured = textMeasurer.measure(
+            text = text,
+            style = TextStyle(fontSize = fontSp.sp, fontWeight = FontWeight.Medium),
+            softWrap = false,
+            maxLines = 1
+        )
+    }
+    return measured
+}
+
 private fun updateRenderCache(
     state: GridRenderState,
     layout: LayoutSpec,
@@ -261,25 +311,32 @@ private fun updateRenderCache(
 
     val rowCount = layout.rows.size.coerceAtLeast(1)
     val approxRowHeightDp = (size.height.toFloat() / rowCount) / metrics.density
-    val primaryFontSp = (approxRowHeightDp * 0.32f).coerceIn(14f, 26f).sp
+    val basePrimaryFontSp = (approxRowHeightDp * 0.32f).coerceIn(14f, 26f)
     val secondaryFontSp = (approxRowHeightDp * 0.16f).coerceIn(8f, 11f).sp
     val popupFontSp = (approxRowHeightDp * 0.40f).coerceIn(15f, 24f).sp
+    val horizontalPadPx = (4f * metrics.density).coerceAtLeast(4f)
 
-    val primaryStyle = TextStyle(fontSize = primaryFontSp, fontWeight = FontWeight.Medium)
     val secondaryStyle = TextStyle(fontSize = secondaryFontSp, fontWeight = FontWeight.Normal)
     val popupStyle = TextStyle(fontSize = popupFontSp, fontWeight = FontWeight.Bold)
 
-    state.cachedPrimaryLayouts = hitMap.keys.map { key ->
-        textMeasurer.measure(text = key.label, style = primaryStyle, maxLines = 1)
+    state.cachedPrimaryLayouts = hitMap.keys.mapIndexed { idx, key ->
+        val keyWidthPx = (hitMap.right(idx) - hitMap.left(idx)).coerceAtLeast(0f)
+        val maxTextWidthPx = (keyWidthPx - horizontalPadPx * 2f).coerceAtLeast(1f)
+        measurePrimaryLabelFittingWidth(
+            textMeasurer = textMeasurer,
+            text = key.label,
+            baseFontSp = basePrimaryFontSp,
+            maxWidthPx = maxTextWidthPx
+        )
     }
     state.cachedSecondaryLayouts = hitMap.keys.map { key ->
         key.secondaryLabel?.let { sec ->
-            textMeasurer.measure(text = sec, style = secondaryStyle, maxLines = 1)
+            textMeasurer.measure(text = sec, style = secondaryStyle, softWrap = false, maxLines = 1)
         }
     }
     state.cachedPopupLayouts = hitMap.keys.map { key ->
         key.secondaryLabel?.let { sec ->
-            textMeasurer.measure(text = sec, style = popupStyle, maxLines = 1)
+            textMeasurer.measure(text = sec, style = popupStyle, softWrap = false, maxLines = 1)
         }
     }
 }

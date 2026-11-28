@@ -10,6 +10,6 @@ package dev.duoime.core
  */
 object DuoImeCoreInfo {
     const val EXTENSION_SCHEMA_KEY: String = "dev.duoime.ext.v1"
-    const val MIN_OVERLAY_HEIGHT_FRACTION: Float = 0.60f
-    const val MAX_OVERLAY_HEIGHT_FRACTION: Float = 0.90f
+    const val MIN_OVERLAY_HEIGHT_FRACTION: Float = 0.40f
+    const val MAX_OVERLAY_HEIGHT_FRACTION: Float = 0.95f
 }

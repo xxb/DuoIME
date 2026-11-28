@@ -3,7 +3,6 @@
 package dev.duoime.embed
 
 import androidx.compose.runtime.Stable
-import dev.duoime.core.engine.EngineKeyEvent
 import dev.duoime.core.engine.EngineOptions
 import dev.duoime.core.engine.InputEngine
 import dev.duoime.core.engine.InputSink
@@ -30,7 +29,6 @@ import dev.duoime.core.model.ToolbarMode
 import dev.duoime.core.model.deriveKeyboardState
 import dev.duoime.core.model.toInputConstraints
 import dev.duoime.core.policy.DisplayPlacementPolicy
-import dev.duoime.core.protocol.ExtensionActionType
 import dev.duoime.core.protocol.ExtensionToolbarButton
 import dev.duoime.engine.lite.LiteInputEngine
 import java.util.concurrent.atomic.AtomicReference
@@ -182,6 +180,8 @@ class KeyboardController(
         sendEvent(ControllerEvent.EditorChanged(context, restarting))
 
     fun updateOverlayMode(isOverlay: Boolean) = sendEvent(ControllerEvent.HostStateChanged(isOverlay = isOverlay))
+
+    fun updateHeightFraction(fraction: Float) = sendEvent(ControllerEvent.HostStateChanged(heightFraction = fraction))
 
     fun updateClipboardState(entries: List<ClipboardEntry>, recordingEnabled: Boolean) =
         sendEvent(ControllerEvent.ClipboardStateChanged(entries, recordingEnabled))
@@ -361,7 +361,11 @@ class KeyboardController(
             is ControllerEvent.SelectSyllable -> handleSelectSyllable(engine, event.index)
             is ControllerEvent.UnlockSyllablesFrom -> handleUnlockSyllablesFrom(engine, event.fromIndex)
             is ControllerEvent.Page -> if (engine.page(event.forward)) publishState(engine)
-            is ControllerEvent.ExtensionButton -> handleExtensionButton(engine, event.button)
+            is ControllerEvent.ExtensionButton -> dispatchExtensionButtonAction(
+                button = event.button,
+                onSendText = { text -> handleDirectText(engine, text) },
+                withSink = { block -> withSink(block) }
+            )
             else -> processLifecycleEvent(engine, event)
         }
     }
@@ -416,6 +420,9 @@ class KeyboardController(
         }
         if (event.memoryKeyUpdate) {
             languageMemoryKey = event.languageMemoryKey
+        }
+        event.heightFraction?.let { requested ->
+            resolveHeightFractionUpdate(heightFraction, requested)?.let { heightFraction = it }
         }
         publishState(engine)
     }
@@ -587,14 +594,7 @@ class KeyboardController(
         before: DerivedKeyboardState,
         after: DerivedKeyboardState
     ) {
-        if (before.effectiveLanguage == Language.CHINESE && after.effectiveLanguage == Language.ENGLISH) {
-            sinkDispatcher.commitRawComposingLatin(engine)
-        } else if ((before.activeSchemaId != after.activeSchemaId || after.activeSchemaId != lastSelectedSchemaId) &&
-            engine.state.value.isComposing
-        ) {
-            engine.reset()
-            sinkDispatcher.syncComposingOnly(engine.state.value)
-        }
+        cleanComposingForSchemaTransition(engine, sinkDispatcher, before, after, lastSelectedSchemaId)
         syncEngineSchemaIfChanged(engine, after)
     }
 
@@ -614,34 +614,40 @@ class KeyboardController(
             handleDirectText(engine, text, keepPanelOpen = keepPanelOpen)
             return
         }
+        val handledByEngine = dispatchEngineKeyAction(
+            ctx = EngineActionContext(engine, sinkDispatcher, constraints, editorContext),
+            action = action,
+            withSink = { block -> withSink(block) },
+            publishState = { publishState(engine) }
+        )
+        if (handledByEngine) return
         when (action) {
-            is KeyAction.Code -> withSink { it.sendKey(action.keyCode, action.metaState) }
-            is KeyAction.Engine -> {
-                sinkDispatcher.dispatchEngineKey(engine, EngineKeyEvent(action.keysym, action.mask))
-                publishState(engine)
-            }
-            is KeyAction.Custom -> withSink { it.sendHostCommand(action.id, "") }
-            is KeyAction.Backspace -> {
-                sinkDispatcher.dispatchBackspace(engine)
-                publishState(engine)
-            }
-            is KeyAction.Enter -> {
-                sinkDispatcher.dispatchEnter(engine, constraints, editorContext)
-                publishState(engine)
-            }
-            is KeyAction.Space -> {
-                sinkDispatcher.dispatchSpace(engine)
-                publishState(engine)
-            }
             is KeyAction.SelectSyllable -> handleSelectSyllable(engine, action.index)
             is KeyAction.UnlockSyllablesFrom -> handleUnlockSyllablesFrom(engine, action.fromIndex)
-            is KeyAction.ClearPreedit -> {
-                engine.reset()
-                sinkDispatcher.syncComposingOnly(engine.state.value)
-                publishState(engine)
-            }
+            is KeyAction.PasteLatestClipboard -> handlePasteLatestClipboard(engine)
+            is KeyAction.SetHeightFraction -> setHeightFraction(engine, action.fraction, action.persist)
             is KeyAction.CycleHeight -> cycleHeightPreset(engine)
             else -> dispatchHostCallbackAction(action, hostCallbacks, config.sinkDispatcher)
+        }
+    }
+
+    private suspend fun handlePasteLatestClipboard(engine: InputEngine) {
+        val direct = resolveDirectPasteCandidate(hostCallbacks, clipboardEntries, config.sinkDispatcher)
+        if (direct != null) {
+            handleDirectText(engine, direct, keepPanelOpen = false)
+        } else {
+            handleNavCommand(engine, NavCommand.OpenPanel(KeyboardPanel.CLIPBOARD, null))
+        }
+    }
+
+    private suspend fun setHeightFraction(engine: InputEngine, fraction: Float, persist: Boolean) {
+        resolveHeightFractionUpdate(heightFraction, fraction)?.let { updated ->
+            heightFraction = updated
+            publishState(engine)
+        }
+        if (persist) {
+            val persisted = heightFraction
+            withContext(config.sinkDispatcher) { hostCallbacks.onHeightFractionChanged(persisted) }
         }
     }
 
@@ -672,14 +678,6 @@ class KeyboardController(
     ) {
         if (result !is KeyProcessResult.PassThrough) sinkDispatcher.applyEngineResult(result, snap)
         publishState(engine)
-    }
-
-    private suspend fun handleExtensionButton(engine: InputEngine, button: ExtensionToolbarButton) {
-        when (button.actionType) {
-            ExtensionActionType.SEND_TEXT -> handleDirectText(engine, button.value)
-            ExtensionActionType.SEND_KEY -> button.value.toIntOrNull()?.let { code -> withSink { it.sendKey(code) } }
-            ExtensionActionType.HOST_COMMAND -> withSink { it.sendHostCommand(button.id, button.value) }
-        }
     }
 
     private suspend fun cycleHeightPreset(engine: InputEngine) {
@@ -739,7 +737,7 @@ class KeyboardController(
     }
 
     companion object {
-        val HEIGHT_PRESETS: List<Float> = listOf(0.60f, 0.75f, 0.90f)
+        val HEIGHT_PRESETS: List<Float> = listOf(0.50f, 0.75f, 0.90f)
         val DEFAULT_ENGINE_FACTORY: suspend () -> InputEngine = { LiteInputEngine.createDefault() }
     }
 }

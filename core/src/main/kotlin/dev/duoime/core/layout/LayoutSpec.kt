@@ -88,7 +88,8 @@ object BuiltInLayouts {
         variant: ChineseVariant = ChineseVariant.SIMPLIFIED,
         fieldKind: FieldKind = FieldKind.TEXT,
         canToggleLanguage: Boolean = true,
-        langKeyPlacement: LangKeyPlacement = LangKeyPlacement.GRID
+        langKeyPlacement: LangKeyPlacement = LangKeyPlacement.GRID,
+        allowNewline: Boolean = true
     ): LayoutSpec {
         val mode = if (englishMode) InputMode.ENGLISH else InputMode.PINYIN_26
         val rows = ArrayList<KeyRowSpec>()
@@ -137,7 +138,8 @@ object BuiltInLayouts {
                 variant = variant,
                 fieldKind = fieldKind,
                 canToggleLanguage = canToggleLanguage,
-                langKeyPlacement = langKeyPlacement
+                langKeyPlacement = langKeyPlacement,
+                allowNewline = allowNewline
             )
         )
 
@@ -148,6 +150,7 @@ object BuiltInLayouts {
             if (variant == ChineseVariant.TRADITIONAL) append("_trad")
             if (!canToggleLanguage) append("_nolang")
             append(langPlacementIdSuffix(langKeyPlacement))
+            if (!allowNewline) append("_nonewline")
             if (fieldKind == FieldKind.URI || fieldKind == FieldKind.EMAIL) {
                 append('_').append(fieldKind.name.lowercase())
             }
@@ -155,12 +158,14 @@ object BuiltInLayouts {
         return LayoutSpec(id = "qwerty_$idSuffix", mode = mode, rows = rows, panel = KeyboardPanel.PRIMARY)
     }
 
+    @Suppress("LongParameterList")
     fun t9(
         isComposing: Boolean = false,
         variant: ChineseVariant = ChineseVariant.SIMPLIFIED,
         canToggleLanguage: Boolean = true,
         langKeyPlacement: LangKeyPlacement = LangKeyPlacement.GRID,
-        language: Language = Language.CHINESE
+        language: Language = Language.CHINESE,
+        allowNewline: Boolean = true
     ): LayoutSpec {
         val leftSlot = KeySpec(
             id = T9_LEFT_SLOT_ID,
@@ -222,6 +227,7 @@ object BuiltInLayouts {
             if (!canToggleLanguage) append("_nolang")
             append(langPlacementIdSuffix(langKeyPlacement))
             if (language == Language.ENGLISH) append("_en")
+            if (!allowNewline) append("_nonewline")
         }
         return LayoutSpec(
             id = "t9_$idSuffix",
@@ -251,7 +257,7 @@ object BuiltInLayouts {
                         t9DigitKey(digit = '7', letters = "PQRS", isComposing = isComposing),
                         t9DigitKey(digit = '8', letters = "TUV", isComposing = isComposing),
                         t9DigitKey(digit = '9', letters = "WXYZ", isComposing = isComposing),
-                        enterKey(weight = 1f, rowSpan = 2)
+                        newlineKey(weight = 1f, enabled = allowNewline)
                     )
                 ),
                 KeyRowSpec(row3Keys)
@@ -310,6 +316,7 @@ object BuiltInLayouts {
             )
             add(t9SpaceKey(weight = 2.15f, isComposing = isComposing))
         }
+        add(enterKey(weight = 1f, rowSpan = 1))
     }
 
     fun numberPad(fieldKind: FieldKind = FieldKind.TEXT, mode: InputMode = InputMode.ENGLISH): LayoutSpec {
@@ -451,12 +458,14 @@ object BuiltInLayouts {
         FieldKind.DATETIME
     )
 
+    @Suppress("LongParameterList")
     private fun qwertyBottomRow(
         englishMode: Boolean,
         variant: ChineseVariant,
         fieldKind: FieldKind,
         canToggleLanguage: Boolean,
-        langKeyPlacement: LangKeyPlacement
+        langKeyPlacement: LangKeyPlacement,
+        allowNewline: Boolean
     ): KeyRowSpec {
         val leftPunct = when {
             fieldKind == FieldKind.URI -> "/"
@@ -465,7 +474,10 @@ object BuiltInLayouts {
             else -> "，"
         }
         val rightPunct = if (!englishMode && fieldKind != FieldKind.URI && fieldKind != FieldKind.EMAIL) "。" else "."
-        val spaceWeight = if (langKeyPlacement == LangKeyPlacement.GRID) 3.9f else 5.1f
+        val isGridLang = langKeyPlacement == LangKeyPlacement.GRID
+        val symWeight = if (isGridLang) 1.3f else 1.35f
+        val punctWeight = if (isGridLang) 0.85f else 0.9f
+        val spaceWeight = if (isGridLang) 3.25f else 4.2f
         val language = if (englishMode) Language.ENGLISH else Language.CHINESE
 
         return KeyRowSpec(
@@ -477,23 +489,23 @@ object BuiltInLayouts {
                         secondaryLabel = "123",
                         action = KeyAction.OpenPanel(KeyboardPanel.SYMBOL),
                         secondaryAction = KeyAction.OpenPanel(KeyboardPanel.NUMBER),
-                        weight = 1.4f,
+                        weight = symWeight,
                         zone = FeedbackZone.ACTION,
                         allowLongPress = true
                     )
                 )
-                if (langKeyPlacement == LangKeyPlacement.GRID) {
+                if (isGridLang) {
                     add(
                         langToggleKey(
                             id = "mode_lang",
-                            weight = 1.2f,
+                            weight = 1.1f,
                             language = language,
                             variant = variant,
                             canToggleLanguage = canToggleLanguage
                         )
                     )
                 }
-                add(symbolKey(id = "comma", label = leftPunct, weight = 1.0f))
+                add(symbolKey(id = "comma", label = leftPunct, weight = punctWeight))
                 add(
                     KeySpec(
                         id = "space",
@@ -504,7 +516,8 @@ object BuiltInLayouts {
                         allowLongPress = false
                     )
                 )
-                add(symbolKey(id = "period", label = rightPunct, weight = 1.0f))
+                add(symbolKey(id = "period", label = rightPunct, weight = punctWeight))
+                add(newlineKey(weight = 1.15f, enabled = allowNewline))
                 add(enterKey(weight = 1.5f))
             }
         )
@@ -604,6 +617,16 @@ object BuiltInLayouts {
         LangKeyPlacement.TOOLBAR -> "_toolbar"
         LangKeyPlacement.GRID -> ""
     }
+
+    private fun newlineKey(weight: Float, enabled: Boolean): KeySpec = KeySpec(
+        id = "newline",
+        label = "换行",
+        action = KeyAction.Newline,
+        weight = weight,
+        zone = FeedbackZone.ACTION,
+        enabled = enabled,
+        allowLongPress = false
+    )
 
     private fun enterKey(weight: Float, rowSpan: Int = 1): KeySpec = KeySpec(
         id = "enter",

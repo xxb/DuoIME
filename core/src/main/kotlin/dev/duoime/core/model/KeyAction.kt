@@ -18,6 +18,8 @@ sealed interface KeyAction {
 
     data object Enter : KeyAction
 
+    data object Newline : KeyAction
+
     data object Space : KeyAction
 
     data object Shift : KeyAction
@@ -52,6 +54,8 @@ sealed interface KeyAction {
 
     data class CommitClipboardEntry(val id: String, val text: String, val keepOpen: Boolean = false) : KeyAction
 
+    data object PasteLatestClipboard : KeyAction
+
     data class ToggleClipboardPin(val id: String) : KeyAction
 
     data class DeleteClipboardEntry(val id: String) : KeyAction
@@ -63,6 +67,8 @@ sealed interface KeyAction {
     data object SwapScreen : KeyAction
 
     data object CycleHeight : KeyAction
+
+    data class SetHeightFraction(val fraction: Float, val persist: Boolean = true) : KeyAction
 
     data object ToggleToolbar : KeyAction
 

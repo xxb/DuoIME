@@ -12,6 +12,8 @@ class DuoImeCoreInfoTest {
     @Test
     fun overlayHeightBoundsAreOrdered() {
         assertEquals("dev.duoime.ext.v1", DuoImeCoreInfo.EXTENSION_SCHEMA_KEY)
+        assertEquals(0.40f, DuoImeCoreInfo.MIN_OVERLAY_HEIGHT_FRACTION, 0.0001f)
+        assertEquals(0.95f, DuoImeCoreInfo.MAX_OVERLAY_HEIGHT_FRACTION, 0.0001f)
         assertTrue(DuoImeCoreInfo.MIN_OVERLAY_HEIGHT_FRACTION < DuoImeCoreInfo.MAX_OVERLAY_HEIGHT_FRACTION)
     }
 }

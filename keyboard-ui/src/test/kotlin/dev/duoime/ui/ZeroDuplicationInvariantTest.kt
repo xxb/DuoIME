@@ -19,6 +19,7 @@ import dev.duoime.core.model.Language
 import dev.duoime.core.model.QuickPin
 import dev.duoime.core.model.SessionState
 import dev.duoime.core.model.ToolbarMode
+import dev.duoime.core.model.allowsNewline
 import dev.duoime.core.model.deriveKeyboardState
 import dev.duoime.core.model.resolveEffectiveLangKeyPlacement
 import dev.duoime.core.model.toInputConstraints
@@ -50,7 +51,7 @@ class ZeroDuplicationInvariantTest {
         SWITCH_VARIANT,
         SCHEME_SWITCH,
         TOGGLE_DRAWER,
-        CYCLE_HEIGHT,
+        ADJUST_HEIGHT,
         TOGGLE_NUMBER_ROW,
         TOGGLE_INCOGNITO,
         SWAP_SCREEN,
@@ -265,10 +266,11 @@ class ZeroDuplicationInvariantTest {
         val toggleExpected = surfaceState.canToggleLanguage &&
             surfaceState.langKeyPlacement != LangKeyPlacement.HOST &&
             (
-                surfaceState.drawerOpen ||
-                    surfaceState.activePanel == KeyboardPanel.PRIMARY ||
+                (surfaceState.drawerOpen && surfaceState.langKeyPlacement == LangKeyPlacement.GRID) ||
+                    (!surfaceState.drawerOpen && surfaceState.activePanel == KeyboardPanel.PRIMARY) ||
                     (
-                        surfaceState.langKeyPlacement == LangKeyPlacement.TOOLBAR &&
+                        !surfaceState.drawerOpen &&
+                            surfaceState.langKeyPlacement == LangKeyPlacement.TOOLBAR &&
                             surfaceState.toolbarMode == ToolbarMode.FULL
                         )
                 )
@@ -277,6 +279,33 @@ class ZeroDuplicationInvariantTest {
                 "ToggleLanguage must stay reachable (count == 1) in $label",
                 1,
                 counts[NavBucket.TOGGLE_LANGUAGE.ordinal]
+            )
+        }
+        if (surfaceState.drawerOpen && surfaceState.langKeyPlacement == LangKeyPlacement.TOOLBAR) {
+            assertEquals(
+                "Drawer must omit redundant ToggleLanguage when langKeyPlacement == TOOLBAR in $label",
+                0,
+                counts[NavBucket.TOGGLE_LANGUAGE.ordinal]
+            )
+            assertEquals(
+                "Drawer must omit redundant Scheme switch when langKeyPlacement == TOOLBAR in $label",
+                0,
+                counts[NavBucket.SCHEME_SWITCH.ordinal]
+            )
+            assertEquals(
+                "Drawer must omit redundant SwitchVariant when langKeyPlacement == TOOLBAR in $label",
+                0,
+                counts[NavBucket.SWITCH_VARIANT.ordinal]
+            )
+        }
+        if (surfaceState.drawerOpen &&
+            surfaceState.toolbarMode == ToolbarMode.FULL &&
+            QuickPin.SWAP_SCREEN in surfaceState.toolbarPins
+        ) {
+            assertEquals(
+                "Drawer must omit redundant SwapScreen when pinned in FULL toolbar in $label",
+                0,
+                counts[NavBucket.SWAP_SCREEN.ordinal]
             )
         }
         if (!surfaceState.canToggleLanguage) {
@@ -315,20 +344,11 @@ class ZeroDuplicationInvariantTest {
                 counts[NavBucket.OPEN_CLIPBOARD.ordinal]
             )
         }
-        if (surfaceState.drawerOpen && surfaceState.canToggleIncognito) {
-            assertEquals(
-                "ToggleIncognito must appear once in quick drawer when canToggleIncognito in $label",
-                1,
-                counts[NavBucket.TOGGLE_INCOGNITO.ordinal]
-            )
-        }
-        if (!surfaceState.canToggleIncognito) {
-            assertEquals(
-                "ToggleIncognito must be gated off when !canToggleIncognito in $label",
-                0,
-                counts[NavBucket.TOGGLE_INCOGNITO.ordinal]
-            )
-        }
+        assertEquals(
+            "Incognito tile must not appear in slim quick drawer in $label",
+            0,
+            counts[NavBucket.TOGGLE_INCOGNITO.ordinal]
+        )
     }
 
     private fun buildLayoutFor(
@@ -348,7 +368,8 @@ class ZeroDuplicationInvariantTest {
                 variant = prefs.variant,
                 canToggleLanguage = derived.canToggleLanguage,
                 langKeyPlacement = placement,
-                language = derived.effectiveLanguage
+                language = derived.effectiveLanguage,
+                allowNewline = derived.fieldKind.allowsNewline()
             )
             InputMode.PINYIN_26, InputMode.ENGLISH -> BuiltInLayouts.qwerty(
                 includeNumberRow = derived.includeNumberRow,
@@ -357,7 +378,8 @@ class ZeroDuplicationInvariantTest {
                 variant = prefs.variant,
                 fieldKind = derived.fieldKind,
                 canToggleLanguage = derived.canToggleLanguage,
-                langKeyPlacement = placement
+                langKeyPlacement = placement,
+                allowNewline = derived.fieldKind.allowsNewline()
             )
         }
     }
@@ -410,7 +432,7 @@ class ZeroDuplicationInvariantTest {
                     }
                 }
                 KeyAction.ToggleDrawer -> record(NavBucket.TOGGLE_DRAWER)
-                KeyAction.CycleHeight -> record(NavBucket.CYCLE_HEIGHT)
+                KeyAction.CycleHeight, is KeyAction.SetHeightFraction -> record(NavBucket.ADJUST_HEIGHT)
                 KeyAction.ToggleNumberRow -> record(NavBucket.TOGGLE_NUMBER_ROW)
                 KeyAction.ToggleIncognito -> record(NavBucket.TOGGLE_INCOGNITO)
                 KeyAction.SwapScreen -> record(NavBucket.SWAP_SCREEN)

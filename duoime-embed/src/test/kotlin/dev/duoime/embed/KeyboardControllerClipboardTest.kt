@@ -185,4 +185,52 @@ class KeyboardControllerClipboardTest {
 
         controller.close()
     }
+
+    @Test
+    fun pasteLatestClipboardPrefersLiveHostTextFallsBackToHistoryAndOpensPanelWhenEmpty() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val sink = RecordingSink()
+        var liveClipboardText: String? = "LIVE_DIRECT_CLIP"
+        val controller = KeyboardController(
+            scope = this,
+            config = KeyboardControllerConfig(engineDispatcher = dispatcher, sinkDispatcher = dispatcher),
+            engineFactory = { LiteInputEngine.createDefault() },
+            hostCallbacks = KeyboardHostCallbacks(readDirectPasteText = { liveClipboardText })
+        )
+        controller.attachSink(sink)
+        advanceUntilIdle()
+
+        // 1) Live clipboard text present -> flushes active composition and commits directly without opening panel
+        controller.dispatchKeyAction(KeyAction.Engine('n'.code))
+        controller.dispatchKeyAction(KeyAction.Engine('i'.code))
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.isComposing)
+
+        controller.dispatchKeyAction(KeyAction.PasteLatestClipboard)
+        advanceUntilIdle()
+        assertFalse(controller.uiState.value.snapshot.isComposing)
+        assertEquals(KeyboardPanel.PRIMARY, controller.uiState.value.derived.panel)
+        assertEquals("LIVE_DIRECT_CLIP", sink.commits.last())
+
+        // 2) Live clipboard null -> falls back to top stored clipboard entry
+        liveClipboardText = null
+        controller.updateClipboardState(
+            entries = listOf(ClipboardEntry(id = "h1", text = "STORED_FALLBACK")),
+            recordingEnabled = true
+        )
+        controller.dispatchKeyAction(KeyAction.PasteLatestClipboard)
+        advanceUntilIdle()
+        assertEquals("STORED_FALLBACK", sink.commits.last())
+        assertEquals(KeyboardPanel.PRIMARY, controller.uiState.value.derived.panel)
+
+        // 3) Both live clipboard and history empty -> opens CLIPBOARD panel
+        controller.updateClipboardState(entries = emptyList(), recordingEnabled = true)
+        val commitsBefore = sink.commits.size
+        controller.dispatchKeyAction(KeyAction.PasteLatestClipboard)
+        advanceUntilIdle()
+        assertEquals(commitsBefore, sink.commits.size)
+        assertEquals(KeyboardPanel.CLIPBOARD, controller.uiState.value.derived.panel)
+
+        controller.close()
+    }
 }

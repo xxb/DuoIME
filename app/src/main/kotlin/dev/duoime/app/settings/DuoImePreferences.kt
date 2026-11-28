@@ -358,31 +358,45 @@ class DuoImePreferences internal constructor(
         }
 
         /**
-         * Fraction of the single-screen window height allocated to the Inline keyboard at 100%
-         * preset scale so roughly half of the display stays visible for the focused editor.
-         * Combined with [dev.duoime.embed.KeyboardController.HEIGHT_PRESETS] (`60%..90%`), inline
-         * heights span roughly `31%..47%` of the window while opposite-screen overlays use `60%..90%`.
+         * Inline keyboard window height scale bounds interpolated linearly across
+         * [DisplayPlacementPolicy.MIN_HEIGHT_FRACTION]..[DisplayPlacementPolicy.MAX_HEIGHT_FRACTION]
+         * (`40%..95%`), ensuring every 1% step is strictly monotonic while staying readable at
+         * `40%` and preserving editor visibility above at `95%`.
          */
-        const val INLINE_HEIGHT_SCALE: Float = 0.52f
+        const val INLINE_MIN_HEIGHT_SCALE: Float = 0.26f
+        const val INLINE_MAX_HEIGHT_SCALE: Float = 0.54f
+        const val INLINE_HEIGHT_SCALE: Float = INLINE_MAX_HEIGHT_SCALE
+
+        private fun inlineHeightScaleForFraction(fraction: Float): Float {
+            val clamped = DisplayPlacementPolicy.clampHeightFraction(fraction)
+            val span = (DisplayPlacementPolicy.MAX_HEIGHT_FRACTION - DisplayPlacementPolicy.MIN_HEIGHT_FRACTION)
+                .coerceAtLeast(0.01f)
+            val t = ((clamped - DisplayPlacementPolicy.MIN_HEIGHT_FRACTION) / span).coerceIn(0f, 1f)
+            return INLINE_MIN_HEIGHT_SCALE + (INLINE_MAX_HEIGHT_SCALE - INLINE_MIN_HEIGHT_SCALE) * t
+        }
 
         fun inlineHeightPercentRange(presets: List<Float>): IntRange {
             val minPreset = presets.minOrNull() ?: DisplayPlacementPolicy.MIN_HEIGHT_FRACTION
             val maxPreset = presets.maxOrNull() ?: DisplayPlacementPolicy.MAX_HEIGHT_FRACTION
-            val minPct = (minPreset * INLINE_HEIGHT_SCALE * 100f).roundToInt()
-            val maxPct = (maxPreset * INLINE_HEIGHT_SCALE * 100f).roundToInt()
+            val minPct = (inlineHeightScaleForFraction(minPreset) * 100f).roundToInt()
+            val maxPct = (inlineHeightScaleForFraction(maxPreset) * 100f).roundToInt()
             return minPct..maxPct
         }
 
         fun overlayHeightPercentRange(presets: List<Float>): IntRange {
-            val minPreset = presets.minOrNull() ?: DisplayPlacementPolicy.MIN_HEIGHT_FRACTION
-            val maxPreset = presets.maxOrNull() ?: DisplayPlacementPolicy.MAX_HEIGHT_FRACTION
+            val minPreset = DisplayPlacementPolicy.clampHeightFraction(
+                presets.minOrNull() ?: DisplayPlacementPolicy.MIN_HEIGHT_FRACTION
+            )
+            val maxPreset = DisplayPlacementPolicy.clampHeightFraction(
+                presets.maxOrNull() ?: DisplayPlacementPolicy.MAX_HEIGHT_FRACTION
+            )
             return (minPreset * 100f).roundToInt()..(maxPreset * 100f).roundToInt()
         }
 
         /**
-         * Computes a proportional inline keyboard height in pixels that scales with [heightFraction]
-         * (`60%–90%`) by [INLINE_HEIGHT_SCALE] while keeping roughly half the window visible for
-         * the focused editor across portrait, landscape, and near-square displays.
+         * Computes a strictly monotonic inline keyboard height in pixels across `40%–95%` via
+         * linear interpolation between `minInlinePx` (`min(150dp, 26% * h)`) and `maxInlinePx`
+         * (`min(560dp, 54% * h)`).
          */
         fun computeInlineKeyboardHeightPx(windowHeightPx: Int, heightFraction: Float, density: Float): Int {
             val safeDensity = density.coerceAtLeast(1f)
@@ -390,14 +404,18 @@ class DuoImePreferences internal constructor(
             val fallbackHeight = (280f * safeDensity).roundToInt()
             if (windowHeightPx <= 0) return fallbackHeight
 
-            val maxInlinePx = (windowHeightPx * INLINE_HEIGHT_SCALE).roundToInt().coerceAtLeast(1)
             val minInlinePx = minOf(
-                (180f * safeDensity).roundToInt(),
-                (windowHeightPx * 0.34f).roundToInt().coerceAtLeast(1)
+                (150f * safeDensity).roundToInt(),
+                (windowHeightPx * INLINE_MIN_HEIGHT_SCALE).roundToInt().coerceAtLeast(1)
             )
-            val desiredPx = (windowHeightPx * (clampedFraction * INLINE_HEIGHT_SCALE)).roundToInt()
-            val capPx = minOf((420f * safeDensity).roundToInt(), maxInlinePx)
-            return desiredPx.coerceIn(minInlinePx, capPx)
+            val maxInlinePx = minOf(
+                (560f * safeDensity).roundToInt(),
+                (windowHeightPx * INLINE_MAX_HEIGHT_SCALE).roundToInt().coerceAtLeast(1)
+            ).coerceAtLeast(minInlinePx)
+            val span = (DisplayPlacementPolicy.MAX_HEIGHT_FRACTION - DisplayPlacementPolicy.MIN_HEIGHT_FRACTION)
+                .coerceAtLeast(0.01f)
+            val t = ((clampedFraction - DisplayPlacementPolicy.MIN_HEIGHT_FRACTION) / span).coerceIn(0f, 1f)
+            return (minInlinePx + (maxInlinePx - minInlinePx) * t).roundToInt()
         }
     }
 }

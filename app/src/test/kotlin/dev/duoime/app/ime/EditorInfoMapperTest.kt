@@ -73,30 +73,36 @@ class EditorInfoMapperTest {
     }
 
     @Test
-    fun inlineKeyboardHeightScalesAcrossPortraitLandscapeAndNearSquareDisplays() {
-        val portrait60 = DuoImePreferences.computeInlineKeyboardHeightPx(1920, 0.60f, 3.0f)
-        val portrait75 = DuoImePreferences.computeInlineKeyboardHeightPx(1920, 0.75f, 3.0f)
-        val portrait90 = DuoImePreferences.computeInlineKeyboardHeightPx(1920, 0.90f, 3.0f)
-        assertTrue(portrait60 in 550..900)
-        assertTrue(portrait75 >= portrait60)
-        assertTrue(portrait90 >= portrait75)
-        assertTrue(portrait90 <= (1920 * 0.52f).toInt())
+    fun inlineKeyboardHeightScalesMonotonicallyAcross40To95PercentOnAllDisplayProfiles() {
+        val profiles = listOf(
+            Triple(960, 2.0f, "1280x960"),
+            Triple(1920, 3.0f, "1080x1920"),
+            Triple(2400, 3.0f, "1080x2400"),
+            Triple(2160, 3.5f, "1440x2160"),
+            Triple(1080, 3.0f, "1920x1080_landscape")
+        )
+        for ((windowHeightPx, density, label) in profiles) {
+            var prev = DuoImePreferences.computeInlineKeyboardHeightPx(windowHeightPx, 0.40f, density)
+            assertTrue("Expected readable 40% height on $label, got $prev", prev >= (windowHeightPx * 0.18f).toInt())
+            for (pct in 41..95) {
+                val curr = DuoImePreferences.computeInlineKeyboardHeightPx(windowHeightPx, pct / 100f, density)
+                assertTrue(
+                    "Inline height must increase monotonically at $pct% on $label ($prev -> $curr)",
+                    curr > prev
+                )
+                prev = curr
+            }
+            assertTrue(
+                "95% inline height must preserve editor space above on $label (got $prev / $windowHeightPx)",
+                prev <= (windowHeightPx * DuoImePreferences.INLINE_MAX_HEIGHT_SCALE).toInt() + 1
+            )
+        }
 
-        // Short landscape display scales across presets without starving the editor above
-        val landscape60 = DuoImePreferences.computeInlineKeyboardHeightPx(1080, 0.60f, 3.0f)
-        val landscape90 = DuoImePreferences.computeInlineKeyboardHeightPx(1080, 0.90f, 3.0f)
-        assertTrue(landscape60 in 350..420)
-        assertTrue(landscape90 > landscape60)
-        assertTrue(landscape90 <= 562)
-
-        // Near-square secondary screen (1240x1080)
-        val nearSquare75 = DuoImePreferences.computeInlineKeyboardHeightPx(1080, 0.75f, 2.5f)
-        assertTrue(nearSquare75 in 380..562)
-
-        // Derived inline & overlay ranges match INLINE_HEIGHT_SCALE + HEIGHT_PRESETS
-        assertEquals(0.52f, DuoImePreferences.INLINE_HEIGHT_SCALE, 0.0001f)
-        assertEquals(31..47, DuoImePreferences.inlineHeightPercentRange(listOf(0.60f, 0.75f, 0.90f)))
-        assertEquals(60..90, DuoImePreferences.overlayHeightPercentRange(listOf(0.60f, 0.75f, 0.90f)))
+        // Derived inline & overlay ranges across continuous 40%..95% bounds
+        assertEquals(0.26f, DuoImePreferences.INLINE_MIN_HEIGHT_SCALE, 0.0001f)
+        assertEquals(0.54f, DuoImePreferences.INLINE_MAX_HEIGHT_SCALE, 0.0001f)
+        assertEquals(26..54, DuoImePreferences.inlineHeightPercentRange(listOf(0.40f, 0.95f)))
+        assertEquals(40..95, DuoImePreferences.overlayHeightPercentRange(listOf(0.40f, 0.95f)))
     }
 
     @Test

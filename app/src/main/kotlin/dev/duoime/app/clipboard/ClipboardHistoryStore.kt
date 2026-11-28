@@ -209,14 +209,22 @@ class ClipboardHistoryStore internal constructor(
         }
 
         /**
-         * Rejects blank clips and safely truncates overlong clips to [MAX_CLIP_CHARS] without
-         * splitting trailing UTF-16 surrogate pairs.
+         * Safely truncates [raw] to at most [MAX_CLIP_CHARS] UTF-16 code units without splitting
+         * trailing surrogate pairs, returning `null` if [raw] is empty.
          */
-        fun normalizeClipText(raw: String): String? {
-            if (raw.isBlank()) return null
+        fun truncateText(raw: String): String? {
+            if (raw.isEmpty()) return null
             if (raw.length <= MAX_CLIP_CHARS) return raw
             val end = if (raw[MAX_CLIP_CHARS - 1].isHighSurrogate()) MAX_CLIP_CHARS - 1 else MAX_CLIP_CHARS
             return raw.substring(0, end)
+        }
+
+        /**
+         * Rejects blank clips and delegates truncation to [truncateText].
+         */
+        fun normalizeClipText(raw: String): String? {
+            if (raw.isBlank()) return null
+            return truncateText(raw)
         }
 
         internal fun normalizeAndSort(entries: List<ClipboardEntry>): List<ClipboardEntry> {

@@ -33,7 +33,9 @@ import dev.duoime.core.model.Language
 import dev.duoime.core.model.SessionState
 import dev.duoime.core.model.SymbolTabId
 import dev.duoime.core.model.ToolbarMode
+import dev.duoime.core.model.allowsNewline
 import dev.duoime.core.model.resolveEffectiveLangKeyPlacement
+import dev.duoime.core.policy.DisplayPlacementPolicy
 import dev.duoime.core.protocol.ExtensionToolbarButton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -99,7 +101,8 @@ internal sealed interface ControllerEvent {
     data class HostStateChanged(
         val isOverlay: Boolean? = null,
         val memoryKeyUpdate: Boolean = false,
-        val languageMemoryKey: String? = null
+        val languageMemoryKey: String? = null,
+        val heightFraction: Float? = null
     ) : ControllerEvent
 
     data class HostPolicyChanged(
@@ -534,9 +537,106 @@ internal fun buildClipboardState(
 
 internal fun resolveDirectTextAction(action: KeyAction): Pair<String, Boolean>? = when (action) {
     is KeyAction.Text -> action.text to false
+    is KeyAction.Newline -> "\n" to true
     is KeyAction.CommitPanelSymbol -> action.text to action.keepOpen
     is KeyAction.CommitClipboardEntry -> action.text to action.keepOpen
     else -> null
+}
+
+internal fun resolveHeightFractionUpdate(current: Float, requested: Float): Float? {
+    val clamped = DisplayPlacementPolicy.clampHeightFraction(requested)
+    return if (kotlin.math.abs(clamped - current) >= HEIGHT_FRACTION_EPSILON) clamped else null
+}
+
+private const val HEIGHT_FRACTION_EPSILON: Float = 0.0001f
+
+internal data class EngineActionContext(
+    val engine: InputEngine,
+    val sinkDispatcher: EngineSinkDispatcher,
+    val constraints: InputConstraints,
+    val editorContext: EditorContext
+)
+
+internal suspend fun dispatchEngineKeyAction(
+    ctx: EngineActionContext,
+    action: KeyAction,
+    withSink: suspend ((InputSink) -> Unit) -> Unit,
+    publishState: () -> Unit
+): Boolean = when (action) {
+    is KeyAction.Code -> {
+        withSink { it.sendKey(action.keyCode, action.metaState) }
+        true
+    }
+    is KeyAction.Engine -> {
+        ctx.sinkDispatcher.dispatchEngineKey(ctx.engine, EngineKeyEvent(action.keysym, action.mask))
+        publishState()
+        true
+    }
+    is KeyAction.Custom -> {
+        withSink { it.sendHostCommand(action.id, "") }
+        true
+    }
+    is KeyAction.Backspace -> {
+        ctx.sinkDispatcher.dispatchBackspace(ctx.engine)
+        publishState()
+        true
+    }
+    is KeyAction.Enter -> {
+        ctx.sinkDispatcher.dispatchEnter(ctx.engine, ctx.constraints, ctx.editorContext)
+        publishState()
+        true
+    }
+    is KeyAction.Space -> {
+        ctx.sinkDispatcher.dispatchSpace(ctx.engine)
+        publishState()
+        true
+    }
+    is KeyAction.ClearPreedit -> {
+        ctx.engine.reset()
+        ctx.sinkDispatcher.syncComposingOnly(ctx.engine.state.value)
+        publishState()
+        true
+    }
+    else -> false
+}
+
+internal suspend fun dispatchExtensionButtonAction(
+    button: ExtensionToolbarButton,
+    onSendText: suspend (String) -> Unit,
+    withSink: suspend ((InputSink) -> Unit) -> Unit
+) {
+    when (button.actionType) {
+        dev.duoime.core.protocol.ExtensionActionType.SEND_TEXT -> onSendText(button.value)
+        dev.duoime.core.protocol.ExtensionActionType.SEND_KEY ->
+            button.value.toIntOrNull()?.let { code -> withSink { it.sendKey(code) } }
+        dev.duoime.core.protocol.ExtensionActionType.HOST_COMMAND ->
+            withSink { it.sendHostCommand(button.id, button.value) }
+    }
+}
+
+internal suspend fun resolveDirectPasteCandidate(
+    hostCallbacks: KeyboardHostCallbacks,
+    clipboardEntries: List<ClipboardEntry>,
+    sinkDispatcher: CoroutineDispatcher
+): String? = withContext(sinkDispatcher) { hostCallbacks.readDirectPasteText() }
+    ?.takeIf { it.isNotEmpty() }
+    ?: clipboardEntries.firstOrNull()?.text?.takeIf { it.isNotEmpty() }
+
+internal suspend fun cleanComposingForSchemaTransition(
+    engine: InputEngine,
+    sinkDispatcher: EngineSinkDispatcher,
+    before: DerivedKeyboardState,
+    after: DerivedKeyboardState,
+    lastSelectedSchemaId: String?
+) {
+    if (before.effectiveLanguage == Language.CHINESE && after.effectiveLanguage == Language.ENGLISH) {
+        sinkDispatcher.commitRawComposingLatin(engine)
+    } else if ((before.activeSchemaId != after.activeSchemaId || after.activeSchemaId != lastSelectedSchemaId) &&
+        engine.state.value.isComposing
+    ) {
+        engine.reset()
+        sinkDispatcher.syncComposingOnly(engine.state.value)
+    }
 }
 
 internal suspend fun dispatchHostCallbackAction(
@@ -573,7 +673,8 @@ internal fun resolveKeyboardLayout(
             variant = prefs.variant,
             fieldKind = derived.fieldKind,
             canToggleLanguage = derived.canToggleLanguage,
-            langKeyPlacement = derived.langKeyPlacement ?: LangKeyPlacement.GRID
+            langKeyPlacement = derived.langKeyPlacement ?: LangKeyPlacement.GRID,
+            allowNewline = derived.fieldKind.allowsNewline()
         )
         InputMode.ENGLISH -> BuiltInLayouts.qwerty(
             includeNumberRow = derived.includeNumberRow,
@@ -582,14 +683,16 @@ internal fun resolveKeyboardLayout(
             variant = prefs.variant,
             fieldKind = derived.fieldKind,
             canToggleLanguage = derived.canToggleLanguage,
-            langKeyPlacement = derived.langKeyPlacement ?: LangKeyPlacement.GRID
+            langKeyPlacement = derived.langKeyPlacement ?: LangKeyPlacement.GRID,
+            allowNewline = derived.fieldKind.allowsNewline()
         )
         InputMode.PINYIN_T9 -> BuiltInLayouts.t9(
             isComposing = isComposing,
             variant = prefs.variant,
             canToggleLanguage = derived.canToggleLanguage,
             langKeyPlacement = derived.langKeyPlacement ?: LangKeyPlacement.GRID,
-            language = derived.effectiveLanguage
+            language = derived.effectiveLanguage,
+            allowNewline = derived.fieldKind.allowsNewline()
         )
     }
 }

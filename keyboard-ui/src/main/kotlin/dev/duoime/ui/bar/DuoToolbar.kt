@@ -28,8 +28,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -47,6 +50,12 @@ import dev.duoime.core.model.Language
 import dev.duoime.core.model.QuickPin
 import dev.duoime.core.protocol.ExtensionToolbarButton
 import dev.duoime.ui.R
+import dev.duoime.ui.icon.DismissKeyboardIcon
+import dev.duoime.ui.icon.DrawerIcon
+import dev.duoime.ui.icon.HeightIcon
+import dev.duoime.ui.icon.NumberRowIcon
+import dev.duoime.ui.icon.SwapScreenIcon
+import dev.duoime.ui.icon.SwitchImeIcon
 import dev.duoime.ui.theme.DuoColorTokens
 import dev.duoime.ui.theme.DuoThemePreset
 import dev.duoime.ui.theme.LocalDuoColors
@@ -62,8 +71,7 @@ val DEFAULT_TOOLBAR_PINS: List<QuickPin> = listOf(
 )
 
 /**
- * Semantic keyboard height preset tier rendered in `DuoQuickDrawer` (`S`/`M`/`L` in English,
- * `矮`/`中`/`高` in Chinese) so users see a preset rather than a raw overlay-only percentage.
+ * Semantic keyboard height preset tier (`S`/`M`/`L` in English, `矮`/`中`/`高` in Chinese).
  */
 enum class HeightPresetTier {
     COMPACT,
@@ -72,7 +80,7 @@ enum class HeightPresetTier {
 }
 
 fun resolveHeightPresetTier(heightFraction: Float): HeightPresetTier = when {
-    heightFraction < 0.675f -> HeightPresetTier.COMPACT
+    heightFraction < 0.625f -> HeightPresetTier.COMPACT
     heightFraction <= 0.825f -> HeightPresetTier.STANDARD
     else -> HeightPresetTier.TALL
 }
@@ -152,11 +160,22 @@ object DuoToolbarMeta {
     }
 }
 
+@Immutable
+private data class ToolbarIconDescriptions(
+    val drawer: String,
+    val swap: String,
+    val swapOverlay: String,
+    val dismiss: String,
+    val numberRow: String,
+    val height: String,
+    val switchIme: String
+)
+
 /**
  * Slim priority-slotted top keyboard toolbar (pure Compose Foundation, zero Material 3):
- * `[☰ (ToggleDrawer)]` + optional stationary `88.dp` [UnifiedLangModeChip] (when
+ * `[DrawerIcon]` + optional stationary `88.dp` [UnifiedLangModeChip] (when
  * `langKeyPlacement == TOOLBAR` and drawer closed) + priority `LazyRow` (`engineIssue` ->
- * `extensionButtons` -> capability-gated `pins`) + optional `[收起 (Dismiss)]`.
+ * `extensionButtons` -> capability-gated language-neutral `pins`) + optional `[DismissKeyboardIcon]`.
  */
 @Suppress("LongParameterList")
 @Composable
@@ -170,14 +189,14 @@ fun DuoToolbar(
 ) {
     val colors = LocalDuoColors.current
     val dimensions = LocalDuoDimensions.current
-    val heightLabel = when (resolveHeightPresetTier(state.heightFraction)) {
-        HeightPresetTier.COMPACT -> stringResource(R.string.duo_height_preset_compact)
-        HeightPresetTier.STANDARD -> stringResource(R.string.duo_height_preset_standard)
-        HeightPresetTier.TALL -> stringResource(R.string.duo_height_preset_tall)
-    }
-    val pinLabels = ToolbarPinLabels(
-        height = heightLabel,
-        clipboard = stringResource(R.string.duo_toolbar_clipboard)
+    val descriptions = ToolbarIconDescriptions(
+        drawer = stringResource(R.string.duo_toolbar_drawer),
+        swap = stringResource(R.string.duo_toolbar_swap_screen),
+        swapOverlay = stringResource(R.string.duo_toolbar_swap_screen_overlay),
+        dismiss = stringResource(R.string.duo_toolbar_dismiss),
+        numberRow = stringResource(R.string.duo_toolbar_number_row),
+        height = stringResource(R.string.duo_toolbar_height),
+        switchIme = stringResource(R.string.duo_toolbar_switch_ime)
     )
     val issueTag = state.engineIssueTag
     val showUnifiedLangChip = !state.drawerOpen && state.langKeyPlacement == LangKeyPlacement.TOOLBAR
@@ -191,15 +210,17 @@ fun DuoToolbar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        ToolbarChip(
-            label = "☰",
+        ToolbarIconChip(
+            description = descriptions.drawer,
             selected = state.drawerOpen,
             colors = colors,
             onClick = {
-                onKeyPressDown(FeedbackKey(KeyAction.ToggleDrawer, "☰", FeedbackZone.TOOLBAR))
+                onKeyPressDown(FeedbackKey(KeyAction.ToggleDrawer, descriptions.drawer, FeedbackZone.TOOLBAR))
                 onAction(KeyAction.ToggleDrawer)
             }
-        )
+        ) { tint ->
+            DrawerIcon(tint = tint)
+        }
 
         if (showUnifiedLangChip) {
             UnifiedLangModeChip(
@@ -244,7 +265,7 @@ fun DuoToolbar(
             if (!state.drawerOpen) {
                 toolbarPinItems(
                     state = state,
-                    labels = pinLabels,
+                    descriptions = descriptions,
                     colors = colors,
                     onAction = onAction,
                     onKeyPressDown = onKeyPressDown
@@ -253,27 +274,24 @@ fun DuoToolbar(
         }
 
         if (state.showDismiss) {
-            ToolbarChip(
-                label = "收起",
+            ToolbarIconChip(
+                description = descriptions.dismiss,
                 selected = false,
                 colors = colors,
                 onClick = {
-                    onKeyPressDown(FeedbackKey(KeyAction.Dismiss, "收起", FeedbackZone.TOOLBAR))
+                    onKeyPressDown(FeedbackKey(KeyAction.Dismiss, descriptions.dismiss, FeedbackZone.TOOLBAR))
                     onAction(KeyAction.Dismiss)
                 }
-            )
+            ) { tint ->
+                DismissKeyboardIcon(tint = tint)
+            }
         }
     }
 }
 
-private data class ToolbarPinLabels(
-    val height: String,
-    val clipboard: String
-)
-
 private fun LazyListScope.toolbarPinItems(
     state: DuoToolbarState,
-    labels: ToolbarPinLabels,
+    descriptions: ToolbarIconDescriptions,
     colors: DuoColorTokens,
     onAction: (KeyAction) -> Unit,
     onKeyPressDown: (FeedbackKey) -> Unit
@@ -290,30 +308,28 @@ private fun LazyListScope.toolbarPinItems(
             }
             QuickPin.CLIPBOARD -> if (state.canUseClipboard) {
                 item(key = "pin_clipboard") {
-                    ToolbarChip(
-                        label = labels.clipboard,
-                        selected = state.activePanel == KeyboardPanel.CLIPBOARD,
+                    ClipboardToolbarChip(
+                        state = state,
                         colors = colors,
-                        onClick = {
-                            val action = KeyAction.OpenPanel(KeyboardPanel.CLIPBOARD)
-                            onKeyPressDown(FeedbackKey(action, labels.clipboard, FeedbackZone.TOOLBAR))
-                            onAction(action)
-                        }
+                        onAction = onAction,
+                        onKeyPressDown = onKeyPressDown
                     )
                 }
             }
             QuickPin.SWAP_SCREEN -> if (state.canSwapScreen) {
                 item(key = "pin_swap") {
-                    val label = if (state.isOverlayMode) "换屏●" else "换屏"
-                    ToolbarChip(
-                        label = label,
+                    val desc = if (state.isOverlayMode) descriptions.swapOverlay else descriptions.swap
+                    ToolbarIconChip(
+                        description = desc,
                         selected = state.isOverlayMode,
                         colors = colors,
                         onClick = {
-                            onKeyPressDown(FeedbackKey(KeyAction.SwapScreen, label, FeedbackZone.TOOLBAR))
+                            onKeyPressDown(FeedbackKey(KeyAction.SwapScreen, desc, FeedbackZone.TOOLBAR))
                             onAction(KeyAction.SwapScreen)
                         }
-                    )
+                    ) { tint ->
+                        SwapScreenIcon(tint = tint, showActiveDot = state.isOverlayMode)
+                    }
                 }
             }
             QuickPin.VARIANT -> item(key = "pin_variant") {
@@ -330,38 +346,48 @@ private fun LazyListScope.toolbarPinItems(
                 )
             }
             QuickPin.NUMBER_ROW -> item(key = "pin_numrow") {
-                ToolbarChip(
-                    label = "数字行",
+                ToolbarIconChip(
+                    description = descriptions.numberRow,
                     selected = state.includeNumberRow,
                     colors = colors,
                     onClick = {
-                        onKeyPressDown(FeedbackKey(KeyAction.ToggleNumberRow, "数字行", FeedbackZone.TOOLBAR))
+                        onKeyPressDown(
+                            FeedbackKey(KeyAction.ToggleNumberRow, descriptions.numberRow, FeedbackZone.TOOLBAR)
+                        )
                         onAction(KeyAction.ToggleNumberRow)
                     }
-                )
+                ) { tint ->
+                    NumberRowIcon(tint = tint)
+                }
             }
             QuickPin.HEIGHT -> item(key = "pin_height") {
-                ToolbarChip(
-                    label = labels.height,
+                ToolbarIconChip(
+                    description = descriptions.height,
                     selected = false,
                     colors = colors,
                     onClick = {
-                        onKeyPressDown(FeedbackKey(KeyAction.CycleHeight, labels.height, FeedbackZone.TOOLBAR))
+                        onKeyPressDown(FeedbackKey(KeyAction.CycleHeight, descriptions.height, FeedbackZone.TOOLBAR))
                         onAction(KeyAction.CycleHeight)
                     }
-                )
+                ) { tint ->
+                    HeightIcon(tint = tint)
+                }
             }
             QuickPin.SWITCH_IME -> if (state.canSwitchIme) {
                 item(key = "pin_ime") {
-                    ToolbarChip(
-                        label = "输入法",
+                    ToolbarIconChip(
+                        description = descriptions.switchIme,
                         selected = false,
                         colors = colors,
                         onClick = {
-                            onKeyPressDown(FeedbackKey(KeyAction.SwitchIme, "输入法", FeedbackZone.TOOLBAR))
+                            onKeyPressDown(
+                                FeedbackKey(KeyAction.SwitchIme, descriptions.switchIme, FeedbackZone.TOOLBAR)
+                            )
                             onAction(KeyAction.SwitchIme)
                         }
-                    )
+                    ) { tint ->
+                        SwitchImeIcon(tint = tint)
+                    }
                 }
             }
         }
@@ -467,7 +493,10 @@ private fun EngineIssueChip(tag: String, colors: DuoColorTokens, onDismiss: () -
             .clip(RoundedCornerShape(8.dp))
             .background(colors.warningBackground)
             .widthIn(max = 148.dp)
-            .semantics { contentDescription = "Dismiss engine warning: $tag" }
+            .semantics {
+                role = Role.Button
+                contentDescription = "Dismiss engine warning: $tag"
+            }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = indication,
@@ -489,6 +518,39 @@ private fun EngineIssueChip(tag: String, colors: DuoColorTokens, onDismiss: () -
             maxLines = 1,
             style = warningStyle
         )
+    }
+}
+
+@Composable
+private fun ToolbarIconChip(
+    description: String,
+    selected: Boolean,
+    colors: DuoColorTokens,
+    onClick: () -> Unit,
+    icon: @Composable (Color) -> Unit
+) {
+    val bg = if (selected) colors.chipSelectedBackground else colors.chipBackground
+    val fg = if (selected) colors.chipSelectedText else colors.chipText
+    val indication = if (LocalDuoThemePreset.current == DuoThemePreset.EINK) null else LocalIndication.current
+    Box(
+        modifier = Modifier
+            .defaultMinSize(minWidth = 42.dp)
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(8.dp))
+            .background(bg)
+            .semantics {
+                role = Role.Button
+                contentDescription = description
+            }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = indication,
+                onClick = onClick
+            )
+            .padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        icon(fg)
     }
 }
 

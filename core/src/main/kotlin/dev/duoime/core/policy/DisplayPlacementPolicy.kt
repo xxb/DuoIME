@@ -94,6 +94,14 @@ object DisplayPlacementPolicy {
     }
 
     fun resolve(input: DisplayPlacementInput): PlacementDecision {
+        val source = input.displays.firstOrNull { it.displayId == input.sourceDisplayId }
+        if (source != null && source.kind != DisplayKind.BUILT_IN) {
+            return PlacementDecision.Inline(
+                reason = PlacementReason.NO_ELIGIBLE_OPPOSITE_DISPLAY,
+                warnSystemImePin = false
+            )
+        }
+
         val inlineFallback = resolveInlineFallback(input)
         if (inlineFallback != null) return inlineFallback
 

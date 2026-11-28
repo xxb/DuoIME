@@ -160,15 +160,15 @@ class DisplayPlacementPolicyTest {
     }
 
     @Test
-    fun case19_heightFractionBelowMinimumClampsTo60Percent() {
+    fun case19_heightFractionBelowMinimumClampsTo40Percent() {
         val decision = DisplayPlacementPolicy.resolve(dualScreenInput(heightFraction = 0.25f))
-        assertEquals(PlacementDecision.Overlay(targetDisplayId = 2, heightFraction = 0.60f), decision)
+        assertEquals(PlacementDecision.Overlay(targetDisplayId = 2, heightFraction = 0.40f), decision)
     }
 
     @Test
-    fun case20_heightFractionAboveMaximumClampsTo90Percent() {
+    fun case20_heightFractionAboveMaximumClampsTo95Percent() {
         val decision = DisplayPlacementPolicy.resolve(dualScreenInput(heightFraction = 1.15f))
-        assertEquals(PlacementDecision.Overlay(targetDisplayId = 2, heightFraction = 0.90f), decision)
+        assertEquals(PlacementDecision.Overlay(targetDisplayId = 2, heightFraction = 0.95f), decision)
     }
 
     @Test
@@ -177,5 +177,31 @@ class DisplayPlacementPolicyTest {
         val infDecision = DisplayPlacementPolicy.resolve(dualScreenInput(heightFraction = Float.POSITIVE_INFINITY))
         assertEquals(PlacementDecision.Overlay(targetDisplayId = 2, heightFraction = 0.75f), nanDecision)
         assertEquals(PlacementDecision.Overlay(targetDisplayId = 2, heightFraction = 0.75f), infDecision)
+    }
+
+    @Test
+    fun case22_virtualExternalAndPresentationSourceDisplaysForceInlineWithoutPinWarning() {
+        val nonBuiltInSources = listOf(
+            DisplayCandidate(displayId = 7, kind = DisplayKind.VIRTUAL, isOn = true),
+            DisplayCandidate(displayId = 8, kind = DisplayKind.EXTERNAL, isOn = true),
+            DisplayCandidate(displayId = 9, kind = DisplayKind.PRESENTATION_ONLY, isOn = true)
+        )
+        for (source in nonBuiltInSources) {
+            val decision = DisplayPlacementPolicy.resolve(
+                dualScreenInput(
+                    displays = listOf(display0, display2, source),
+                    sourceDisplayId = source.displayId,
+                    systemImePin = true
+                )
+            )
+            assertEquals(
+                PlacementDecision.Inline(
+                    reason = PlacementReason.NO_ELIGIBLE_OPPOSITE_DISPLAY,
+                    warnSystemImePin = false
+                ),
+                decision
+            )
+            assertFalse(decision.warnSystemImePin)
+        }
     }
 }

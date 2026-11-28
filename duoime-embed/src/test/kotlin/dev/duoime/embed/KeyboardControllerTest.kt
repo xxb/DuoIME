@@ -14,11 +14,13 @@ import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.EngineSnapshot
 import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FeedbackZone
+import dev.duoime.core.model.FieldKind
 import dev.duoime.core.model.InputMode
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyProcessResult
 import dev.duoime.core.model.KeyboardPanel
 import dev.duoime.core.model.KeyboardPrefs
+import dev.duoime.core.model.Language
 import dev.duoime.core.model.SinkCapabilities
 import dev.duoime.core.protocol.ExtensionActionType
 import dev.duoime.core.protocol.ExtensionToolbarButton
@@ -447,7 +449,7 @@ class KeyboardControllerTest {
             config = KeyboardControllerConfig(
                 engineDispatcher = dispatcher,
                 sinkDispatcher = dispatcher,
-                initialHeightFraction = 0.60f
+                initialHeightFraction = 0.50f
             ),
             engineFactory = { engineGate.await() },
             hostCallbacks = KeyboardHostCallbacks(
@@ -487,7 +489,108 @@ class KeyboardControllerTest {
         val expectedCommits = (0 until 25).map { "commit:k$it" } + listOf("key:111:0", "host:board:open")
         assertEquals(expectedCommits, sink.events)
         assertEquals(1, swaps)
-        assertEquals(listOf(0.75f, 0.90f, 0.60f), recordedHeights)
+        assertEquals(listOf(0.75f, 0.90f, 0.50f), recordedHeights)
+        controller.close()
+    }
+
+    @Test
+    fun newlineActionFlushesCompositionCommitsLiteralNewlineBypassesEditorActionAndConsumesShift() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val sink = RecordingInputSink(SinkCapabilities.STANDARD_IME)
+        val controller = KeyboardController(
+            scope = this,
+            config = KeyboardControllerConfig(engineDispatcher = dispatcher, sinkDispatcher = dispatcher),
+            engineFactory = { LiteInputEngine.createDefault() }
+        )
+        controller.attachSink(sink)
+        advanceUntilIdle()
+
+        // Editor with IME_ACTION_SEND -> KeyAction.Newline must commit "\n" directly (never performEditorAction!)
+        controller.updateEditorContext(
+            EditorContext(
+                packageName = "dev.example.chat",
+                fieldKind = FieldKind.TEXT,
+                imeOptions = EditorContext.IME_ACTION_SEND
+            )
+        )
+        controller.dispatchKeyAction(KeyAction.Engine('n'.code))
+        controller.dispatchKeyAction(KeyAction.Engine('i'.code))
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.isComposing)
+
+        controller.dispatchKeyAction(KeyAction.Newline)
+        advanceUntilIdle()
+        assertFalse(controller.uiState.value.snapshot.isComposing)
+        assertTrue("Newline must commit literal \\n", "commit:\n" in sink.events)
+        assertTrue("Newline must bypass performEditorAction", sink.events.none { it.startsWith("action:") })
+        assertTrue("Newline must bypass KEYCODE_ENTER", sink.events.none { it.startsWith("key:") })
+
+        // English one-shot shift is consumed after KeyAction.Newline
+        sink.events.clear()
+        controller.setLanguage(Language.ENGLISH)
+        controller.dispatchKeyAction(KeyAction.Shift)
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.shifted)
+
+        controller.dispatchKeyAction(KeyAction.Newline)
+        advanceUntilIdle()
+        assertFalse("English one-shot shift must clear after Newline", controller.uiState.value.shifted)
+        assertEquals(listOf("commit:\n"), sink.events)
+
+        // PASSWORD / URI / EMAIL disable newline key and append _nonewline layout cache suffix
+        for (restricted in listOf(FieldKind.PASSWORD, FieldKind.URI, FieldKind.EMAIL)) {
+            controller.updateEditorContext(
+                EditorContext(isPassword = restricted == FieldKind.PASSWORD, fieldKind = restricted)
+            )
+            advanceUntilIdle()
+            val layout = controller.uiState.value.activeLayout
+            assertTrue("Expected _nonewline in ${layout.id}", "_nonewline" in layout.id)
+            assertFalse(
+                "Newline key must be disabled on $restricted",
+                layout.rows.last().keys.first { it.action == KeyAction.Newline }.enabled
+            )
+        }
+        controller.close()
+    }
+
+    @Test
+    fun setHeightFractionSupportsLiveDragPreviewFinalPersistAndExternalSyncWithoutEcho() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val persisted = mutableListOf<Float>()
+        val controller = KeyboardController(
+            scope = this,
+            config = KeyboardControllerConfig(engineDispatcher = dispatcher, sinkDispatcher = dispatcher),
+            engineFactory = { LiteInputEngine.createDefault() },
+            hostCallbacks = KeyboardHostCallbacks(onHeightFractionChanged = { persisted += it })
+        )
+        advanceUntilIdle()
+
+        // Drag preview ticks update uiState live without persisting
+        controller.dispatchKeyAction(KeyAction.SetHeightFraction(0.45f, persist = false))
+        controller.dispatchKeyAction(KeyAction.SetHeightFraction(0.62f, persist = false))
+        advanceUntilIdle()
+        assertEquals(0.62f, controller.uiState.value.heightFraction, 0.0001f)
+        assertTrue("Drag preview must not persist before release", persisted.isEmpty())
+
+        // Final release at identical fraction MUST persist even when delta == 0
+        controller.dispatchKeyAction(KeyAction.SetHeightFraction(0.62f, persist = true))
+        advanceUntilIdle()
+        assertEquals(listOf(0.62f), persisted)
+
+        // Out-of-bounds values clamp cleanly to 0.40f..0.95f
+        controller.dispatchKeyAction(KeyAction.SetHeightFraction(0.10f, persist = true))
+        controller.dispatchKeyAction(KeyAction.SetHeightFraction(1.40f, persist = true))
+        advanceUntilIdle()
+        assertEquals(0.95f, controller.uiState.value.heightFraction, 0.0001f)
+        assertEquals(listOf(0.62f, 0.40f, 0.95f), persisted)
+
+        // External Settings sync updates uiState without echoing onHeightFractionChanged
+        persisted.clear()
+        controller.updateHeightFraction(0.55f)
+        advanceUntilIdle()
+        assertEquals(0.55f, controller.uiState.value.heightFraction, 0.0001f)
+        assertTrue("External updateHeightFraction must not echo callback", persisted.isEmpty())
+
         controller.close()
     }
 

@@ -227,15 +227,49 @@ class KeyGridHitTest {
             assertEquals(col1Left, hitMap.left(numIdx), 0.01f)
             assertEquals(col3Right, hitMap.right(spaceIdx), 0.01f)
 
-            // Col 4 Enter spans Rows 2-3 cleanly
+            // Col 4 Row 2 is dedicated Newline (rowSpan=1) directly above Row 3 Enter (rowSpan=1) with zero drift
+            val newlineIdx = hitMap.keys.indexOfFirst { it.id == "newline" }
+            assertTrue(newlineIdx >= 0)
+            assertEquals(col3Right + hGap, hitMap.left(newlineIdx), 0.01f)
+            assertEquals(width, hitMap.right(newlineIdx), 0.01f)
+            assertEquals(expectedRowH * 2f + vGap * 2f, hitMap.top(newlineIdx), 0.01f)
+            assertEquals(expectedRowH * 3f + vGap * 2f, hitMap.bottom(newlineIdx), 0.01f)
+
             val enterIdx = hitMap.keys.indexOfFirst { it.id == "enter" }
             assertTrue(enterIdx >= 0)
             assertEquals(col3Right + hGap, hitMap.left(enterIdx), 0.01f)
             assertEquals(width, hitMap.right(enterIdx), 0.01f)
-            assertEquals(expectedRowH * 2f + vGap * 2f, hitMap.top(enterIdx), 0.01f)
+            assertEquals(expectedRowH * 3f + vGap * 3f, hitMap.top(enterIdx), 0.01f)
             assertEquals(height, hitMap.bottom(enterIdx), 0.01f)
-            assertTrue(abs((hitMap.bottom(enterIdx) - hitMap.top(enterIdx)) - (expectedRowH * 2f + vGap)) < 0.05f)
+            assertTrue(abs((hitMap.bottom(enterIdx) - hitMap.top(enterIdx)) - expectedRowH) < 0.05f)
         }
+    }
+
+    @Test
+    fun fitPrimaryFontSpDownscalesWideLabelsToMinimumWithoutShrinkingFittingLabels() {
+        // Label fits at base size -> unchanged
+        val untouched = fitPrimaryFontSp(
+            baseFontSp = 18f,
+            maxWidthPx = 60f,
+            measureWidthPx = { sp -> sp * 2.0f }
+        )
+        assertEquals(18f, untouched, 0.001f)
+
+        // Wide multi-char label (e.g. "换行" / "Shift") steps down cleanly until it fits inside maxWidthPx
+        val fitted = fitPrimaryFontSp(
+            baseFontSp = 20f,
+            maxWidthPx = 42f,
+            measureWidthPx = { sp -> sp * 3.0f }
+        )
+        assertEquals(14f, fitted, 0.001f)
+
+        // Extreme narrow key floors cleanly at 9sp
+        val floored = fitPrimaryFontSp(
+            baseFontSp = 18f,
+            maxWidthPx = 15f,
+            measureWidthPx = { sp -> sp * 4.0f }
+        )
+        assertEquals(9f, floored, 0.001f)
     }
 
     @Test

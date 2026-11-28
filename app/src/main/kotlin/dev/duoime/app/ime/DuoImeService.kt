@@ -2,6 +2,9 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.app.ime
 
+import android.app.Dialog
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.hardware.display.DisplayManager
@@ -58,6 +61,7 @@ import dev.duoime.app.clipboard.ClipboardHistoryStore
 import dev.duoime.app.clipboard.ClipboardRecordingPolicy
 import dev.duoime.app.clipboard.DuoImeClipboardRegistry
 import dev.duoime.app.clipboard.SystemClipboardMonitor
+import dev.duoime.app.clipboard.readPrimaryClipCandidate
 import dev.duoime.app.dualscreen.DisplayClassifier
 import dev.duoime.app.dualscreen.DualScreenSessionController
 import dev.duoime.app.dualscreen.OverlayHost
@@ -211,24 +215,13 @@ class DuoImeService : InputMethodService() {
                 onClearClipboard = { includePinned ->
                     clipboardMonitor.markCurrentClipSeen()
                     clipboardStore.clear(includePinned)
-                }
+                },
+                readDirectPasteText = { readDirectPasteFromSystemOrStore(applicationContext, clipboardStore) }
             ),
             fallbackEngineFactory = initialEnginePlan.fallbackFactory
         )
         RimeWorkspaceCoordinator.attachController(controller)
-        serviceScope.launch {
-            controller.uiState.collect { uiState ->
-                engineSessionFactory.syncUiState(uiState)
-            }
-        }
-        serviceScope.launch {
-            combine(
-                clipboardStore.entries,
-                settingsFlow.map { it.clipboardEnabled }.distinctUntilChanged()
-            ) { entries, enabled -> entries to enabled }.collect { (entries, enabled) ->
-                controller.updateClipboardState(entries, enabled)
-            }
-        }
+        startStateCollectors()
 
         displayManager = (getSystemService(DISPLAY_SERVICE) as? DisplayManager)?.also { dm ->
             dm.registerDisplayListener(displayListener, mainHandler)
@@ -243,7 +236,9 @@ class DuoImeService : InputMethodService() {
                 inputSink = overlaySinkProxy,
                 initialHostChrome = buildHostChrome(initialPeerEligible),
                 onOverlayHiddenByHost = { sessionController.onOverlayHiddenByHost() }
-            ).also { overlayHost = it }.let(::createOverlaySurfaceAdapter)
+            ).also { overlayHost = it }.let { host ->
+                createOverlaySurfaceAdapter(host) { id -> displayManager?.getDisplay(id) }
+            }
         } else {
             null
         }
@@ -315,6 +310,7 @@ class DuoImeService : InputMethodService() {
         val configuration = LocalConfiguration.current
         val displayMetrics = LocalContext.current.resources.displayMetrics
         val (displayWidthPx, displayHeightPx) = resolveInlineDisplayBoundsPx(
+            dialog = window,
             configuration = configuration,
             systemDensity = systemDensity.density,
             displayMetrics = displayMetrics
@@ -363,24 +359,6 @@ class DuoImeService : InputMethodService() {
                 }
             }
         }
-    }
-
-    private fun resolveInlineDisplayBoundsPx(
-        configuration: Configuration,
-        systemDensity: Float,
-        displayMetrics: DisplayMetrics
-    ): Pair<Int, Int> {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val bounds = runCatching { window?.window?.windowManager?.maximumWindowMetrics?.bounds }.getOrNull()
-            if (bounds != null && bounds.width() > 0 && bounds.height() > 0) {
-                return bounds.width() to bounds.height()
-            }
-        }
-        val widthPx = displayMetrics.widthPixels.takeIf { it > 0 }
-            ?: (configuration.screenWidthDp.toFloat() * systemDensity).toInt()
-        val heightPx = displayMetrics.heightPixels.takeIf { it > 0 }
-            ?: (configuration.screenHeightDp.toFloat() * systemDensity).toInt()
-        return widthPx to heightPx
     }
 
     override fun onComputeInsets(outInsets: Insets) {
@@ -578,11 +556,42 @@ class DuoImeService : InputMethodService() {
         editorContext = currentEditorContext
     )
 
+    private fun startStateCollectors() {
+        serviceScope.launch {
+            controller.uiState.collect { uiState ->
+                engineSessionFactory.syncUiState(uiState)
+            }
+        }
+        serviceScope.launch {
+            combine(
+                clipboardStore.entries,
+                settingsFlow.map { it.clipboardEnabled }.distinctUntilChanged()
+            ) { entries, enabled -> entries to enabled }.collect { (entries, enabled) ->
+                controller.updateClipboardState(entries, enabled)
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            serviceScope.launch {
+                controller.uiState
+                    .map { it.heightFraction }
+                    .distinctUntilChanged()
+                    .collect { fraction ->
+                        val host = overlayHost
+                        if (host != null && host.isShowing) {
+                            host.updateHeightFraction(fraction)
+                        }
+                    }
+            }
+        }
+    }
+
     private fun refreshEligiblePeerDisplay(): Boolean {
         val rawDisplays = displayManager?.displays?.map(DisplayClassifier::fromAndroidDisplay).orEmpty()
+        val sourceDisplayId = resolveSourceDisplayId()
         val eligible = DisplayClassifier.hasEligiblePeerDisplay(
             displays = rawDisplays,
-            pairedPeerDisplayId = settingsFlow.value.pairedPeerDisplayId
+            pairedPeerDisplayId = settingsFlow.value.pairedPeerDisplayId,
+            sourceDisplayId = sourceDisplayId
         )
         hasEligiblePeerDisplayFlow.value = eligible
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -632,13 +641,16 @@ class DuoImeService : InputMethodService() {
             it.displayId to DisplayClassifier.isDisplayActive(it.state)
         }
         val candidates = DisplayClassifier.classifyDisplays(rawDisplays, settings.pairedPeerDisplayId)
-        val eligiblePeer = DisplayClassifier.hasEligiblePeerDisplay(candidates)
+        val sourceDisplayId = resolveSourceDisplayId()
+        lastSourceDisplayId = sourceDisplayId
+        val eligiblePeer = DisplayClassifier.hasEligiblePeerDisplay(
+            candidates = candidates,
+            sourceDisplayId = sourceDisplayId
+        )
         hasEligiblePeerDisplayFlow.value = eligiblePeer
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             overlayHost?.updateHostChrome(buildHostChrome(eligiblePeer))
         }
-        val sourceDisplayId = resolveSourceDisplayId()
-        lastSourceDisplayId = sourceDisplayId
         val hasOverlayPerm = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Settings.canDrawOverlays(this)
         val detectedPin = SystemImePinDetector.readSystemImePin(contentResolver)
         val effectivePin = SystemImePinDetector.resolveEffectivePin(detectedPin, settings.manualSystemImePin)
@@ -661,35 +673,6 @@ class DuoImeService : InputMethodService() {
             ),
             themePreset = settings.themePreset
         )
-    }
-
-    @RequiresApi(Build.VERSION_CODES.R)
-    private fun createOverlaySurfaceAdapter(host: OverlayHost): OverlaySurface = object : OverlaySurface {
-        override val isShowing: Boolean
-            get() = host.isShowing
-
-        override val attachedDisplayId: Int
-            get() = host.attachedDisplayId
-
-        override fun isShowingOn(displayId: Int, heightFraction: Float, themePreset: DuoThemePreset): Boolean =
-            host.isShowingOn(displayId, heightFraction, themePreset)
-
-        override fun show(targetDisplayId: Int, heightFraction: Float, themePreset: DuoThemePreset): Boolean {
-            val targetDisplay = displayManager?.getDisplay(targetDisplayId) ?: return false
-            return host.show(targetDisplay, heightFraction, themePreset)
-        }
-
-        override fun hide() {
-            host.hide()
-        }
-
-        override fun detach() {
-            host.detach()
-        }
-
-        override fun resetVisibilityTracking() {
-            host.resetVisibilityTracking()
-        }
     }
 
     private fun resolveSourceDisplayId(): Int = window?.window?.decorView?.display?.displayId ?: Display.DEFAULT_DISPLAY
@@ -722,6 +705,9 @@ class DuoImeService : InputMethodService() {
         if (latestPrefs != previous.toKeyboardPrefs()) {
             controller.updatePrefs(latestPrefs)
         }
+        if (kotlin.math.abs(latest.heightFraction - previous.heightFraction) >= 0.0001f) {
+            controller.updateHeightFraction(latest.heightFraction)
+        }
         if (latest.engineBackend != previous.engineBackend) {
             reloadEngineBackend(latest)
         } else if (latest.customRimeSchemaId != previous.customRimeSchemaId) {
@@ -738,6 +724,9 @@ class DuoImeService : InputMethodService() {
         val updatedPrefs = updated.toKeyboardPrefs()
         if (updatedPrefs != previous.toKeyboardPrefs()) {
             controller.updatePrefs(updatedPrefs)
+        }
+        if (kotlin.math.abs(updated.heightFraction - previous.heightFraction) >= 0.0001f) {
+            controller.updateHeightFraction(updated.heightFraction)
         }
         if (updated.engineBackend != previous.engineBackend) {
             reloadEngineBackend(updated)
@@ -784,6 +773,57 @@ class DuoImeService : InputMethodService() {
         runCatching { startActivity(intent) }
     }
 }
+
+private fun readDirectPasteFromSystemOrStore(context: Context, store: ClipboardHistoryStore): String? {
+    val cm = runCatching {
+        context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+    }.getOrNull()
+    val liveText = readPrimaryClipCandidate(cm)?.text?.let(ClipboardHistoryStore::truncateText)
+    return liveText ?: store.entries.value.firstOrNull()?.text?.let(ClipboardHistoryStore::truncateText)
+}
+
+private fun resolveInlineDisplayBoundsPx(
+    dialog: Dialog?,
+    configuration: Configuration,
+    systemDensity: Float,
+    displayMetrics: DisplayMetrics
+): Pair<Int, Int> {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val bounds = runCatching { dialog?.window?.windowManager?.maximumWindowMetrics?.bounds }.getOrNull()
+        if (bounds != null && bounds.width() > 0 && bounds.height() > 0) {
+            return bounds.width() to bounds.height()
+        }
+    }
+    val widthPx = displayMetrics.widthPixels.takeIf { it > 0 }
+        ?: (configuration.screenWidthDp.toFloat() * systemDensity).toInt()
+    val heightPx = displayMetrics.heightPixels.takeIf { it > 0 }
+        ?: (configuration.screenHeightDp.toFloat() * systemDensity).toInt()
+    return widthPx to heightPx
+}
+
+@RequiresApi(Build.VERSION_CODES.R)
+private fun createOverlaySurfaceAdapter(host: OverlayHost, displayProvider: (Int) -> Display?): OverlaySurface =
+    object : OverlaySurface {
+        override val isShowing: Boolean
+            get() = host.isShowing
+
+        override val attachedDisplayId: Int
+            get() = host.attachedDisplayId
+
+        override fun isShowingOn(displayId: Int, heightFraction: Float, themePreset: DuoThemePreset): Boolean =
+            host.isShowingOn(displayId, heightFraction, themePreset)
+
+        override fun show(targetDisplayId: Int, heightFraction: Float, themePreset: DuoThemePreset): Boolean {
+            val targetDisplay = displayProvider(targetDisplayId) ?: return false
+            return host.show(targetDisplay, heightFraction, themePreset)
+        }
+
+        override fun hide() = host.hide()
+
+        override fun detach() = host.detach()
+
+        override fun resetVisibilityTracking() = host.resetVisibilityTracking()
+    }
 
 /**
  * Pure-JVM clipboard recording policy resolver enforcing active-input-view and live-`EditorContext`

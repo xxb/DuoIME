@@ -11,6 +11,7 @@ import dev.duoime.core.model.LangKeyPlacement
 import dev.duoime.core.model.Language
 import dev.duoime.core.model.SymbolTabId
 import dev.duoime.core.model.ToolbarMode
+import dev.duoime.core.model.allowsNewline
 import dev.duoime.core.model.resolveEffectiveLangKeyPlacement
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,9 +29,10 @@ class LayoutSpecTest {
         assertEquals("q", base.rows[0].keys[0].label)
         assertEquals(KeyAction.Engine(KeyCodes.keysymForChar('q')), base.rows[0].keys[0].action)
 
-        // Bottom row: 6 keys with LEFT 中/英, 符号 secondary 123, ZERO standalone [123] key
+        // Bottom row: 7 keys with LEFT 中/英, dedicated 换行 key, 符号 secondary 123, row sum 10.0f
         val bottom = base.rows.last().keys
-        assertEquals(6, bottom.size)
+        assertEquals(7, bottom.size)
+        assertEquals(10.0f, base.rows.last().totalWeight, 0.001f)
         assertEquals("符号", bottom[0].label)
         assertEquals("123", bottom[0].secondaryLabel)
         assertEquals(KeyAction.OpenPanel(KeyboardPanel.SYMBOL), bottom[0].action)
@@ -41,17 +43,37 @@ class LayoutSpecTest {
         assertNull(bottom[1].resolveSecondaryAction())
         assertEquals("，", bottom[2].label)
         assertEquals("拼音", bottom[3].label)
-        assertEquals(3.9f, bottom[3].weight, 0.001f)
+        assertEquals(3.25f, bottom[3].weight, 0.001f)
         assertEquals("。", bottom[4].label)
-        assertEquals(KeyAction.Enter, bottom[5].action)
+        assertEquals("换行", bottom[5].label)
+        assertEquals(KeyAction.Newline, bottom[5].action)
+        assertEquals(1.15f, bottom[5].weight, 0.001f)
+        assertTrue(bottom[5].enabled)
+        assertEquals(KeyAction.Enter, bottom[6].action)
+        assertEquals(1.5f, bottom[6].weight, 0.001f)
 
-        // HOST and TOOLBAR placements both omit 中/英 and widen Space to 5.1f
+        // HOST and TOOLBAR placements both omit 中/英, keep 6 keys summing to 10.0f, widen Space to 4.2f
         for (placement in listOf(LangKeyPlacement.HOST, LangKeyPlacement.TOOLBAR)) {
-            val wideBottom = BuiltInLayouts.qwerty(langKeyPlacement = placement).rows.last().keys
-            assertEquals(5, wideBottom.size)
+            val wideRow = BuiltInLayouts.qwerty(langKeyPlacement = placement).rows.last()
+            val wideBottom = wideRow.keys
+            assertEquals(6, wideBottom.size)
+            assertEquals(10.0f, wideRow.totalWeight, 0.001f)
             assertTrue(wideBottom.none { it.action == KeyAction.ToggleLanguage })
-            assertEquals(5.1f, wideBottom.first { it.action == KeyAction.Space }.weight, 0.001f)
+            assertEquals(4.2f, wideBottom.first { it.action == KeyAction.Space }.weight, 0.001f)
+            assertEquals(KeyAction.Newline, wideBottom[4].action)
+            assertEquals(1.15f, wideBottom[4].weight, 0.001f)
+            assertEquals(KeyAction.Enter, wideBottom[5].action)
         }
+
+        // allowNewline = false disables newline key and encodes _nonewline in layout id
+        val noNewlineQwerty = BuiltInLayouts.qwerty(allowNewline = false)
+        assertTrue(noNewlineQwerty.id.endsWith("_nonewline"))
+        assertFalse(noNewlineQwerty.rows.last().keys.first { it.action == KeyAction.Newline }.enabled)
+        assertFalse(FieldKind.PASSWORD.allowsNewline())
+        assertFalse(FieldKind.URI.allowsNewline())
+        assertFalse(FieldKind.EMAIL.allowsNewline())
+        assertTrue(FieldKind.TEXT.allowsNewline())
+        assertTrue(FieldKind.TERMINAL.allowsNewline())
 
         // URI & EMAIL left punctuation + Traditional badge + password disabled lang key
         val uriBottom = BuiltInLayouts.qwerty(
@@ -104,15 +126,27 @@ class LayoutSpecTest {
         assertEquals(KeyAction.Text("1"), idleKey1.resolveSecondaryAction())
         assertEquals(KeyAction.Text("2"), idle.rows[0].keys[2].resolveSecondaryAction())
         assertEquals("！", idle.rows[1].keys.last().label)
-        assertEquals(2, idle.rows[2].keys.last().rowSpan)
+        // Row 2 Col 4 is dedicated 换行 (rowSpan = 1) directly above Row 3 Col 4 Enter (rowSpan = 1)
+        val row2Right = idle.rows[2].keys.last()
+        assertEquals("换行", row2Right.label)
+        assertEquals(KeyAction.Newline, row2Right.action)
+        assertEquals(1, row2Right.rowSpan)
+        assertTrue(row2Right.enabled)
 
-        // Row 3 GRID: [符号 1.0, 123 0.80, 中/英 0.75, 空格 1.45 (secondary "0")]
+        val t9NoNewline = BuiltInLayouts.t9(allowNewline = false)
+        assertTrue(t9NoNewline.id.endsWith("_nonewline"))
+        assertFalse(t9NoNewline.rows[2].keys.last().enabled)
+
+        // Row 3 GRID: [符号 1.0, 123 0.80, 中/英 0.75, 空格 1.45 (secondary "0"), ⏎ 1.0] (total 5.0f)
         val row3Grid = idle.rows[3].keys
-        assertEquals(4, row3Grid.size)
+        assertEquals(5, row3Grid.size)
+        assertEquals(5.0f, idle.rows[3].totalWeight, 0.001f)
         assertEquals(KeyAction.OpenPanel(KeyboardPanel.SYMBOL), row3Grid[0].action)
         assertEquals(KeyAction.OpenPanel(KeyboardPanel.NUMBER), row3Grid[1].action)
         assertEquals(KeyAction.ToggleLanguage, row3Grid[2].action)
         assertEquals(KeyAction.Text("0"), row3Grid[3].resolveSecondaryAction())
+        assertEquals(KeyAction.Enter, row3Grid[4].action)
+        assertEquals(1, row3Grid[4].rowSpan)
 
         // Composing state: key 1 = "分词" (apostrophe, no long-press); row 1 right = "重输" (ClearPreedit);
         // digits 2..9 and space disable long-press
@@ -123,15 +157,18 @@ class LayoutSpecTest {
         assertNull(compKey1.resolveSecondaryAction())
         assertNull(comp.rows[0].keys[2].resolveSecondaryAction())
         assertEquals(KeyAction.ClearPreedit, comp.rows[1].keys.last().action)
-        assertNull(comp.rows[3].keys.last().resolveSecondaryAction())
+        assertNull(comp.rows[3].keys.first { it.action == KeyAction.Space }.resolveSecondaryAction())
 
-        // HOST and TOOLBAR placements both omit 中/英 and give [符号 1.0, 123 0.85, 空格 2.15]
+        // HOST and TOOLBAR placements both omit 中/英 and give [符号 1.0, 123 0.85, 空格 2.15, ⏎ 1.0] (total 5.0f)
         for (placement in listOf(LangKeyPlacement.HOST, LangKeyPlacement.TOOLBAR)) {
-            val wideRow3 = BuiltInLayouts.t9(langKeyPlacement = placement).rows[3].keys
-            assertEquals(3, wideRow3.size)
+            val wideRow3Spec = BuiltInLayouts.t9(langKeyPlacement = placement).rows[3]
+            val wideRow3 = wideRow3Spec.keys
+            assertEquals(4, wideRow3.size)
+            assertEquals(5.0f, wideRow3Spec.totalWeight, 0.001f)
             assertTrue(wideRow3.none { it.action == KeyAction.ToggleLanguage })
             assertEquals(0.85f, wideRow3[1].weight, 0.001f)
             assertEquals(2.15f, wideRow3[2].weight, 0.001f)
+            assertEquals(KeyAction.Enter, wideRow3[3].action)
         }
     }
 

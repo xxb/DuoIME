@@ -317,5 +317,17 @@ class DisplayClassifierTest {
             description = "Display id 8: wireless display"
         )
         assertFalse(DisplayClassifier.hasEligiblePeerDisplay(listOf(retroidDisplay0(), presentationOnly)))
+
+        // Source on built-in display 0 with built-in peer 2 -> true
+        val dualWithVirtual = listOf(retroidDisplay0(), retroidDisplay2(), virtual, external, presentationOnly)
+        assertTrue(DisplayClassifier.hasEligiblePeerDisplay(dualWithVirtual, sourceDisplayId = 0))
+        assertTrue(DisplayClassifier.hasEligiblePeerDisplay(dualWithVirtual, sourceDisplayId = 2))
+
+        // Source on VIRTUAL / EXTERNAL / PRESENTATION_ONLY fails closed to false even when 2 built-in screens exist
+        assertFalse(DisplayClassifier.hasEligiblePeerDisplay(dualWithVirtual, sourceDisplayId = virtual.displayId))
+        assertFalse(DisplayClassifier.hasEligiblePeerDisplay(dualWithVirtual, sourceDisplayId = external.displayId))
+        assertFalse(
+            DisplayClassifier.hasEligiblePeerDisplay(dualWithVirtual, sourceDisplayId = presentationOnly.displayId)
+        )
     }
 }

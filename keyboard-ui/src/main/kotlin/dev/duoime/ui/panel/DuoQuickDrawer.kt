@@ -2,6 +2,7 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.ui.panel
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,10 +23,20 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -36,17 +48,51 @@ import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.LangKeyPlacement
 import dev.duoime.core.model.Language
+import dev.duoime.core.model.QuickPin
+import dev.duoime.core.model.ToolbarMode
+import dev.duoime.core.policy.DisplayPlacementPolicy
 import dev.duoime.ui.R
-import dev.duoime.ui.bar.HeightPresetTier
-import dev.duoime.ui.bar.resolveHeightPresetTier
+import dev.duoime.ui.bar.DEFAULT_TOOLBAR_PINS
 import dev.duoime.ui.theme.DuoColorTokens
 import dev.duoime.ui.theme.DuoThemePreset
 import dev.duoime.ui.theme.LocalDuoColors
 import dev.duoime.ui.theme.LocalDuoDimensions
 import dev.duoime.ui.theme.LocalDuoThemePreset
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+internal const val HEIGHT_RESIZE_STEP: Float = 0.02f
 
 /**
- * Immutable render state for [DuoQuickDrawer] mounted in-place over the keypad area.
+ * Pure-JVM helpers for [DuoHeightResizeControl] quantization, stepping, and drag track mapping.
+ */
+internal fun quantizeHeightFraction(fraction: Float): Float {
+    val clamped = DisplayPlacementPolicy.clampHeightFraction(fraction)
+    val roundedPct = (clamped * 100f).roundToInt()
+    return DisplayPlacementPolicy.clampHeightFraction(roundedPct / 100f)
+}
+
+internal fun stepHeightFraction(current: Float, delta: Float): Float =
+    quantizeHeightFraction(DisplayPlacementPolicy.clampHeightFraction(current) + delta)
+
+internal fun heightFractionFromTrackX(xPx: Float, widthPx: Float): Float {
+    if (!xPx.isFinite() || !widthPx.isFinite() || widthPx <= 0f) {
+        return DisplayPlacementPolicy.DEFAULT_HEIGHT_FRACTION
+    }
+    val ratio = (xPx / widthPx).coerceIn(0f, 1f)
+    val span = DisplayPlacementPolicy.MAX_HEIGHT_FRACTION - DisplayPlacementPolicy.MIN_HEIGHT_FRACTION
+    return quantizeHeightFraction(DisplayPlacementPolicy.MIN_HEIGHT_FRACTION + ratio * span)
+}
+
+internal fun heightTrackRatio(fraction: Float): Float {
+    val clamped = DisplayPlacementPolicy.clampHeightFraction(fraction)
+    val span = (DisplayPlacementPolicy.MAX_HEIGHT_FRACTION - DisplayPlacementPolicy.MIN_HEIGHT_FRACTION)
+        .coerceAtLeast(0.01f)
+    return ((clamped - DisplayPlacementPolicy.MIN_HEIGHT_FRACTION) / span).coerceIn(0f, 1f)
+}
+
+/**
+ * Immutable render state for the slim [DuoQuickDrawer] mounted in-place over the keypad area.
  */
 @Immutable
 data class DuoQuickDrawerState(
@@ -60,17 +106,22 @@ data class DuoQuickDrawerState(
     val canSwitchIme: Boolean = true,
     val effectiveLanguage: Language = Language.CHINESE,
     val langKeyPlacement: LangKeyPlacement = LangKeyPlacement.TOOLBAR,
-    val isIncognito: Boolean = false,
-    val canToggleIncognito: Boolean = true
+    val toolbarPins: List<QuickPin> = DEFAULT_TOOLBAR_PINS,
+    val toolbarMode: ToolbarMode = ToolbarMode.FULL
 )
+
+internal fun DuoQuickDrawerState.showsLanguageControls(): Boolean = langKeyPlacement != LangKeyPlacement.TOOLBAR
+
+internal fun DuoQuickDrawerState.showsSwapScreenTile(): Boolean =
+    canSwapScreen && !(toolbarMode == ToolbarMode.FULL && QuickPin.SWAP_SCREEN in toolbarPins)
 
 /**
  * Pure-JVM action metadata for [DuoQuickDrawer] verified by zero-duplication invariant tests.
  */
 object DuoQuickDrawerMeta {
     fun visibleActions(state: DuoQuickDrawerState): List<KeyAction> = buildList {
-        if (state.canToggleLanguage) {
-            if (state.langKeyPlacement != LangKeyPlacement.HOST) {
+        if (state.showsLanguageControls() && state.canToggleLanguage) {
+            if (state.langKeyPlacement == LangKeyPlacement.GRID) {
                 add(KeyAction.ToggleLanguage)
             }
             val target26 = if (state.activeChineseScheme == ChineseScheme.XIAOHE_SHUANGPIN) {
@@ -82,17 +133,24 @@ object DuoQuickDrawerMeta {
             add(KeyAction.SelectChineseScheme(ChineseScheme.PINYIN_T9))
             add(KeyAction.SwitchVariant)
         }
+        add(
+            KeyAction.SetHeightFraction(
+                DisplayPlacementPolicy.clampHeightFraction(state.heightFraction),
+                persist = true
+            )
+        )
         add(KeyAction.ToggleNumberRow)
-        add(KeyAction.CycleHeight)
-        if (state.canToggleIncognito) add(KeyAction.ToggleIncognito)
-        if (state.canSwapScreen) add(KeyAction.SwapScreen)
+        if (state.showsSwapScreenTile()) add(KeyAction.SwapScreen)
         if (state.canSwitchIme) add(KeyAction.SwitchIme)
     }
 }
 
 /**
- * Pure Compose Foundation (zero Material 3) in-place quick-settings drawer replacing the keypad
- * area when `drawerOpen == true` without shifting keyboard height.
+ * Pure Compose Foundation (zero Material 3) slim quick-settings drawer replacing the keypad area
+ * when `drawerOpen == true`:
+ * - Omits language/scheme/variant rows when `langKeyPlacement == TOOLBAR` (already on toolbar).
+ * - Omits `SwapScreen` when pinned on an active `FULL` toolbar, and removes the Incognito tile.
+ * - Mounts [DuoHeightResizeControl] for live continuous height adjustment (`40%..95%`) + utility tiles.
  */
 @Composable
 fun DuoQuickDrawer(
@@ -103,11 +161,6 @@ fun DuoQuickDrawer(
 ) {
     val colors = LocalDuoColors.current
     val dimensions = LocalDuoDimensions.current
-    val heightLabel = when (resolveHeightPresetTier(state.heightFraction)) {
-        HeightPresetTier.COMPACT -> stringResource(R.string.duo_height_preset_compact)
-        HeightPresetTier.STANDARD -> stringResource(R.string.duo_height_preset_standard)
-        HeightPresetTier.TALL -> stringResource(R.string.duo_height_preset_tall)
-    }
 
     Column(
         modifier = modifier
@@ -117,80 +170,318 @@ fun DuoQuickDrawer(
                 horizontal = dimensions.gridHorizontalPadding,
                 vertical = dimensions.gridVerticalPadding
             ),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (state.langKeyPlacement != LangKeyPlacement.HOST) {
-                DrawerActionTile(
-                    label = if (state.effectiveLanguage == Language.CHINESE) "中/英 · 中" else "中/英 · 英",
-                    selected = state.effectiveLanguage == Language.CHINESE,
-                    enabled = state.canToggleLanguage,
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        onKeyPressDown(FeedbackKey(KeyAction.ToggleLanguage, "中/英", FeedbackZone.TOOLBAR))
-                        onAction(KeyAction.ToggleLanguage)
-                    }
-                )
-            }
-            SchemeSegmentedRow(
+        if (state.showsLanguageControls()) {
+            DrawerLanguageRow(
                 state = state,
                 colors = colors,
                 onAction = onAction,
                 onKeyPressDown = onKeyPressDown,
-                modifier = Modifier.weight(2f)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
             )
         }
 
-        Row(
+        DuoHeightResizeControl(
+            heightFraction = state.heightFraction,
+            onAction = onAction,
+            onKeyPressDown = onKeyPressDown,
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            DrawerActionTile(
-                label = if (state.variant == ChineseVariant.TRADITIONAL) "简/繁 · 繁" else "简/繁 · 简",
-                selected = state.variant == ChineseVariant.TRADITIONAL,
-                enabled = state.canToggleLanguage,
-                modifier = Modifier.weight(1f),
-                onClick = {
-                    onKeyPressDown(FeedbackKey(KeyAction.SwitchVariant, "简/繁", FeedbackZone.TOOLBAR))
-                    onAction(KeyAction.SwitchVariant)
-                }
-            )
-            DrawerActionTile(
-                label = if (state.includeNumberRow) "数字行 · 开" else "数字行 · 关",
-                selected = state.includeNumberRow,
-                enabled = true,
-                modifier = Modifier.weight(1f),
-                onClick = {
-                    onKeyPressDown(FeedbackKey(KeyAction.ToggleNumberRow, "数字行", FeedbackZone.TOOLBAR))
-                    onAction(KeyAction.ToggleNumberRow)
-                }
-            )
-            DrawerActionTile(
-                label = "高度 · $heightLabel",
-                selected = false,
-                enabled = true,
-                modifier = Modifier.weight(1f),
-                onClick = {
-                    onKeyPressDown(FeedbackKey(KeyAction.CycleHeight, "高度", FeedbackZone.TOOLBAR))
-                    onAction(KeyAction.CycleHeight)
-                }
-            )
-        }
+                .fillMaxWidth()
+                .height(42.dp)
+        )
 
         DrawerUtilityRow(
             state = state,
             onAction = onAction,
             onKeyPressDown = onKeyPressDown,
             modifier = Modifier
-                .weight(1f)
                 .fillMaxWidth()
+                .weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun DrawerLanguageRow(
+    state: DuoQuickDrawerState,
+    colors: DuoColorTokens,
+    onAction: (KeyAction) -> Unit,
+    onKeyPressDown: (FeedbackKey) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        if (state.langKeyPlacement == LangKeyPlacement.GRID) {
+            DrawerActionTile(
+                label = if (state.effectiveLanguage == Language.CHINESE) "中/英·中" else "中/英·英",
+                selected = state.effectiveLanguage == Language.CHINESE,
+                enabled = state.canToggleLanguage,
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    onKeyPressDown(FeedbackKey(KeyAction.ToggleLanguage, "中/英", FeedbackZone.TOOLBAR))
+                    onAction(KeyAction.ToggleLanguage)
+                }
+            )
+        }
+        SchemeSegmentedRow(
+            state = state,
+            colors = colors,
+            onAction = onAction,
+            onKeyPressDown = onKeyPressDown,
+            modifier = Modifier.weight(1.6f)
+        )
+        DrawerActionTile(
+            label = if (state.variant == ChineseVariant.TRADITIONAL) "简/繁·繁" else "简/繁·简",
+            selected = state.variant == ChineseVariant.TRADITIONAL,
+            enabled = state.canToggleLanguage,
+            modifier = Modifier.weight(1f),
+            onClick = {
+                onKeyPressDown(FeedbackKey(KeyAction.SwitchVariant, "简/繁", FeedbackZone.TOOLBAR))
+                onAction(KeyAction.SwitchVariant)
+            }
+        )
+    }
+}
+
+/**
+ * Pure Compose Foundation (zero Material 3) continuous keyboard height control bar:
+ * `[-] [draggable/tap-to-seek slider] [XX%] [+] [75%]`.
+ * Emits `SetHeightFraction(f, persist = false)` during drag and `persist = true` on release/tap/step.
+ */
+@Composable
+internal fun DuoHeightResizeControl(
+    heightFraction: Float,
+    onAction: (KeyAction) -> Unit,
+    onKeyPressDown: (FeedbackKey) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalDuoColors.current
+    val dimensions = LocalDuoDimensions.current
+    val clamped = DisplayPlacementPolicy.clampHeightFraction(heightFraction)
+    val pct = (clamped * 100f).roundToInt()
+    val decDesc = stringResource(R.string.duo_drawer_height_decrease)
+    val incDesc = stringResource(R.string.duo_drawer_height_increase)
+    val resetDesc = stringResource(R.string.duo_drawer_height_reset)
+    val sliderDesc = stringResource(R.string.duo_drawer_height_slider)
+    val corner = RoundedCornerShape(dimensions.keyCornerRadius)
+    val isDefault = abs(clamped - DisplayPlacementPolicy.DEFAULT_HEIGHT_FRACTION) < 0.005f
+
+    Row(
+        modifier = modifier
+            .clip(corner)
+            .background(colors.barBackground)
+            .border(width = 1.dp, color = colors.keyBorder, shape = corner)
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        HeightStepButton(
+            label = "−",
+            description = decDesc,
+            enabled = clamped > DisplayPlacementPolicy.MIN_HEIGHT_FRACTION + 0.001f,
+            selected = false,
+            colors = colors,
+            onClick = {
+                val next = stepHeightFraction(clamped, -HEIGHT_RESIZE_STEP)
+                val action = KeyAction.SetHeightFraction(next, persist = true)
+                onKeyPressDown(FeedbackKey(action, "−", FeedbackZone.TOOLBAR))
+                onAction(action)
+            }
+        )
+
+        HeightDragTrack(
+            heightFraction = clamped,
+            sliderDescription = sliderDesc,
+            colors = colors,
+            onAction = onAction,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+        )
+
+        BasicText(
+            text = "$pct%",
+            maxLines = 1,
+            style = TextStyle(
+                color = colors.keyText,
+                fontSize = dimensions.toolbarFontSp.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        )
+
+        HeightStepButton(
+            label = "+",
+            description = incDesc,
+            enabled = clamped < DisplayPlacementPolicy.MAX_HEIGHT_FRACTION - 0.001f,
+            selected = false,
+            colors = colors,
+            onClick = {
+                val next = stepHeightFraction(clamped, HEIGHT_RESIZE_STEP)
+                val action = KeyAction.SetHeightFraction(next, persist = true)
+                onKeyPressDown(FeedbackKey(action, "+", FeedbackZone.TOOLBAR))
+                onAction(action)
+            }
+        )
+
+        HeightStepButton(
+            label = "75%",
+            description = resetDesc,
+            enabled = !isDefault,
+            selected = isDefault,
+            colors = colors,
+            onClick = {
+                val action = KeyAction.SetHeightFraction(
+                    DisplayPlacementPolicy.DEFAULT_HEIGHT_FRACTION,
+                    persist = true
+                )
+                onKeyPressDown(FeedbackKey(action, "75%", FeedbackZone.TOOLBAR))
+                onAction(action)
+            }
+        )
+    }
+}
+
+@Composable
+private fun HeightDragTrack(
+    heightFraction: Float,
+    sliderDescription: String,
+    colors: DuoColorTokens,
+    onAction: (KeyAction) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val currentOnAction = rememberUpdatedState(onAction)
+    val ratio = heightTrackRatio(heightFraction)
+
+    Canvas(
+        modifier = modifier
+            .semantics { contentDescription = sliderDescription }
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    var activePointerId: Long? = null
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val widthPx = size.width.toFloat().coerceAtLeast(1f)
+                        for (change in event.changes) {
+                            val pid = change.id.value
+                            if (change.pressed && !change.previousPressed && activePointerId == null) {
+                                activePointerId = pid
+                                change.consume()
+                                val next = heightFractionFromTrackX(change.position.x, widthPx)
+                                currentOnAction.value(KeyAction.SetHeightFraction(next, persist = false))
+                            } else if (activePointerId == pid) {
+                                change.consume()
+                                val next = heightFractionFromTrackX(change.position.x, widthPx)
+                                if (change.pressed) {
+                                    currentOnAction.value(KeyAction.SetHeightFraction(next, persist = false))
+                                } else {
+                                    activePointerId = null
+                                    currentOnAction.value(KeyAction.SetHeightFraction(next, persist = true))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+    ) {
+        val trackHeight = 6.dp.toPx()
+        val thumbRadius = 8.dp.toPx()
+        val padX = thumbRadius
+        val trackWidth = (size.width - padX * 2f).coerceAtLeast(1f)
+        val centerY = size.height * 0.5f
+        val trackTop = centerY - trackHeight * 0.5f
+        val trackRadius = CornerRadius(trackHeight * 0.5f, trackHeight * 0.5f)
+        val thumbX = padX + trackWidth * ratio
+
+        drawRoundRect(
+            color = colors.keyBackground,
+            topLeft = Offset(padX, trackTop),
+            size = Size(trackWidth, trackHeight),
+            cornerRadius = trackRadius
+        )
+        drawRoundRect(
+            color = colors.keyBorder,
+            topLeft = Offset(padX, trackTop),
+            size = Size(trackWidth, trackHeight),
+            cornerRadius = trackRadius,
+            style = Stroke(width = 1.dp.toPx())
+        )
+        val activeWidth = (thumbX - padX).coerceAtLeast(0f)
+        if (activeWidth > 0f) {
+            drawRoundRect(
+                color = colors.chipSelectedBackground,
+                topLeft = Offset(padX, trackTop),
+                size = Size(activeWidth, trackHeight),
+                cornerRadius = trackRadius
+            )
+        }
+        drawCircle(
+            color = colors.chipSelectedBackground,
+            radius = thumbRadius,
+            center = Offset(thumbX, centerY)
+        )
+        drawCircle(
+            color = colors.keyBorder,
+            radius = thumbRadius,
+            center = Offset(thumbX, centerY),
+            style = Stroke(width = 1.5.dp.toPx())
+        )
+    }
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun HeightStepButton(
+    label: String,
+    description: String,
+    enabled: Boolean,
+    selected: Boolean,
+    colors: DuoColorTokens,
+    onClick: () -> Unit
+) {
+    val indication = if (LocalDuoThemePreset.current == DuoThemePreset.EINK) null else LocalIndication.current
+    val shape = RoundedCornerShape(6.dp)
+    val bg = when {
+        selected -> colors.chipSelectedBackground
+        else -> colors.chipBackground
+    }
+    val fg = when {
+        selected -> colors.chipSelectedText
+        !enabled -> colors.keySecondaryText
+        else -> colors.chipText
+    }
+    Box(
+        modifier = Modifier
+            .defaultMinSize(minWidth = 34.dp)
+            .fillMaxHeight()
+            .clip(shape)
+            .background(bg)
+            .border(width = 1.dp, color = colors.keyBorder, shape = shape)
+            .semantics {
+                role = Role.Button
+                contentDescription = description
+            }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = indication,
+                enabled = enabled,
+                onClick = onClick
+            )
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        BasicText(
+            text = label,
+            maxLines = 1,
+            style = TextStyle(
+                color = fg,
+                fontSize = LocalDuoDimensions.current.toolbarFontSp.sp,
+                fontWeight = FontWeight.SemiBold
+            )
         )
     }
 }
@@ -202,26 +493,21 @@ private fun DrawerUtilityRow(
     onKeyPressDown: (FeedbackKey) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val incognitoLabel = if (state.isIncognito) {
-        stringResource(R.string.duo_drawer_incognito_on)
-    } else {
-        stringResource(R.string.duo_drawer_incognito_off)
-    }
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         DrawerActionTile(
-            label = incognitoLabel,
-            selected = state.isIncognito,
-            enabled = state.canToggleIncognito,
+            label = if (state.includeNumberRow) "数字行 · 开" else "数字行 · 关",
+            selected = state.includeNumberRow,
+            enabled = true,
             modifier = Modifier.weight(1f),
             onClick = {
-                onKeyPressDown(FeedbackKey(KeyAction.ToggleIncognito, incognitoLabel, FeedbackZone.TOOLBAR))
-                onAction(KeyAction.ToggleIncognito)
+                onKeyPressDown(FeedbackKey(KeyAction.ToggleNumberRow, "数字行", FeedbackZone.TOOLBAR))
+                onAction(KeyAction.ToggleNumberRow)
             }
         )
-        if (state.canSwapScreen) {
+        if (state.showsSwapScreenTile()) {
             DrawerActionTile(
                 label = if (state.isOverlayMode) "换屏 · 异屏" else "换屏 · 同屏",
                 selected = state.isOverlayMode,
