@@ -217,11 +217,13 @@ while i < len(lines):
         j += 1
     name = attrs.get("name", "")
     exported = attrs.get("exported", "")
+    no_history = attrs.get("noHistory", "")
     is_exported_false = bool(re.search(r"^(false|\(type 0x12\)0x0)$", exported))
+    is_no_history_true = bool(re.search(r"^(true|\(type 0x12\)0xffffffff)$", no_history))
     if tag == "provider":
         providers.append((name, exported, is_exported_false))
     elif tag == "activity" and "SketchPhotoPickerActivity" in name:
-        picker_activities.append((name, exported, is_exported_false))
+        picker_activities.append((name, exported, is_exported_false, no_history, is_no_history_true))
     i = j
 
 if not any("FileProvider" in name for name, _, _ in providers):
@@ -231,9 +233,11 @@ for name, exported, ok in providers:
         sys.exit(f"ERROR: APK <provider> {name} must enforce android:exported=\"false\" (got '{exported}')")
 if not picker_activities:
     sys.exit("ERROR: Expected SketchPhotoPickerActivity in APK AndroidManifest")
-for name, exported, ok in picker_activities:
+for name, exported, ok, no_history, bad_no_history in picker_activities:
     if not ok:
         sys.exit(f"ERROR: APK SketchPhotoPickerActivity {name} must enforce android:exported=\"false\" (got '{exported}')")
+    if bad_no_history:
+        sys.exit(f"ERROR: APK SketchPhotoPickerActivity {name} must not set android:noHistory=\"true\" (got '{no_history}')")
 PY
 
 RIME_AAR_PATH="engine-rime/build/outputs/aar/engine-rime-release.aar"

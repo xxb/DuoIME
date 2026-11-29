@@ -160,6 +160,12 @@ for rel in paths:
                             "sketch_photo_picker_activity_must_not_be_exported",
                             picker.attrib.get(f"{ns}name", ""),
                         )
+                    if picker.attrib.get(f"{ns}noHistory") == "true":
+                        fail(
+                            rel,
+                            "sketch_photo_picker_activity_must_not_set_no_history",
+                            picker.attrib.get(f"{ns}name", ""),
+                        )
             except ET.ParseError as exc:
                 fail(rel, "invalid_android_manifest_xml", str(exc))
         if (
