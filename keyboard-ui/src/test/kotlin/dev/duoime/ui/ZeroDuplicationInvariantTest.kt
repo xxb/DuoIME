@@ -26,6 +26,7 @@ import dev.duoime.core.model.toInputConstraints
 import dev.duoime.ui.bar.CandidateBarMeta
 import dev.duoime.ui.bar.DEFAULT_TOOLBAR_PINS
 import dev.duoime.ui.bar.DuoToolbarMeta
+import dev.duoime.ui.panel.DuoCandidatePanelMeta
 import dev.duoime.ui.panel.DuoClipboardPanelMeta
 import dev.duoime.ui.panel.DuoQuickDrawerMeta
 import dev.duoime.ui.panel.DuoSymbolPanelMeta
@@ -121,6 +122,7 @@ class ZeroDuplicationInvariantTest {
             LangKeyPlacement.entries.size *
             2 * // isComposing
             2 * // drawerOpen
+            2 * // candidatesExpanded
             ToolbarMode.entries.size *
             pinConfigs.size *
             capabilityCombos.size
@@ -182,45 +184,49 @@ class ZeroDuplicationInvariantTest {
                 label = "$language/$scheme/$panel/$fieldKind/$placement/$toolbarMode"
             )
             for (drawerOpen in listOf(false, true)) {
-                val derived = if (drawerOpen) {
-                    deriveKeyboardState(prefs, baseSession.copy(drawerOpen = true), constraints)
-                } else {
-                    closedDerived
-                }
-                for (pins in pinConfigs) {
-                    for (caps in capabilityCombos) {
-                        val surfaceState = DuoKeyboardSurfaceState(
-                            snapshot = snapshot,
-                            layout = activeLayout,
-                            isReady = true,
-                            heightFraction = 0.75f,
-                            isOverlayMode = false,
-                            canToggleLanguage = derived.canToggleLanguage,
-                            activeChineseScheme = derived.effectiveChineseScheme,
-                            effectiveLanguage = derived.effectiveLanguage,
-                            activePanel = derived.panel,
-                            panelLocked = derived.panelLocked,
-                            symbolTab = derived.symbolTab,
-                            fieldKind = derived.fieldKind,
-                            drawerOpen = derived.drawerOpen,
-                            includeNumberRow = derived.includeNumberRow,
-                            canSwapScreen = caps.canSwapScreen,
-                            canSwitchIme = caps.canSwitchIme,
-                            showDismiss = caps.showDismiss,
-                            toolbarPins = pins,
-                            toolbarMode = toolbarMode,
-                            langKeyPlacement = effectivePlacement,
-                            isIncognito = derived.effectiveIncognito,
-                            canToggleIncognito = derived.canToggleIncognito,
-                            canUseClipboard = caps.canUseClipboard
-                        )
-                        verifySingleSurfaceState(
-                            surfaceState = surfaceState,
-                            bodyGridActions = bodyGridActions,
-                            label = "$language/$scheme/$panel/$fieldKind/$placement/eff=$effectivePlacement/" +
-                                "comp=$isComposing/drawer=$drawerOpen/tb=$toolbarMode/pins=$pins/$caps"
-                        )
-                        checked++
+                for (candidatesExpanded in listOf(false, true)) {
+                    val derived = deriveKeyboardState(
+                        prefs,
+                        baseSession.copy(drawerOpen = drawerOpen, candidatesExpanded = candidatesExpanded),
+                        constraints
+                    )
+                    for (pins in pinConfigs) {
+                        for (caps in capabilityCombos) {
+                            val surfaceState = DuoKeyboardSurfaceState(
+                                snapshot = snapshot,
+                                layout = activeLayout,
+                                isReady = true,
+                                heightFraction = 0.75f,
+                                isOverlayMode = false,
+                                canToggleLanguage = derived.canToggleLanguage,
+                                activeChineseScheme = derived.effectiveChineseScheme,
+                                effectiveLanguage = derived.effectiveLanguage,
+                                activePanel = derived.panel,
+                                panelLocked = derived.panelLocked,
+                                symbolTab = derived.symbolTab,
+                                fieldKind = derived.fieldKind,
+                                drawerOpen = derived.drawerOpen,
+                                candidatesExpanded = derived.candidatesExpanded,
+                                includeNumberRow = derived.includeNumberRow,
+                                canSwapScreen = caps.canSwapScreen,
+                                canSwitchIme = caps.canSwitchIme,
+                                showDismiss = caps.showDismiss,
+                                toolbarPins = pins,
+                                toolbarMode = toolbarMode,
+                                langKeyPlacement = effectivePlacement,
+                                isIncognito = derived.effectiveIncognito,
+                                canToggleIncognito = derived.canToggleIncognito,
+                                canUseClipboard = caps.canUseClipboard
+                            )
+                            verifySingleSurfaceState(
+                                surfaceState = surfaceState,
+                                bodyGridActions = bodyGridActions,
+                                label = "$language/$scheme/$panel/$fieldKind/$placement/eff=$effectivePlacement/" +
+                                    "comp=$isComposing/drawer=$drawerOpen/exp=$candidatesExpanded/" +
+                                    "tb=$toolbarMode/pins=$pins/$caps"
+                            )
+                            checked++
+                        }
                     }
                 }
             }
@@ -254,26 +260,41 @@ class ZeroDuplicationInvariantTest {
             HeaderSlotMode.NONE -> Unit
         }
 
-        // Body mirrors SurfaceBody: DuoQuickDrawer vs DuoSymbolPanel / KeyGrid
-        if (surfaceState.drawerOpen) {
-            recordActionsList(DuoQuickDrawerMeta.visibleActions(surfaceState.toQuickDrawerState()), ::record)
-        } else {
-            recordActionsList(bodyGridActions, ::record)
+        // Body mirrors SurfaceBody: DuoQuickDrawer vs DuoCandidatePanel vs DuoSymbolPanel / KeyGrid
+        val showingExpanded = surfaceState.showsExpandedCandidates()
+        when {
+            surfaceState.drawerOpen ->
+                recordActionsList(DuoQuickDrawerMeta.visibleActions(surfaceState.toQuickDrawerState()), ::record)
+            showingExpanded ->
+                recordActionsList(DuoCandidatePanelMeta.bottomBarActions(), ::record)
+            else -> recordActionsList(bodyGridActions, ::record)
         }
 
         for (bucket in NavBucket.entries) {
             val count = counts[bucket.ordinal]
             assertTrue("Duplicate $bucket ($count occurrences) in $label", count <= 1)
         }
+        if (headerMode == HeaderSlotMode.CANDIDATES && surfaceState.langKeyPlacement == LangKeyPlacement.TOOLBAR) {
+            assertEquals(
+                "Distraction-free CandidateBar must omit ToggleLanguage under TOOLBAR placement in $label",
+                0,
+                counts[NavBucket.TOGGLE_LANGUAGE.ordinal]
+            )
+        }
         val toggleExpected = surfaceState.canToggleLanguage &&
             surfaceState.langKeyPlacement != LangKeyPlacement.HOST &&
+            !showingExpanded &&
             (
                 (surfaceState.drawerOpen && surfaceState.langKeyPlacement == LangKeyPlacement.GRID) ||
-                    (!surfaceState.drawerOpen && surfaceState.activePanel == KeyboardPanel.PRIMARY) ||
                     (
                         !surfaceState.drawerOpen &&
-                            surfaceState.langKeyPlacement == LangKeyPlacement.TOOLBAR &&
-                            surfaceState.toolbarMode == ToolbarMode.FULL
+                            surfaceState.activePanel == KeyboardPanel.PRIMARY &&
+                            surfaceState.langKeyPlacement == LangKeyPlacement.GRID
+                        ) ||
+                    (
+                        !surfaceState.drawerOpen &&
+                            headerMode == HeaderSlotMode.TOOLBAR &&
+                            surfaceState.langKeyPlacement == LangKeyPlacement.TOOLBAR
                         )
                 )
         if (toggleExpected) {

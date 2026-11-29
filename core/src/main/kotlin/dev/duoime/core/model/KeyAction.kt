@@ -38,6 +38,10 @@ sealed interface KeyAction {
 
     data object ClearPreedit : KeyAction
 
+    data object ToggleCandidateExpand : KeyAction
+
+    data object CollapseCandidates : KeyAction
+
     data class SelectSyllable(val index: Int) : KeyAction
 
     data class UnlockSyllablesFrom(val fromIndex: Int) : KeyAction

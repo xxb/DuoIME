@@ -61,6 +61,7 @@ import dev.duoime.ui.theme.DuoThemePreset
 import dev.duoime.ui.theme.LocalDuoColors
 import dev.duoime.ui.theme.LocalDuoDimensions
 import dev.duoime.ui.theme.LocalDuoThemePreset
+import dev.duoime.ui.theme.disabledTextColor
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -475,7 +476,7 @@ private fun HeightStepButton(
     }
     val fg = when {
         selected -> colors.chipSelectedText
-        !enabled -> colors.keySecondaryText
+        !enabled -> colors.disabledTextColor()
         else -> colors.chipText
     }
     Box(
@@ -646,7 +647,7 @@ private fun DrawerSegmentOption(
     val indication = if (LocalDuoThemePreset.current == DuoThemePreset.EINK) null else LocalIndication.current
     val bg = if (selected && enabled) colors.chipSelectedBackground else colors.chipBackground
     val fg = when {
-        !enabled -> colors.keySecondaryText
+        !enabled -> colors.disabledTextColor()
         selected -> colors.chipSelectedText
         else -> colors.chipText
     }
@@ -692,7 +693,7 @@ private fun DrawerActionTile(
     val corner = RoundedCornerShape(dimensions.keyCornerRadius)
     val bg = if (selected && enabled) colors.chipSelectedBackground else colors.keyBackground
     val fg = when {
-        !enabled -> colors.keySecondaryText
+        !enabled -> colors.disabledTextColor()
         selected -> colors.chipSelectedText
         else -> colors.keyText
     }

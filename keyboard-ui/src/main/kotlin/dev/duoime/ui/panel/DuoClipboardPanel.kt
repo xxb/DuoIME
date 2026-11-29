@@ -50,6 +50,7 @@ import dev.duoime.ui.theme.DuoThemePreset
 import dev.duoime.ui.theme.LocalDuoColors
 import dev.duoime.ui.theme.LocalDuoDimensions
 import dev.duoime.ui.theme.LocalDuoThemePreset
+import dev.duoime.ui.theme.disabledTextColor
 
 /**
  * Immutable render state for [DuoClipboardPanel].
@@ -401,7 +402,7 @@ private fun ClipboardBarButton(
     val corner = RoundedCornerShape(dimensions.keyCornerRadius)
     val bg = if (highlighted && enabled) colors.chipSelectedBackground else colors.actionKeyBackground
     val fg = when {
-        !enabled -> colors.keySecondaryText
+        !enabled -> colors.disabledTextColor()
         highlighted -> colors.chipSelectedText
         else -> colors.keyText
     }

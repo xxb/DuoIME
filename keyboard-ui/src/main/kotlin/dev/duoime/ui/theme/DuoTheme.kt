@@ -60,6 +60,12 @@ data class DuoColorTokens(
     val warningText: Color
 )
 
+/**
+ * Shared muted foreground for disabled controls so brightened [DuoColorTokens.keySecondaryText]
+ * (for readable keycap flick hints) never makes disabled buttons appear interactive.
+ */
+internal fun DuoColorTokens.disabledTextColor(): Color = keySecondaryText.copy(alpha = 0.45f)
+
 @Immutable
 data class DuoDimensionTokens(
     val keyCornerRadius: Dp = 8.dp,
@@ -144,7 +150,7 @@ val DuoDarkColors: DuoColorTokens = DuoColorTokens(
     accentKeyBackground = Color(0xFF2B6CB0),
     accentKeyPressedBackground = Color(0xFF3B82F6),
     keyText = Color(0xFFF3F6FB),
-    keySecondaryText = Color(0xFF94A0B4),
+    keySecondaryText = Color(0xFFCBD5E1),
     accentKeyText = Color(0xFFFFFFFF),
     keyBorder = Color(0xFF293140),
     chipBackground = Color(0xFF1C222E),
@@ -168,7 +174,7 @@ val DuoLightColors: DuoColorTokens = DuoColorTokens(
     accentKeyBackground = Color(0xFF2563EB),
     accentKeyPressedBackground = Color(0xFF1D4ED8),
     keyText = Color(0xFF111827),
-    keySecondaryText = Color(0xFF4B5563),
+    keySecondaryText = Color(0xFF374151),
     accentKeyText = Color(0xFFFFFFFF),
     keyBorder = Color(0xFFD1D5DB),
     chipBackground = Color(0xFFE5E9F0),
@@ -192,7 +198,7 @@ val DuoEinkColors: DuoColorTokens = DuoColorTokens(
     accentKeyBackground = Color(0xFF000000),
     accentKeyPressedBackground = Color(0xFF333333),
     keyText = Color(0xFF000000),
-    keySecondaryText = Color(0xFF444444),
+    keySecondaryText = Color(0xFF1F1F1F),
     accentKeyText = Color(0xFFFFFFFF),
     keyBorder = Color(0xFF000000),
     chipBackground = Color(0xFFFFFFFF),

@@ -83,4 +83,8 @@
     <string name="duo_clipboard_lock">Keep clipboard open</string>
     <string name="duo_clipboard_clear_recent">Clear recent</string>
     <string name="duo_clipboard_clear_all">Clear all</string>
+    <string name="duo_candidate_expand">Expand candidates</string>
+    <string name="duo_candidate_collapse">Collapse candidates</string>
+    <string name="duo_candidate_collapse_label">Back</string>
+    <string name="duo_candidate_backspace">Backspace</string>
 </resources>

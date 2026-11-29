@@ -280,3 +280,35 @@ internal fun SwitchImeIcon(tint: Color, modifier: Modifier = Modifier, iconSize:
         drawPath(path = rightMeridian, color = tint, style = style)
     }
 }
+
+@Composable
+internal fun ChevronDownIcon(tint: Color, modifier: Modifier = Modifier, iconSize: Dp = DEFAULT_ICON_SIZE) {
+    Canvas(modifier = modifier.size(iconSize)) {
+        val stroke = ICON_STROKE_DP.toPx()
+        val w = size.width
+        val h = size.height
+        val style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val chevron = Path().apply {
+            moveTo(w * 0.22f, h * 0.36f)
+            lineTo(w * 0.50f, h * 0.66f)
+            lineTo(w * 0.78f, h * 0.36f)
+        }
+        drawPath(path = chevron, color = tint, style = style)
+    }
+}
+
+@Composable
+internal fun ChevronUpIcon(tint: Color, modifier: Modifier = Modifier, iconSize: Dp = DEFAULT_ICON_SIZE) {
+    Canvas(modifier = modifier.size(iconSize)) {
+        val stroke = ICON_STROKE_DP.toPx()
+        val w = size.width
+        val h = size.height
+        val style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val chevron = Path().apply {
+            moveTo(w * 0.22f, h * 0.64f)
+            lineTo(w * 0.50f, h * 0.34f)
+            lineTo(w * 0.78f, h * 0.64f)
+        }
+        drawPath(path = chevron, color = tint, style = style)
+    }
+}

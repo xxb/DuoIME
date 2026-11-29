@@ -61,6 +61,7 @@ import dev.duoime.ui.theme.DuoThemePreset
 import dev.duoime.ui.theme.LocalDuoColors
 import dev.duoime.ui.theme.LocalDuoDimensions
 import dev.duoime.ui.theme.LocalDuoThemePreset
+import dev.duoime.ui.theme.disabledTextColor
 
 /**
  * Default priority pins rendered in [DuoToolbar] after host [ExtensionToolbarButton]s.
@@ -328,14 +329,14 @@ private fun LazyListScope.toolbarPinItems(
                     val desc = if (state.isOverlayMode) descriptions.swapOverlay else descriptions.swap
                     ToolbarIconChip(
                         description = desc,
-                        selected = state.isOverlayMode,
+                        selected = false,
                         colors = colors,
                         onClick = {
                             onKeyPressDown(FeedbackKey(KeyAction.SwapScreen, desc, FeedbackZone.TOOLBAR))
                             onAction(KeyAction.SwapScreen)
                         }
                     ) { tint ->
-                        SwapScreenIcon(tint = tint, showActiveDot = state.isOverlayMode)
+                        SwapScreenIcon(tint = tint, showActiveDot = false)
                     }
                 }
             }
@@ -457,7 +458,7 @@ private fun SchemePillHalf(
     val fontSizeSp = LocalDuoDimensions.current.toolbarFontSp
     val bg = if (selected && enabled) colors.chipSelectedBackground else colors.chipBackground
     val fg = when {
-        !enabled -> colors.keySecondaryText
+        !enabled -> colors.disabledTextColor()
         selected -> colors.chipSelectedText
         else -> colors.chipText
     }
@@ -577,7 +578,7 @@ private fun ToolbarChip(
     val fontSizeSp = LocalDuoDimensions.current.toolbarFontSp
     val bg = if (selected && enabled) colors.chipSelectedBackground else colors.chipBackground
     val fg = when {
-        !enabled -> colors.keySecondaryText
+        !enabled -> colors.disabledTextColor()
         selected -> colors.chipSelectedText
         else -> colors.chipText
     }

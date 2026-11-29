@@ -83,4 +83,8 @@
     <string name="duo_clipboard_lock">鎖定剪貼簿面板</string>
     <string name="duo_clipboard_clear_recent">清除紀錄</string>
     <string name="duo_clipboard_clear_all">清除全部</string>
+    <string name="duo_candidate_expand">展開候選詞</string>
+    <string name="duo_candidate_collapse">收起候選詞</string>
+    <string name="duo_candidate_collapse_label">返回</string>
+    <string name="duo_candidate_backspace">刪除</string>
 </resources>

@@ -170,4 +170,28 @@ class HardwarePagingTest {
             )
         }
     }
+
+    @Test
+    fun backKeyCollapsesExpandedCandidatesBeforeDismissingOverlay() {
+        assertEquals(
+            BackKeyAction.COLLAPSE_CANDIDATES,
+            resolveBackKeyAction(KeyEvent.KEYCODE_BACK, candidatesExpanded = true, overlayShowing = true)
+        )
+        assertEquals(
+            BackKeyAction.COLLAPSE_CANDIDATES,
+            resolveBackKeyAction(KeyEvent.KEYCODE_BACK, candidatesExpanded = true, overlayShowing = false)
+        )
+        assertEquals(
+            BackKeyAction.DISMISS_OVERLAY,
+            resolveBackKeyAction(KeyEvent.KEYCODE_BACK, candidatesExpanded = false, overlayShowing = true)
+        )
+        assertEquals(
+            BackKeyAction.PASS_THROUGH,
+            resolveBackKeyAction(KeyEvent.KEYCODE_BACK, candidatesExpanded = false, overlayShowing = false)
+        )
+        assertEquals(
+            BackKeyAction.PASS_THROUGH,
+            resolveBackKeyAction(KeyEvent.KEYCODE_SPACE, candidatesExpanded = true, overlayShowing = true)
+        )
+    }
 }

@@ -37,6 +37,7 @@ import dev.duoime.ui.theme.DuoDimensionTokens
 import dev.duoime.ui.theme.DuoEinkColors
 import dev.duoime.ui.theme.DuoLightColors
 import dev.duoime.ui.theme.DuoThemePreset
+import dev.duoime.ui.theme.disabledTextColor
 import dev.duoime.ui.theme.resolveAdaptiveDimensions
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
@@ -66,19 +67,29 @@ class DuoKeyboardUiSmokeTest {
         assertTrue(CandidateBarLayout.CANDIDATE_MIN_WIDTH_DP >= 48f)
         val capacityPagedAt320 = CandidateBarLayout.maxVisibleMinWidthCandidates(
             barWidthDp = 320f,
-            hasPagingButtons = true
+            hasPagingButtons = true,
+            hasExpandButton = true
         )
         val capacityScrollAt320 = CandidateBarLayout.maxVisibleMinWidthCandidates(
             barWidthDp = 320f,
-            hasPagingButtons = false
+            hasPagingButtons = false,
+            hasExpandButton = true
         )
         val capacityPagedAt375 = CandidateBarLayout.maxVisibleMinWidthCandidates(
             barWidthDp = 375f,
-            hasPagingButtons = true
+            hasPagingButtons = true,
+            hasExpandButton = true
         )
-        assertTrue("Expected >= 3 paged chips at 320dp, got $capacityPagedAt320", capacityPagedAt320 >= 3)
+        val capacityScrollAt375 = CandidateBarLayout.maxVisibleMinWidthCandidates(
+            barWidthDp = 375f,
+            hasPagingButtons = false,
+            hasExpandButton = true
+        )
+        assertTrue("Expected >= 2 paged chips at 320dp, got $capacityPagedAt320", capacityPagedAt320 >= 2)
+        assertTrue("Expected >= 3 scroll chips at 320dp, got $capacityScrollAt320", capacityScrollAt320 >= 3)
         assertTrue("Expected scroll capacity > paged capacity", capacityScrollAt320 > capacityPagedAt320)
-        assertTrue("Expected >= 4 paged chips at 375dp, got $capacityPagedAt375", capacityPagedAt375 >= 4)
+        assertTrue("Expected >= 3 paged chips at 375dp, got $capacityPagedAt375", capacityPagedAt375 >= 3)
+        assertTrue("Expected >= 4 scroll chips at 375dp, got $capacityScrollAt375", capacityScrollAt375 >= 4)
     }
 
     @Test
@@ -169,6 +180,12 @@ class DuoKeyboardUiSmokeTest {
         assertEquals(Color(0xFFFFFFFF), DuoEinkColors.chipSelectedText)
         assertEquals(Color(0xFFCCCCCC), DuoEinkColors.keyPressedBackground)
         assertEquals(Color(0xFFCCCCCC), DuoEinkColors.actionKeyPressedBackground)
+        assertEquals(Color(0xFFCBD5E1), DuoDarkColors.keySecondaryText)
+        assertEquals(Color(0xFF374151), DuoLightColors.keySecondaryText)
+        assertEquals(Color(0xFF1F1F1F), DuoEinkColors.keySecondaryText)
+        for (tokens in listOf(DuoDarkColors, DuoLightColors, DuoEinkColors)) {
+            assertEquals(tokens.keySecondaryText.copy(alpha = 0.45f), tokens.disabledTextColor())
+        }
 
         val idle = DuoKeyboardSurfaceState(
             snapshot = EngineSnapshot.EMPTY,
@@ -447,7 +464,7 @@ class DuoKeyboardUiSmokeTest {
         assertEquals(listOf(0), selections)
         assertEquals(listOf(syllableFeedbackKey(0, "ma")), feedback)
 
-        // CandidateBarState carries langChipState iff LangKeyPlacement.TOOLBAR && !drawerOpen
+        // Distraction-free CandidateBar omits lang chip under all placements and mirrors expanded state
         val composingSurface = DuoKeyboardSurfaceState(
             snapshot = EngineSnapshot(isComposing = true, preedit = "ma"),
             layout = BuiltInLayouts.t9(isComposing = true, langKeyPlacement = LangKeyPlacement.TOOLBAR),
@@ -457,10 +474,11 @@ class DuoKeyboardUiSmokeTest {
             langKeyPlacement = LangKeyPlacement.TOOLBAR
         )
         val toolbarCandidateState = composingSurface.toCandidateBarState()
-        assertTrue(toolbarCandidateState.langChipState != null)
-        assertTrue(KeyAction.ToggleLanguage in CandidateBarMeta.visibleActions(toolbarCandidateState))
+        assertTrue(CandidateBarMeta.visibleActions(toolbarCandidateState).isEmpty())
+        assertEquals(false, toolbarCandidateState.candidatesExpanded)
+        val expandedCandidateState = composingSurface.copy(candidatesExpanded = true).toCandidateBarState()
+        assertEquals(true, expandedCandidateState.candidatesExpanded)
         val gridCandidateState = composingSurface.copy(langKeyPlacement = LangKeyPlacement.GRID).toCandidateBarState()
-        assertEquals(null, gridCandidateState.langChipState)
         assertTrue(CandidateBarMeta.visibleActions(gridCandidateState).isEmpty())
     }
 

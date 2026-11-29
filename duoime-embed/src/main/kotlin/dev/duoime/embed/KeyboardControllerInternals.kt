@@ -62,6 +62,10 @@ internal sealed interface NavCommand {
 
     data object ToggleDrawer : NavCommand
 
+    data object ToggleCandidateExpand : NavCommand
+
+    data object CollapseCandidates : NavCommand
+
     data class SelectSymbolTab(val tab: SymbolTabId) : NavCommand
 
     data object ToggleShift : NavCommand
@@ -235,6 +239,26 @@ internal fun closeEngineSafely(engine: InputEngine?) {
     }
 }
 
+internal fun closeEngineIfDistinct(candidate: InputEngine, previous: InputEngine) {
+    if (candidate !== previous) {
+        closeEngineSafely(candidate)
+    }
+}
+
+internal fun syncCandidateWindowForPublish(
+    candidateWindow: CandidateWindowTracker,
+    engine: InputEngine,
+    candidatesExpanded: Boolean,
+    minPrefetchItems: Int = 32
+): EngineSnapshot {
+    val snap = engine.state.value
+    candidateWindow.syncWithSnapshot(snap)
+    if (candidatesExpanded && (snap.isComposing || snap.candidates.isNotEmpty())) {
+        candidateWindow.prefetchAtLeast(engine, minItems = minPrefetchItems)
+    }
+    return engine.state.value
+}
+
 @Suppress("TooGenericExceptionCaught")
 internal suspend fun clearSinkComposingSafely(sinkDispatcher: EngineSinkDispatcher) {
     syncSinkComposingSafely(sinkDispatcher, EngineSnapshot.EMPTY)
@@ -359,6 +383,8 @@ internal fun mapKeyActionToNavCommand(action: KeyAction, prefs: KeyboardPrefs): 
     is KeyAction.ClosePanel -> NavCommand.ClosePanel
     is KeyAction.TogglePanelLock -> NavCommand.TogglePanelLock
     is KeyAction.ToggleDrawer -> NavCommand.ToggleDrawer
+    is KeyAction.ToggleCandidateExpand -> NavCommand.ToggleCandidateExpand
+    is KeyAction.CollapseCandidates -> NavCommand.CollapseCandidates
     is KeyAction.SelectSymbolTab -> NavCommand.SelectSymbolTab(action.tab)
     else -> mapPrefKeyActionToNavCommand(action, prefs)
 }
@@ -466,6 +492,13 @@ internal fun reduceNavTransitionCommand(
         NavTransitionOutcome(KeyboardNavReducer.togglePanelLock(prefs, session, constraints), recordMemory = false)
     is NavCommand.ToggleDrawer ->
         NavTransitionOutcome(KeyboardNavReducer.toggleDrawer(prefs, session), recordMemory = false)
+    is NavCommand.ToggleCandidateExpand ->
+        NavTransitionOutcome(
+            KeyboardNavReducer.toggleCandidateExpand(prefs, session, constraints),
+            recordMemory = false
+        )
+    is NavCommand.CollapseCandidates ->
+        NavTransitionOutcome(KeyboardNavReducer.collapseCandidates(prefs, session), recordMemory = false)
     is NavCommand.SelectSymbolTab ->
         NavTransitionOutcome(KeyboardNavReducer.selectSymbolTab(prefs, session, command.tab), recordMemory = false)
     is NavCommand.ToggleShift ->

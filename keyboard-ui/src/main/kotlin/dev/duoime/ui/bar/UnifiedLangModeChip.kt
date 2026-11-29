@@ -55,6 +55,7 @@ import dev.duoime.ui.theme.DuoColorTokens
 import dev.duoime.ui.theme.DuoThemePreset
 import dev.duoime.ui.theme.LocalDuoDimensions
 import dev.duoime.ui.theme.LocalDuoThemePreset
+import dev.duoime.ui.theme.disabledTextColor
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -356,12 +357,12 @@ private fun resolveUnifiedChipPalette(
         else -> colors.chipBackground
     }
     val fg = when {
-        !enabled -> colors.keySecondaryText
+        !enabled -> colors.disabledTextColor()
         isChinese -> colors.chipSelectedText
         else -> colors.chipText
     }
     val hint = when {
-        !enabled -> colors.keySecondaryText
+        !enabled -> colors.disabledTextColor()
         isChinese && isEink -> colors.chipSelectedText
         isChinese -> colors.chipSelectedText.copy(alpha = 0.80f)
         else -> colors.keySecondaryText

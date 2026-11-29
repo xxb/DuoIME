@@ -356,11 +356,12 @@ class DuoImeService : InputMethodService() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_BACK && isOverlayCurrentlyShowing()) {
-            handleDismissRequested()
-            return true
-        }
         val uiState = controller.uiState.value
+        when (resolveBackKeyAction(keyCode, uiState.derived.candidatesExpanded, isOverlayCurrentlyShowing())) {
+            BackKeyAction.COLLAPSE_CANDIDATES -> return true.also { controller.collapseCandidates() }
+            BackKeyAction.DISMISS_OVERLAY -> return true.also { handleDismissRequested() }
+            BackKeyAction.PASS_THROUGH -> Unit
+        }
         val pageForward = resolveHardwareCandidatePageDirection(
             keyCode = keyCode,
             isComposing = uiState.snapshot.isComposing,
@@ -833,6 +834,25 @@ internal fun resolveClipboardRecordingPolicy(
         isIncognito = settings.alwaysIncognito || constraints.noLearning || editorContext.incognito,
         isPasswordField = editorContext.isPassword || constraints.kind == FieldKind.PASSWORD
     )
+}
+
+/**
+ * Pure-JVM hardware `KEYCODE_BACK` action priority: collapses expanded candidate grid before
+ * dismissing an active opposite-screen overlay.
+ */
+internal enum class BackKeyAction {
+    COLLAPSE_CANDIDATES,
+    DISMISS_OVERLAY,
+    PASS_THROUGH
+}
+
+internal fun resolveBackKeyAction(keyCode: Int, candidatesExpanded: Boolean, overlayShowing: Boolean): BackKeyAction {
+    if (keyCode != KeyEvent.KEYCODE_BACK) return BackKeyAction.PASS_THROUGH
+    return when {
+        candidatesExpanded -> BackKeyAction.COLLAPSE_CANDIDATES
+        overlayShowing -> BackKeyAction.DISMISS_OVERLAY
+        else -> BackKeyAction.PASS_THROUGH
+    }
 }
 
 /**

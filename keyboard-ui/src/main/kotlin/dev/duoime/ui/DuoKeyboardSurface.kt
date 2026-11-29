@@ -46,6 +46,9 @@ import dev.duoime.ui.grid.KeyGrid
 import dev.duoime.ui.grid.KeyGridGeometry
 import dev.duoime.ui.grid.T9LeftRail
 import dev.duoime.ui.grid.T9LeftRailState
+import dev.duoime.ui.panel.DuoCandidatePanel
+import dev.duoime.ui.panel.DuoCandidatePanelCallbacks
+import dev.duoime.ui.panel.DuoCandidatePanelState
 import dev.duoime.ui.panel.DuoClipboardPanel
 import dev.duoime.ui.panel.DuoClipboardPanelState
 import dev.duoime.ui.panel.DuoQuickDrawer
@@ -79,6 +82,7 @@ data class DuoKeyboardSurfaceState(
     val symbolTab: SymbolTabId = SymbolTabId.COMMON,
     val fieldKind: FieldKind = FieldKind.TEXT,
     val drawerOpen: Boolean = false,
+    val candidatesExpanded: Boolean = false,
     val includeNumberRow: Boolean = false,
     val reverseFlickDirection: Boolean = false,
     val canSwapScreen: Boolean = true,
@@ -161,6 +165,11 @@ fun DuoKeyboardSurfaceState.toToolbarState(): DuoToolbarState = DuoToolbarState(
     activePanel = activePanel
 )
 
+internal fun DuoKeyboardSurfaceState.showsExpandedCandidates(): Boolean = !drawerOpen &&
+    activePanel == KeyboardPanel.PRIMARY &&
+    candidatesExpanded &&
+    (snapshot.isComposing || snapshot.candidates.isNotEmpty())
+
 /**
  * Pure-JVM mapping from [DuoKeyboardSurfaceState] to [CandidateBarState], shared by
  * [DuoKeyboardSurface] and invariant tests to prevent drift between UI and test state wiring.
@@ -170,11 +179,7 @@ fun DuoKeyboardSurfaceState.toCandidateBarState(): CandidateBarState = Candidate
     windowCandidates = windowCandidates,
     hasMoreWindowCandidates = hasMoreWindowCandidates,
     pagingMode = candidatePaging,
-    langChipState = if (langKeyPlacement == LangKeyPlacement.TOOLBAR && !drawerOpen) {
-        toToolbarState()
-    } else {
-        null
-    }
+    candidatesExpanded = showsExpandedCandidates()
 )
 
 /**
@@ -335,6 +340,11 @@ private fun SurfaceBody(
             onKeyPressDown = callbacks.onKeyPressDown,
             modifier = modifier
         )
+        state.showsExpandedCandidates() -> ExpandedCandidatePanelBody(
+            state = state,
+            callbacks = callbacks,
+            modifier = modifier
+        )
         hasLeftSlot(state.layout) -> T9GridWithLeftRail(
             state = state,
             callbacks = callbacks,
@@ -356,6 +366,46 @@ private fun SurfaceBody(
             )
         )
     }
+}
+
+@Composable
+private fun ExpandedCandidatePanelBody(
+    state: DuoKeyboardSurfaceState,
+    callbacks: DuoKeyboardCallbacks,
+    modifier: Modifier = Modifier
+) {
+    val panelCallbacks = remember(callbacks) {
+        DuoCandidatePanelCallbacks(
+            onSelectCandidate = callbacks.onSelectCandidate,
+            onSelectWindowCandidate = callbacks.onSelectWindowCandidate,
+            onLoadMoreCandidates = callbacks.onLoadMoreCandidates,
+            onAction = callbacks.onKeyAction,
+            onSelectSyllable = callbacks.onSelectSyllable,
+            onUnlockSyllablesFrom = callbacks.onUnlockSyllablesFrom,
+            onKeyPressDown = callbacks.onKeyPressDown,
+            onKeyRepeat = callbacks.onKeyRepeat
+        )
+    }
+    val railState = if (hasLeftSlot(state.layout)) {
+        T9LeftRailState(
+            isComposing = state.snapshot.isComposing,
+            syllables = state.snapshot.syllables,
+            selectedSyllableIndex = state.snapshot.selectedSyllableIndex,
+            lockedSyllables = state.snapshot.lockedSyllables
+        )
+    } else {
+        null
+    }
+    DuoCandidatePanel(
+        state = DuoCandidatePanelState(
+            snapshot = state.snapshot,
+            windowCandidates = state.windowCandidates,
+            hasMoreWindowCandidates = state.hasMoreWindowCandidates,
+            t9RailState = railState
+        ),
+        callbacks = panelCallbacks,
+        modifier = modifier
+    )
 }
 
 @Composable

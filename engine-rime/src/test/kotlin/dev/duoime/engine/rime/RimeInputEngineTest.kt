@@ -53,11 +53,12 @@ class RimeInputEngineTest {
                 listOf("泥嚎", "你号")
             ),
             "nihc" to listOf(listOf("你好")),
-            "6262" to listOf(listOf("妈妈", "哪哪", "妈")),
-            "ma'62" to listOf(listOf("妈妈", "妈", "马鞍")),
+            "626262" to listOf(listOf("妈妈妈", "妈", "马")),
+            "6262" to listOf(listOf("妈妈", "哪哪", "妈", "马")),
+            "ma'62" to listOf(listOf("妈妈", "妈", "马", "马鞍")),
             "ma'ma" to listOf(listOf("妈妈", "骂骂")),
             "ma'6" to listOf(listOf("妈", "麻")),
-            "62" to listOf(listOf("妈", "马", "那")),
+            "62" to listOf(listOf("妈", "马", "那"), listOf("拿", "呐")),
             "ma" to listOf(listOf("妈", "马"))
         )
 
@@ -146,6 +147,16 @@ class RimeInputEngineTest {
                 return true
             }
             val ch = KeyCodes.charForKeysym(keysym) ?: return false
+            if (ch == ',') {
+                pendingCommit = if (input.isNotEmpty()) {
+                    val primary = resolvePages(input.toString()).firstOrNull()?.firstOrNull().orEmpty()
+                    clearComposition(sessionId)
+                    "$confirmedPrefix$primary，"
+                } else {
+                    "，"
+                }
+                return true
+            }
             if (ch in 'a'..'z' || ch in '2'..'9' || ch == '\'') {
                 input.append(ch)
                 pageIndex = 0
@@ -170,7 +181,11 @@ class RimeInputEngineTest {
                 if (isTrad) s2tMap[cand] ?: cand else cand
             }
             val preeditDisplay = if (confirmedPrefix.isNotEmpty()) {
-                val tail = raw.substringAfter('\'', raw)
+                val tail = when (raw) {
+                    "626262" -> "6262"
+                    "ma'62", "6262" -> "62"
+                    else -> raw.substringAfter('\'', raw)
+                }
                 "$confirmedPrefix$tail"
             } else {
                 raw
@@ -200,12 +215,15 @@ class RimeInputEngineTest {
             val base = list.getOrNull(indexOnPage) ?: return false
             val isTrad = options[EngineOptions.TRADITIONALIZATION] == true
             val text = if (isTrad) s2tMap[base] ?: base else base
-            // Single-char "妈" on 2-syllable input demonstrates partial commit vs in-composition confirm
-            if (confirmedPrefix.isEmpty() && base == "妈" && (raw == "ma'62" || raw == "6262")) {
+            // Single-char "妈"/"马" on multi-syllable input demonstrates partial commit vs in-composition confirm
+            val isPartialCandidate = (base == "妈" || base == "马") &&
+                (raw == "ma'62" || raw == "6262" || raw == "626262")
+            if (confirmedPrefix.isEmpty() && isPartialCandidate) {
                 if (partialCommitMode) {
                     pendingCommit = text
+                    val nextTail = if (raw == "626262") "6262" else "62"
                     input.clear()
-                    input.append("62")
+                    input.append(nextTail)
                     pageIndex = 0
                 } else {
                     confirmedPrefix = text
@@ -433,16 +451,152 @@ class RimeInputEngineTest {
         assertEquals(KeyProcessResult.CommitText("妈"), engine.selectCandidate(0))
         assertFalse(engine.state.value.isComposing)
 
-        // In-composition confirmed prefix mode: does not clobber confirmed "妈" when composing
+        // In-composition confirmed prefix mode: replays remaining uncommitted tail so syllable rail stays active!
         bridge.enableImmediatePartialCommitMode(false)
         typeChars(engine, "6262")
         assertTrue(engine.selectSyllable(engine.state.value.syllables.indexOf("ma")))
         assertEquals(KeyProcessResult.Consumed, engine.selectCandidate(1))
-        assertTrue(engine.state.value.isComposing)
-        assertTrue(engine.state.value.preedit.startsWith("妈"))
-        assertFalse("Rail lock must defer while native confirmed prefix is active", engine.selectSyllable(0))
+        val afterConfirm = engine.state.value
+        assertTrue(afterConfirm.isComposing)
+        assertEquals("妈62", afterConfirm.preedit)
+        assertEquals("妈62", afterConfirm.composingText)
+        assertTrue(afterConfirm.lockedSyllables.isEmpty())
+        val remainingMaIdx = afterConfirm.syllables.indexOf("ma")
+        assertTrue(
+            "Rail must expose remaining syllable options after partial select: ${afterConfirm.syllables}",
+            remainingMaIdx >= 0
+        )
+        assertTrue(
+            "Rail lock must work on remaining tail after partial selection",
+            engine.selectSyllable(remainingMaIdx)
+        )
+        assertEquals("妈ma", engine.state.value.preedit)
+        assertEquals(listOf("ma"), engine.state.value.lockedSyllables)
         assertEquals(KeyProcessResult.CommitText("妈妈"), engine.selectCandidate(0))
         assertFalse(engine.state.value.isComposing)
+
+        engine.close()
+    }
+
+    @Test
+    fun t9ConfirmedPrefixStackSupportsMultiSegmentLockingCrossPageBackspaceUndoAndEmptyTailFlows() {
+        val bridge = FakeRimeNativeBridge()
+        val engine = createEngine(bridge, initialSchemaId = EngineSchemas.T9_PINYIN)
+
+        // 1) Multi-segment stack: 626262 -> select "妈" -> lock "ma" -> select "马" -> page 1 -> select "拿" => "妈马拿"
+        typeChars(engine, "626262")
+        assertEquals(KeyProcessResult.Consumed, engine.selectCandidate(1)) // "妈"
+        assertEquals("妈6262", engine.state.value.preedit)
+        assertTrue(engine.selectSyllable(engine.state.value.syllables.indexOf("ma")))
+        assertEquals("妈ma'62", engine.state.value.preedit)
+        assertEquals(listOf("ma"), engine.state.value.lockedSyllables)
+
+        assertEquals(KeyProcessResult.Consumed, engine.selectCandidate(2)) // "马" on "ma'62"
+        assertEquals("妈马62", engine.state.value.preedit)
+        assertTrue(engine.state.value.lockedSyllables.isEmpty())
+        assertTrue("Expected 'ma' in remaining tail syllables", "ma" in engine.state.value.syllables)
+        assertTrue(engine.page(forward = true))
+        assertEquals(1, engine.state.value.pageIndex)
+        assertEquals("妈马62", engine.state.value.preedit)
+        assertEquals(KeyProcessResult.CommitText("妈马拿"), engine.selectCandidate(0))
+        assertFalse(engine.state.value.isComposing)
+
+        // 2) Backspace undo across confirmed segment boundary restores prior raw digits & locked syllables
+        typeChars(engine, "6262")
+        assertTrue(engine.selectSyllable(engine.state.value.syllables.indexOf("ma")))
+        assertEquals(KeyProcessResult.Consumed, engine.selectCandidate(1)) // "妈", tail "62"
+        assertEquals("妈62", engine.state.value.preedit)
+
+        assertEquals(KeyProcessResult.Consumed, engine.onKey(EngineKeyEvent(KeyCodes.KEYSYM_BACKSPACE)))
+        assertEquals("妈6", engine.state.value.preedit)
+        assertEquals(KeyProcessResult.Consumed, engine.onKey(EngineKeyEvent(KeyCodes.KEYSYM_BACKSPACE)))
+        val syntheticSnap = engine.state.value
+        assertTrue(syntheticSnap.isComposing)
+        assertEquals("妈", syntheticSnap.preedit)
+        assertEquals("妈", syntheticSnap.composingText)
+        assertEquals(listOf("妈"), syntheticSnap.candidates.map { it.text })
+        assertTrue(syntheticSnap.syllables.isEmpty())
+        assertTrue(syntheticSnap.lockedSyllables.isEmpty())
+        assertFalse(engine.selectSyllable(0))
+        assertFalse(engine.unlockSyllablesFrom(0))
+        assertFalse(engine.page(forward = true))
+        assertEquals(KeyProcessResult.PassThrough, engine.selectCandidate(1))
+
+        // 3rd Backspace pops "妈" segment and restores prior "ma'62" with lock intact
+        assertEquals(KeyProcessResult.Consumed, engine.onKey(EngineKeyEvent(KeyCodes.KEYSYM_BACKSPACE)))
+        assertEquals("ma'62", engine.state.value.preedit)
+        assertEquals(listOf("ma"), engine.state.value.lockedSyllables)
+        engine.reset()
+
+        // 3) Synthetic empty-tail commit via candidate #0, Space, Return, '0', punctuation, and ASCII PassThrough
+        fun enterSyntheticConfirmedMa() {
+            typeChars(engine, "6262")
+            assertEquals(KeyProcessResult.Consumed, engine.selectCandidate(2)) // "妈"
+            assertEquals(KeyProcessResult.Consumed, engine.onKey(EngineKeyEvent(KeyCodes.KEYSYM_BACKSPACE)))
+            assertEquals(KeyProcessResult.Consumed, engine.onKey(EngineKeyEvent(KeyCodes.KEYSYM_BACKSPACE)))
+            assertEquals("妈", engine.state.value.preedit)
+        }
+
+        enterSyntheticConfirmedMa()
+        assertEquals(KeyProcessResult.CommitText("妈"), engine.selectCandidate(0))
+        assertFalse(engine.state.value.isComposing)
+
+        enterSyntheticConfirmedMa()
+        assertEquals(KeyProcessResult.CommitText("妈"), engine.onKey(EngineKeyEvent(KeyCodes.KEYSYM_SPACE)))
+        assertFalse(engine.state.value.isComposing)
+
+        enterSyntheticConfirmedMa()
+        assertEquals(KeyProcessResult.CommitText("妈"), engine.onKey(EngineKeyEvent(KeyCodes.KEYSYM_RETURN)))
+        assertFalse(engine.state.value.isComposing)
+
+        enterSyntheticConfirmedMa()
+        assertEquals(KeyProcessResult.CommitText("妈"), engine.onKey(EngineKeyEvent.fromChar('0')))
+        assertFalse(engine.state.value.isComposing)
+
+        enterSyntheticConfirmedMa()
+        assertEquals(KeyProcessResult.CommitText("妈，"), engine.onKey(EngineKeyEvent.fromChar(',')))
+        assertFalse(engine.state.value.isComposing)
+
+        // ASCII PassThrough (e.g. uppercase 'A') preserves composingText="妈" so sink flushes before 'A'
+        enterSyntheticConfirmedMa()
+        assertEquals(KeyProcessResult.PassThrough, engine.onKey(EngineKeyEvent.fromChar('A')))
+        assertTrue(engine.state.value.isComposing)
+        assertEquals("妈", engine.state.value.composingText)
+        engine.reset()
+
+        // Re-typing digits from synthetic empty-tail appends new uncommitted tail cleanly
+        enterSyntheticConfirmedMa()
+        typeChars(engine, "62")
+        assertEquals("妈62", engine.state.value.preedit)
+        assertEquals(KeyProcessResult.CommitText("妈马"), engine.selectCandidate(1))
+        assertFalse(engine.state.value.isComposing)
+
+        // 4) Coordinator invariant: full-preedit non-ASCII confirmation with empty tail NEVER falls back to rawInput
+        val coordinator = T9SyllableCoordinator()
+        coordinator.appendDigit('6')
+        coordinator.appendDigit('2')
+        coordinator.appendDigit('6')
+        coordinator.appendDigit('2')
+        val fullConfirmSnap = RimeNativeSnapshot(
+            schemaId = RimeEngineMetadata.SCHEMA_T9_PINYIN,
+            schemaName = "T9",
+            isComposing = true,
+            isAsciiMode = false,
+            isTraditional = false,
+            preedit = "妈妈",
+            commitTextPreview = "妈妈",
+            pageIndex = 0,
+            isLastPage = true,
+            highlightedIndex = 0,
+            candidateTexts = listOf("妈妈"),
+            candidateComments = listOf(null),
+            rawInput = "6262",
+            caretPos = 4
+        )
+        val fullOutcome = coordinator.syncAfterSelection(committedText = null, postSnapshot = fullConfirmSnap)
+        assertEquals("妈妈", fullOutcome.commitText)
+        assertTrue(fullOutcome.needsReplay)
+        assertFalse(coordinator.isActive)
 
         engine.close()
     }

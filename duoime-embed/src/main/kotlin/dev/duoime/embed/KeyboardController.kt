@@ -154,6 +154,10 @@ class KeyboardController(
 
     fun toggleDrawer() = sendNav(NavCommand.ToggleDrawer)
 
+    fun toggleCandidateExpand() = sendNav(NavCommand.ToggleCandidateExpand)
+
+    fun collapseCandidates() = sendNav(NavCommand.CollapseCandidates)
+
     fun updateConstraints(constraints: InputConstraints, restarting: Boolean = false) =
         sendEvent(ControllerEvent.ConstraintsChanged(constraints, restarting))
 
@@ -297,19 +301,13 @@ class KeyboardController(
         return try {
             val nextEngine = applyBootstrappedEngine(boot)
             currentFallbackEngineFactory = event.fallbackEngineFactory
-            if (nextEngine !== previousEngine) {
-                withContext(NonCancellable) { closeEngineSafely(previousEngine) }
-            }
+            withContext(NonCancellable) { closeEngineIfDistinct(previousEngine, nextEngine) }
             nextEngine
         } catch (cancelled: CancellationException) {
-            if (boot.engine !== previousEngine) {
-                withContext(NonCancellable) { closeEngineSafely(boot.engine) }
-            }
+            withContext(NonCancellable) { closeEngineIfDistinct(boot.engine, previousEngine) }
             throw cancelled
         } catch (error: Throwable) {
-            if (boot.engine !== previousEngine) {
-                withContext(NonCancellable) { closeEngineSafely(boot.engine) }
-            }
+            withContext(NonCancellable) { closeEngineIfDistinct(boot.engine, previousEngine) }
             engineIssue = EngineIssue(EngineIssueKind.PERSISTENT, "Reload: ${errorClassTag(error)}")
             resetEngineSafely(previousEngine)
             publishState(previousEngine)
@@ -360,8 +358,9 @@ class KeyboardController(
                     publishState(engine)
                 }
             }
-            is ControllerEvent.SelectSyllable -> handleSelectSyllable(engine, event.index)
-            is ControllerEvent.UnlockSyllablesFrom -> handleUnlockSyllablesFrom(engine, event.fromIndex)
+            is ControllerEvent.SelectSyllable -> handleSyllableMutation(engine) { engine.selectSyllable(event.index) }
+            is ControllerEvent.UnlockSyllablesFrom ->
+                handleSyllableMutation(engine) { engine.unlockSyllablesFrom(event.fromIndex) }
             is ControllerEvent.Page -> if (engine.page(event.forward)) publishState(engine)
             is ControllerEvent.ExtensionButton -> dispatchExtensionButtonAction(
                 button = event.button,
@@ -402,15 +401,8 @@ class KeyboardController(
         }
     }
 
-    private suspend fun handleSelectSyllable(engine: InputEngine, index: Int) {
-        if (engine.selectSyllable(index)) {
-            sinkDispatcher.syncComposingOnly(engine.state.value)
-            publishState(engine)
-        }
-    }
-
-    private suspend fun handleUnlockSyllablesFrom(engine: InputEngine, fromIndex: Int) {
-        if (engine.unlockSyllablesFrom(fromIndex)) {
+    private suspend fun handleSyllableMutation(engine: InputEngine, mutate: () -> Boolean) {
+        if (mutate()) {
             sinkDispatcher.syncComposingOnly(engine.state.value)
             publishState(engine)
         }
@@ -625,8 +617,9 @@ class KeyboardController(
         )
         if (handledByEngine) return
         when (action) {
-            is KeyAction.SelectSyllable -> handleSelectSyllable(engine, action.index)
-            is KeyAction.UnlockSyllablesFrom -> handleUnlockSyllablesFrom(engine, action.fromIndex)
+            is KeyAction.SelectSyllable -> handleSyllableMutation(engine) { engine.selectSyllable(action.index) }
+            is KeyAction.UnlockSyllablesFrom ->
+                handleSyllableMutation(engine) { engine.unlockSyllablesFrom(action.fromIndex) }
             is KeyAction.PasteLatestClipboard -> handlePasteLatestClipboard(engine)
             is KeyAction.SetHeightFraction -> setHeightFraction(engine, action.fraction, action.persist)
             is KeyAction.CycleHeight -> cycleHeightPreset(engine)
@@ -711,8 +704,15 @@ class KeyboardController(
 
     private fun publishState(engine: InputEngine) {
         val snap = engine.state.value
-        candidateWindow.syncWithSnapshot(snap)
-        _uiState.value = buildUiState(isEngineReady = true, snapshot = snap)
+        if (!snap.isComposing && snap.candidates.isEmpty() && session.candidatesExpanded) {
+            session = session.copy(candidatesExpanded = false)
+        }
+        val latest = syncCandidateWindowForPublish(
+            candidateWindow = candidateWindow,
+            engine = engine,
+            candidatesExpanded = currentDerived().candidatesExpanded
+        )
+        _uiState.value = buildUiState(isEngineReady = true, snapshot = latest)
     }
 
     private fun buildUiState(isEngineReady: Boolean, snapshot: EngineSnapshot): KeyboardUiState {

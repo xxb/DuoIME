@@ -2,27 +2,50 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.engine.rime
 
+internal data class ConfirmedT9Segment(
+    val text: String,
+    val priorRawDigits: String,
+    val priorLocked: List<String>
+)
+
+internal data class T9SelectionOutcome(
+    val commitText: String?,
+    val needsReplay: Boolean
+)
+
 /**
  * Pure-JVM T9 syllable-rail coordinator layered over `duoime_t9.schema.yaml`'s dual `a-z` + `2-9`
  * `derive` speller.
  *
- * Maintains raw T9 digits alongside progressively locked prefix syllables (`lockedSyllables`),
- * projecting unlocked prefix options for the next syllable and generating the exact Rime replay
- * sequence (e.g. `6262` -> lock `"ma"` -> `"ma'62"` -> lock `"ma"` -> `"ma'ma"` -> `"妈妈"`).
+ * Maintains raw T9 digits alongside progressively locked prefix syllables (`lockedSyllables`) and
+ * a stack of partially confirmed Hanzi segments ([ConfirmedT9Segment]), so locking, unlocking,
+ * Backspace undo, and candidate selection continue working seamlessly on remaining uncommitted
+ * digits after partial candidate selection without touching native C++/JNI code.
  */
 internal class T9SyllableCoordinator {
     private val rawDigits = StringBuilder()
     private val locked = ArrayList<String>()
-    private var hasConfirmedNativePrefix: Boolean = false
+    private val confirmedSegments = ArrayList<ConfirmedT9Segment>()
 
     val isActive: Boolean
-        get() = rawDigits.isNotEmpty() || hasConfirmedNativePrefix
+        get() = rawDigits.isNotEmpty() || confirmedSegments.isNotEmpty()
 
-    val canReplayCleanly: Boolean
-        get() = !hasConfirmedNativePrefix
+    val hasConfirmedPrefix: Boolean
+        get() = confirmedSegments.isNotEmpty()
+
+    val hasPendingDigits: Boolean
+        get() = rawDigits.isNotEmpty()
 
     val lockedSyllables: List<String>
-        get() = if (hasConfirmedNativePrefix) emptyList() else locked.toList()
+        get() = locked.toList()
+
+    fun confirmedPrefixText(): String = confirmedSegments.joinToString(separator = "") { it.text }
+
+    fun consumeConfirmedPrefix(): String {
+        val text = confirmedPrefixText()
+        clear()
+        return text
+    }
 
     fun appendDigit(digit: Char): Boolean {
         if (digit !in '2'..'9') return false
@@ -37,20 +60,30 @@ internal class T9SyllableCoordinator {
     }
 
     fun backspace(): Boolean {
-        if (rawDigits.isEmpty()) return false
-        rawDigits.deleteCharAt(rawDigits.length - 1)
-        trimInvalidLockedPrefix()
-        return true
+        if (rawDigits.isNotEmpty()) {
+            rawDigits.deleteCharAt(rawDigits.length - 1)
+            trimInvalidLockedPrefix()
+            return true
+        }
+        if (confirmedSegments.isNotEmpty()) {
+            val popped = confirmedSegments.removeAt(confirmedSegments.lastIndex)
+            rawDigits.clear()
+            rawDigits.append(popped.priorRawDigits)
+            locked.clear()
+            locked.addAll(popped.priorLocked)
+            trimInvalidLockedPrefix()
+            return true
+        }
+        return false
     }
 
     fun clear() {
         rawDigits.clear()
         locked.clear()
-        hasConfirmedNativePrefix = false
+        confirmedSegments.clear()
     }
 
     fun currentOptions(): List<String> {
-        if (hasConfirmedNativePrefix) return emptyList()
         val remaining = remainingDigitPrefix()
         if (remaining.isEmpty()) return emptyList()
         val seen = LinkedHashSet<String>()
@@ -124,27 +157,75 @@ internal class T9SyllableCoordinator {
     }
 
     /**
-     * Re-synchronizes local T9 digit/lock state after Rime handles candidate selection or commit.
-     * - Full commit (`!postSnapshot.isComposing`): clears all state cleanly.
-     * - Partial selection leaving remaining composition: derives trailing uncommitted digits from
-     *   `postSnapshot.preedit` (for confirmed Hanzi prefix + trailing digits/pinyin) or
-     *   `postSnapshot.rawInput` so the rail reflects only uncommitted syllables.
+     * Re-synchronizes local T9 digit/lock/confirmed-segment state after Rime handles candidate
+     * selection or commit:
+     * - Non-empty [committedText]: prepends any stacked confirmed prefix, clears confirmed segments,
+     *   and either clears completely (`!postSnapshot.isComposing`) or syncs the remaining tail
+     *   (immediate partial-commit mode).
+     * - In-composition confirmed Hanzi prefix (`committedText` empty and [postSnapshot.preedit]
+     *   contains non-ASCII): splits strictly from `postSnapshot.preedit` (never falling back to
+     *   `postSnapshot.rawInput`), pushes a [ConfirmedT9Segment], replaces `rawDigits`/`locked`
+     *   with the remaining tail, and requests a clean native replay (`needsReplay = true`) — or
+     *   commits the combined prefix immediately if no uncommitted tail remains.
      */
-    fun syncAfterSelection(committedText: String?, postSnapshot: RimeNativeSnapshot?) {
+    fun syncAfterSelection(committedText: String?, postSnapshot: RimeNativeSnapshot?): T9SelectionOutcome {
+        if (!committedText.isNullOrEmpty()) {
+            return syncAfterCommit(committedText, postSnapshot)
+        }
         if (postSnapshot == null || !postSnapshot.isComposing) {
             clear()
-            return
+            return T9SelectionOutcome(commitText = null, needsReplay = false)
         }
-        if (committedText.isNullOrEmpty() && hasNonAsciiConfirmedPrefix(postSnapshot.preedit)) {
-            hasConfirmedNativePrefix = true
-            return
+        if (hasNonAsciiConfirmedPrefix(postSnapshot.preedit)) {
+            return syncAfterInCompositionConfirm(postSnapshot.preedit)
         }
-        hasConfirmedNativePrefix = false
+        val trailingAscii = extractTrailingUncommittedInput(postSnapshot.preedit, postSnapshot.rawInput)
+        replaceDigitsFromTrailing(trailingAscii)
+        return T9SelectionOutcome(commitText = null, needsReplay = false)
+    }
+
+    private fun syncAfterCommit(committedText: String, postSnapshot: RimeNativeSnapshot?): T9SelectionOutcome {
+        val combinedCommit = confirmedPrefixText() + committedText
+        if (postSnapshot == null || !postSnapshot.isComposing) {
+            clear()
+            return T9SelectionOutcome(commitText = combinedCommit, needsReplay = false)
+        }
+        confirmedSegments.clear()
         val trailingAscii = extractTrailingUncommittedInput(postSnapshot.preedit, postSnapshot.rawInput)
         if (trailingAscii.isEmpty()) {
             clear()
-            return
+        } else {
+            replaceDigitsFromTrailing(trailingAscii)
         }
+        return T9SelectionOutcome(commitText = combinedCommit, needsReplay = false)
+    }
+
+    private fun syncAfterInCompositionConfirm(preedit: String): T9SelectionOutcome {
+        val (confirmedPart, trailingAscii) = splitConfirmedPreedit(preedit)
+        val priorDigits = rawDigits.toString()
+        val priorLocked = locked.toList()
+        if (confirmedPart.isNotEmpty()) {
+            confirmedSegments.add(
+                ConfirmedT9Segment(
+                    text = confirmedPart,
+                    priorRawDigits = priorDigits,
+                    priorLocked = priorLocked
+                )
+            )
+        }
+        if (trailingAscii.isEmpty()) {
+            val combined = consumeConfirmedPrefix()
+            return T9SelectionOutcome(commitText = combined, needsReplay = true)
+        }
+        replaceDigitsFromTrailing(trailingAscii)
+        if (rawDigits.isEmpty()) {
+            val combined = consumeConfirmedPrefix()
+            return T9SelectionOutcome(commitText = combined, needsReplay = true)
+        }
+        return T9SelectionOutcome(commitText = null, needsReplay = true)
+    }
+
+    private fun replaceDigitsFromTrailing(trailingAscii: String) {
         val (nextDigits, nextLocked) = parseTrailingSegments(trailingAscii)
         rawDigits.clear()
         rawDigits.append(nextDigits)
@@ -153,19 +234,35 @@ internal class T9SyllableCoordinator {
         trimInvalidLockedPrefix()
     }
 
+    private fun splitConfirmedPreedit(preedit: String): Pair<String, String> {
+        val trimmed = preedit.trim()
+        var splitIdx = trimmed.length
+        while (splitIdx > 0 && isTrailingUncommittedChar(trimmed[splitIdx - 1])) {
+            splitIdx--
+        }
+        val confirmedPart = trimmed.substring(0, splitIdx).trim()
+        val trailingAscii = trimmed.substring(splitIdx).trim().replace(' ', '\'').lowercase()
+        return confirmedPart to trailingAscii
+    }
+
     private fun hasNonAsciiConfirmedPrefix(preedit: String): Boolean = preedit.any { ch ->
         ch !in 'a'..'z' && ch !in 'A'..'Z' && ch !in '0'..'9' && ch != '\'' && ch != ' '
     }
 
+    private fun isTrailingUncommittedChar(ch: Char): Boolean =
+        ch in 'a'..'z' || ch in 'A'..'Z' || ch in '2'..'9' || ch == '\'' || ch == ' '
+
     private fun parseTrailingSegments(trailingAscii: String): Pair<String, List<String>> {
         val nextDigits = StringBuilder()
         val nextLocked = ArrayList<String>()
+        var acceptingLocks = true
         for (segment in trailingAscii.split('\'')) {
             if (segment.isEmpty()) continue
-            if (isValidLockedSyllable(segment)) {
+            if (acceptingLocks && isValidLockedSyllable(segment)) {
                 nextLocked.add(segment)
                 nextDigits.append(T9PinyinSyllableTable.toT9Digits(segment))
             } else {
+                acceptingLocks = false
                 appendDigitsFromSegment(segment, nextDigits)
             }
         }
@@ -239,13 +336,8 @@ internal class T9SyllableCoordinator {
         val trimmedPreedit = preedit.trim()
         if (trimmedPreedit.isNotEmpty()) {
             var idx = trimmedPreedit.length
-            while (idx > 0) {
-                val ch = trimmedPreedit[idx - 1]
-                if (ch in 'a'..'z' || ch in 'A'..'Z' || ch in '2'..'9' || ch == '\'' || ch == ' ') {
-                    idx--
-                } else {
-                    break
-                }
+            while (idx > 0 && isTrailingUncommittedChar(trimmedPreedit[idx - 1])) {
+                idx--
             }
             val tail = trimmedPreedit.substring(idx).trim().replace(' ', '\'').lowercase()
             if (tail.isNotEmpty()) return tail

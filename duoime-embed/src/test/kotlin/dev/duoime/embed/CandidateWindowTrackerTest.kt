@@ -395,4 +395,177 @@ class CandidateWindowTrackerTest {
         )
         highlightController.close()
     }
+
+    @Test
+    fun expandedCandidatesPrefetchAutoCollapseAndSurvivePartialSelection() = runTest {
+        val multiPagePartialEngine = object : InputEngine {
+            private var stage = 0 // 0 = initial multi-page, 1 = remaining tail multi-page, 2 = idle
+            private var currentPage = 0
+            private val stagePages: List<List<List<CandidateItem>>> = listOf(
+                List(6) { page ->
+                    List(8) { idx -> CandidateItem(text = "初${page}_$idx", indexOnPage = idx) }
+                },
+                List(5) { page ->
+                    List(8) { idx -> CandidateItem(text = "尾${page}_$idx", indexOnPage = idx) }
+                },
+                emptyList()
+            )
+            private val _state = MutableStateFlow(EngineSnapshot.EMPTY)
+            override val state: StateFlow<EngineSnapshot> = _state
+
+            private fun publish() {
+                val pages = stagePages[stage]
+                if (pages.isEmpty()) {
+                    _state.value = EngineSnapshot.EMPTY
+                    return
+                }
+                val safePage = currentPage.coerceIn(0, pages.lastIndex)
+                currentPage = safePage
+                _state.value = EngineSnapshot(
+                    mode = InputMode.PINYIN_T9,
+                    preedit = if (stage == 0) "6262" else "妈62",
+                    composingText = if (stage == 0) "6262" else "妈62",
+                    candidates = pages[safePage],
+                    highlightedIndex = 0,
+                    pageIndex = safePage,
+                    hasPrevPage = safePage > 0,
+                    hasNextPage = safePage < pages.lastIndex,
+                    isComposing = true
+                )
+            }
+
+            override fun onKey(event: EngineKeyEvent): KeyProcessResult {
+                if (event.keysym == KeyCodes.KEYSYM_BACKSPACE) {
+                    stage = 2
+                    publish()
+                    return KeyProcessResult.Consumed
+                }
+                stage = 0
+                currentPage = 0
+                publish()
+                return KeyProcessResult.Consumed
+            }
+
+            override fun selectCandidate(indexOnPage: Int): KeyProcessResult {
+                if (stage == 0) {
+                    stage = 1
+                    currentPage = 0
+                    publish()
+                    return KeyProcessResult.Consumed
+                }
+                if (stage == 1) {
+                    val chosen = stagePages[1].getOrNull(currentPage)?.getOrNull(indexOnPage)?.text ?: "尾"
+                    stage = 2
+                    currentPage = 0
+                    publish()
+                    return KeyProcessResult.CommitText("妈$chosen")
+                }
+                return KeyProcessResult.PassThrough
+            }
+
+            override fun page(forward: Boolean): Boolean {
+                val pages = stagePages[stage]
+                val next = if (forward) currentPage + 1 else currentPage - 1
+                if (next !in pages.indices) return false
+                currentPage = next
+                publish()
+                return true
+            }
+
+            override fun setOption(name: String, on: Boolean) = Unit
+
+            override fun selectSchema(id: String): Boolean = true
+
+            override fun reset() {
+                stage = 2
+                currentPage = 0
+                publish()
+            }
+        }
+
+        // Direct tracker prefetchAtLeast loads >= 32 items while restoring engine back to page 0
+        multiPagePartialEngine.onKey(EngineKeyEvent.fromChar('6'))
+        val tracker = CandidateWindowTracker()
+        tracker.syncWithSnapshot(multiPagePartialEngine.state.value)
+        assertEquals(8, tracker.items.size)
+        assertTrue(tracker.prefetchAtLeast(multiPagePartialEngine, minItems = 32, maxLoadSteps = 4))
+        assertEquals(32, tracker.items.size)
+        assertEquals(0, multiPagePartialEngine.state.value.pageIndex)
+        assertFalse(
+            "Already >= 32 items should not fetch extra pages",
+            tracker.prefetchAtLeast(multiPagePartialEngine, 32, 4)
+        )
+        multiPagePartialEngine.reset()
+
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val sink = RecordingSink()
+        val controller = KeyboardController(
+            scope = this,
+            config = KeyboardControllerConfig(engineDispatcher = dispatcher, sinkDispatcher = dispatcher),
+            engineFactory = { multiPagePartialEngine }
+        )
+        controller.attachSink(sink)
+        advanceUntilIdle()
+
+        // Toggling expand while idle stays clamped to false
+        controller.toggleCandidateExpand()
+        advanceUntilIdle()
+        assertFalse(controller.uiState.value.derived.candidatesExpanded)
+
+        // Compose -> expand -> prefetches >= 32 items while keeping engine at page 0
+        controller.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar('6')))
+        advanceUntilIdle()
+        assertEquals(8, controller.uiState.value.windowCandidates.size)
+        controller.dispatchKeyAction(KeyAction.ToggleCandidateExpand)
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.derived.candidatesExpanded)
+        assertTrue(controller.uiState.value.windowCandidates.size >= 32)
+        assertEquals(0, controller.uiState.value.snapshot.pageIndex)
+
+        // Partial selection keeps expanded panel open AND auto-prefetches remaining tail pages!
+        controller.selectWindowCandidate(1)
+        advanceUntilIdle()
+        assertTrue(
+            "Partial selection must keep expanded candidate panel open",
+            controller.uiState.value.derived.candidatesExpanded
+        )
+        assertEquals("妈62", controller.uiState.value.snapshot.preedit)
+        assertTrue(
+            "Remaining tail must auto-prefetch >= 32 items, got ${controller.uiState.value.windowCandidates.size}",
+            controller.uiState.value.windowCandidates.size >= 32
+        )
+        assertEquals("尾0_0", controller.uiState.value.windowCandidates.first().text)
+
+        // Final candidate selection commits and auto-collapses expanded panel
+        sink.events.clear()
+        controller.selectWindowCandidate(10)
+        advanceUntilIdle()
+        assertFalse(controller.uiState.value.derived.candidatesExpanded)
+        assertEquals(listOf("commit:妈尾1_2", "compose:<clear>"), sink.events)
+
+        // Collapse action collapses cleanly; ClearPreedit and Backspace-to-empty auto-collapse
+        controller.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar('6')))
+        controller.toggleCandidateExpand()
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.derived.candidatesExpanded)
+        controller.collapseCandidates()
+        advanceUntilIdle()
+        assertFalse(controller.uiState.value.derived.candidatesExpanded)
+
+        controller.toggleCandidateExpand()
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.derived.candidatesExpanded)
+        controller.dispatchKeyAction(KeyAction.ClearPreedit)
+        advanceUntilIdle()
+        assertFalse(controller.uiState.value.derived.candidatesExpanded)
+
+        controller.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar('6')))
+        controller.toggleCandidateExpand()
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.derived.candidatesExpanded)
+        controller.dispatchKeyAction(KeyAction.Backspace)
+        advanceUntilIdle()
+        assertFalse(controller.uiState.value.derived.candidatesExpanded)
+        controller.close()
+    }
 }

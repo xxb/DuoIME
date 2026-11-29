@@ -42,6 +42,7 @@ import dev.duoime.ui.i18n.rememberKeyGridLabels
 import dev.duoime.ui.theme.DuoColorTokens
 import dev.duoime.ui.theme.LocalDuoColors
 import dev.duoime.ui.theme.LocalDuoDimensions
+import dev.duoime.ui.theme.disabledTextColor
 
 private class GridRenderState(val holdController: KeyHoldController) {
     var hitMap: KeyGridHitMap = KeyGridHitMap.EMPTY
@@ -427,11 +428,11 @@ private fun updateRenderCache(
     val rowCount = layout.rows.size.coerceAtLeast(1)
     val approxRowHeightDp = (size.height.toFloat() / rowCount) / metrics.density
     val basePrimaryFontSp = (approxRowHeightDp * 0.32f).coerceIn(14f, 26f)
-    val secondaryFontSp = (approxRowHeightDp * 0.16f).coerceIn(8f, 11f).sp
+    val secondaryFontSp = (approxRowHeightDp * 0.19f).coerceIn(9.5f, 13f).sp
     val popupFontSp = (approxRowHeightDp * 0.40f).coerceIn(15f, 24f).sp
     val horizontalPadPx = (4f * metrics.density).coerceAtLeast(4f)
 
-    val secondaryStyle = TextStyle(fontSize = secondaryFontSp, fontWeight = FontWeight.Normal)
+    val secondaryStyle = TextStyle(fontSize = secondaryFontSp, fontWeight = FontWeight.Medium)
     val popupStyle = TextStyle(fontSize = popupFontSp, fontWeight = FontWeight.Bold)
 
     state.cachedPrimaryLayouts = hitMap.keys.mapIndexed { idx, key ->
@@ -600,14 +601,14 @@ private fun keyFillColor(key: KeySpec, pressed: Boolean, colors: DuoColorTokens)
 }
 
 private fun keyTextColor(key: KeySpec, colors: DuoColorTokens): Color = when {
-    !key.enabled -> colors.keySecondaryText
+    !key.enabled -> colors.disabledTextColor()
     key.highlighted -> colors.chipSelectedText
     key.zone == FeedbackZone.ENTER -> colors.accentKeyText
     else -> colors.keyText
 }
 
 private fun keySecondaryTextColor(key: KeySpec, colors: DuoColorTokens): Color = when {
-    !key.enabled -> colors.keySecondaryText
+    !key.enabled -> colors.disabledTextColor()
     key.highlighted -> colors.chipSelectedText.copy(alpha = 0.85f)
     else -> colors.keySecondaryText
 }

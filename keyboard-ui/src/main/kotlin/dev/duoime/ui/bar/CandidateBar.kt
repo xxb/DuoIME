@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +30,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,13 +43,18 @@ import androidx.compose.ui.unit.sp
 import dev.duoime.core.model.CandidatePaging
 import dev.duoime.core.model.EngineSnapshot
 import dev.duoime.core.model.FeedbackKey
+import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.WindowCandidateItem
+import dev.duoime.ui.R
+import dev.duoime.ui.icon.ChevronDownIcon
+import dev.duoime.ui.icon.ChevronUpIcon
 import dev.duoime.ui.theme.DuoColorTokens
 import dev.duoime.ui.theme.DuoThemePreset
 import dev.duoime.ui.theme.LocalDuoColors
 import dev.duoime.ui.theme.LocalDuoDimensions
 import dev.duoime.ui.theme.LocalDuoThemePreset
+import dev.duoime.ui.theme.disabledTextColor
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
@@ -54,23 +65,27 @@ internal object CandidateBarLayout {
     const val OUTER_HORIZONTAL_PADDING_DP: Float = 4f
     const val OUTER_VERTICAL_PADDING_DP: Float = 2f
     const val ROW_SPACING_DP: Float = 4f
-    const val PREEDIT_MAX_WIDTH_DP: Float = 64f
+    const val PREEDIT_MAX_WIDTH_DP: Float = 76f
     const val LAZY_CONTENT_HORIZONTAL_PADDING_DP: Float = 2f
     const val CANDIDATE_MIN_WIDTH_DP: Float = 48f
     const val CANDIDATE_SPACING_DP: Float = 6f
     const val SMALL_BUTTON_MIN_WIDTH_DP: Float = 38f
+    const val EXPAND_BUTTON_MIN_WIDTH_DP: Float = 38f
     const val AUTO_LOAD_THRESHOLD_ITEMS: Int = 3
 
     fun maxVisibleMinWidthCandidates(
         barWidthDp: Float,
         hasPreedit: Boolean = true,
-        hasPagingButtons: Boolean = true
+        hasPagingButtons: Boolean = true,
+        hasExpandButton: Boolean = true
     ): Int {
-        val buttonCount = if (hasPagingButtons) 2 else 0
-        val itemCount = (if (hasPreedit) 1 else 0) + 1 + buttonCount
+        val pagingButtons = if (hasPagingButtons) 2 else 0
+        val expandButtons = if (hasExpandButton) 1 else 0
+        val itemCount = (if (hasPreedit) 1 else 0) + 1 + pagingButtons + expandButtons
         val fixedWidth = OUTER_HORIZONTAL_PADDING_DP * 2f +
             (if (hasPreedit) PREEDIT_MAX_WIDTH_DP else 0f) +
-            buttonCount * SMALL_BUTTON_MIN_WIDTH_DP +
+            pagingButtons * SMALL_BUTTON_MIN_WIDTH_DP +
+            expandButtons * EXPAND_BUTTON_MIN_WIDTH_DP +
             (itemCount - 1) * ROW_SPACING_DP +
             LAZY_CONTENT_HORIZONTAL_PADDING_DP * 2f
         val available = barWidthDp - fixedWidth
@@ -92,11 +107,7 @@ internal fun resolveScrollTargetIndex(items: List<WindowCandidateItem>, pageInde
 }
 
 /**
- * Immutable render state for [CandidateBar].
- *
- * When [langChipState] is non-null (`LangKeyPlacement.TOOLBAR` while composing), [CandidateBar]
- * keeps the stationary `88.dp` [UnifiedLangModeChip] mounted at the left edge so language/scheme
- * switching stays reachable mid-composition without duplicating bottom-row grid keys.
+ * Immutable render state for the distraction-free [CandidateBar].
  */
 @Immutable
 data class CandidateBarState(
@@ -104,22 +115,16 @@ data class CandidateBarState(
     val windowCandidates: List<WindowCandidateItem> = emptyList(),
     val hasMoreWindowCandidates: Boolean = false,
     val pagingMode: CandidatePaging = CandidatePaging.SCROLL,
-    val langChipState: DuoToolbarState? = null
+    val candidatesExpanded: Boolean = false
 )
 
 /**
  * Pure-JVM action metadata for [CandidateBar] verified by zero-duplication invariant tests.
+ * The distraction-free candidate strip exposes no navigation/mode switches.
  */
 object CandidateBarMeta {
-    fun visibleActions(state: CandidateBarState): List<KeyAction> {
-        val chip = state.langChipState ?: return emptyList()
-        if (!chip.canToggleLanguage) return emptyList()
-        return listOf(
-            KeyAction.ToggleLanguage,
-            KeyAction.SelectChineseScheme(nextQuickChineseScheme(chip.activeChineseScheme)),
-            KeyAction.SwitchVariant
-        )
-    }
+    @Suppress("UnusedParameter")
+    fun visibleActions(state: CandidateBarState): List<KeyAction> = emptyList()
 }
 
 /**
@@ -136,17 +141,17 @@ data class CandidateBarCallbacks(
 )
 
 /**
- * Streamlined single-row candidate strip (pure Compose Foundation, zero Material 3):
+ * Distraction-free candidate strip (pure Compose Foundation, zero Material 3):
  * - Swaps cleanly in-place with [DuoToolbar] so `KeyGrid` never shifts vertically mid-word.
- * - Supports [CandidatePaging.SCROLL] (default smooth horizontal scrolling with automatic multi-page
- *   window loading) and [CandidatePaging.PAGED] (`‹` / `›` buttons for E-Ink / discrete paging).
- * - Contains zero duplicate navigation/variant buttons.
+ * - Collapsed: preedit + single-row candidates (`SCROLL` or `PAGED`) + right-side expand button.
+ * - Expanded: full-width preedit + right-side collapse button (hiding redundant single-row chips).
  */
 @Composable
 fun CandidateBar(state: CandidateBarState, callbacks: CandidateBarCallbacks, modifier: Modifier = Modifier) {
     val colors = LocalDuoColors.current
     val dimensions = LocalDuoDimensions.current
     val snapshot = state.snapshot
+    val hasCandidates = state.windowCandidates.isNotEmpty() || snapshot.candidates.isNotEmpty()
 
     Row(
         modifier = modifier
@@ -160,13 +165,30 @@ fun CandidateBar(state: CandidateBarState, callbacks: CandidateBarCallbacks, mod
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(CandidateBarLayout.ROW_SPACING_DP.dp)
     ) {
-        state.langChipState?.let { chipState ->
-            UnifiedLangModeChip(
-                state = chipState,
+        if (state.candidatesExpanded) {
+            if (snapshot.preedit.isNotEmpty()) {
+                BasicText(
+                    text = snapshot.preedit,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(
+                        color = colors.preeditText,
+                        fontSize = dimensions.preeditFontSp.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 6.dp)
+                )
+            } else {
+                Spacer(modifier = Modifier.weight(1f))
+            }
+            CandidateExpandButton(
+                expanded = true,
                 colors = colors,
-                onAction = callbacks.onAction,
-                onKeyPressDown = callbacks.onKeyPressDown
+                callbacks = callbacks
             )
+            return@Row
         }
 
         if (snapshot.preedit.isNotEmpty()) {
@@ -219,6 +241,52 @@ fun CandidateBar(state: CandidateBarState, callbacks: CandidateBarCallbacks, mod
                     onClick = { callbacks.onPage(true) }
                 )
             }
+        }
+
+        if (hasCandidates) {
+            CandidateExpandButton(
+                expanded = false,
+                colors = colors,
+                callbacks = callbacks
+            )
+        }
+    }
+}
+
+@Composable
+private fun CandidateExpandButton(expanded: Boolean, colors: DuoColorTokens, callbacks: CandidateBarCallbacks) {
+    val description = stringResource(
+        if (expanded) R.string.duo_candidate_collapse else R.string.duo_candidate_expand
+    )
+    val action = if (expanded) KeyAction.CollapseCandidates else KeyAction.ToggleCandidateExpand
+    val indication = if (LocalDuoThemePreset.current == DuoThemePreset.EINK) null else LocalIndication.current
+    val bg = if (expanded) colors.chipSelectedBackground else colors.chipBackground
+    val fg = if (expanded) colors.chipSelectedText else colors.chipText
+    Box(
+        modifier = Modifier
+            .defaultMinSize(minWidth = CandidateBarLayout.EXPAND_BUTTON_MIN_WIDTH_DP.dp)
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(8.dp))
+            .background(bg)
+            .semantics {
+                role = Role.Button
+                contentDescription = description
+            }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = indication,
+                onClick = {
+                    callbacks.onKeyPressDown(FeedbackKey(action, description, FeedbackZone.TOOLBAR))
+                    callbacks.onAction(action)
+                }
+            )
+            .padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        if (expanded) {
+            ChevronUpIcon(tint = fg)
+        } else {
+            ChevronDownIcon(tint = fg)
         }
     }
 }
@@ -398,7 +466,7 @@ private fun SmallBarButton(
             text = label,
             maxLines = 1,
             style = TextStyle(
-                color = if (enabled) colors.chipText else colors.keySecondaryText,
+                color = if (enabled) colors.chipText else colors.disabledTextColor(),
                 fontSize = fontSizeSp.sp,
                 fontWeight = FontWeight.Medium
             )

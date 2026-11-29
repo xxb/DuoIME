@@ -416,4 +416,96 @@ class KeyboardNavStateTest {
         assertEquals(2, state.unpinnedCount)
         assertFalse(ClipboardState().isPaused)
     }
+
+    @Test
+    fun candidateExpandTogglesInPrimaryOnlyAndResetsAcrossNavigationAndFreshEditor() {
+        val prefs = KeyboardPrefs(language = Language.CHINESE, chineseScheme = ChineseScheme.PINYIN_T9)
+        val text = InputConstraints(kind = FieldKind.TEXT)
+
+        val expanded = KeyboardNavReducer.toggleCandidateExpand(prefs, SessionState(), text)
+        assertTrue(expanded.session.candidatesExpanded)
+        assertTrue(deriveKeyboardState(expanded.prefs, expanded.session, text).candidatesExpanded)
+
+        val collapsedViaToggle = KeyboardNavReducer.toggleCandidateExpand(expanded.prefs, expanded.session, text)
+        assertFalse(collapsedViaToggle.session.candidatesExpanded)
+
+        // Collapse is idempotent
+        val collapsed = KeyboardNavReducer.collapseCandidates(expanded.prefs, expanded.session)
+        assertFalse(collapsed.session.candidatesExpanded)
+        assertEquals(
+            collapsed.session,
+            KeyboardNavReducer.collapseCandidates(collapsed.prefs, collapsed.session).session
+        )
+
+        // Guarded off when non-PRIMARY panel or drawer is open
+        val symExpand = KeyboardNavReducer.toggleCandidateExpand(
+            prefs,
+            SessionState(panel = KeyboardPanel.SYMBOL),
+            text
+        )
+        assertFalse(symExpand.session.candidatesExpanded)
+        val drawerExpand = KeyboardNavReducer.toggleCandidateExpand(
+            prefs,
+            SessionState(drawerOpen = true),
+            text
+        )
+        assertFalse(drawerExpand.session.candidatesExpanded)
+        assertFalse(
+            deriveKeyboardState(
+                prefs,
+                SessionState(candidatesExpanded = true, drawerOpen = true),
+                text
+            ).candidatesExpanded
+        )
+        assertFalse(
+            deriveKeyboardState(
+                prefs,
+                SessionState(candidatesExpanded = true, panel = KeyboardPanel.SYMBOL),
+                text
+            ).candidatesExpanded
+        )
+
+        // Navigation transitions reset candidatesExpanded cleanly
+        assertFalse(
+            KeyboardNavReducer.setLanguage(prefs, expanded.session, text, Language.ENGLISH).session.candidatesExpanded
+        )
+        assertFalse(
+            KeyboardNavReducer.selectChineseScheme(prefs, expanded.session, text, ChineseScheme.PINYIN_26)
+                .session.candidatesExpanded
+        )
+        val noCn = InputConstraints(kind = FieldKind.PASSWORD, allowChinese = false)
+        assertFalse(
+            KeyboardNavReducer.selectChineseScheme(prefs, expanded.session, noCn, ChineseScheme.PINYIN_26)
+                .session.candidatesExpanded
+        )
+        assertFalse(
+            KeyboardNavReducer.openPanel(prefs, expanded.session, text, KeyboardPanel.SYMBOL).session.candidatesExpanded
+        )
+        assertFalse(
+            KeyboardNavReducer.openPanel(
+                prefs,
+                expanded.session,
+                text,
+                KeyboardPanel.PRIMARY
+            ).session.candidatesExpanded
+        )
+        assertFalse(KeyboardNavReducer.closePanel(prefs, expanded.session, text).session.candidatesExpanded)
+        assertFalse(KeyboardNavReducer.toggleDrawer(prefs, expanded.session).session.candidatesExpanded)
+
+        // Fresh enterEditor clears candidatesExpanded; restarting preserves on PRIMARY & clamps on forced NUMBER
+        assertFalse(
+            KeyboardNavReducer.enterEditor(prefs, expanded.session, text, null, restarting = false)
+                .session.candidatesExpanded
+        )
+        assertTrue(
+            KeyboardNavReducer.enterEditor(prefs, expanded.session, text, null, restarting = true)
+                .session.candidatesExpanded
+        )
+        val forcedNum =
+            InputConstraints(kind = FieldKind.NUMBER, allowChinese = false, forcedPanel = KeyboardPanel.NUMBER)
+        assertFalse(
+            KeyboardNavReducer.enterEditor(prefs, expanded.session, forcedNum, null, restarting = true)
+                .session.candidatesExpanded
+        )
+    }
 }

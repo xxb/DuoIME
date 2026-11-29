@@ -146,7 +146,8 @@ data class SessionState(
     val symbolTab: SymbolTabId = SymbolTabId.COMMON,
     val shiftState: ShiftState = ShiftState.OFF,
     val languageOverride: Language? = null,
-    val drawerOpen: Boolean = false
+    val drawerOpen: Boolean = false,
+    val candidatesExpanded: Boolean = false
 )
 
 /**
@@ -187,7 +188,8 @@ data class DerivedKeyboardState(
     val fieldKind: FieldKind,
     val effectiveIncognito: Boolean = false,
     val canToggleIncognito: Boolean = true,
-    val reverseFlickDirection: Boolean = false
+    val reverseFlickDirection: Boolean = false,
+    val candidatesExpanded: Boolean = false
 )
 
 /**
@@ -247,7 +249,8 @@ fun deriveKeyboardState(
         fieldKind = constraints.kind,
         effectiveIncognito = prefs.incognito || constraints.noLearning,
         canToggleIncognito = !constraints.noLearning,
-        reverseFlickDirection = prefs.reverseFlickDirection
+        reverseFlickDirection = prefs.reverseFlickDirection,
+        candidatesExpanded = session.candidatesExpanded && panel == KeyboardPanel.PRIMARY && !session.drawerOpen
     )
 }
 
@@ -312,7 +315,8 @@ object KeyboardNavReducer {
             panelLocked = false,
             drawerOpen = false,
             shiftState = ShiftState.OFF,
-            languageOverride = language
+            languageOverride = language,
+            candidatesExpanded = false
         )
         return KeyboardNavUpdate(nextPrefs, nextSession)
     }
@@ -335,10 +339,11 @@ object KeyboardNavReducer {
                 panelLocked = false,
                 drawerOpen = false,
                 shiftState = ShiftState.OFF,
-                languageOverride = Language.CHINESE
+                languageOverride = Language.CHINESE,
+                candidatesExpanded = false
             )
         } else {
-            session.copy(drawerOpen = false)
+            session.copy(drawerOpen = false, candidatesExpanded = false)
         }
         return KeyboardNavUpdate(nextPrefs, nextSession)
     }
@@ -368,7 +373,8 @@ object KeyboardNavReducer {
                 session = session.copy(
                     panel = basePanel,
                     panelLocked = false,
-                    drawerOpen = false
+                    drawerOpen = false,
+                    candidatesExpanded = false
                 )
             )
         }
@@ -383,7 +389,8 @@ object KeyboardNavReducer {
                 panel = targetPanel,
                 panelLocked = targetPanel == KeyboardPanel.NUMBER,
                 symbolTab = nextTab,
-                drawerOpen = false
+                drawerOpen = false,
+                candidatesExpanded = false
             )
         )
     }
@@ -395,7 +402,8 @@ object KeyboardNavReducer {
             session = session.copy(
                 panel = basePanel,
                 panelLocked = false,
-                drawerOpen = false
+                drawerOpen = false,
+                candidatesExpanded = false
             )
         )
     }
@@ -411,8 +419,35 @@ object KeyboardNavReducer {
     fun selectSymbolTab(prefs: KeyboardPrefs, session: SessionState, tab: SymbolTabId): KeyboardNavUpdate =
         KeyboardNavUpdate(prefs, session.copy(symbolTab = tab))
 
-    fun toggleDrawer(prefs: KeyboardPrefs, session: SessionState): KeyboardNavUpdate =
-        KeyboardNavUpdate(prefs, session.copy(drawerOpen = !session.drawerOpen))
+    fun toggleDrawer(prefs: KeyboardPrefs, session: SessionState): KeyboardNavUpdate {
+        val nextDrawerOpen = !session.drawerOpen
+        return KeyboardNavUpdate(
+            prefs,
+            session.copy(
+                drawerOpen = nextDrawerOpen,
+                candidatesExpanded = if (nextDrawerOpen) false else session.candidatesExpanded
+            )
+        )
+    }
+
+    fun toggleCandidateExpand(
+        prefs: KeyboardPrefs,
+        session: SessionState,
+        constraints: InputConstraints
+    ): KeyboardNavUpdate {
+        val derived = deriveKeyboardState(prefs, session, constraints)
+        if (derived.panel != KeyboardPanel.PRIMARY || session.drawerOpen) {
+            return KeyboardNavUpdate(prefs, session.copy(candidatesExpanded = false))
+        }
+        return KeyboardNavUpdate(prefs, session.copy(candidatesExpanded = !session.candidatesExpanded))
+    }
+
+    fun collapseCandidates(prefs: KeyboardPrefs, session: SessionState): KeyboardNavUpdate =
+        if (session.candidatesExpanded) {
+            KeyboardNavUpdate(prefs, session.copy(candidatesExpanded = false))
+        } else {
+            KeyboardNavUpdate(prefs, session)
+        }
 
     fun toggleIncognito(prefs: KeyboardPrefs, session: SessionState, constraints: InputConstraints): KeyboardNavUpdate =
         setIncognito(prefs, session, constraints, enabled = !prefs.incognito)
@@ -453,7 +488,8 @@ object KeyboardNavReducer {
             val clampedSession = session.copy(
                 panel = clampedPanel,
                 panelLocked = if (clampedPanel == KeyboardPanel.PRIMARY) false else session.panelLocked,
-                languageOverride = if (!constraints.allowChinese) Language.ENGLISH else session.languageOverride
+                languageOverride = if (!constraints.allowChinese) Language.ENGLISH else session.languageOverride,
+                candidatesExpanded = session.candidatesExpanded && clampedPanel == KeyboardPanel.PRIMARY && !session.drawerOpen
             )
             return KeyboardNavUpdate(prefs, clampedSession)
         }
@@ -470,7 +506,8 @@ object KeyboardNavReducer {
                 symbolTab = constraints.defaultSymbolTab,
                 shiftState = ShiftState.OFF,
                 languageOverride = languageOverride,
-                drawerOpen = false
+                drawerOpen = false,
+                candidatesExpanded = false
             )
         )
     }

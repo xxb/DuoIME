@@ -110,6 +110,24 @@ internal class CandidateWindowTracker(
         return added || highlightChanged
     }
 
+    fun prefetchAtLeast(engine: InputEngine, minItems: Int = 32, maxLoadSteps: Int = 4): Boolean {
+        if (minItems <= 0 || maxLoadSteps <= 0) return false
+        var changed = false
+        var steps = 0
+        while (items.size < minItems && hasMore && steps < maxLoadSteps) {
+            val prevSize = items.size
+            val prevHasMore = hasMore
+            if (!loadMore(engine)) {
+                if (hasMore != prevHasMore) changed = true
+                break
+            }
+            changed = true
+            steps++
+            if (items.size <= prevSize) break
+        }
+        return changed
+    }
+
     fun selectWindowCandidate(engine: InputEngine, globalIndex: Int): KeyProcessResult {
         val target = items.getOrNull(globalIndex) ?: return KeyProcessResult.PassThrough
         if (!stepEngineToPage(engine, target.pageIndex)) {
