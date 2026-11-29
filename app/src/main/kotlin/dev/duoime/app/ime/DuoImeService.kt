@@ -72,6 +72,8 @@ import dev.duoime.app.dualscreen.PlacementEvaluationSnapshot
 import dev.duoime.app.dualscreen.SystemImePinDetector
 import dev.duoime.app.settings.DuoImePreferences
 import dev.duoime.app.settings.DuoImeSettings
+import dev.duoime.app.settings.HandwritingRuntimeBridge
+import dev.duoime.app.settings.HandwritingWorkspaceCoordinator
 import dev.duoime.app.settings.LiveSettingsPlacementAction
 import dev.duoime.app.settings.ProvideLocalizedContext
 import dev.duoime.app.settings.RimeWorkspaceCoordinator
@@ -201,7 +203,9 @@ class DuoImeService : InputMethodService() {
                 initialHeightFraction = initialSettings.heightFraction,
                 initialOverlayMode = false,
                 modeSchemaIds = resolveModeSchemaIds(initialSettings),
-                initialPrefs = initialSettings.toKeyboardPrefs()
+                initialPrefs = initialSettings.toKeyboardPrefs(),
+                handwritingRecognizerFactory = { HandwritingRuntimeBridge.createRecognizer(applicationContext) },
+                handwritingS2tTransform = HandwritingRuntimeBridge.s2tTransform
             ),
             engineFactory = initialEnginePlan.primaryFactory,
             hostCallbacks = KeyboardHostCallbacks(
@@ -226,6 +230,7 @@ class DuoImeService : InputMethodService() {
             fallbackEngineFactory = initialEnginePlan.fallbackFactory
         )
         RimeWorkspaceCoordinator.attachController(controller)
+        HandwritingWorkspaceCoordinator.attachController(controller)
         startStateCollectors()
 
         displayManager = (getSystemService(DISPLAY_SERVICE) as? DisplayManager)?.also { dm ->
@@ -498,6 +503,7 @@ class DuoImeService : InputMethodService() {
         runCatching { prefsObserverHandle?.close() }
         prefsObserverHandle = null
         RimeWorkspaceCoordinator.detachController(controller)
+        HandwritingWorkspaceCoordinator.detachController(controller)
         controller.close()
         serviceScope.coroutineContext[Job]?.invokeOnCompletion {
             engineExecutor.shutdown()
@@ -541,7 +547,8 @@ class DuoImeService : InputMethodService() {
         },
         onSwitchIme = { showImePicker() },
         onDismiss = { handleDismissRequested() },
-        canUseClipboard = true
+        canUseClipboard = true,
+        onOpenSettings = ::openSettingsActivity
     )
 
     private fun stopClipboardMonitoring() {

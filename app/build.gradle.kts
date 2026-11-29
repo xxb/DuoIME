@@ -150,6 +150,9 @@ android {
         versionCode = resolvedAppVersion.versionCode
         versionName = resolvedAppVersion.versionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
     }
 
     signingConfigs {
@@ -218,7 +221,9 @@ composeCompiler {
 
 dependencies {
     implementation(project(":duoime-embed"))
+    implementation(project(":engine-lite"))
     implementation(project(":engine-rime"))
+    implementation(project(":engine-handwriting"))
     implementation(project(":keyboard-ui"))
 
     implementation(libs.androidx.core.ktx)

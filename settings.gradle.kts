@@ -28,6 +28,7 @@ rootProject.name = "DuoIME"
 include(":core")
 include(":engine-lite")
 include(":engine-rime")
+include(":engine-handwriting")
 include(":keyboard-ui")
 include(":duoime-embed")
 include(":app")

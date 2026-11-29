@@ -10,6 +10,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.duoime.core.handwriting.HandwritingStatus
 import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
@@ -123,19 +125,21 @@ internal fun resolveSketchPanelLayoutMetrics(
 @Immutable
 data class DuoSketchPanelState(
     val mode: SketchMode = SketchMode.HANDWRITING,
-    val expanded: Boolean = false
+    val expanded: Boolean = false,
+    val handwritingStatus: HandwritingStatus = HandwritingStatus.READY
 )
 
 /**
- * Capability-gated whiteboard import/export callbacks (all `null` in M3-1 so zero dead or
- * no-op buttons appear before M3-3 lands).
+ * Capability-gated sketch callbacks (host settings CTA for missing handwriting model plus
+ * whiteboard import/export hooks landed in M3-3).
  */
 @Immutable
 data class DuoSketchCallbacks(
     val onRequestExport: ((SketchExportTarget) -> Unit)? = null,
     val onPasteBackground: (() -> Unit)? = null,
     val onPickBackground: (() -> Unit)? = null,
-    val canCommitImage: Boolean = false
+    val canCommitImage: Boolean = false,
+    val onOpenHandwritingSettings: (() -> Unit)? = null
 ) {
     val canExport: Boolean get() = onRequestExport != null
     val canPasteBackground: Boolean get() = onPasteBackground != null
@@ -245,13 +249,14 @@ fun DuoSketchPanel(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                if (state.mode == SketchMode.HANDWRITING && !boardState.hasContent) {
-                    SketchSubtleHint(
-                        text = stringResource(R.string.duo_sketch_handwriting_hint),
+                if (state.mode == SketchMode.HANDWRITING) {
+                    HandwritingCanvasOverlay(
+                        handwritingStatus = state.handwritingStatus,
+                        hasContent = boardState.hasContent,
+                        callbacks = callbacks,
                         colors = colors,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                        onAction = onAction,
+                        onKeyPressDown = onKeyPressDown
                     )
                 }
 
@@ -589,7 +594,8 @@ private fun HandwritingBottomBar(
     val backspaceDesc = stringResource(R.string.duo_candidate_backspace)
     val spaceLabel = stringResource(R.string.duo_symbol_space)
     val enterLabel = stringResource(R.string.duo_key_newline)
-    val canUndo = boardState.canUndo || boardState.strokes.isNotEmpty()
+    val canUndo = boardState.hasHandwritingStrokes || boardState.canUndo
+    val canClear = boardState.hasHandwritingStrokes || boardState.activeStroke != null
     val bottomFontSp = minOf(dimensions.barButtonFontSp, metrics.bottomBarHeightDp * 0.45f).coerceAtLeast(9f)
 
     Row(
@@ -621,12 +627,14 @@ private fun HandwritingBottomBar(
             modifier = Modifier.weight(0.85f),
             onClick = {
                 onKeyPressDown(FeedbackKey(KeyAction.Custom("sketch_undo"), undoDesc, FeedbackZone.ACTION))
-                boardState.undo()
+                if (!boardState.undoLastHandwritingStroke()) {
+                    boardState.undo()
+                }
             }
         )
         SketchBottomActionKey(
             label = "🗑",
-            enabled = boardState.hasContent,
+            enabled = canClear,
             highlighted = false,
             colors = colors,
             fontSizeSp = bottomFontSp,
@@ -634,7 +642,7 @@ private fun HandwritingBottomBar(
             modifier = Modifier.weight(0.85f),
             onClick = {
                 onKeyPressDown(FeedbackKey(KeyAction.Custom("sketch_clear"), clearDesc, FeedbackZone.ACTION))
-                boardState.clearBoard()
+                boardState.clearHandwritingStrokesInteractive()
             }
         )
         SketchBottomActionKey(
@@ -647,11 +655,7 @@ private fun HandwritingBottomBar(
             modifier = Modifier.weight(0.95f),
             onClick = {
                 onKeyPressDown(FeedbackKey(KeyAction.Backspace, "⌫", FeedbackZone.BACKSPACE))
-                if (boardState.strokes.isNotEmpty()) {
-                    boardState.undo()
-                } else {
-                    onAction(KeyAction.Backspace)
-                }
+                onAction(KeyAction.Backspace)
             }
         )
         SketchBottomActionKey(
@@ -899,6 +903,168 @@ private fun SketchBottomActionKey(
                 color = fg,
                 fontSize = fontSizeSp.sp,
                 fontWeight = if (highlighted && enabled) FontWeight.SemiBold else FontWeight.Medium
+            )
+        )
+    }
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun BoxScope.HandwritingCanvasOverlay(
+    handwritingStatus: HandwritingStatus,
+    hasContent: Boolean,
+    callbacks: DuoSketchCallbacks,
+    colors: DuoColorTokens,
+    onAction: (KeyAction) -> Unit,
+    onKeyPressDown: (FeedbackKey) -> Unit
+) {
+    when (handwritingStatus) {
+        HandwritingStatus.MODEL_NOT_INSTALLED -> HandwritingModelStatusBanner(
+            message = stringResource(R.string.duo_sketch_hw_model_missing),
+            isError = false,
+            callbacks = callbacks,
+            colors = colors,
+            onAction = onAction,
+            onKeyPressDown = onKeyPressDown,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 6.dp, start = 10.dp, end = 10.dp)
+        )
+        HandwritingStatus.ERROR -> HandwritingModelStatusBanner(
+            message = stringResource(R.string.duo_sketch_hw_error),
+            isError = true,
+            callbacks = callbacks,
+            colors = colors,
+            onAction = onAction,
+            onKeyPressDown = onKeyPressDown,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 6.dp, start = 10.dp, end = 10.dp)
+        )
+        HandwritingStatus.INITIALIZING -> if (!hasContent) {
+            SketchSubtleHint(
+                text = stringResource(R.string.duo_sketch_hw_initializing),
+                colors = colors,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            )
+        }
+        HandwritingStatus.READY -> if (!hasContent) {
+            SketchSubtleHint(
+                text = stringResource(R.string.duo_sketch_handwriting_hint),
+                colors = colors,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            )
+        }
+    }
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun HandwritingModelStatusBanner(
+    message: String,
+    isError: Boolean,
+    callbacks: DuoSketchCallbacks,
+    colors: DuoColorTokens,
+    onAction: (KeyAction) -> Unit,
+    onKeyPressDown: (FeedbackKey) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(8.dp)
+    val bg = if (isError) colors.warningBackground else colors.barBackground
+    val fg = if (isError) colors.warningText else colors.chipText
+    val fontSp = (LocalDuoDimensions.current.toolbarFontSp - 1f).coerceAtLeast(10f)
+    val settingsLabel = stringResource(R.string.duo_sketch_hw_open_settings)
+    val whiteboardLabel = stringResource(R.string.duo_sketch_mode_whiteboard)
+
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(bg)
+            .border(width = 1.dp, color = colors.keyBorder, shape = shape)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        BasicText(
+            text = message,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            style = TextStyle(
+                color = fg,
+                fontSize = fontSp.sp,
+                fontWeight = FontWeight.Medium
+            )
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            callbacks.onOpenHandwritingSettings?.let { onOpenSettings ->
+                BannerActionChip(
+                    label = settingsLabel,
+                    highlighted = true,
+                    colors = colors,
+                    fontSizeSp = fontSp,
+                    onClick = {
+                        onKeyPressDown(
+                            FeedbackKey(KeyAction.Custom("sketch_hw_settings"), settingsLabel, FeedbackZone.ACTION)
+                        )
+                        onOpenSettings()
+                    }
+                )
+            }
+            BannerActionChip(
+                label = whiteboardLabel,
+                highlighted = false,
+                colors = colors,
+                fontSizeSp = fontSp,
+                onClick = {
+                    val action = KeyAction.SetSketchMode(SketchMode.WHITEBOARD)
+                    onKeyPressDown(FeedbackKey(action, whiteboardLabel, FeedbackZone.TOOLBAR))
+                    onAction(action)
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun BannerActionChip(
+    label: String,
+    highlighted: Boolean,
+    colors: DuoColorTokens,
+    fontSizeSp: Float,
+    onClick: () -> Unit
+) {
+    val indication = if (LocalDuoThemePreset.current == DuoThemePreset.EINK) null else LocalIndication.current
+    val shape = RoundedCornerShape(6.dp)
+    val bg = if (highlighted) colors.chipSelectedBackground else colors.chipBackground
+    val fg = if (highlighted) colors.chipSelectedText else colors.chipText
+    Box(
+        modifier = Modifier
+            .clip(shape)
+            .background(bg)
+            .border(width = 1.dp, color = colors.keyBorder, shape = shape)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = indication,
+                onClick = onClick
+            )
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        BasicText(
+            text = label,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = TextStyle(
+                color = fg,
+                fontSize = fontSizeSp.sp,
+                fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium
             )
         )
     }

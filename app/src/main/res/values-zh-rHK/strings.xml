@@ -103,6 +103,38 @@
     <string name="rime_err_deploy_failed">Rime 部署編譯失敗</string>
     <string name="rime_err_missing_schema">匯入的方案未能成功編譯生效</string>
 
+    <string name="card_handwriting_title">離線手寫模型</string>
+    <string name="hw_model_description">透過 ONNX Runtime 在本機純離線執行 PP-OCRv5 手寫辨識，全程零網路權限。您也可以透過系統檔案選擇器匯入自訂 .zip 模型包或單一 .onnx 檔案。</string>
+    <string name="hw_status_checking">正在檢查離線手寫模型狀態…</string>
+    <string name="hw_status_bundled">目前模型：內建 PP-OCRv5（Apache-2.0）· %1$s MiB · %2$d 字表</string>
+    <string name="hw_status_custom">目前模型：自訂匯入 · %1$s MiB · %2$d 字表</string>
+    <string name="hw_status_missing">目前模型：未安裝 — 請匯入 PP-OCRv5 模型（.zip）以啟用離線手寫</string>
+    <string name="hw_btn_import_model">匯入模型 (.zip/.onnx)</string>
+    <string name="hw_btn_reset_bundled">重設為內建模型</string>
+    <string name="hw_busy_importing">正在匯入並驗證手寫模型…</string>
+    <string name="hw_busy_resetting">正在還原內建手寫模型…</string>
+    <string name="hw_feedback_imported">已成功匯入自訂手寫模型（%1$s MiB，%2$d 字表）。</string>
+    <string name="hw_feedback_reset">已還原內建 PP-OCRv5 手寫模型。</string>
+    <string name="hw_feedback_failed">手寫模型操作失敗：%1$s</string>
+    <string name="hw_feedback_failed_rolled_back">手寫模型匯入失敗（%1$s），已自動還原原有模型。</string>
+    <string name="hw_license_dialog_title">離線手寫模型授權說明（Apache-2.0）</string>
+    <string name="hw_license_dialog_body">DuoIME 內建 ONNX Runtime（MIT）與 Apache-2.0 授權的 PaddleOCR / PP-OCRv5 手寫模型，全程在本機應用程式私有沙箱內離線執行，零網路權限且零儲存權限。請僅從可信來源匯入自訂 .zip 或 .onnx 模型檔案，並遵守其上游開源授權（如 Apache-2.0）。</string>
+    <string name="hw_license_dialog_confirm">選擇模型檔案</string>
+    <string name="hw_reset_dialog_title">重設為內建手寫模型？</string>
+    <string name="hw_reset_dialog_body">此操作將移除應用程式私有目錄中匯入的自訂手寫模型，並還原使用內建 PP-OCRv5 模型。</string>
+    <string name="hw_err_empty_archive">所選檔案或壓縮檔為空</string>
+    <string name="hw_err_missing_model">未找到 .onnx 手寫模型檔案</string>
+    <string name="hw_err_missing_dict">缺少字表檔案（ppocrv5_dict.txt）</string>
+    <string name="hw_err_invalid_model">ONNX 模型檔案格式無效或已損毀</string>
+    <string name="hw_err_invalid_dict">字表檔案格式無效</string>
+    <string name="hw_err_too_many_files">壓縮檔內檔案數量超過上限</string>
+    <string name="hw_err_file_too_large">單一檔案超過允許的大小上限</string>
+    <string name="hw_err_total_too_large">匯入總大小超過上限</string>
+    <string name="hw_err_unsafe_path">壓縮檔內包含不安全的檔案路徑</string>
+    <string name="hw_err_forbidden_type">包含不支援的可執行或二進位檔案類型</string>
+    <string name="hw_err_io">讀取所選檔案失敗</string>
+    <string name="hw_err_validation_failed">ONNX Runtime 驗證模型載入失敗</string>
+
     <string name="card_prefs_title">7. 鍵盤偏好設定</string>
     <string name="pref_theme_label">鍵盤主題</string>
     <string name="theme_preset_dark">深色</string>
@@ -153,5 +185,5 @@
 
     <string name="card_privacy_title">隱私與開源授權</string>
     <string name="privacy_summary">零網路權限、停用雲端備份 (allowBackup=false)，密碼輸入欄自動回退至同螢幕英文並停用詞頻學習。</string>
-    <string name="license_summary">採用 BSD-3-Clause 開源授權，完整保留內建 :engine-lite 與 :engine-rime 元件的 MIT / Apache-2.0 / BSL-1.0 / BSD-2-Clause 開源聲明。</string>
+    <string name="license_summary">採用 BSD-3-Clause 開源授權，完整保留內建 :engine-lite、:engine-rime 與 :engine-handwriting 元件的 MIT / Apache-2.0 / BSL-1.0 / BSD-2-Clause 開源聲明。</string>
 </resources>

@@ -7,6 +7,7 @@ import dev.duoime.core.engine.EngineSchemas
 import dev.duoime.core.engine.InputEngine
 import dev.duoime.core.engine.InputSink
 import dev.duoime.core.engine.PassThroughEngine
+import dev.duoime.core.handwriting.HandwritingResult
 import dev.duoime.core.layout.BuiltInLayouts
 import dev.duoime.core.layout.KeyCodes
 import dev.duoime.core.layout.LayoutSpec
@@ -38,6 +39,7 @@ import dev.duoime.core.model.resolveEffectiveLangKeyPlacement
 import dev.duoime.core.policy.DisplayPlacementPolicy
 import dev.duoime.core.protocol.ExtensionToolbarButton
 import dev.duoime.core.sketch.SketchMode
+import dev.duoime.core.sketch.SketchStroke
 import dev.duoime.ui.sketch.SketchBoardState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -148,6 +150,21 @@ internal sealed interface ControllerEvent {
         val entries: List<ClipboardEntry>,
         val recordingEnabled: Boolean
     ) : ControllerEvent
+
+    data class HandwritingStrokeStarted(val revision: Long) : ControllerEvent
+
+    data class HandwritingStrokesChanged(
+        val revision: Long,
+        val strokes: List<SketchStroke>,
+        val aspectRatio: Float
+    ) : ControllerEvent
+
+    data class HandwritingRecognized(
+        val revision: Long,
+        val result: HandwritingResult
+    ) : ControllerEvent
+
+    data object ReloadHandwritingModel : ControllerEvent
 }
 
 internal data class EngineBootstrapResult(
@@ -988,3 +1005,80 @@ internal class EngineSinkDispatcher(
             KeyCodes.MASK_CONTROL or KeyCodes.MASK_ALT or KeyCodes.MASK_SUPER
     }
 }
+
+@Suppress("LongParameterList")
+internal suspend fun syncEngineForConstraintsTransition(
+    engine: InputEngine,
+    sinkDispatcher: EngineSinkDispatcher,
+    before: DerivedKeyboardState,
+    after: DerivedKeyboardState,
+    restarting: Boolean,
+    privacyChangedComposing: Boolean,
+    syncSchemaIfChanged: (InputEngine, DerivedKeyboardState) -> Unit,
+    syncSchemaWithCleanup: suspend (InputEngine, DerivedKeyboardState, DerivedKeyboardState) -> Unit
+) {
+    if (!restarting) {
+        engine.reset()
+        syncSchemaIfChanged(engine, after)
+        sinkDispatcher.syncComposingOnly(engine.state.value)
+    } else {
+        syncSchemaWithCleanup(engine, before, after)
+        if (privacyChangedComposing) {
+            sinkDispatcher.syncComposingOnly(engine.state.value)
+        }
+    }
+}
+
+@Suppress("LongParameterList")
+internal fun resolveRememberedLanguage(
+    restarting: Boolean,
+    prefs: KeyboardPrefs,
+    effective: InputConstraints,
+    editorContext: EditorContext,
+    languageMemory: LanguageMemoryStore,
+    memoryKey: String?
+): Language? =
+    if (!restarting && !prefs.incognito && LanguageMemoryStore.isEligibleForMemory(effective, editorContext)) {
+        languageMemory.get(memoryKey)
+    } else {
+        null
+    }
+
+@Suppress("LongParameterList")
+internal fun buildControllerUiState(
+    isEngineReady: Boolean,
+    engineIssue: EngineIssue?,
+    isUsingFallbackEngine: Boolean,
+    snapshot: EngineSnapshot,
+    heightFraction: Float,
+    isOverlayMode: Boolean,
+    editorContext: EditorContext,
+    prefs: KeyboardPrefs,
+    session: SessionState,
+    effectiveConstraints: InputConstraints,
+    derived: DerivedKeyboardState,
+    windowItems: List<dev.duoime.core.model.WindowCandidateItem>,
+    hasMoreWindow: Boolean,
+    clipboardEntries: List<ClipboardEntry>,
+    clipboardRecordingEnabled: Boolean,
+    handwritingStatus: dev.duoime.core.handwriting.HandwritingStatus
+): KeyboardUiState = KeyboardUiState(
+    isEngineReady = isEngineReady,
+    engineIssue = engineIssue,
+    isUsingFallbackEngine = isUsingFallbackEngine,
+    snapshot = snapshot,
+    activeLayout = resolveKeyboardLayout(derived, prefs, isComposing = snapshot.isComposing),
+    shifted = derived.shifted,
+    includeNumberRow = derived.includeNumberRow,
+    heightFraction = resolveEffectiveHeightFraction(heightFraction, derived),
+    isOverlayMode = isOverlayMode,
+    editorContext = editorContext,
+    prefs = prefs,
+    session = session,
+    constraints = effectiveConstraints,
+    derived = derived,
+    windowCandidates = windowItems,
+    hasMoreWindowCandidates = hasMoreWindow,
+    clipboardState = buildClipboardState(clipboardEntries, clipboardRecordingEnabled, derived, editorContext),
+    handwritingStatus = handwritingStatus
+)

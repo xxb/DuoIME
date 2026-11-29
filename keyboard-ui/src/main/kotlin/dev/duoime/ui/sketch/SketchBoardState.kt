@@ -28,6 +28,16 @@ internal const val HOLD_SNAP_STILL_RADIUS_NORM = 0.015f
 internal const val HOLD_SNAP_REVERT_DRAG_NORM = 0.025f
 
 /**
+ * Interactive stroke lifecycle hooks emitted by [SketchBoardState] so `KeyboardController` can
+ * drive debounced offline handwriting recognition without coupling `:keyboard-ui` to coroutines.
+ */
+interface SketchStrokeListener {
+    fun onStrokeStarted(mode: SketchMode) = Unit
+
+    fun onStrokesChanged(mode: SketchMode) = Unit
+}
+
+/**
  * Hoisted, Compose-observable state holder for DuoIME's unified handwriting & whiteboard canvas.
  *
  * Lives outside `ComposeView` inside `KeyboardController` so Display 2 Overlay <-> Display 0
@@ -78,6 +88,15 @@ class SketchBoardState {
     val hasContent: Boolean
         get() = strokes.isNotEmpty() || activeStroke != null || hasBackgroundImage
 
+    val hasHandwritingStrokes: Boolean
+        get() = strokes.any { it.originMode == SketchMode.HANDWRITING }
+
+    var strokeListener: SketchStrokeListener? = null
+
+    fun handwritingStrokesSnapshot(): List<SketchStroke> = strokes.filter { it.originMode == SketchMode.HANDWRITING }
+
+    fun resolveExportAspect(): Float = blankCanvasAspect ?: lastCanvasAspect
+
     private val undoHistory = SketchUndoHistory(DEFAULT_SKETCH_UNDO_LIMIT)
     private var nextStrokeId: Long = 1L
     private var preEraseSnapshot: SketchUndoSnapshot? = null
@@ -96,8 +115,6 @@ class SketchBoardState {
             lastCanvasAspect = aspect
         }
     }
-
-    internal fun resolveExportAspect(): Float = blankCanvasAspect ?: lastCanvasAspect
 
     fun beginStroke(normPoint: SketchPoint, contentWidthPx: Float = 0f, contentHeightPx: Float = 0f) {
         resetHoldSnapState()
@@ -131,6 +148,7 @@ class SketchBoardState {
                 lassoPreviewPoints = listOf(normPoint)
             }
         }
+        strokeListener?.onStrokeStarted(mode)
     }
 
     fun moveStroke(normPoint: SketchPoint, contentWidthPx: Float = 0f, contentHeightPx: Float = 0f) {
@@ -201,6 +219,7 @@ class SketchBoardState {
         if (strokes.isEmpty() && !hasBackgroundImage) {
             blankCanvasAspect = null
         }
+        strokeListener?.onStrokesChanged(mode)
     }
 
     fun undo() {
@@ -221,6 +240,45 @@ class SketchBoardState {
                 blankCanvasAspect = null
             }
         }
+        strokeListener?.onStrokesChanged(mode)
+    }
+
+    /**
+     * Undoes ONLY the most recent [SketchMode.HANDWRITING] stroke while keeping all
+     * [SketchMode.WHITEBOARD] strokes untouched. Returns `true` if a handwriting stroke was removed.
+     */
+    fun undoLastHandwritingStroke(): Boolean {
+        cancelLiveGesture()
+        val lastHwIdx = strokes.indexOfLast { it.originMode == SketchMode.HANDWRITING }
+        if (lastHwIdx < 0) return false
+        if (lastHwIdx == strokes.lastIndex && strokes.all { it.originMode == SketchMode.HANDWRITING }) {
+            undo()
+            return true
+        }
+        val removedId = strokes.removeAt(lastHwIdx).id
+        if (strokes.isEmpty() && !hasBackgroundImage) {
+            blankCanvasAspect = null
+        }
+        undoHistory.filterStrokes(
+            predicate = { it.id != removedId },
+            currentStrokes = strokes.toList(),
+            currentBlankCanvasAspect = blankCanvasAspect
+        )
+        canUndo = undoHistory.canUndo
+        strokeListener?.onStrokesChanged(SketchMode.HANDWRITING)
+        return true
+    }
+
+    /**
+     * Interactive handwriting clear used by the Handwriting bottom bar: clears ONLY transient
+     * [SketchMode.HANDWRITING] strokes while preserving any [SketchMode.WHITEBOARD] art, shows the
+     * cleared status banner, and notifies [strokeListener].
+     */
+    fun clearHandwritingStrokesInteractive() {
+        if (!hasHandwritingStrokes && activeStroke == null) return
+        clearHandwritingStrokesSilent()
+        showStatus(SketchStatusCode.BOARD_CLEARED)
+        strokeListener?.onStrokesChanged(SketchMode.HANDWRITING)
     }
 
     fun clearBoard() {
@@ -239,6 +297,7 @@ class SketchBoardState {
             blankCanvasAspect = null
             showStatus(SketchStatusCode.BOARD_CLEARED)
         }
+        strokeListener?.onStrokesChanged(mode)
     }
 
     /**

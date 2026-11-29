@@ -2,30 +2,35 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 DuoIME Contributors
 #
-# Verifies built :app release APK, :duoime-embed release AAR, and optional :engine-rime AAR
-# against M1-M2 gates:
-# - APK size <= 15 MiB
+# Verifies built :app release APK, :duoime-embed release AAR, optional :engine-rime AAR,
+# and optional :engine-handwriting AAR against M1-M3 gates:
+# - APK size <= 44 MiB (with arm64-v8a ORT 1.23.2 + bundled compressed PP-OCRv5 model)
 # - Package ID == dev.duoime.app
 # - Zero android.permission.INTERNET (and no storage/location/contacts permissions)
+# - Zero ai.onnxruntime.TelemetryInitializer providers
 # - android:allowBackup="false" and directBootAware absent/false
 # - When --require-release-signed (or REQUIRE_RELEASE_SIGNED=1):
 #   - Requires app-release.apk (rejects app-release-unsigned.apk)
 #   - Verifies APK signature with apksigner and rejects Android Debug certificates
 # - When --require-rime-native (or REQUIRE_RIME_NATIVE=1):
 #   - Requires lib/arm64-v8a/libduoime_rime.so in release APK (and in :engine-rime AAR if module exists)
+# - When --require-handwriting-model (or REQUIRE_HANDWRITING_MODEL=1):
+#   - Requires assets/duoime/handwriting/{inference.onnx,ppocrv5_dict.txt} in APK and :engine-handwriting AAR
+#   - Requires arm64-v8a libonnxruntime.so + libonnxruntime4j_jni.so in APK
 # - Every native .so in APK/AAR has ELF PT_LOAD p_align >= 16384 (16 KB) and APK .so entries
 #   are stored uncompressed (ZIP_STORED) at 16 KB-aligned file offsets
 # - Zero banned binaries/assets (Yuyan, pinyin4j, GPL/LGPL Rime packs, prebuilt *.bin) in APK/AAR
-# - :duoime-embed AAR has zero jni/*.so, zero IME <service>, zero permissions, zero Material classes
-# - Optional :engine-rime AAR has zero IME <service>, zero permissions, zero Material classes
+# - :duoime-embed AAR has zero jni/*.so, zero IME <service>, zero permissions, zero <provider>, zero Material classes
+# - Optional :engine-rime & :engine-handwriting AARs have zero <service>, zero permissions, zero <provider>, zero Material classes
 #
 # Usage:
-#   bash scripts/verify_artifacts.sh [--require-release-signed] [--require-rime-native]
+#   bash scripts/verify_artifacts.sh [--require-release-signed] [--require-rime-native] [--require-handwriting-model]
 
 set -euo pipefail
 
 REQUIRE_RELEASE_SIGNED="${REQUIRE_RELEASE_SIGNED:-0}"
 REQUIRE_RIME_NATIVE="${REQUIRE_RIME_NATIVE:-0}"
+REQUIRE_HANDWRITING_MODEL="${REQUIRE_HANDWRITING_MODEL:-0}"
 for arg in "$@"; do
     case "$arg" in
         --require-release-signed)
@@ -34,8 +39,11 @@ for arg in "$@"; do
         --require-rime-native)
             REQUIRE_RIME_NATIVE=1
             ;;
+        --require-handwriting-model)
+            REQUIRE_HANDWRITING_MODEL=1
+            ;;
         *)
-            echo "Usage: $0 [--require-release-signed] [--require-rime-native]" >&2
+            echo "Usage: $0 [--require-release-signed] [--require-rime-native] [--require-handwriting-model]" >&2
             exit 2
             ;;
     esac
@@ -102,12 +110,12 @@ if [[ -z "$AAPT2_BIN" ]]; then
     exit 1
 fi
 
-MAX_BYTES=15728640
+MAX_BYTES=46137344
 APK_BYTES="$(wc -c < "$APK_PATH" | tr -d '[:space:]')"
 APK_MB="$(python3 -c "print(f'{int($APK_BYTES) / (1024 * 1024):.2f}')")"
-echo "==> Release APK: $APK_PATH (${APK_BYTES} bytes / ${APK_MB} MiB; limit 15.00 MiB)"
+echo "==> Release APK: $APK_PATH (${APK_BYTES} bytes / ${APK_MB} MiB; limit 44.00 MiB)"
 if (( APK_BYTES > MAX_BYTES )); then
-    echo "ERROR: APK size ${APK_BYTES} exceeds M1 15 MiB budget (${MAX_BYTES} bytes)" >&2
+    echo "ERROR: APK size ${APK_BYTES} exceeds M3 44 MiB budget (${MAX_BYTES} bytes)" >&2
     exit 1
 fi
 
@@ -165,6 +173,10 @@ if printf '%s\n' "$MANIFEST_TREE" | grep -Eq 'directBootAware\(0x[0-9a-f]+\)=(tr
     echo "ERROR: APK AndroidManifest must not enable android:directBootAware=\"true\"" >&2
     exit 1
 fi
+if printf '%s\n' "$MANIFEST_TREE" | grep -Fq "TelemetryInitializer"; then
+    echo "ERROR: APK AndroidManifest contains banned ai.onnxruntime.TelemetryInitializer provider" >&2
+    exit 1
+fi
 
 RIME_AAR_PATH="engine-rime/build/outputs/aar/engine-rime-release.aar"
 if [[ "$REQUIRE_RIME_NATIVE" == "1" && -f "engine-rime/build.gradle.kts" && ! -f "$RIME_AAR_PATH" ]]; then
@@ -172,8 +184,14 @@ if [[ "$REQUIRE_RIME_NATIVE" == "1" && -f "engine-rime/build.gradle.kts" && ! -f
     exit 1
 fi
 
+HW_AAR_PATH="engine-handwriting/build/outputs/aar/engine-handwriting-release.aar"
+if [[ "$REQUIRE_HANDWRITING_MODEL" == "1" && -f "engine-handwriting/build.gradle.kts" && ! -f "$HW_AAR_PATH" ]]; then
+    echo "ERROR: :engine-handwriting AAR required at $HW_AAR_PATH when --require-handwriting-model is set" >&2
+    exit 1
+fi
+
 echo "==> Inspecting APK and AAR contents, 16 KB ELF/ZIP alignment, and hygiene..."
-python3 - "$APK_PATH" "$AAR_PATH" "$RIME_AAR_PATH" "$REQUIRE_RIME_NATIVE" <<'PY'
+python3 - "$APK_PATH" "$AAR_PATH" "$RIME_AAR_PATH" "$HW_AAR_PATH" "$REQUIRE_RIME_NATIVE" "$REQUIRE_HANDWRITING_MODEL" <<'PY'
 import io
 import os
 import re
@@ -181,8 +199,9 @@ import struct
 import sys
 import zipfile
 
-apk_path, aar_path, rime_aar_path, require_rime_flag = sys.argv[1:5]
+apk_path, aar_path, rime_aar_path, hw_aar_path, require_rime_flag, require_hw_flag = sys.argv[1:7]
 require_rime_native = require_rime_flag == "1"
+require_handwriting_model = require_hw_flag == "1"
 
 banned_re = re.compile(
     r"(libyuyanime\.so|libyuyanwriting\.so|rec\.nb|pinyindb|pinyin4j|"
@@ -251,10 +270,11 @@ def verify_apk_so_zip_alignment(apk_file, info: zipfile.ZipInfo) -> None:
         )
 
 
-def verify_library_aar(archive_path: str, label: str, forbid_native: bool) -> list[str]:
+def verify_library_aar(archive_path: str, label: str, forbid_native: bool) -> tuple[list[str], set[str]]:
     found_so = []
     with zipfile.ZipFile(archive_path, "r") as zf:
         names = zf.namelist()
+        name_set = set(names)
         for name in names:
             if banned_re.search(name):
                 sys.exit(f"ERROR: Banned entry in {label}: {name}")
@@ -272,18 +292,26 @@ def verify_library_aar(archive_path: str, label: str, forbid_native: bool) -> li
                 sys.exit(f"ERROR: {label} AndroidManifest must not declare an IME service")
             if "<uses-permission" in manifest:
                 sys.exit(f"ERROR: {label} AndroidManifest must declare zero permissions")
+            if "<provider" in manifest:
+                sys.exit(f"ERROR: {label} AndroidManifest must declare zero providers")
+            if "TelemetryInitializer" in manifest:
+                sys.exit(f"ERROR: {label} AndroidManifest contains banned TelemetryInitializer")
         if "classes.jar" in names:
             with zipfile.ZipFile(io.BytesIO(zf.read("classes.jar")), "r") as cjf:
                 for cls in cjf.namelist():
                     if "androidx/compose/material3/" in cls or "com/google/android/material/" in cls:
                         sys.exit(f"ERROR: Forbidden Material class in {label} classes.jar: {cls}")
-    return found_so
+                    if "ai/onnxruntime/TelemetryInitializer" in cls:
+                        sys.exit(f"ERROR: Banned TelemetryInitializer class in {label} classes.jar: {cls}")
+    return found_so, name_set
 
 
 apk_so_entries = []
+apk_entry_names = set()
 with open(apk_path, "rb") as raw_apk, zipfile.ZipFile(raw_apk, "r") as zf:
     for info in zf.infolist():
         name = info.filename
+        apk_entry_names.add(name)
         if banned_re.search(name):
             sys.exit(f"ERROR: Banned entry in APK: {name}")
         if name.startswith("lib/") and name.endswith(".so"):
@@ -296,15 +324,46 @@ if require_rime_native and "lib/arm64-v8a/libduoime_rime.so" not in apk_so_entri
         "ERROR: --require-rime-native set, but lib/arm64-v8a/libduoime_rime.so is missing from APK"
     )
 
+if require_handwriting_model:
+    for required_asset in (
+        "assets/duoime/handwriting/inference.onnx",
+        "assets/duoime/handwriting/ppocrv5_dict.txt",
+    ):
+        if required_asset not in apk_entry_names:
+            sys.exit(
+                f"ERROR: --require-handwriting-model set, but {required_asset} is missing from APK"
+            )
+    for required_ort_so in (
+        "lib/arm64-v8a/libonnxruntime.so",
+        "lib/arm64-v8a/libonnxruntime4j_jni.so",
+    ):
+        if required_ort_so not in apk_so_entries:
+            sys.exit(
+                f"ERROR: --require-handwriting-model set, but {required_ort_so} is missing from APK"
+            )
+
 verify_library_aar(aar_path, "Embed AAR", forbid_native=True)
 
 if os.path.isfile(rime_aar_path):
-    rime_so = verify_library_aar(rime_aar_path, "Rime AAR", forbid_native=False)
+    rime_so, _ = verify_library_aar(rime_aar_path, "Rime AAR", forbid_native=False)
     if require_rime_native and "jni/arm64-v8a/libduoime_rime.so" not in rime_so:
         sys.exit(
             "ERROR: --require-rime-native set, but jni/arm64-v8a/libduoime_rime.so is missing from Rime AAR"
         )
     print(f"Rime AAR inspected ({len(rime_so)} native libs, 16 KB ELF verified).")
+
+if os.path.isfile(hw_aar_path):
+    hw_so, hw_names = verify_library_aar(hw_aar_path, "Handwriting AAR", forbid_native=False)
+    if require_handwriting_model:
+        for required_asset in (
+            "assets/duoime/handwriting/inference.onnx",
+            "assets/duoime/handwriting/ppocrv5_dict.txt",
+        ):
+            if required_asset not in hw_names:
+                sys.exit(
+                    f"ERROR: --require-handwriting-model set, but {required_asset} is missing from Handwriting AAR"
+                )
+    print(f"Handwriting AAR inspected ({len(hw_so)} native libs, assets & manifest verified).")
 
 print(f"APK ({len(apk_so_entries)} native libs, 16 KB ELF/ZIP verified) and Embed AAR inspections passed.")
 PY

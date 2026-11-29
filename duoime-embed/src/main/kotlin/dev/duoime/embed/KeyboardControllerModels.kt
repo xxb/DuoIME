@@ -4,6 +4,8 @@ package dev.duoime.embed
 
 import androidx.compose.runtime.Immutable
 import dev.duoime.core.engine.EngineSchemas
+import dev.duoime.core.handwriting.HandwritingRecognizer
+import dev.duoime.core.handwriting.HandwritingStatus
 import dev.duoime.core.layout.BuiltInLayouts
 import dev.duoime.core.layout.LayoutSpec
 import dev.duoime.core.model.ChineseScheme
@@ -64,7 +66,8 @@ data class KeyboardUiState(
     val derived: DerivedKeyboardState = deriveKeyboardState(prefs, session, constraints),
     val windowCandidates: List<WindowCandidateItem> = emptyList(),
     val hasMoreWindowCandidates: Boolean = false,
-    val clipboardState: ClipboardState = ClipboardState()
+    val clipboardState: ClipboardState = ClipboardState(),
+    val handwritingStatus: HandwritingStatus = HandwritingStatus.READY
 )
 
 /**
@@ -83,9 +86,14 @@ data class KeyboardControllerConfig(
     val modeSchemaIds: Map<InputMode, String> = EngineSchemas.DEFAULT_MODE_MAP,
     val chineseSchemeSchemaIds: Map<ChineseScheme, String> = DEFAULT_CHINESE_SCHEME_SCHEMA_IDS,
     val initialPrefs: KeyboardPrefs = KeyboardPrefs(),
-    val languageMemoryKey: String? = null
+    val languageMemoryKey: String? = null,
+    val handwritingRecognizerFactory: (suspend () -> HandwritingRecognizer)? = null,
+    val handwritingS2tTransform: ((String) -> String)? = null,
+    val handwritingDebounceMs: Long = DEFAULT_HANDWRITING_DEBOUNCE_MS
 ) {
     companion object {
+        const val DEFAULT_HANDWRITING_DEBOUNCE_MS: Long = 500L
+
         val DEFAULT_CHINESE_SCHEME_SCHEMA_IDS: Map<ChineseScheme, String> = mapOf(
             ChineseScheme.XIAOHE_SHUANGPIN to EngineSchemas.DOUBLE_PINYIN_FLYPY
         )

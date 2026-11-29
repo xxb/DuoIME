@@ -60,6 +60,8 @@ import dev.duoime.app.settings.DuoImeSettings
 import dev.duoime.app.settings.DuoLocaleHelper
 import dev.duoime.app.settings.EngineSettingsCard
 import dev.duoime.app.settings.FeedbackSettingsCard
+import dev.duoime.app.settings.HandwritingSettingsCard
+import dev.duoime.app.settings.HandwritingWorkspaceCoordinator
 import dev.duoime.app.settings.HeightControlSection
 import dev.duoime.app.settings.OverlayPermissionCard
 import dev.duoime.app.settings.PerAppInlineOverridesCard
@@ -174,6 +176,7 @@ private fun DuoImeSettingsScreen(
             if (event == Lifecycle.Event.ON_RESUME) {
                 snapshot = queryOnboardingSnapshot(context)
                 RimeWorkspaceCoordinator.refreshSchemas(context)
+                HandwritingWorkspaceCoordinator.refreshStatus(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -249,6 +252,8 @@ private fun DuoImeSettingsScreen(
                 onSettingsChanged(settings.copy(engineBackend = backend))
             }
         )
+
+        HandwritingSettingsCard()
 
         PreferencesCard(
             settings = settings,

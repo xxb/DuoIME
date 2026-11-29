@@ -103,6 +103,38 @@
     <string name="rime_err_deploy_failed">Rime deploy failed</string>
     <string name="rime_err_missing_schema">Imported schema failed to compile</string>
 
+    <string name="card_handwriting_title">Offline Handwriting Model</string>
+    <string name="hw_model_description">Runs PP-OCRv5 strictly on-device via ONNX Runtime with zero internet permission. You can import a custom PP-OCRv5 .zip bundle or standalone .onnx file via Android file picker.</string>
+    <string name="hw_status_checking">Checking handwriting model status…</string>
+    <string name="hw_status_bundled">Active model: Built-in PP-OCRv5 (Apache-2.0) · %1$s MiB · %2$d characters</string>
+    <string name="hw_status_custom">Active model: Custom imported · %1$s MiB · %2$d characters</string>
+    <string name="hw_status_missing">Active model: Not installed — import a PP-OCRv5 model (.zip) to enable handwriting</string>
+    <string name="hw_btn_import_model">Import Model (.zip/.onnx)</string>
+    <string name="hw_btn_reset_bundled">Reset to Built-in Model</string>
+    <string name="hw_busy_importing">Importing and verifying handwriting model…</string>
+    <string name="hw_busy_resetting">Restoring built-in handwriting model…</string>
+    <string name="hw_feedback_imported">Imported custom handwriting model (%1$s MiB, %2$d characters).</string>
+    <string name="hw_feedback_reset">Restored built-in PP-OCRv5 handwriting model.</string>
+    <string name="hw_feedback_failed">Handwriting model operation failed: %1$s</string>
+    <string name="hw_feedback_failed_rolled_back">Handwriting model import failed (%1$s); previous model was restored.</string>
+    <string name="hw_license_dialog_title">Offline Handwriting Model Notice (Apache-2.0)</string>
+    <string name="hw_license_dialog_body">DuoIME bundles ONNX Runtime (MIT) and Apache-2.0 PaddleOCR / PP-OCRv5 models running strictly offline inside DuoIME\'s private sandbox with zero internet or storage permissions. Import custom .zip or .onnx model files only from trusted sources and respect their upstream licenses (such as Apache-2.0).</string>
+    <string name="hw_license_dialog_confirm">Choose Model File</string>
+    <string name="hw_reset_dialog_title">Reset to Built-in Model?</string>
+    <string name="hw_reset_dialog_body">This removes the custom imported handwriting model from app storage and restores the built-in PP-OCRv5 model.</string>
+    <string name="hw_err_empty_archive">Selected file or archive is empty</string>
+    <string name="hw_err_missing_model">No .onnx handwriting model found</string>
+    <string name="hw_err_missing_dict">Missing character dictionary (ppocrv5_dict.txt)</string>
+    <string name="hw_err_invalid_model">Invalid or corrupted ONNX model file</string>
+    <string name="hw_err_invalid_dict">Invalid character dictionary file</string>
+    <string name="hw_err_too_many_files">Archive contains too many files</string>
+    <string name="hw_err_file_too_large">File exceeds maximum allowed size</string>
+    <string name="hw_err_total_too_large">Archive exceeds total size limit</string>
+    <string name="hw_err_unsafe_path">Unsafe file path inside archive</string>
+    <string name="hw_err_forbidden_type">Unsupported executable or binary file type</string>
+    <string name="hw_err_io">Unable to read selected file</string>
+    <string name="hw_err_validation_failed">ONNX Runtime rejected the imported model</string>
+
     <string name="card_prefs_title">7. Keyboard Preferences</string>
     <string name="pref_theme_label">Keyboard Theme</string>
     <string name="theme_preset_dark">Dark</string>
@@ -153,5 +185,5 @@
 
     <string name="card_privacy_title">Privacy &amp; Open Source</string>
     <string name="privacy_summary">Zero INTERNET permission, allowBackup=false, and password fields automatically fall back to Inline English mode with user learning disabled.</string>
-    <string name="license_summary">Licensed under BSD-3-Clause with permissive MIT, Apache-2.0, BSL-1.0, and BSD-2-Clause notices preserved for bundled :engine-lite and :engine-rime components.</string>
+    <string name="license_summary">Licensed under BSD-3-Clause with permissive MIT, Apache-2.0, BSL-1.0, and BSD-2-Clause notices preserved for bundled :engine-lite, :engine-rime, and :engine-handwriting components.</string>
 </resources>

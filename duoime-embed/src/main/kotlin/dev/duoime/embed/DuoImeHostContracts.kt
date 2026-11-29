@@ -58,7 +58,8 @@ data class HostChrome(
     val onSwitchIme: (() -> Unit)? = null,
     val onDismiss: (() -> Unit)? = null,
     val onExtensionButton: ((ExtensionToolbarButton) -> Unit)? = null,
-    val canUseClipboard: Boolean = false
+    val canUseClipboard: Boolean = false,
+    val onOpenSettings: (() -> Unit)? = null
 ) {
     val canSwapScreen: Boolean get() = onSwapScreen != null
     val canSwitchIme: Boolean get() = onSwitchIme != null

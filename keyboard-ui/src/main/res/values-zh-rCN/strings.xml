@@ -104,7 +104,11 @@
     <string name="duo_sketch_undo">撤销</string>
     <string name="duo_sketch_clear">清空</string>
     <string name="duo_sketch_back">返回</string>
-    <string name="duo_sketch_handwriting_hint">在此书写 · 离线手写识别即将上线</string>
+    <string name="duo_sketch_handwriting_hint">在此手写单字或词句</string>
+    <string name="duo_sketch_hw_model_missing">尚未安装离线手写模型</string>
+    <string name="duo_sketch_hw_open_settings">前往设置导入</string>
+    <string name="duo_sketch_hw_initializing">正在加载离线手写模型…</string>
+    <string name="duo_sketch_hw_error">手写引擎加载异常，请在设置中检查模型</string>
     <string name="duo_sketch_paste_bg">贴图</string>
     <string name="duo_sketch_pick_bg">选图</string>
     <string name="duo_sketch_export_copy">复制</string>

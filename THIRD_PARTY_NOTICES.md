@@ -146,11 +146,30 @@ DuoIME's self-built native Rime library (`libduoime_rime.so`, built reproducibly
 
 ---
 
-## Planned Permissive Dependencies (M3–M4)
+## Offline Handwriting Recognition Pipeline (M3-2, Option A 100% Permissive)
 
-As optional on-device models are integrated in subsequent milestones, their exact upstream
-commit/version pins and license notices (`onnxruntime-android` MIT, `PP-OCRv5` Apache-2.0) will be
-recorded here alongside the in-app Open-Source Licenses screen.
+DuoIME's optional `:engine-handwriting` module runs offline Chinese/mixed handwriting OCR strictly
+on-device with zero network permissions and zero telemetry using only permissive upstream components:
+
+- **Microsoft ONNX Runtime Android (`onnxruntime-android`)** (`1.23.2`, https://github.com/microsoft/onnxruntime)
+  - Copyright (c) Microsoft Corporation
+  - License: MIT (`SPDX-License-Identifier: MIT`; see MIT License text above)
+  - Artifact: `com.microsoft.onnxruntime:onnxruntime-android:1.23.2` (Maven Central AAR SHA-256 `82048d1f462218adae4ba76477089ab0ba76093d84f733540066db1a8ba6b827`, 16 KB ELF aligned `arm64-v8a`, zero manifest permissions/providers; `1.29.0+` is explicitly excluded due to telemetry/network manifest injection).
+  - Scope: On-device neural network runtime (`libonnxruntime.so`, `libonnxruntime4j_jni.so`) isolated inside `:engine-handwriting`.
+- **PaddlePaddle / PaddleOCR (`PP-OCRv5_mobile_rec_onnx` & `ppocrv5_dict.txt`)**
+  - Upstream Model: https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_rec_onnx (commit `ed152b8b495f84de93cda5709d768548a9127622`, `inference.onnx` SHA-256 `da72dc72ca4dc220df0dfde68c1dedc31c58d3e76a25871122e5056227d50092`)
+  - Upstream Dictionary: https://github.com/PaddlePaddle/PaddleOCR (commit `a38c087bcb2579f9ccc2068aea02ec893b1c2311`, `ppocr/utils/dict/ppocrv5_dict.txt` SHA-256 `d1979e9f794c464c0d2e0b70a7fe14dd978e9dc644c0e71f14158cdf8342af1b`)
+  - Copyright (c) PaddlePaddle Authors
+  - License: Apache License, Version 2.0 (`SPDX-License-Identifier: Apache-2.0`; full license text included in [`licenses/Apache-2.0.txt`](licenses/Apache-2.0.txt))
+  - Scope: Fetched externally at build time via `scripts/fetch_handwriting_model.sh` (pinned in `native/handwriting/model.env`, never committed to git) and packaged as offline assets under `assets/duoime/handwriting/`.
+
+---
+
+## Planned Permissive Dependencies (M4)
+
+As optional on-device voice models are integrated in subsequent milestones, their exact upstream
+commit/version pins and permissive license notices will be recorded here alongside the in-app
+Open-Source Licenses screen.
 
 Copyleft Rime upstream packages (`rime-prelude`, `rime-essay`, `rime-luna-pinyin` under LGPL-3.0;
 `rime-ice` / `rime-frost` under GPL-3.0) and non-permissive voice weights (such as `SenseVoice`) are

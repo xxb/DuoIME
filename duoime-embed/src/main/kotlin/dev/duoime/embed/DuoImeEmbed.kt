@@ -20,6 +20,7 @@ import dev.duoime.ui.DuoKeyboardCallbacks
 import dev.duoime.ui.DuoKeyboardPlaceholder
 import dev.duoime.ui.DuoKeyboardSurface
 import dev.duoime.ui.DuoKeyboardSurfaceState
+import dev.duoime.ui.sketch.DuoSketchCallbacks
 import dev.duoime.ui.theme.DuoTheme
 import dev.duoime.ui.theme.DuoThemePreset
 
@@ -181,6 +182,17 @@ private fun DuoImeKeyboardContent(
         )
     }
 
+    val hasOpenSettings = hostChrome.onOpenSettings != null
+    val sketchCallbacks = remember(hasOpenSettings) {
+        DuoSketchCallbacks(
+            onOpenHandwritingSettings = if (hasOpenSettings) {
+                { currentHostChrome.value.onOpenSettings?.invoke() }
+            } else {
+                null
+            }
+        )
+    }
+
     val derived = state.derived
     val surfaceLangPlacement = resolveEffectiveLangKeyPlacement(
         requested = derived.langKeyPlacement ?: effectiveHostLangPlacement,
@@ -219,7 +231,8 @@ private fun DuoImeKeyboardContent(
         clipboardState = state.clipboardState,
         canUseClipboard = hostChrome.canUseClipboard,
         sketchMode = derived.sketchMode,
-        sketchExpanded = derived.sketchExpanded
+        sketchExpanded = derived.sketchExpanded,
+        handwritingStatus = state.handwritingStatus
     )
 
     DuoTheme(preset = chromePolicy.themePreset) {
@@ -227,6 +240,7 @@ private fun DuoImeKeyboardContent(
             state = surfaceState,
             callbacks = callbacks,
             sketchBoardState = controller.sketchBoardState,
+            sketchCallbacks = sketchCallbacks,
             modifier = modifier
         )
     }

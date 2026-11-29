@@ -104,7 +104,11 @@
     <string name="duo_sketch_undo">Undo stroke</string>
     <string name="duo_sketch_clear">Clear canvas</string>
     <string name="duo_sketch_back">Back</string>
-    <string name="duo_sketch_handwriting_hint">Draw here · Offline handwriting recognition coming next</string>
+    <string name="duo_sketch_handwriting_hint">Write characters or phrases here</string>
+    <string name="duo_sketch_hw_model_missing">Offline handwriting model not installed</string>
+    <string name="duo_sketch_hw_open_settings">Import in Settings</string>
+    <string name="duo_sketch_hw_initializing">Loading offline handwriting model…</string>
+    <string name="duo_sketch_hw_error">Handwriting engine error — check model in Settings</string>
     <string name="duo_sketch_paste_bg">Paste</string>
     <string name="duo_sketch_pick_bg">Pick</string>
     <string name="duo_sketch_export_copy">Copy</string>

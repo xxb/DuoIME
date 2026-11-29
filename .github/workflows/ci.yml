@@ -117,6 +117,15 @@ jobs:
       - name: Fetch verified native Rime prebuilt into RUNNER_TEMP
         run: bash scripts/fetch_rime_prebuilt.sh --output-dir "${RUNNER_TEMP}/rime-prebuilt"
 
+      - name: Cache offline handwriting model
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/handwriting-model
+          key: handwriting-model-${{ hashFiles('native/handwriting/model.env') }}
+
+      - name: Fetch verified PP-OCRv5 handwriting model into RUNNER_TEMP
+        run: bash scripts/fetch_handwriting_model.sh --output-dir "${RUNNER_TEMP}/handwriting-model"
+
       - name: Prepare release signing keystore in RUNNER_TEMP
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -169,14 +178,17 @@ jobs:
             :app:assembleRelease \
             :duoime-embed:assembleRelease \
             :engine-rime:assembleRelease \
+            :engine-handwriting:assembleRelease \
             -Pduoime.rimePrebuiltDir="${RUNNER_TEMP}/rime-prebuilt" \
             -PrequireRimeNative=true \
+            -Pduoime.handwritingModelDir="${RUNNER_TEMP}/handwriting-model" \
+            -PrequireHandwritingModel=true \
             -PrequireReleaseSigning=true \
             -PappVersionName=0.0.0-ci \
             -PappVersionCode=1
 
-      - name: Verify signed Release APK, 16 KB Rime native libs, zero INTERNET, and AAR hygiene
-        run: bash scripts/verify_artifacts.sh --require-release-signed --require-rime-native
+      - name: Verify signed Release APK, 16 KB Rime/ORT native libs, handwriting model, zero INTERNET, and AAR hygiene
+        run: bash scripts/verify_artifacts.sh --require-release-signed --require-rime-native --require-handwriting-model
 
       - name: Clean up temporary keystore in RUNNER_TEMP
         if: always()

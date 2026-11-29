@@ -43,6 +43,7 @@ RE_COPYLEFT_SPDX = re.compile(r"SPDX-License-Identifier:\s*.*(?:GPL|LGPL|AGPL)",
 
 BANNED_PATH_PATTERNS = [
     (re.compile(r"\.(?:so|a)$", re.IGNORECASE), "banned_committed_native_binary"),
+    (re.compile(r"\.onnx$", re.IGNORECASE), "banned_committed_onnx_model"),
     (re.compile(r"(?:^|/)libyuyanime\.so$", re.IGNORECASE), "banned_yuyan_so"),
     (re.compile(r"(?:^|/)libyuyanwriting\.so$", re.IGNORECASE), "banned_yuyan_so"),
     (re.compile(r"(?:^|/)rec\.nb$", re.IGNORECASE), "banned_yuyan_model"),
@@ -97,22 +98,43 @@ for rel in paths:
             fail(rel, "banned_pinyin4j_dependency")
         if re.search(r"""project\s*\(\s*["']:dict-""", text) or re.search(r"""include\s*\(\s*["']:dict-""", text):
             fail(rel, "banned_gpl_dict_dependency")
+        if "TelemetryInitializer" in text:
+            fail(rel, "banned_ort_telemetry_initializer")
+        for ver_match in re.finditer(
+            r"""(?:onnxruntime\s*=\s*["']|onnxruntime-android:)(\d+)\.(\d+)(?:\.(\d+))?""",
+            text,
+        ):
+            major, minor = int(ver_match.group(1)), int(ver_match.group(2))
+            if major > 1 or (major == 1 and minor >= 29):
+                fail(
+                    rel,
+                    "banned_onnxruntime_1_29_plus",
+                    f"onnxruntime {ver_match.group(0)} injects INTERNET & TelemetryInitializer; pin 1.23.2",
+                )
 
-    # Enforce M1-M2 manifest privacy and library isolation rules.
+    # Enforce manifest privacy and library isolation rules.
     if rel.endswith("AndroidManifest.xml"):
         text = full.read_text(encoding="utf-8", errors="replace")
         if "android.permission.INTERNET" in text:
-            fail(rel, "banned_internet_permission_in_m1_m2")
+            fail(rel, "banned_internet_permission")
+        if "TelemetryInitializer" in text:
+            fail(rel, "banned_ort_telemetry_initializer")
         if re.search(r"""android:directBootAware\s*=\s*["']true["']""", text):
             fail(rel, "banned_direct_boot_aware")
         if rel == "app/src/main/AndroidManifest.xml":
             if not re.search(r"""android:allowBackup\s*=\s*["']false["']""", text):
                 fail(rel, "missing_allow_backup_false")
-        if rel.startswith("duoime-embed/") or rel.startswith("engine-rime/"):
+        if (
+            rel.startswith("duoime-embed/")
+            or rel.startswith("engine-rime/")
+            or rel.startswith("engine-handwriting/")
+        ):
             if "<service" in text or "BIND_INPUT_METHOD" in text:
                 fail(rel, "library_aar_must_not_declare_ime_service")
             if "<uses-permission" in text:
                 fail(rel, "library_aar_must_declare_zero_permissions")
+            if "<provider" in text:
+                fail(rel, "library_aar_must_not_declare_provider")
 
 if violations:
     print("License & dependency policy check FAILED:", file=sys.stderr)

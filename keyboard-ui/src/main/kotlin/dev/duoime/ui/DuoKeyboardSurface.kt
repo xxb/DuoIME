@@ -20,6 +20,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import dev.duoime.core.handwriting.HandwritingStatus
 import dev.duoime.core.layout.BuiltInLayouts
 import dev.duoime.core.layout.LayoutSpec
 import dev.duoime.core.model.CandidatePaging
@@ -105,7 +106,8 @@ data class DuoKeyboardSurfaceState(
     val clipboardState: ClipboardState = ClipboardState(),
     val canUseClipboard: Boolean = false,
     val sketchMode: SketchMode = SketchMode.HANDWRITING,
-    val sketchExpanded: Boolean = false
+    val sketchExpanded: Boolean = false,
+    val handwritingStatus: HandwritingStatus = HandwritingStatus.READY
 )
 
 /**
@@ -375,7 +377,8 @@ private fun SurfaceBody(
             DuoSketchPanel(
                 state = DuoSketchPanelState(
                     mode = state.sketchMode,
-                    expanded = state.sketchExpanded
+                    expanded = state.sketchExpanded,
+                    handwritingStatus = state.handwritingStatus
                 ),
                 boardState = boardState,
                 onAction = callbacks.onKeyAction,
