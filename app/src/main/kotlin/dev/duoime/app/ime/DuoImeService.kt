@@ -441,16 +441,19 @@ class DuoImeService : InputMethodService() {
         candidatesEnd: Int
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
-        val shouldReset = inputSink.shouldResetOnSelectionUpdate(
+        val outcome = inputSink.evaluateSelectionUpdate(
             isComposing = controller.uiState.value.snapshot.isComposing,
             newSelStart = newSelStart,
             newSelEnd = newSelEnd,
             candidatesStart = candidatesStart,
             candidatesEnd = candidatesEnd
         )
-        if (shouldReset) {
+        if (outcome.shouldResetComposing) {
             inputSink.markComposingExternallyCleared()
             controller.reset()
+        }
+        if (outcome.isExternalSelectionChange && ::voiceHelper.isInitialized) {
+            voiceHelper.onSelectionExternallyChanged()
         }
     }
 
@@ -717,6 +720,7 @@ class DuoImeService : InputMethodService() {
         canCommitSketchImageFlow.value = canCommitImage
         updateOverlayChrome(hasEligiblePeerDisplayFlow.value, canCommitImage)
         controller.updateEditorContext(context, restarting = restarting)
+        if (::voiceHelper.isInitialized) voiceHelper.onEditorContextUpdated()
     }
 
     private fun showImePicker() {

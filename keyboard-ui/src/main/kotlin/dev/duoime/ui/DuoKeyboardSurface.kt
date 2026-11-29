@@ -180,6 +180,7 @@ fun DuoKeyboardSurfaceState.toToolbarState(): DuoToolbarState = DuoToolbarState(
     langKeyPlacement = langKeyPlacement,
     canUseClipboard = canUseClipboard,
     canUseVoice = canUseVoice,
+    isVoiceLockedOut = voiceState.isLockedOut,
     activePanel = activePanel
 )
 

@@ -3,6 +3,9 @@
 package dev.duoime.app.voice
 
 import dev.duoime.app.BuildConfig
+import dev.duoime.app.ime.ImeConnectionBridge
+import dev.duoime.app.ime.InputConnectionSink
+import dev.duoime.app.ime.SelectionState
 import dev.duoime.core.voice.VoiceEngineKind
 import dev.duoime.core.voice.VoiceErrorCode
 import dev.duoime.core.voice.VoicePolishPreset
@@ -92,15 +95,50 @@ class VoiceAudioAndPermissionTest {
 
         assertEquals(
             VoicePermissionOutcome.Granted,
-            classifyVoicePermissionResult(granted = true, shouldShowRationaleAfter = false)
+            classifyVoicePermissionResult(
+                granted = true,
+                shouldShowRationaleBefore = false,
+                shouldShowRationaleAfter = false
+            )
+        )
+        // Android 11+ first-prompt Back/outside dismissal: rationale false before & after, no prior prompt -> Denied
+        assertEquals(
+            VoicePermissionOutcome.Denied,
+            classifyVoicePermissionResult(
+                granted = false,
+                shouldShowRationaleBefore = false,
+                shouldShowRationaleAfter = false,
+                hadPriorPrompt = false
+            )
         )
         assertEquals(
             VoicePermissionOutcome.Denied,
-            classifyVoicePermissionResult(granted = false, shouldShowRationaleAfter = true)
+            classifyVoicePermissionResult(
+                granted = false,
+                shouldShowRationaleBefore = false,
+                shouldShowRationaleAfter = true,
+                hadPriorPrompt = false
+            )
         )
+        // 2nd denial on Android 11+ (rationaleBefore=true, rationaleAfter=false) -> PermanentlyDenied
         assertEquals(
             VoicePermissionOutcome.PermanentlyDenied,
-            classifyVoicePermissionResult(granted = false, shouldShowRationaleAfter = false)
+            classifyVoicePermissionResult(
+                granted = false,
+                shouldShowRationaleBefore = true,
+                shouldShowRationaleAfter = false,
+                hadPriorPrompt = true
+            )
+        )
+        // Re-prompt after already permanently denied (hadPriorPrompt=true, rationaleAfter=false) -> PermanentlyDenied
+        assertEquals(
+            VoicePermissionOutcome.PermanentlyDenied,
+            classifyVoicePermissionResult(
+                granted = false,
+                shouldShowRationaleBefore = false,
+                shouldShowRationaleAfter = false,
+                hadPriorPrompt = true
+            )
         )
 
         VoicePermissionBridge.clear()
@@ -109,6 +147,63 @@ class VoiceAudioAndPermissionTest {
         assertTrue(VoicePermissionBridge.hasPending())
         assertEquals(VoicePermissionOutcome.Granted, VoicePermissionBridge.consumePending())
         assertNull(VoicePermissionBridge.consumePending())
+
+        // VoiceCaptureHandle tracks stop/cancel synchronously before IO starts
+        val stopHandle = VoiceCaptureHandle()
+        assertFalse(stopHandle.isStopRequested)
+        assertFalse(stopHandle.isCancelRequested)
+        stopHandle.requestStop()
+        assertTrue(stopHandle.isStopRequested)
+        assertFalse(stopHandle.isCancelRequested)
+
+        val cancelHandle = VoiceCaptureHandle()
+        cancelHandle.requestCancel()
+        assertTrue(cancelHandle.isStopRequested)
+        assertTrue(cancelHandle.isCancelRequested)
+    }
+
+    @Test
+    fun inputConnectionSinkDeleteTrailingTextIsAtomicAndSafeAgainstMismatch() {
+        var textBefore: CharSequence? = "你好👨‍👩‍👧‍👦"
+        val surroundingDeletes = mutableListOf<Pair<Int, Int>>()
+        val bridge = object : ImeConnectionBridge {
+            override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean = true
+            override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean = true
+            override fun finishComposingText(): Boolean = true
+            override fun sendDownUpKeyEvent(keyCode: Int, metaState: Int): Boolean = true
+            override fun performEditorAction(editorAction: Int): Boolean = true
+            override fun performPrivateCommand(action: String, payload: String): Boolean = true
+            override fun getTextBeforeCursor(length: Int): CharSequence? = textBefore?.takeLast(length)
+            override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+                surroundingDeletes += beforeLength to afterLength
+                return true
+            }
+        }
+        val sink = InputConnectionSink(connectionProvider = { bridge })
+        sink.onStartInput(0, 0)
+
+        // Matching trailing ZWJ text -> single atomic deleteSurroundingText(utf16Length, 0)
+        val zwj = "你好👨‍👩‍👧‍👦"
+        assertTrue(sink.deleteTrailingText(zwj))
+        assertEquals(listOf(zwj.length to 0), surroundingDeletes)
+
+        // Editor returned different text -> abort safely (returns true to suppress blind KEYCODE_DEL) with 0 deletes
+        surroundingDeletes.clear()
+        textBefore = "unrelated"
+        assertTrue(sink.deleteTrailingText(zwj))
+        assertTrue(surroundingDeletes.isEmpty())
+
+        // Unsupported editor (getTextBeforeCursor == null) -> returns false so controller falls back to deleteBackward
+        textBefore = null
+        assertFalse(sink.deleteTrailingText(zwj))
+
+        // Selection update distinguishes predicted commit echo from external move
+        sink.onStartInput(0, 0)
+        sink.commitText("你好")
+        val echo = sink.evaluateSelectionUpdate(false, 2, 2, SelectionState.NO_COMPOSING, SelectionState.NO_COMPOSING)
+        assertFalse(echo.isExternalSelectionChange)
+        val move = sink.evaluateSelectionUpdate(false, 0, 0, SelectionState.NO_COMPOSING, SelectionState.NO_COMPOSING)
+        assertTrue(move.isExternalSelectionChange)
     }
 
     @Test

@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -903,7 +904,11 @@ private fun VoiceMicPad(
 ) {
     val colors = LocalDuoColors.current
     val dimensions = LocalDuoDimensions.current
-    val enabled = !state.isLockedOut && state.phase != VoicePhase.TRANSCRIBING
+    val isPermissionError = state.phase == VoicePhase.ERROR && (
+        state.errorCode == VoiceErrorCode.NO_PERMISSION ||
+            state.errorCode == VoiceErrorCode.PERMISSION_PERMANENTLY_DENIED
+        )
+    val enabled = !state.isLockedOut && state.phase != VoicePhase.TRANSCRIBING && !isPermissionError
     val isRecording = state.phase == VoicePhase.RECORDING
     val label = stringResource(if (isRecording) R.string.duo_voice_stop else R.string.duo_voice_speak)
     val currentPhase = rememberUpdatedState(state.phase)
@@ -914,6 +919,25 @@ private fun VoiceMicPad(
     val gestureMachine = remember { VoiceMicGestureMachine() }
     val scope = rememberCoroutineScope()
     var pressed by remember { mutableStateOf(false) }
+    val pointerController = remember(gestureMachine, scope) {
+        VoiceMicPointerController(
+            gestureMachine = gestureMachine,
+            scope = scope,
+            phaseProvider = { currentPhase.value },
+            enabledProvider = { currentEnabled.value },
+            labelProvider = { currentLabel.value },
+            onPressedChanged = { pressed = it },
+            onVoiceAction = { currentOnVoiceAction.value(it) },
+            onKeyPressDown = { currentOnKeyPressDown.value(it) }
+        )
+    }
+
+    LaunchedEffect(enabled) {
+        if (!enabled) pointerController.cancel()
+    }
+    DisposableEffect(pointerController) {
+        onDispose { pointerController.cancel() }
+    }
 
     val corner = RoundedCornerShape(dimensions.keyCornerRadius)
     val bg = when {
@@ -933,20 +957,13 @@ private fun VoiceMicPad(
                 role = Role.Button
                 contentDescription = label
             }
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    runVoiceMicPointerLoop(
-                        controller = VoiceMicPointerController(
-                            gestureMachine = gestureMachine,
-                            scope = scope,
-                            phaseProvider = { currentPhase.value },
-                            enabledProvider = { currentEnabled.value },
-                            labelProvider = { currentLabel.value },
-                            onPressedChanged = { pressed = it },
-                            onVoiceAction = { currentOnVoiceAction.value(it) },
-                            onKeyPressDown = { currentOnKeyPressDown.value(it) }
-                        )
-                    )
+            .pointerInput(pointerController) {
+                try {
+                    awaitPointerEventScope {
+                        runVoiceMicPointerLoop(pointerController)
+                    }
+                } finally {
+                    pointerController.cancel()
                 }
             }
             .padding(horizontal = 10.dp),
@@ -1028,6 +1045,14 @@ private class VoiceMicPointerController(
             onVoiceAction(releaseAction)
         }
     }
+
+    fun cancel() {
+        activePointerId = null
+        onPressedChanged(false)
+        pttJob?.cancel()
+        pttJob = null
+        gestureMachine.reset()
+    }
 }
 
 private suspend fun AwaitPointerEventScope.runVoiceMicPointerLoop(controller: VoiceMicPointerController) {
@@ -1035,14 +1060,19 @@ private suspend fun AwaitPointerEventScope.runVoiceMicPointerLoop(controller: Vo
         val event = awaitPointerEvent()
         for (change in event.changes) {
             val pid = change.id.value
-            val isFreshPress = change.pressed && !change.previousPressed &&
+            val isFreshPress = !change.isConsumed && change.pressed && !change.previousPressed &&
                 controller.activePointerId == null && controller.enabledProvider()
-            if (isFreshPress) {
-                change.consume()
-                controller.handleDown(pid)
-            } else if (controller.activePointerId == pid && !change.pressed) {
-                change.consume()
-                controller.handleUp(cancelled = false)
+            when {
+                change.isConsumed && controller.activePointerId == pid ->
+                    controller.handleUp(cancelled = true)
+                isFreshPress -> {
+                    change.consume()
+                    controller.handleDown(pid)
+                }
+                controller.activePointerId == pid && !change.pressed -> {
+                    change.consume()
+                    controller.handleUp(cancelled = false)
+                }
             }
         }
         val activeId = controller.activePointerId

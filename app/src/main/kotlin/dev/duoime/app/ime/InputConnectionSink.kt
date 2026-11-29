@@ -14,6 +14,7 @@ import androidx.core.view.inputmethod.InputContentInfoCompat
 import dev.duoime.core.engine.InputSink
 import dev.duoime.core.layout.KeyCodes
 import dev.duoime.core.model.SinkCapabilities
+import dev.duoime.embed.SelectionUpdateOutcome
 
 /**
  * Thin, JVM-testable bridge over Android's [InputConnection].
@@ -32,6 +33,10 @@ interface ImeConnectionBridge {
     fun performPrivateCommand(action: String, payload: String): Boolean
 
     fun commitContent(uri: String, mime: String, label: String?): Boolean = false
+
+    fun getTextBeforeCursor(length: Int): CharSequence? = null
+
+    fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean = false
 }
 
 /**
@@ -93,6 +98,12 @@ class AndroidInputConnectionBridge @JvmOverloads constructor(
         }
     }
 
+    override fun getTextBeforeCursor(length: Int): CharSequence? =
+        if (length <= 0) "" else ic.getTextBeforeCursor(length, 0)
+
+    override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean =
+        ic.deleteSurroundingText(beforeLength, afterLength)
+
     companion object {
         const val PAYLOAD_KEY: String = "payload"
         const val DEFAULT_CONTENT_LABEL: String = "DuoIME Sketch"
@@ -142,6 +153,20 @@ class InputConnectionSink(
         candidatesStart: Int,
         candidatesEnd: Int
     ): Boolean = selectionTracker.onUpdateSelection(
+        isComposing = isComposing,
+        newSelStart = newSelStart,
+        newSelEnd = newSelEnd,
+        candidatesStart = candidatesStart,
+        candidatesEnd = candidatesEnd
+    )
+
+    fun evaluateSelectionUpdate(
+        isComposing: Boolean,
+        newSelStart: Int,
+        newSelEnd: Int,
+        candidatesStart: Int,
+        candidatesEnd: Int
+    ): SelectionUpdateOutcome = selectionTracker.evaluateSelectionUpdate(
         isComposing = isComposing,
         newSelStart = newSelStart,
         newSelEnd = newSelEnd,
@@ -203,6 +228,21 @@ class InputConnectionSink(
             ic.sendDownUpKeyEvent(KeyCodes.KEYCODE_DEL, 0)
             selectionTracker.recordUnpredictableEdit()
         }
+    }
+
+    override fun deleteTrailingText(expectedText: String): Boolean {
+        if (expectedText.isEmpty()) return true
+        val ic = connectionProvider() ?: return false
+        val before = ic.getTextBeforeCursor(expectedText.length)?.toString() ?: return false
+        if (before != expectedText) {
+            // Editor explicitly reported different trailing text; abort safely instead of blind KEYCODE_DEL.
+            return true
+        }
+        val deleted = ic.deleteSurroundingText(expectedText.length, 0)
+        if (deleted) {
+            selectionTracker.recordUnpredictableEdit()
+        }
+        return deleted
     }
 
     override fun sendKey(keyCode: Int, metaState: Int) {

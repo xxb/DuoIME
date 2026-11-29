@@ -16,7 +16,10 @@ import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -146,23 +149,68 @@ internal sealed interface VoiceCaptureResult {
 }
 
 /**
+ * Per-turn stop/cancel control handle created synchronously on the Main thread before dispatching
+ * [VoiceAudioCapture.record] onto `Dispatchers.IO`.
+ *
+ * Prevents lost quick-stop / short-PTT releases before `Dispatchers.IO` starts, prevents flag
+ * bleed across consecutive turns (`Redo`), and unblocks a blocking [AudioRecord.read] immediately
+ * via `AudioRecord.stop()`.
+ */
+internal class VoiceCaptureHandle {
+    private val stopRequested = AtomicBoolean(false)
+    private val cancelRequested = AtomicBoolean(false)
+    private val recordLock = Any()
+    private var activeRecord: AudioRecord? = null
+
+    val isStopRequested: Boolean
+        get() = stopRequested.get()
+
+    val isCancelRequested: Boolean
+        get() = cancelRequested.get()
+
+    fun attach(record: AudioRecord) {
+        synchronized(recordLock) { activeRecord = record }
+        if (stopRequested.get() || cancelRequested.get()) {
+            runCatching { record.stop() }
+        }
+    }
+
+    fun detach(record: AudioRecord) {
+        synchronized(recordLock) {
+            if (activeRecord === record) activeRecord = null
+        }
+    }
+
+    fun requestStop() {
+        stopRequested.set(true)
+        val record = synchronized(recordLock) { activeRecord }
+        if (record != null) runCatching { record.stop() }
+    }
+
+    fun requestCancel() {
+        cancelRequested.set(true)
+        stopRequested.set(true)
+        val record = synchronized(recordLock) { activeRecord }
+        if (record != null) runCatching { record.stop() }
+    }
+}
+
+/**
  * Pure-JVM testable audio capture boundary implemented in production by [AndroidVoiceAudioRecorder].
  */
 internal interface VoiceAudioCapture {
     suspend fun record(
+        handle: VoiceCaptureHandle,
         autoStopOnSilence: () -> Boolean,
         isPushToTalk: () -> Boolean,
         onProgress: (VoiceCaptureProgress) -> Unit
     ): VoiceCaptureResult
-
-    fun requestStop()
-
-    fun requestCancel()
 }
 
 /**
  * Zero-disk in-memory 16 kHz mono PCM16 [AudioRecord] capture bounded to 60 seconds (`1.92 MiB`).
  *
+ * - Serializes capture turns with a [Mutex] so two [AudioRecord] sessions can never overlap.
  * - Prefers [MediaRecorder.AudioSource.VOICE_RECOGNITION] and falls back to [MediaRecorder.AudioSource.MIC].
  * - Emits 50 ms RMS dBFS levels and enforces optional 2.5s trailing-silence auto-stop.
  * - Always stops/releases `AudioRecord` and zeroes (`fill(0)`) internal PCM buffers on completion,
@@ -173,52 +221,65 @@ internal class AndroidVoiceAudioRecorder(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : VoiceAudioCapture {
     private val appContext: Context = context.applicationContext
-    private val stopRequested = AtomicBoolean(false)
-    private val cancelRequested = AtomicBoolean(false)
-
-    override fun requestStop() {
-        stopRequested.set(true)
-    }
-
-    override fun requestCancel() {
-        cancelRequested.set(true)
-        stopRequested.set(true)
-    }
+    private val recordMutex = Mutex()
 
     @Suppress("TooGenericExceptionCaught")
     override suspend fun record(
+        handle: VoiceCaptureHandle,
         autoStopOnSilence: () -> Boolean,
         isPushToTalk: () -> Boolean,
         onProgress: (VoiceCaptureProgress) -> Unit
-    ): VoiceCaptureResult = withContext(ioDispatcher) {
-        stopRequested.set(false)
-        cancelRequested.set(false)
-        if (!hasRecordAudioPermission()) {
-            return@withContext VoiceCaptureResult.Unavailable
+    ): VoiceCaptureResult = recordMutex.withLock {
+        if (handle.isCancelRequested) return@withLock VoiceCaptureResult.Cancelled
+        if (handle.isStopRequested) {
+            return@withLock VoiceCaptureResult.Completed(ShortArray(0), 0L, VoiceStopReason.USER_STOPPED)
         }
+        withContext(ioDispatcher) {
+            runLockedCapture(handle, autoStopOnSilence, isPushToTalk, onProgress)
+        }
+    }
 
-        val audioRecord = createAudioRecord() ?: return@withContext VoiceCaptureResult.Unavailable
+    @Suppress("TooGenericExceptionCaught")
+    private fun kotlinx.coroutines.CoroutineScope.runLockedCapture(
+        handle: VoiceCaptureHandle,
+        autoStopOnSilence: () -> Boolean,
+        isPushToTalk: () -> Boolean,
+        onProgress: (VoiceCaptureProgress) -> Unit
+    ): VoiceCaptureResult {
+        if (handle.isCancelRequested) return VoiceCaptureResult.Cancelled
+        if (handle.isStopRequested) return VoiceCaptureResult.Completed(ShortArray(0), 0L, VoiceStopReason.USER_STOPPED)
+        if (!hasRecordAudioPermission()) return VoiceCaptureResult.Unavailable
+
+        val audioRecord = createAudioRecord() ?: return VoiceCaptureResult.Unavailable
         val pcmBuffer = ShortArray(VoiceAudioMetrics.MAX_SAMPLES)
         val chunk = ShortArray(VoiceAudioMetrics.CHUNK_SAMPLES)
-        try {
+        val cancelHook = coroutineContext[Job]?.invokeOnCompletion { cause ->
+            if (cause != null) handle.requestCancel()
+        }
+        return try {
             audioRecord.startRecording()
             if (audioRecord.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
-                return@withContext VoiceCaptureResult.Unavailable
+                VoiceCaptureResult.Unavailable
+            } else {
+                handle.attach(audioRecord)
+                readCaptureLoop(
+                    audioRecord = audioRecord,
+                    handle = handle,
+                    pcmBuffer = pcmBuffer,
+                    chunk = chunk,
+                    isCoroutineActive = { isActive },
+                    autoStopOnSilence = autoStopOnSilence,
+                    isPushToTalk = isPushToTalk,
+                    onProgress = onProgress
+                )
             }
-            readCaptureLoop(
-                audioRecord = audioRecord,
-                pcmBuffer = pcmBuffer,
-                chunk = chunk,
-                isCoroutineActive = { isActive },
-                autoStopOnSilence = autoStopOnSilence,
-                isPushToTalk = isPushToTalk,
-                onProgress = onProgress
-            )
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Throwable) {
-            VoiceCaptureResult.Unavailable
+            if (handle.isCancelRequested) VoiceCaptureResult.Cancelled else VoiceCaptureResult.Unavailable
         } finally {
+            cancelHook?.dispose()
+            handle.detach(audioRecord)
             releaseAudioRecordSafely(audioRecord)
             pcmBuffer.fill(0)
             chunk.fill(0)
@@ -228,6 +289,7 @@ internal class AndroidVoiceAudioRecorder(
     @Suppress("LongParameterList")
     private fun readCaptureLoop(
         audioRecord: AudioRecord,
+        handle: VoiceCaptureHandle,
         pcmBuffer: ShortArray,
         chunk: ShortArray,
         isCoroutineActive: () -> Boolean,
@@ -239,43 +301,70 @@ internal class AndroidVoiceAudioRecorder(
         var totalSamples = 0
         var stopReason = VoiceStopReason.USER_STOPPED
 
-        while (isCoroutineActive() && !stopRequested.get() && !cancelRequested.get() && totalSamples < pcmBuffer.size) {
-            val toRead = minOf(chunk.size, pcmBuffer.size - totalSamples)
-            val read = audioRecord.read(chunk, 0, toRead)
-            if (read < 0) return VoiceCaptureResult.Unavailable
-            if (read == 0) continue
+        while (shouldContinueCapture(isCoroutineActive, handle, totalSamples, pcmBuffer.size)) {
+            val read = audioRecord.read(chunk, 0, minOf(chunk.size, pcmBuffer.size - totalSamples))
+            if (handle.isCancelRequested || !isCoroutineActive()) return VoiceCaptureResult.Cancelled
+            if (read <= 0) {
+                if (handle.isStopRequested) break
+                if (read < 0) return VoiceCaptureResult.Unavailable
+                continue
+            }
 
             chunk.copyInto(pcmBuffer, destinationOffset = totalSamples, startIndex = 0, endIndex = read)
             totalSamples += read
-
-            val elapsedMs = VoiceAudioMetrics.samplesToDurationMs(totalSamples)
-            val frameMs = VoiceAudioMetrics.samplesToDurationMs(read)
-            val dbfs = VoiceAudioMetrics.computeRmsDbfs(chunk, 0, read)
-            onProgress(
-                VoiceCaptureProgress(
-                    elapsedMs = elapsedMs,
-                    dbfs = dbfs,
-                    normalizedLevel = VoiceAudioMetrics.dbfsToNormalizedLevel(dbfs)
-                )
-            )
+            val dbfs = emitAudioProgressFrame(chunk, read, totalSamples, onProgress)
             if (totalSamples >= pcmBuffer.size) {
                 stopReason = VoiceStopReason.MAX_DURATION_REACHED
                 break
             }
+            val frameMs = VoiceAudioMetrics.samplesToDurationMs(read)
             if (silenceDetector.onFrame(dbfs, frameMs, autoStopOnSilence(), isPushToTalk())) {
                 stopReason = VoiceStopReason.SILENCE_TIMEOUT
                 break
             }
         }
-        return if (cancelRequested.get() || !isCoroutineActive()) {
-            VoiceCaptureResult.Cancelled
-        } else {
-            VoiceCaptureResult.Completed(
-                pcm16 = pcmBuffer.copyOf(totalSamples),
-                durationMs = VoiceAudioMetrics.samplesToDurationMs(totalSamples),
-                stopReason = stopReason
+        return buildCaptureResult(handle, isCoroutineActive, pcmBuffer, totalSamples, stopReason)
+    }
+
+    private fun shouldContinueCapture(
+        isCoroutineActive: () -> Boolean,
+        handle: VoiceCaptureHandle,
+        totalSamples: Int,
+        maxSamples: Int
+    ): Boolean =
+        isCoroutineActive() && !handle.isStopRequested && !handle.isCancelRequested && totalSamples < maxSamples
+
+    private fun emitAudioProgressFrame(
+        chunk: ShortArray,
+        read: Int,
+        totalSamples: Int,
+        onProgress: (VoiceCaptureProgress) -> Unit
+    ): Float {
+        val dbfs = VoiceAudioMetrics.computeRmsDbfs(chunk, 0, read)
+        onProgress(
+            VoiceCaptureProgress(
+                elapsedMs = VoiceAudioMetrics.samplesToDurationMs(totalSamples),
+                dbfs = dbfs,
+                normalizedLevel = VoiceAudioMetrics.dbfsToNormalizedLevel(dbfs)
             )
-        }
+        )
+        return dbfs
+    }
+
+    private fun buildCaptureResult(
+        handle: VoiceCaptureHandle,
+        isCoroutineActive: () -> Boolean,
+        pcmBuffer: ShortArray,
+        totalSamples: Int,
+        stopReason: VoiceStopReason
+    ): VoiceCaptureResult = if (handle.isCancelRequested || !isCoroutineActive()) {
+        VoiceCaptureResult.Cancelled
+    } else {
+        VoiceCaptureResult.Completed(
+            pcm16 = pcmBuffer.copyOf(totalSamples),
+            durationMs = VoiceAudioMetrics.samplesToDurationMs(totalSamples),
+            stopReason = stopReason
+        )
     }
 
     private fun releaseAudioRecordSafely(audioRecord: AudioRecord) {

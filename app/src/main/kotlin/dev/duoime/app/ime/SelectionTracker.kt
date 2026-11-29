@@ -3,6 +3,7 @@
 package dev.duoime.app.ime
 
 import dev.duoime.embed.EmbedSelectionTracker
+import dev.duoime.embed.SelectionUpdateOutcome
 
 typealias SelectionState = dev.duoime.embed.SelectionState
 
@@ -42,6 +43,20 @@ class SelectionTracker(
         candidatesStart: Int,
         candidatesEnd: Int
     ): Boolean = delegate.onUpdateSelection(
+        isComposing = isComposing,
+        newSelStart = newSelStart,
+        newSelEnd = newSelEnd,
+        candidatesStart = candidatesStart,
+        candidatesEnd = candidatesEnd
+    )
+
+    fun evaluateSelectionUpdate(
+        isComposing: Boolean,
+        newSelStart: Int,
+        newSelEnd: Int,
+        candidatesStart: Int,
+        candidatesEnd: Int
+    ): SelectionUpdateOutcome = delegate.evaluateSelectionUpdate(
         isComposing = isComposing,
         newSelStart = newSelStart,
         newSelEnd = newSelEnd,

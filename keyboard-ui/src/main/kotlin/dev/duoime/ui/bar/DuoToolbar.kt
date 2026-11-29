@@ -54,6 +54,7 @@ import dev.duoime.ui.icon.DismissKeyboardIcon
 import dev.duoime.ui.icon.DrawerIcon
 import dev.duoime.ui.icon.HeightIcon
 import dev.duoime.ui.icon.MicIcon
+import dev.duoime.ui.icon.MicOffIcon
 import dev.duoime.ui.icon.NumberRowIcon
 import dev.duoime.ui.icon.PenIcon
 import dev.duoime.ui.icon.SwapScreenIcon
@@ -111,6 +112,7 @@ data class DuoToolbarState(
     val langKeyPlacement: LangKeyPlacement = LangKeyPlacement.TOOLBAR,
     val canUseClipboard: Boolean = false,
     val canUseVoice: Boolean = false,
+    val isVoiceLockedOut: Boolean = false,
     val activePanel: KeyboardPanel = KeyboardPanel.PRIMARY
 )
 
@@ -352,7 +354,11 @@ private fun LazyListScope.toolbarPinItems(
                             onAction(action)
                         }
                     ) { tint ->
-                        MicIcon(tint = tint)
+                        if (state.isVoiceLockedOut) {
+                            MicOffIcon(tint = colors.disabledTextColor())
+                        } else {
+                            MicIcon(tint = tint)
+                        }
                     }
                 }
             }

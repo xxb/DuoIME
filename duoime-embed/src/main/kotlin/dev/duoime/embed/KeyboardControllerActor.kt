@@ -31,6 +31,7 @@ import dev.duoime.core.policy.DisplayPlacementPolicy
 import dev.duoime.ui.sketch.SketchBoardState
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
@@ -239,12 +240,12 @@ internal class KeyboardControllerActor(
     private suspend fun handleVoiceEvent(engine: InputEngine, event: ControllerEvent) {
         when (event) {
             is ControllerEvent.CommitVoiceText -> if (event.text.isNotEmpty()) {
-                handleDirectText(engine, event.text, keepPanelOpen = event.keepPanelOpen)
+                handleDirectText(engine, event.text, keepPanelOpen = event.keepPanelOpen, canExecute = event.canExecute)
             }
-            is ControllerEvent.UndoVoiceText -> if (event.codePointCount > 0) {
-                sinkDispatcher.flushComposition(engine)
-                withSink { it.deleteBackward(event.codePointCount) }
-                publishState(engine)
+            is ControllerEvent.UndoVoiceText -> if (event.expectedText.isNotEmpty()) {
+                if (performGuardedVoiceUndo(engine, sinkDispatcher, config.sinkDispatcher, activeSinkRef::get, event)) {
+                    publishState(engine)
+                }
             }
             else -> Unit
         }
@@ -549,20 +550,25 @@ internal class KeyboardControllerActor(
         }
     }
 
-    private suspend fun handleDirectText(engine: InputEngine, text: String, keepPanelOpen: Boolean = false) {
+    private suspend fun handleDirectText(
+        engine: InputEngine,
+        text: String,
+        keepPanelOpen: Boolean = false,
+        canExecute: () -> Boolean = { true }
+    ) {
+        if (!withContext(config.sinkDispatcher) { canExecute() }) return
         val beforeDerived = currentDerived()
         val wasInHandwriting = handwriting.isActiveInHandwriting(beforeDerived)
         if (wasInHandwriting || handwriting.hasCandidates) {
             handwriting.clearCandidates(bumpRevision = true)
             collapseExpanded()
         }
-        sinkDispatcher.flushComposition(engine)
-        withSink { it.commitText(text) }
+        val committed =
+            commitDirectTextGuarded(engine, sinkDispatcher, config.sinkDispatcher, activeSinkRef::get, text, canExecute)
+        if (!committed) return
         session = resolvePostDirectTextSession(beforeDerived, prefs, session, effectiveConstraints(), keepPanelOpen)
         val afterDerived = currentDerived()
-        if (wasInHandwriting) {
-            withContext(config.sinkDispatcher) { sketchBoardState.clearHandwritingStrokesSilent() }
-        }
+        if (wasInHandwriting) withContext(config.sinkDispatcher) { sketchBoardState.clearHandwritingStrokesSilent() }
         syncSketchBoardTransition(sketchBoardState, beforeDerived, afterDerived, config.sinkDispatcher)
         publishState(engine)
     }
@@ -681,4 +687,48 @@ internal class KeyboardControllerActor(
             clipboardEntries, clipboardRecordingEnabled, handwriting.status
         )
     }
+}
+
+@Suppress("LongParameterList")
+private suspend fun commitDirectTextGuarded(
+    engine: InputEngine,
+    sinkDispatcher: EngineSinkDispatcher,
+    coroutineDispatcher: CoroutineDispatcher,
+    sinkProvider: () -> InputSink?,
+    text: String,
+    canExecute: () -> Boolean
+): Boolean {
+    sinkDispatcher.flushComposition(engine)
+    val sink = sinkProvider()
+    var committed = false
+    withContext(coroutineDispatcher) {
+        if (canExecute()) {
+            sink?.commitText(text)
+            committed = true
+        }
+    }
+    return committed
+}
+
+private suspend fun performGuardedVoiceUndo(
+    engine: InputEngine,
+    sinkDispatcher: EngineSinkDispatcher,
+    coroutineDispatcher: CoroutineDispatcher,
+    sinkProvider: () -> InputSink?,
+    event: ControllerEvent.UndoVoiceText
+): Boolean {
+    if (!withContext(coroutineDispatcher) { event.canExecute() }) return false
+    sinkDispatcher.flushComposition(engine)
+    val sink = sinkProvider() ?: return false
+    val codePoints = Character.codePointCount(event.expectedText, 0, event.expectedText.length)
+    var undone = false
+    withContext(coroutineDispatcher) {
+        if (event.canExecute()) {
+            if (!sink.deleteTrailingText(event.expectedText) && codePoints > 0) {
+                sink.deleteBackward(codePoints)
+            }
+            undone = true
+        }
+    }
+    return undone
 }

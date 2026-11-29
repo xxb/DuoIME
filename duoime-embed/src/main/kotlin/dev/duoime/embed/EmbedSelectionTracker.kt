@@ -19,6 +19,16 @@ data class SelectionState(
     }
 }
 
+/**
+ * Result of classifying an incoming `InputMethodService.onUpdateSelection` callback against
+ * expected IME edits.
+ */
+@Immutable
+data class SelectionUpdateOutcome(
+    val shouldResetComposing: Boolean,
+    val isExternalSelectionChange: Boolean
+)
+
 private data class PredictedSelection(
     val state: SelectionState,
     val timestampMs: Long
@@ -148,7 +158,25 @@ class EmbedSelectionTracker(
         newSelEnd: Int,
         candidatesStart: Int,
         candidatesEnd: Int
-    ): Boolean {
+    ): Boolean = evaluateSelectionUpdate(
+        isComposing = isComposing,
+        newSelStart = newSelStart,
+        newSelEnd = newSelEnd,
+        candidatesStart = candidatesStart,
+        candidatesEnd = candidatesEnd
+    ).shouldResetComposing
+
+    /**
+     * Processes an incoming `InputMethodService.onUpdateSelection` event and distinguishes our own
+     * predicted echoes (and initial/unchanged baselines) from genuine external cursor/text edits.
+     */
+    fun evaluateSelectionUpdate(
+        isComposing: Boolean,
+        newSelStart: Int,
+        newSelEnd: Int,
+        candidatesStart: Int,
+        candidatesEnd: Int
+    ): SelectionUpdateOutcome {
         val nowMs = clockMs()
         pruneExpired(nowMs)
         val reported = SelectionState(
@@ -161,21 +189,26 @@ class EmbedSelectionTracker(
         if (matchIdx >= 0) {
             repeat(matchIdx + 1) { predictions.removeFirst() }
             baseline = reported
-            return false
+            return SelectionUpdateOutcome(shouldResetComposing = false, isExternalSelectionChange = false)
         }
-        if (baseline == null) {
+        val currentBaseline = baseline
+        if (currentBaseline == null) {
             baseline = reported
-            return false
+            return SelectionUpdateOutcome(shouldResetComposing = false, isExternalSelectionChange = false)
+        }
+        if (!isComposing && predictions.isEmpty() && currentBaseline == reported) {
+            return SelectionUpdateOutcome(shouldResetComposing = false, isExternalSelectionChange = false)
         }
         baseline = reported
         predictions.clear()
-        return EmbedEditorInfoMapper.shouldResetComposingOnSelectionUpdate(
+        val shouldReset = EmbedEditorInfoMapper.shouldResetComposingOnSelectionUpdate(
             isComposing = isComposing,
             newSelStart = newSelStart,
             newSelEnd = newSelEnd,
             candidatesStart = candidatesStart,
             candidatesEnd = candidatesEnd
         )
+        return SelectionUpdateOutcome(shouldResetComposing = shouldReset, isExternalSelectionChange = true)
     }
 
     /**

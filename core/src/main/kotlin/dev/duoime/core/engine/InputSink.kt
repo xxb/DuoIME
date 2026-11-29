@@ -17,6 +17,14 @@ interface InputSink {
 
     fun deleteBackward(count: Int = 1)
 
+    /**
+     * Atomically deletes [expectedText] immediately before the cursor when supported by the host
+     * sink. Returns `true` if handled atomically (including when the host confirmed the text
+     * before the cursor no longer matches [expectedText] so unsafe blind backspace is skipped),
+     * or `false` when unsupported and the caller may fall back to [deleteBackward].
+     */
+    fun deleteTrailingText(expectedText: String): Boolean = false
+
     fun sendKey(keyCode: Int, metaState: Int = 0)
 
     fun performEditorAction(action: Int)

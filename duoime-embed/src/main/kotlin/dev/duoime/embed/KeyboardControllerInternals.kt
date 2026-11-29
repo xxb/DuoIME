@@ -166,9 +166,16 @@ internal sealed interface ControllerEvent {
 
     data object ReloadHandwritingModel : ControllerEvent
 
-    data class CommitVoiceText(val text: String, val keepPanelOpen: Boolean = true) : ControllerEvent
+    data class CommitVoiceText(
+        val text: String,
+        val keepPanelOpen: Boolean = true,
+        val canExecute: () -> Boolean = { true }
+    ) : ControllerEvent
 
-    data class UndoVoiceText(val codePointCount: Int) : ControllerEvent
+    data class UndoVoiceText(
+        val expectedText: String,
+        val canExecute: () -> Boolean = { true }
+    ) : ControllerEvent
 }
 
 internal data class EngineBootstrapResult(

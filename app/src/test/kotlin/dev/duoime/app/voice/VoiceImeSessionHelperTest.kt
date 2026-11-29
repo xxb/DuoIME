@@ -66,29 +66,33 @@ class VoiceImeSessionHelperTest {
         var nextCompletion: CompletableDeferred<VoiceCaptureResult>? = null
         var onRecordStarted: ((onProgress: (VoiceCaptureProgress) -> Unit) -> Unit)? = null
         var recordCalls: Int = 0
-        var stopCalls: Int = 0
-        var cancelCalls: Int = 0
+        var activeRecords: Int = 0
+        var maxConcurrentRecords: Int = 0
+        val handles = mutableListOf<VoiceCaptureHandle>()
         var lastPcmDelivered: ShortArray? = null
 
         override suspend fun record(
+            handle: VoiceCaptureHandle,
             autoStopOnSilence: () -> Boolean,
             isPushToTalk: () -> Boolean,
             onProgress: (VoiceCaptureProgress) -> Unit
         ): VoiceCaptureResult {
             recordCalls++
-            val deferred = CompletableDeferred<VoiceCaptureResult>()
-            nextCompletion = deferred
-            onRecordStarted?.invoke(onProgress)
-            return deferred.await()
-        }
-
-        override fun requestStop() {
-            stopCalls++
-        }
-
-        override fun requestCancel() {
-            cancelCalls++
-            nextCompletion?.complete(VoiceCaptureResult.Cancelled)
+            handles += handle
+            activeRecords++
+            maxConcurrentRecords = maxOf(maxConcurrentRecords, activeRecords)
+            try {
+                if (handle.isCancelRequested) return VoiceCaptureResult.Cancelled
+                if (handle.isStopRequested) {
+                    return VoiceCaptureResult.Completed(ShortArray(0), 0L, VoiceStopReason.USER_STOPPED)
+                }
+                val deferred = CompletableDeferred<VoiceCaptureResult>()
+                nextCompletion = deferred
+                onRecordStarted?.invoke(onProgress)
+                return deferred.await()
+            } finally {
+                activeRecords--
+            }
         }
 
         fun completeWithSpeech(durationMs: Long = 1_200L): ShortArray {
@@ -158,7 +162,7 @@ class VoiceImeSessionHelperTest {
 
         override fun hasRecordAudioPermission(): Boolean = hasPermission
 
-        override fun launchPermissionRequest() {
+        override fun launchPermissionRequest(hadPriorPrompt: Boolean) {
             permissionRequests++
         }
 
@@ -441,11 +445,13 @@ class VoiceImeSessionHelperTest {
             fieldKind = FieldKind.PASSWORD,
             extension = ExtensionConfig(allowVoice = true)
         )
-        h.controller.updateEditorContext(h.editorContext!!)
-        advanceUntilIdle()
+        // Main-thread onEditorContextUpdated() aborts immediately before controller.uiState settles
+        h.helper.onEditorContextUpdated()
         assertEquals(VoiceLockoutReason.PASSWORD_FIELD, h.helper.state.value.lockoutReason)
         assertEquals(VoicePhase.IDLE, h.helper.state.value.phase)
-        assertTrue(h.audio.cancelCalls >= 1)
+        assertTrue(h.audio.handles.last().isCancelRequested)
+        h.controller.updateEditorContext(h.editorContext!!)
+        advanceUntilIdle()
         assertTrue(h.sink.commits.isEmpty())
 
         // 3) Session token change mid-transcription drops stale transcript without committing
@@ -504,6 +510,115 @@ class VoiceImeSessionHelperTest {
         assertEquals(1, h.platform.unloadCalls)
         h.helper.onLowMemory()
         assertEquals(2, h.platform.unloadCalls)
+
+        h.helper.onDestroy()
+        h.controller.close()
+    }
+
+    @Test
+    fun permissionActivityFocusLossRoundTripReopensVoicePanelOnlyForSameUnlockedEditor() = runTest {
+        VoicePermissionBridge.clear()
+        val h = createHarness(hasPermission = false)
+        val notesCtx = EditorContext(packageName = "dev.example.notes", fieldKind = FieldKind.TEXT)
+        h.editorContext = notesCtx
+        h.controller.updateEditorContext(notesCtx)
+        advanceUntilIdle()
+
+        // 1) Open Voice panel -> launches VoicePermissionActivity
+        h.controller.openPanel(KeyboardPanel.VOICE)
+        advanceUntilIdle()
+        assertEquals(1, h.platform.permissionRequests)
+
+        // 2) VoicePermissionActivity takes foreground -> IME hides & finishes input
+        h.inputViewActive = false
+        h.sessionToken++
+        h.helper.abortActiveSession(clearUndo = true)
+
+        // 3) User taps Allow -> bridge delivers Granted WHILE IME is still hidden!
+        h.platform.hasPermission = true
+        VoicePermissionBridge.deliver(VoicePermissionOutcome.Granted)
+        advanceUntilIdle()
+        // Outcome MUST NOT have been dropped while hidden!
+        assertTrue(VoicePermissionBridge.hasPending())
+        assertEquals(0, h.audio.recordCalls)
+
+        // 4) Target app regains focus -> onStartInput(restarting=false) bumps token & resets panel to PRIMARY
+        h.sessionToken++
+        h.controller.updateEditorContext(notesCtx, restarting = false)
+        h.inputViewActive = true
+        h.helper.onInputViewActive()
+        advanceUntilIdle()
+
+        // Helper fenced behind EditorChanged, consumed Granted, re-opened VOICE panel, and auto-started!
+        assertEquals(KeyboardPanel.VOICE, h.controller.uiState.value.derived.panel)
+        assertEquals(VoicePhase.RECORDING, h.helper.state.value.phase)
+        assertEquals(1, h.audio.recordCalls)
+
+        // 5) Returning from App Settings after permanent denial clears stale error with no bridge event
+        h.helper.abortActiveSession(clearUndo = true)
+        h.platform.hasPermission = false
+        VoicePermissionBridge.deliver(VoicePermissionOutcome.PermanentlyDenied)
+        advanceUntilIdle()
+        assertEquals(VoiceErrorCode.PERMISSION_PERMANENTLY_DENIED, h.helper.state.value.errorCode)
+
+        h.platform.hasPermission = true
+        h.helper.onInputViewActive()
+        assertEquals(VoicePhase.IDLE, h.helper.state.value.phase)
+        assertNull(h.helper.state.value.errorCode)
+
+        // 6) Switching to a DIFFERENT app while permission dialog was open does NOT auto-reopen Voice
+        h.controller.closePanel()
+        advanceUntilIdle()
+        h.platform.hasPermission = false
+        h.controller.openPanel(KeyboardPanel.VOICE)
+        advanceUntilIdle()
+        h.inputViewActive = false
+        h.sessionToken++
+        h.platform.hasPermission = true
+        VoicePermissionBridge.deliver(VoicePermissionOutcome.Granted)
+        advanceUntilIdle()
+        h.sessionToken++
+        val otherApp = EditorContext(packageName = "dev.other.bank", fieldKind = FieldKind.TEXT)
+        h.editorContext = otherApp
+        h.controller.updateEditorContext(otherApp, restarting = false)
+        h.inputViewActive = true
+        h.helper.onInputViewActive()
+        advanceUntilIdle()
+        assertEquals(KeyboardPanel.PRIMARY, h.controller.uiState.value.derived.panel)
+        assertEquals(1, h.audio.recordCalls)
+
+        h.helper.onDestroy()
+        h.controller.close()
+    }
+
+    @Test
+    fun preIoQuickStopAndRedoSerializeAudioCaptureAndExternalSelectionClearsUndo() = runTest {
+        val h = createHarness()
+        h.controller.openPanel(KeyboardPanel.VOICE)
+        advanceUntilIdle()
+        assertEquals(VoicePhase.RECORDING, h.helper.state.value.phase)
+
+        // Redo cancels previous turn and joins before starting next turn -> zero concurrent capture overlap
+        h.helper.onUiAction(VoiceUiAction.Redo)
+        advanceUntilIdle()
+        assertEquals(2, h.audio.recordCalls)
+        assertEquals(1, h.audio.maxConcurrentRecords)
+        assertTrue(h.audio.handles[0].isCancelRequested)
+
+        // Complete speech -> auto-insert arms Undo; external cursor move disarms Undo
+        h.audio.completeWithSpeech()
+        advanceUntilIdle()
+        assertEquals("干扰测试", h.helper.state.value.lastAutoInsertedText)
+        h.helper.onSelectionExternallyChanged()
+        assertNull(h.helper.state.value.lastAutoInsertedText)
+
+        // Quick Stop BEFORE coroutine dispatches into audioCapture.record() completes immediately (TOO_SHORT)
+        h.helper.onUiAction(VoiceUiAction.StartRecording)
+        assertEquals(VoicePhase.RECORDING, h.helper.state.value.phase)
+        h.helper.onUiAction(VoiceUiAction.StopRecording)
+        advanceUntilIdle()
+        assertEquals(VoicePhase.ERROR, h.helper.state.value.phase)
+        assertEquals(VoiceErrorCode.TOO_SHORT, h.helper.state.value.errorCode)
 
         h.helper.onDestroy()
         h.controller.close()

@@ -39,11 +39,14 @@ internal sealed interface VoicePermissionOutcome {
 
 internal fun classifyVoicePermissionResult(
     granted: Boolean,
-    shouldShowRationaleAfter: Boolean
+    shouldShowRationaleBefore: Boolean,
+    shouldShowRationaleAfter: Boolean,
+    hadPriorPrompt: Boolean = false
 ): VoicePermissionOutcome = when {
     granted -> VoicePermissionOutcome.Granted
     shouldShowRationaleAfter -> VoicePermissionOutcome.Denied
-    else -> VoicePermissionOutcome.PermanentlyDenied
+    shouldShowRationaleBefore || hadPriorPrompt -> VoicePermissionOutcome.PermanentlyDenied
+    else -> VoicePermissionOutcome.Denied
 }
 
 /**
@@ -79,17 +82,21 @@ internal object VoicePermissionBridge {
  */
 class VoicePermissionActivity : ComponentActivity() {
     private var launchedRequest: Boolean = false
+    private var shouldShowRationaleBefore: Boolean = false
+    private var hadPriorPrompt: Boolean = false
 
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        val showRationale = ActivityCompat.shouldShowRequestPermissionRationale(
+        val showRationaleAfter = ActivityCompat.shouldShowRequestPermissionRationale(
             this,
             Manifest.permission.RECORD_AUDIO
         )
         val outcome = classifyVoicePermissionResult(
             granted = granted,
-            shouldShowRationaleAfter = showRationale
+            shouldShowRationaleBefore = shouldShowRationaleBefore,
+            shouldShowRationaleAfter = showRationaleAfter,
+            hadPriorPrompt = hadPriorPrompt
         )
         VoicePermissionBridge.deliver(outcome)
         finish()
@@ -98,6 +105,9 @@ class VoicePermissionActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         launchedRequest = savedInstanceState?.getBoolean(KEY_LAUNCHED_REQUEST, false) == true
+        shouldShowRationaleBefore = savedInstanceState?.getBoolean(KEY_RATIONALE_BEFORE, false) == true
+        hadPriorPrompt = savedInstanceState?.getBoolean(KEY_HAD_PRIOR_PROMPT)
+            ?: intent.getBooleanExtra(EXTRA_HAD_PRIOR_PROMPT, false)
         val alreadyGranted = ContextCompat.checkSelfPermission(
             this,
             Manifest.permission.RECORD_AUDIO
@@ -109,6 +119,10 @@ class VoicePermissionActivity : ComponentActivity() {
             }
             VoicePermissionInitAction.LAUNCH_REQUEST -> {
                 launchedRequest = true
+                shouldShowRationaleBefore = ActivityCompat.shouldShowRequestPermissionRationale(
+                    this,
+                    Manifest.permission.RECORD_AUDIO
+                )
                 runCatching {
                     requestPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                 }.onFailure {
@@ -123,9 +137,14 @@ class VoicePermissionActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(KEY_LAUNCHED_REQUEST, launchedRequest)
+        outState.putBoolean(KEY_RATIONALE_BEFORE, shouldShowRationaleBefore)
+        outState.putBoolean(KEY_HAD_PRIOR_PROMPT, hadPriorPrompt)
     }
 
-    private companion object {
+    internal companion object {
+        const val EXTRA_HAD_PRIOR_PROMPT: String = "duoime_voice_perm_had_prior"
         private const val KEY_LAUNCHED_REQUEST: String = "duoime_voice_perm_launched"
+        private const val KEY_RATIONALE_BEFORE: String = "duoime_voice_perm_rationale_before"
+        private const val KEY_HAD_PRIOR_PROMPT: String = "duoime_voice_perm_had_prior_saved"
     }
 }

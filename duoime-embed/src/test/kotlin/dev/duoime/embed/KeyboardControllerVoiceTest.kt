@@ -21,7 +21,9 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class KeyboardControllerVoiceTest {
 
-    private class OrderedVoiceSink : InputSink {
+    private class OrderedVoiceSink(
+        var supportsAtomicTrailingDelete: Boolean = false
+    ) : InputSink {
         override val capabilities: SinkCapabilities = SinkCapabilities.STANDARD_IME
         val ops = mutableListOf<String>()
 
@@ -35,6 +37,12 @@ class KeyboardControllerVoiceTest {
 
         override fun deleteBackward(count: Int) {
             ops += "delete:$count"
+        }
+
+        override fun deleteTrailingText(expectedText: String): Boolean {
+            if (!supportsAtomicTrailingDelete) return false
+            ops += "deleteTrailing:$expectedText"
+            return true
         }
 
         override fun sendKey(keyCode: Int, metaState: Int) = Unit
@@ -78,7 +86,7 @@ class KeyboardControllerVoiceTest {
 
         sink.ops.clear()
         controller.commitVoiceText("你好世界")
-        controller.undoVoiceText(4)
+        controller.undoVoiceText("你好世界")
         advanceUntilIdle()
 
         assertFalse(controller.uiState.value.snapshot.isComposing)
@@ -93,11 +101,67 @@ class KeyboardControllerVoiceTest {
         )
         assertTrue("Expected undo delete after voice commit in ${sink.ops}", deleteIndex > voiceCommitIndex)
 
+        // Atomic deleteTrailingText suppresses fallback KEYCODE_DEL deleteBackward
+        sink.ops.clear()
+        sink.supportsAtomicTrailingDelete = true
+        controller.undoVoiceText("你好世界")
+        advanceUntilIdle()
+        assertEquals(listOf("deleteTrailing:你好世界"), sink.ops)
+
+        // canExecute = false blocks both commitVoiceText and undoVoiceText atomically inside withSink
+        sink.ops.clear()
+        var allowWrite = false
+        controller.commitVoiceText("blocked", canExecute = { allowWrite })
+        controller.undoVoiceText("blocked", canExecute = { allowWrite })
+        advanceUntilIdle()
+        assertTrue("Expected zero sink mutations when canExecute returns false, got ${sink.ops}", sink.ops.isEmpty())
+
         // Explicit keepPanelOpen = false closes voice panel after commit
-        controller.commitVoiceText("再见", keepPanelOpen = false)
+        allowWrite = true
+        controller.commitVoiceText("再见", keepPanelOpen = false, canExecute = { allowWrite })
         advanceUntilIdle()
         assertEquals(KeyboardPanel.PRIMARY, controller.uiState.value.derived.panel)
 
         controller.close()
+    }
+
+    @Test
+    fun embedSelectionTrackerDistinguishesOwnCommitEchoFromExternalCursorMove() {
+        var nowMs = 1_000L
+        val tracker = EmbedSelectionTracker(clockMs = { nowMs })
+        tracker.onStartInput(initialSelStart = 5, initialSelEnd = 5)
+
+        // Our own voice commit predicts (9, 9) -> echo MUST NOT count as external selection change
+        tracker.recordCommitText("你好世界")
+        val ownEcho = tracker.evaluateSelectionUpdate(
+            isComposing = false,
+            newSelStart = 9,
+            newSelEnd = 9,
+            candidatesStart = SelectionState.NO_COMPOSING,
+            candidatesEnd = SelectionState.NO_COMPOSING
+        )
+        assertFalse(ownEcho.shouldResetComposing)
+        assertFalse(ownEcho.isExternalSelectionChange)
+
+        // Duplicate callback at identical baseline (9, 9) -> still NOT external
+        val dupEcho = tracker.evaluateSelectionUpdate(
+            isComposing = false,
+            newSelStart = 9,
+            newSelEnd = 9,
+            candidatesStart = SelectionState.NO_COMPOSING,
+            candidatesEnd = SelectionState.NO_COMPOSING
+        )
+        assertFalse(dupEcho.isExternalSelectionChange)
+
+        // External tap moving cursor to (2, 2) -> IS external selection change!
+        nowMs += 50L
+        val externalTap = tracker.evaluateSelectionUpdate(
+            isComposing = false,
+            newSelStart = 2,
+            newSelEnd = 2,
+            candidatesStart = SelectionState.NO_COMPOSING,
+            candidatesEnd = SelectionState.NO_COMPOSING
+        )
+        assertTrue(externalTap.isExternalSelectionChange)
     }
 }
