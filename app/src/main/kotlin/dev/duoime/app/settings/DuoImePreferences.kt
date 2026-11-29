@@ -211,7 +211,7 @@ class DuoImePreferences internal constructor(
             voicePolishReuseStt = prefs.getBoolean(KEY_VOICE_POLISH_REUSE_STT, true),
             voicePolishBaseUrl = prefs.getString(KEY_VOICE_POLISH_BASE_URL, null)?.trim().orEmpty(),
             voicePolishModel = prefs.getString(KEY_VOICE_POLISH_MODEL, null)?.trim().orEmpty(),
-            voicePolishCustomPrompt = prefs.getString(KEY_VOICE_POLISH_CUSTOM_PROMPT, null)?.trim().orEmpty()
+            voicePolishCustomPrompt = prefs.getString(KEY_VOICE_POLISH_CUSTOM_PROMPT, null).orEmpty()
         )
     }
 
@@ -257,7 +257,7 @@ class DuoImePreferences internal constructor(
             .putBoolean(KEY_VOICE_POLISH_REUSE_STT, settings.voicePolishReuseStt)
             .putString(KEY_VOICE_POLISH_BASE_URL, settings.voicePolishBaseUrl.trim())
             .putString(KEY_VOICE_POLISH_MODEL, settings.voicePolishModel.trim())
-            .putString(KEY_VOICE_POLISH_CUSTOM_PROMPT, settings.voicePolishCustomPrompt.trim())
+            .putString(KEY_VOICE_POLISH_CUSTOM_PROMPT, settings.voicePolishCustomPrompt)
         if (sanitizedCustomSchema == null) {
             editor.remove(KEY_CUSTOM_RIME_SCHEMA_ID)
         } else {

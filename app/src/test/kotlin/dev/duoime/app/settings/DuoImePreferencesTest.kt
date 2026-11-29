@@ -542,7 +542,7 @@ class DuoImePreferencesTest {
                 voicePolishReuseStt = false,
                 voicePolishBaseUrl = " https://api.deepseek.com/v1 ",
                 voicePolishModel = " deepseek-chat ",
-                voicePolishCustomPrompt = " Keep technical terms verbatim "
+                voicePolishCustomPrompt = "Keep technical terms verbatim \nNext line "
             )
         )
         assertEquals(VoiceEngineKind.ONLINE, merged.voiceEngineKind)
@@ -556,7 +556,7 @@ class DuoImePreferencesTest {
         assertFalse(merged.voicePolishReuseStt)
         assertEquals("https://api.deepseek.com/v1", merged.voicePolishBaseUrl.trim())
         assertEquals("deepseek-chat", merged.voicePolishModel.trim())
-        assertEquals("Keep technical terms verbatim", merged.voicePolishCustomPrompt.trim())
+        assertEquals("Keep technical terms verbatim \nNext line ", merged.voicePolishCustomPrompt)
 
         val reloaded = DuoImePreferences(backing).load()
         assertEquals("https://api.openai.com/v1", reloaded.voiceSttBaseUrl)
@@ -564,7 +564,8 @@ class DuoImePreferencesTest {
         assertFalse(reloaded.voicePolishReuseStt)
         assertEquals("https://api.deepseek.com/v1", reloaded.voicePolishBaseUrl)
         assertEquals("deepseek-chat", reloaded.voicePolishModel)
-        assertEquals("Keep technical terms verbatim", reloaded.voicePolishCustomPrompt)
+        // Custom polish prompt must preserve trailing spaces and newlines verbatim while editing
+        assertEquals("Keep technical terms verbatim \nNext line ", reloaded.voicePolishCustomPrompt)
         // Verify zero secret/apiKey keys are ever stored in SharedPreferences
         assertTrue(
             backing.all.keys.none { it.contains("key", ignoreCase = true) || it.contains("secret", ignoreCase = true) }

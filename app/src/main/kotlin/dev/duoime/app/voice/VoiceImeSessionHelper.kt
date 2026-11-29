@@ -606,21 +606,7 @@ internal class VoiceImeSessionHelper(
         )
 
         val settings = callbacks.settingsProvider()
-        val effectiveEngine = platform.resolveEffectiveEngine(turn.engineKind)
-        if (effectiveEngine == VoiceEngineKind.OFFLINE && isOfflineModelMutationInProgress()) {
-            _state.value = _state.value.withVoiceError(VoiceErrorCode.RECOGNITION_FAILED, OFFLINE_MUTATION_BUSY_DETAIL)
-            return
-        }
-        val recognizer = resolveRecognizer(effectiveEngine, settings)
-        if (recognizer == null) {
-            val missing = if (turn.engineKind == VoiceEngineKind.ONLINE) {
-                VoiceErrorCode.NOT_CONFIGURED
-            } else {
-                VoiceErrorCode.NO_MODEL
-            }
-            _state.value = _state.value.withVoiceError(missing)
-            return
-        }
+        val recognizer = resolveActiveRecognizerOrReport(turn, settings) ?: return
 
         val recognition = executeVoiceRecognition(
             recognizer,
@@ -652,6 +638,30 @@ internal class VoiceImeSessionHelper(
         deliverRecognizedTranscript(turn, canonical, displayRaw, settings)
     }
 
+    private suspend fun resolveActiveRecognizerOrReport(
+        turn: VoiceTurnSpec,
+        settings: DuoImeSettings
+    ): VoiceRecognizer? {
+        val effectiveEngine = platform.resolveEffectiveEngine(turn.engineKind)
+        if (effectiveEngine == VoiceEngineKind.OFFLINE && isOfflineModelMutationInProgress()) {
+            _state.value = _state.value.withVoiceError(VoiceErrorCode.RECOGNITION_FAILED, OFFLINE_MUTATION_BUSY_DETAIL)
+            return null
+        }
+        val recognizer = withContext(callbacks.computeDispatcher) {
+            resolveRecognizer(effectiveEngine, settings)
+        }
+        if (turn.turnId != activeTurnId || !canOperateOnSession(turn.startSession)) return null
+        if (recognizer == null) {
+            val missing = if (turn.engineKind == VoiceEngineKind.ONLINE) {
+                VoiceErrorCode.NOT_CONFIGURED
+            } else {
+                VoiceErrorCode.NO_MODEL
+            }
+            _state.value = _state.value.withVoiceError(missing)
+        }
+        return recognizer
+    }
+
     private suspend fun deliverRecognizedTranscript(
         turn: VoiceTurnSpec,
         canonical: String,
@@ -662,10 +672,11 @@ internal class VoiceImeSessionHelper(
         previewCache.previewSessionToken = turn.startSession
 
         val polisher = if (platform.isOnlineFlavor && turn.polishPreset != VoicePolishPreset.OFF) {
-            platform.textPolisher(settings)
+            withContext(callbacks.computeDispatcher) { platform.textPolisher(settings) }
         } else {
             null
         }
+        if (turn.turnId != activeTurnId || !canOperateOnSession(turn.startSession)) return
         when {
             polisher != null -> runPolishPhase(turn, canonical, displayRaw, settings, polisher)
             settings.voiceAlwaysPreview -> _state.value = _state.value.enteringRawPreview(displayRaw)

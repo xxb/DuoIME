@@ -6,6 +6,7 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermission
 import java.security.GeneralSecurityException
+import java.security.ProviderException
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -27,6 +28,7 @@ class AndroidKeystoreSecretStoreTest {
         private val random = SecureRandom()
         var resetCount: Int = 0
         var failNextEncryptOnce: Boolean = false
+        var failNextDecryptTransientOnce: Boolean = false
         private var key: SecretKey = generateKey()
 
         private fun generateKey(): SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
@@ -47,6 +49,10 @@ class AndroidKeystoreSecretStoreTest {
         }
 
         override fun decrypt(blob: ByteArray): ByteArray {
+            if (failNextDecryptTransientOnce) {
+                failNextDecryptTransientOnce = false
+                throw ProviderException("Simulated transient keystore daemon fault")
+            }
             if (blob.size <= 28) throw GeneralSecurityException("Truncated")
             val iv = blob.copyOfRange(0, 12)
             val ct = blob.copyOfRange(12, blob.size)
@@ -107,17 +113,30 @@ class AndroidKeystoreSecretStoreTest {
         val cipher = SoftwareAesGcmTestCipher()
         val store = AndroidKeystoreSecretStore(secretFile, cipher)
 
+        // Control characters in API keys are rejected fail-closed
+        assertFalse(store.saveSttApiKey("sk-bad\r\nX-Injected: 1"))
+        assertFalse(store.savePolishApiKey("sk-bad\u0000key"))
+
         assertTrue(store.saveSttApiKey("sk-initial"))
+        // Transient ProviderException on fresh store does NOT wipe secrets.enc or reset key
+        cipher.failNextDecryptTransientOnce = true
+        val freshStore = AndroidKeystoreSecretStore(secretFile, cipher)
+        assertEquals(VoiceOnlineSecrets(), freshStore.readSecrets())
+        assertTrue("Transient ProviderException must NOT delete secrets.enc", secretFile.isFile)
+        assertEquals("Transient ProviderException must NOT reset key", 0, cipher.resetCount)
+        assertEquals("sk-initial", freshStore.readSecrets().sttApiKey)
+
         // Tamper with ciphertext -> AEADBadTagException -> graceful wipe + resetKey
         secretFile.writeText("not-valid-base64-or-aead!!!", Charsets.UTF_8)
-        assertEquals(VoiceOnlineSecrets(), store.readSecrets())
+        val corruptStore = AndroidKeystoreSecretStore(secretFile, cipher)
+        assertEquals(VoiceOnlineSecrets(), corruptStore.readSecrets())
         assertFalse("Corrupted secrets file must be wiped on recovery", secretFile.exists())
         assertEquals(1, cipher.resetCount)
 
         // Key invalidation on encrypt retries once after resetKey() and succeeds
         cipher.failNextEncryptOnce = true
-        assertTrue(store.saveSttApiKey("sk-recovered"))
+        assertTrue(corruptStore.saveSttApiKey("sk-recovered"))
         assertEquals(2, cipher.resetCount)
-        assertEquals("sk-recovered", store.readSecrets().sttApiKey)
+        assertEquals("sk-recovered", corruptStore.readSecrets().sttApiKey)
     }
 }

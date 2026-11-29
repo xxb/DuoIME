@@ -115,7 +115,7 @@ public class OpenAiCompatibleTextPolisher(
             } else {
                 VoiceErrorCode.RECOGNITION_FAILED
             }
-            return fallback(code, VoiceHttpTransport.sanitizeErrorMessage(detail, config.apiKey))
+            return fallback(code, VoiceHttpTransport.sanitizeErrorMessage(detail, config.apiKey.trim()))
         }
         val rawContent = extractAssistantContent(resp.bodyText)
             ?: return fallback(VoiceErrorCode.RECOGNITION_FAILED, "Empty LLM polish response")

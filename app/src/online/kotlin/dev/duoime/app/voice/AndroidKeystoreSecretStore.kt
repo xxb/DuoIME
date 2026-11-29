@@ -6,16 +6,19 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.GeneralSecurityException
 import java.security.KeyStore
+import java.security.ProviderException
 import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -132,8 +135,9 @@ private data class SecretStorePayload(
  * Hardware/OS-backed encrypted store for optional online STT / LLM API keys.
  *
  * Writes `Base64(12B IV || AES-256-GCM ciphertext)` atomically into
- * `noBackupFilesDir/duoime/voice/secrets.enc` with owner-only (`0600`) file permissions.
- * Recovers gracefully from key invalidation or corruption without crashing the IME or Settings UI.
+ * `noBackupFilesDir/duoime/voice/secrets.enc` with owner-only (`0600`) file permissions set before
+ * writing secret bytes. Recovers cleanly from permanent crypto/format corruption while preserving
+ * stored keys across transient I/O or keystore daemon faults.
  */
 internal class AndroidKeystoreSecretStore internal constructor(
     private val secretFile: File,
@@ -141,27 +145,18 @@ internal class AndroidKeystoreSecretStore internal constructor(
 ) {
     private val lock = Any()
     private val json = Json { ignoreUnknownKeys = true }
+    private var cachedSecrets: VoiceOnlineSecrets? = null
 
-    @Suppress("TooGenericExceptionCaught")
+    private sealed interface ReadOutcome {
+        data class Loaded(val secrets: VoiceOnlineSecrets) : ReadOutcome
+
+        data object TransientError : ReadOutcome
+    }
+
     fun readSecrets(): VoiceOnlineSecrets = synchronized(lock) {
-        if (!secretFile.isFile) return@synchronized VoiceOnlineSecrets()
-        try {
-            val encoded = secretFile.readText(Charsets.UTF_8).trim()
-            if (encoded.isEmpty()) return@synchronized VoiceOnlineSecrets()
-            val encryptedBlob = Base64.getDecoder().decode(encoded)
-            val plaintext = cipher.decrypt(encryptedBlob)
-            try {
-                val payload = json.decodeFromString<SecretStorePayload>(plaintext.toString(Charsets.UTF_8))
-                VoiceOnlineSecrets(
-                    sttApiKey = payload.sttApiKey.trim(),
-                    polishApiKey = payload.polishApiKey.trim()
-                )
-            } finally {
-                plaintext.fill(0)
-            }
-        } catch (_: Throwable) {
-            recoverCorruptStoreLocked()
-            VoiceOnlineSecrets()
+        cachedSecrets ?: when (val res = readSecretsUnlocked()) {
+            is ReadOutcome.Loaded -> res.secrets
+            ReadOutcome.TransientError -> VoiceOnlineSecrets()
         }
     }
 
@@ -169,46 +164,68 @@ internal class AndroidKeystoreSecretStore internal constructor(
 
     fun hasPolishApiKey(): Boolean = readSecrets().hasPolishApiKey
 
-    fun saveSttApiKey(apiKey: String): Boolean = updateSecrets { current ->
-        current.copy(sttApiKey = apiKey.trim())
+    fun saveSttApiKey(apiKey: String): Boolean {
+        val trimmed = apiKey.trim()
+        if (hasDisallowedControlChars(trimmed)) return false
+        return updateSecrets { current -> current.copy(sttApiKey = trimmed) }
     }
 
-    fun clearSttApiKey(): Boolean = saveSttApiKey("")
+    fun clearSttApiKey(): Boolean = updateSecrets { current -> current.copy(sttApiKey = "") }
 
-    fun savePolishApiKey(apiKey: String): Boolean = updateSecrets { current ->
-        current.copy(polishApiKey = apiKey.trim())
+    fun savePolishApiKey(apiKey: String): Boolean {
+        val trimmed = apiKey.trim()
+        if (hasDisallowedControlChars(trimmed)) return false
+        return updateSecrets { current -> current.copy(polishApiKey = trimmed) }
     }
 
-    fun clearPolishApiKey(): Boolean = savePolishApiKey("")
+    fun clearPolishApiKey(): Boolean = updateSecrets { current -> current.copy(polishApiKey = "") }
 
     @Suppress("TooGenericExceptionCaught")
     private fun updateSecrets(transform: (VoiceOnlineSecrets) -> VoiceOnlineSecrets): Boolean = synchronized(lock) {
-        val current = readSecretsUnlocked()
+        val current = cachedSecrets ?: when (val res = readSecretsUnlocked()) {
+            is ReadOutcome.Loaded -> res.secrets
+            ReadOutcome.TransientError -> return@synchronized false
+        }
         val updated = transform(current)
         if (!updated.hasSttApiKey && !updated.hasPolishApiKey) {
-            return@synchronized deleteSecretFileLocked()
+            val deleted = deleteSecretFileLocked()
+            if (deleted) cachedSecrets = VoiceOnlineSecrets()
+            return@synchronized deleted
         }
         try {
             writeSecretsLocked(updated)
+            cachedSecrets = updated
             true
-        } catch (_: Throwable) {
-            // If Keystore key was invalidated (e.g. lockscreen reset), regenerate once and retry.
+        } catch (_: GeneralSecurityException) {
+            // If Keystore key was permanently invalidated (e.g. lockscreen reset), regenerate once.
             cipher.resetKey()
             runCatching {
                 writeSecretsLocked(updated)
+                cachedSecrets = updated
                 true
             }.getOrDefault(false)
+        } catch (_: IOException) {
+            false
+        } catch (_: ProviderException) {
+            false
         }
     }
 
-    @Suppress("TooGenericExceptionCaught")
-    private fun readSecretsUnlocked(): VoiceOnlineSecrets {
-        if (!secretFile.isFile) return VoiceOnlineSecrets()
+    private fun readSecretsUnlocked(): ReadOutcome {
+        if (!secretFile.isFile) {
+            val empty = VoiceOnlineSecrets()
+            cachedSecrets = empty
+            return ReadOutcome.Loaded(empty)
+        }
         return try {
             val encoded = secretFile.readText(Charsets.UTF_8).trim()
-            if (encoded.isEmpty()) return VoiceOnlineSecrets()
+            if (encoded.isEmpty()) {
+                val empty = VoiceOnlineSecrets()
+                cachedSecrets = empty
+                return ReadOutcome.Loaded(empty)
+            }
             val plaintext = cipher.decrypt(Base64.getDecoder().decode(encoded))
-            try {
+            val parsed = try {
                 val payload = json.decodeFromString<SecretStorePayload>(plaintext.toString(Charsets.UTF_8))
                 VoiceOnlineSecrets(
                     sttApiKey = payload.sttApiKey.trim(),
@@ -217,9 +234,23 @@ internal class AndroidKeystoreSecretStore internal constructor(
             } finally {
                 plaintext.fill(0)
             }
-        } catch (_: Throwable) {
+            cachedSecrets = parsed
+            ReadOutcome.Loaded(parsed)
+        } catch (_: GeneralSecurityException) {
             recoverCorruptStoreLocked()
-            VoiceOnlineSecrets()
+            ReadOutcome.Loaded(VoiceOnlineSecrets())
+        } catch (_: IllegalArgumentException) {
+            recoverCorruptStoreLocked()
+            ReadOutcome.Loaded(VoiceOnlineSecrets())
+        } catch (_: SerializationException) {
+            recoverCorruptStoreLocked()
+            ReadOutcome.Loaded(VoiceOnlineSecrets())
+        } catch (_: IOException) {
+            // Transient storage error: do NOT delete secrets.enc or reset key.
+            ReadOutcome.TransientError
+        } catch (_: ProviderException) {
+            // Transient Keystore daemon error: do NOT delete secrets.enc or reset key.
+            ReadOutcome.TransientError
         }
     }
 
@@ -241,8 +272,10 @@ internal class AndroidKeystoreSecretStore internal constructor(
         }
         val tmp = File(secretFile.parentFile, "${secretFile.name}.tmp")
         try {
-            tmp.writeText(encoded, Charsets.UTF_8)
+            if (tmp.exists()) tmp.delete()
+            tmp.createNewFile()
             applyOwnerOnlyFilePerms(tmp)
+            tmp.writeText(encoded, Charsets.UTF_8)
             moveAtomicOrReplace(tmp, secretFile)
             applyOwnerOnlyFilePerms(secretFile)
         } finally {
@@ -255,9 +288,13 @@ internal class AndroidKeystoreSecretStore internal constructor(
     private fun recoverCorruptStoreLocked() {
         deleteSecretFileLocked()
         cipher.resetKey()
+        cachedSecrets = VoiceOnlineSecrets()
     }
 
     private fun deleteSecretFileLocked(): Boolean = !secretFile.exists() || secretFile.delete()
+
+    private fun hasDisallowedControlChars(value: String): Boolean =
+        value.any { ch -> ch.code < 0x20 || ch.code == 0x7F }
 
     private fun applyOwnerOnlyFilePerms(file: File) {
         file.setReadable(false, false)

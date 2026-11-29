@@ -50,6 +50,9 @@ class VoiceEndpointPolicyAndWavTest {
             "http://${ipv4(172, 32, 0, 1)}/v1",
             "http://${ipv4(100, 128, 0, 1)}/v1",
             "http://${ipv4(169, 254, 169, 254)}/latest",
+            "http://.local:8000/v1",
+            "http://.localhost:8000/v1",
+            "http://foo..local:8000/v1",
             "ftp://${ipv4(192, 168, 1, 1)}/file",
             "file:///etc/passwd",
             withCreds("https", "demo:secret", "api.openai.com/v1"),
@@ -60,6 +63,22 @@ class VoiceEndpointPolicyAndWavTest {
             val res = VoiceEndpointPolicy.validateBaseUrl(url, allowLocalHttp = true)
             assertTrue("Expected blocked URL for $url, got $res", res is VoiceEndpointValidation.Invalid)
         }
+
+        // Degenerate local hostnames must be rejected directly
+        assertFalse(VoiceEndpointPolicy.isLocalNetworkHost(".local"))
+        assertFalse(VoiceEndpointPolicy.isLocalNetworkHost(".localhost"))
+        assertFalse(VoiceEndpointPolicy.isLocalNetworkHost("foo..local"))
+
+        // HTTPS -> HTTP downgrade redirect MUST be rejected even when allowLocalHttp = true
+        val downgrade = VoiceEndpointPolicy.resolveRedirectTarget(
+            currentUri = URI("https://api.openai.com/v1/audio/transcriptions"),
+            locationHeader = "http://127.0.0.1:8000/v1/audio/transcriptions",
+            allowLocalHttp = true
+        )
+        assertTrue(
+            "Expected HTTPS->HTTP downgrade blocked, got $downgrade",
+            downgrade is VoiceEndpointValidation.Invalid
+        )
     }
 
     @Test

@@ -42,8 +42,7 @@ internal object VoiceFlavorBridge {
         return OpenAiCompatibleVoiceRecognizer(config)
     }
 
-    fun createTextPolisher(context: Context, settings: DuoImeSettings): VoiceTextPolisher? {
-        if (settings.voicePolishPreset == VoicePolishPreset.OFF) return null
+    fun createTextPolisher(context: Context, settings: DuoImeSettings): VoiceTextPolisher {
         val secrets = AndroidKeystoreSecretStore.get(context).readSecrets()
         val effectiveBaseUrl = if (settings.voicePolishReuseStt) {
             settings.voiceSttBaseUrl

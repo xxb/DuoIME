@@ -77,7 +77,8 @@ public object VoiceEndpointPolicy {
 
     /**
      * Resolves an HTTP `Location` redirect header relative to [currentUri] and validates the
-     * target against [allowLocalHttp].
+     * target against [allowLocalHttp]. Never permits downgrading an `https://` origin to
+     * cleartext `http://`, even when [allowLocalHttp] is enabled.
      */
     public fun resolveRedirectTarget(
         currentUri: URI,
@@ -91,7 +92,8 @@ public object VoiceEndpointPolicy {
         } catch (_: Exception) {
             return VoiceEndpointValidation.Invalid("Malformed redirect Location header")
         }
-        return validateParsedUri(resolved, allowLocalHttp)
+        val effectiveAllowLocalHttp = allowLocalHttp && currentUri.scheme.equals("http", ignoreCase = true)
+        return validateParsedUri(resolved, effectiveAllowLocalHttp)
     }
 
     /**
@@ -109,7 +111,7 @@ public object VoiceEndpointPolicy {
     public fun isLocalNetworkHost(rawHost: String): Boolean {
         val host = normalizeHost(rawHost)
         if (host.isEmpty()) return false
-        if (host == "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) {
+        if (host == "localhost" || hasValidLocalSuffix(host, ".localhost") || hasValidLocalSuffix(host, ".local")) {
             return true
         }
         val ipv4 = parseIpv4OctetsOrNull(host)
@@ -117,6 +119,11 @@ public object VoiceEndpointPolicy {
         if (host.contains(':')) return isLocalIpv6Literal(host)
         return false
     }
+
+    private fun hasValidLocalSuffix(host: String, suffix: String): Boolean = host.endsWith(suffix) &&
+        host.length > suffix.length &&
+        !host.startsWith('.') &&
+        !host.contains("..")
 
     private fun validateParsedUri(uri: URI, allowLocalHttp: Boolean): VoiceEndpointValidation {
         val scheme = uri.scheme?.lowercase()

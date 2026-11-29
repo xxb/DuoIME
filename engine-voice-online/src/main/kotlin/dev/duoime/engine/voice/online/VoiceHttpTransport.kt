@@ -9,6 +9,7 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
 import java.net.URI
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -73,14 +74,24 @@ internal object VoiceHttpTransport {
         request: VoiceHttpRequest,
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO
     ): VoiceHttpOutcome = withContext(ioDispatcher) {
+        val trimmedKey = request.apiKey.trim()
+        if (hasDisallowedHeaderControlChars(trimmedKey)) {
+            return@withContext VoiceHttpOutcome.Failure(
+                VoiceErrorCode.NOT_CONFIGURED,
+                "API key contains invalid control characters"
+            )
+        }
+        val sanitizedRequest = if (trimmedKey == request.apiKey) request else request.copy(apiKey = trimmedKey)
         val activeConn = AtomicReference<HttpURLConnection?>(null)
+        val cancelledFlag = AtomicBoolean(false)
         val cancelHandle = currentCoroutineContext().job.invokeOnCompletion { cause ->
             if (cause != null) {
+                cancelledFlag.set(true)
                 runCatching { activeConn.get()?.disconnect() }
             }
         }
         try {
-            executeWithRedirects(request, activeConn)
+            executeWithRedirects(sanitizedRequest, activeConn, cancelledFlag)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: SocketTimeoutException) {
@@ -89,12 +100,13 @@ internal object VoiceHttpTransport {
             currentCoroutineContext().ensureActive()
             VoiceHttpOutcome.Failure(
                 VoiceErrorCode.NETWORK_ERROR,
-                sanitizeErrorMessage(err.message ?: err::class.simpleName.orEmpty(), request.apiKey)
+                sanitizeErrorMessage(err.message ?: err::class.simpleName.orEmpty(), trimmedKey)
             )
-        } catch (err: Throwable) {
+        } catch (err: Exception) {
+            currentCoroutineContext().ensureActive()
             VoiceHttpOutcome.Failure(
                 VoiceErrorCode.NETWORK_ERROR,
-                sanitizeErrorMessage(err.message ?: err::class.simpleName.orEmpty(), request.apiKey)
+                sanitizeErrorMessage(err.message ?: err::class.simpleName.orEmpty(), trimmedKey)
             )
         } finally {
             cancelHandle.dispose()
@@ -132,7 +144,8 @@ internal object VoiceHttpTransport {
 
     private suspend fun executeWithRedirects(
         request: VoiceHttpRequest,
-        activeConn: AtomicReference<HttpURLConnection?>
+        activeConn: AtomicReference<HttpURLConnection?>,
+        cancelledFlag: AtomicBoolean
     ): VoiceHttpOutcome {
         var currentUri = request.uri
         var sendAuth = request.apiKey.isNotBlank()
@@ -140,7 +153,7 @@ internal object VoiceHttpTransport {
 
         while (true) {
             currentCoroutineContext().ensureActive()
-            val step = performSingleHop(request, currentUri, sendAuth, activeConn)
+            val step = performSingleHop(request, currentUri, sendAuth, activeConn, cancelledFlag)
             if (step !is HopResult.Redirect) {
                 return (step as HopResult.Done).outcome
             }
@@ -170,7 +183,8 @@ internal object VoiceHttpTransport {
         request: VoiceHttpRequest,
         uri: URI,
         sendAuth: Boolean,
-        activeConn: AtomicReference<HttpURLConnection?>
+        activeConn: AtomicReference<HttpURLConnection?>,
+        cancelledFlag: AtomicBoolean
     ): HopResult {
         val conn = (uri.toURL().openConnection() as HttpURLConnection).apply {
             instanceFollowRedirects = false
@@ -185,6 +199,11 @@ internal object VoiceHttpTransport {
             request.contentType?.let { setRequestProperty("Content-Type", it) }
         }
         activeConn.set(conn)
+        if (cancelledFlag.get()) {
+            runCatching { conn.disconnect() }
+            activeConn.compareAndSet(conn, null)
+            throw CancellationException("HTTP request cancelled before I/O")
+        }
         return try {
             val body = request.body
             if (body != null) {
@@ -245,10 +264,14 @@ internal object VoiceHttpTransport {
         return baos.toString(Charsets.UTF_8.name())
     }
 
+    internal fun hasDisallowedHeaderControlChars(value: String): Boolean =
+        value.any { ch -> ch.code < 0x20 || ch.code == 0x7F }
+
     internal fun sanitizeErrorMessage(raw: String, apiKey: String): String {
         var sanitized = raw.replace('\r', ' ').replace('\n', ' ').trim()
-        if (apiKey.isNotBlank()) {
-            sanitized = sanitized.replace(apiKey, "[REDACTED]")
+        val trimmedKey = apiKey.trim()
+        if (trimmedKey.isNotEmpty()) {
+            sanitized = sanitized.replace(trimmedKey, "[REDACTED]")
         }
         return sanitized.take(MAX_ERROR_DETAIL_CHARS).ifEmpty { "Network request failed" }
     }

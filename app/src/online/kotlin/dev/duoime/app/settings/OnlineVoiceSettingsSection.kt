@@ -16,6 +16,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -225,13 +226,31 @@ private fun SenseVoiceDownloadConsentDialog(onConfirm: () -> Unit, onDismiss: ()
     )
 }
 
+private enum class KeystoreKeySlot {
+    STT,
+    POLISH;
+
+    fun hasKey(store: AndroidKeystoreSecretStore): Boolean = when (this) {
+        STT -> store.hasSttApiKey()
+        POLISH -> store.hasPolishApiKey()
+    }
+
+    fun saveKey(store: AndroidKeystoreSecretStore, key: String): Boolean = when (this) {
+        STT -> store.saveSttApiKey(key)
+        POLISH -> store.savePolishApiKey(key)
+    }
+
+    fun clearKey(store: AndroidKeystoreSecretStore): Boolean = when (this) {
+        STT -> store.clearSttApiKey()
+        POLISH -> store.clearPolishApiKey()
+    }
+}
+
 @Composable
 private fun OnlineSttConfigSection(settings: DuoImeSettings, onSettingsChanged: (DuoImeSettings) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val secretStore = remember(context) { AndroidKeystoreSecretStore.get(context) }
-    var hasKey by remember(secretStore) { mutableStateOf(secretStore.hasSttApiKey()) }
-    var keyDraft by remember { mutableStateOf("") }
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<VoiceConnectionTestResult?>(null) }
 
@@ -278,24 +297,9 @@ private fun OnlineSttConfigSection(settings: DuoImeSettings, onSettingsChanged: 
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
-        KeystoreApiKeyEditor(
-            hasSavedKey = hasKey,
-            keyDraft = keyDraft,
-            onDraftChange = { keyDraft = it },
-            onSaveKey = {
-                if (keyDraft.isNotBlank() && secretStore.saveSttApiKey(keyDraft)) {
-                    hasKey = true
-                    keyDraft = ""
-                    testResult = null
-                }
-            },
-            onClearKey = {
-                if (secretStore.clearSttApiKey()) {
-                    hasKey = false
-                    keyDraft = ""
-                    testResult = null
-                }
-            }
+        ManagedKeystoreApiKeyEditor(
+            slot = KeystoreKeySlot.STT,
+            onKeyMutated = { testResult = null }
         )
         ConnectionTestRow(
             testing = testing,
@@ -363,8 +367,6 @@ private fun OnlinePolishConfigSection(settings: DuoImeSettings, onSettingsChange
     val scope = rememberCoroutineScope()
     val secretStore = remember(context) { AndroidKeystoreSecretStore.get(context) }
     val prefs = remember(context) { DuoImePreferences(context) }
-    var hasPolishKey by remember(secretStore) { mutableStateOf(secretStore.hasPolishApiKey()) }
-    var polishKeyDraft by remember { mutableStateOf("") }
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<VoiceConnectionTestResult?>(null) }
 
@@ -417,24 +419,9 @@ private fun OnlinePolishConfigSection(settings: DuoImeSettings, onSettingsChange
                     onSettingsChanged(settings.copy(voicePolishBaseUrl = it))
                 }
             )
-            KeystoreApiKeyEditor(
-                hasSavedKey = hasPolishKey,
-                keyDraft = polishKeyDraft,
-                onDraftChange = { polishKeyDraft = it },
-                onSaveKey = {
-                    if (polishKeyDraft.isNotBlank() && secretStore.savePolishApiKey(polishKeyDraft)) {
-                        hasPolishKey = true
-                        polishKeyDraft = ""
-                        testResult = null
-                    }
-                },
-                onClearKey = {
-                    if (secretStore.clearPolishApiKey()) {
-                        hasPolishKey = false
-                        polishKeyDraft = ""
-                        testResult = null
-                    }
-                }
+            ManagedKeystoreApiKeyEditor(
+                slot = KeystoreKeySlot.POLISH,
+                onKeyMutated = { testResult = null }
             )
         }
         val effectiveBaseUrl = if (settings.voicePolishReuseStt) {
@@ -570,13 +557,18 @@ private fun EndpointUrlField(
 }
 
 @Composable
-private fun KeystoreApiKeyEditor(
-    hasSavedKey: Boolean,
-    keyDraft: String,
-    onDraftChange: (String) -> Unit,
-    onSaveKey: () -> Unit,
-    onClearKey: () -> Unit
-) {
+private fun ManagedKeystoreApiKeyEditor(slot: KeystoreKeySlot, onKeyMutated: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val secretStore = remember(context) { AndroidKeystoreSecretStore.get(context) }
+    var hasSavedKey by remember(secretStore, slot) { mutableStateOf(false) }
+    var keyDraft by remember(slot) { mutableStateOf("") }
+    var busy by remember(slot) { mutableStateOf(false) }
+
+    LaunchedEffect(secretStore, slot) {
+        hasSavedKey = withContext(Dispatchers.IO) { slot.hasKey(secretStore) }
+    }
+
     val statusText = if (hasSavedKey) {
         stringResource(R.string.voice_online_key_status_saved)
     } else {
@@ -588,7 +580,7 @@ private fun KeystoreApiKeyEditor(
     )
     OutlinedTextField(
         value = keyDraft,
-        onValueChange = onDraftChange,
+        onValueChange = { keyDraft = it },
         label = { Text(stringResource(R.string.voice_online_key_input_label)) },
         placeholder = {
             Text(
@@ -606,15 +598,44 @@ private fun KeystoreApiKeyEditor(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         OutlinedButton(
-            onClick = onSaveKey,
-            enabled = keyDraft.isNotBlank(),
+            onClick = {
+                val candidate = keyDraft
+                if (candidate.isBlank() || busy) return@OutlinedButton
+                busy = true
+                scope.launch {
+                    try {
+                        if (withContext(Dispatchers.IO) { slot.saveKey(secretStore, candidate) }) {
+                            hasSavedKey = true
+                            keyDraft = ""
+                            onKeyMutated()
+                        }
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+            enabled = keyDraft.isNotBlank() && !busy,
             modifier = Modifier.weight(1f)
         ) {
             Text(text = stringResource(R.string.voice_online_key_btn_save))
         }
         OutlinedButton(
-            onClick = onClearKey,
-            enabled = hasSavedKey,
+            onClick = {
+                if (busy) return@OutlinedButton
+                busy = true
+                scope.launch {
+                    try {
+                        if (withContext(Dispatchers.IO) { slot.clearKey(secretStore) }) {
+                            hasSavedKey = false
+                            keyDraft = ""
+                            onKeyMutated()
+                        }
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+            enabled = hasSavedKey && !busy,
             modifier = Modifier.weight(1f)
         ) {
             Text(text = stringResource(R.string.voice_online_key_btn_clear))

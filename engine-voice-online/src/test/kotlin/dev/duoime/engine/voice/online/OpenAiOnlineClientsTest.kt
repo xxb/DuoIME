@@ -196,4 +196,26 @@ class OpenAiOnlineClientsTest {
             server.stop(0)
         }
     }
+
+    @Test
+    fun apiKeyWithControlCharactersIsRejectedFailClosedBeforeNetworkIo() = runTest {
+        val recognizer = OpenAiCompatibleVoiceRecognizer(
+            OnlineSttConfig(
+                baseUrl = "http://127.0.0.1:1/v1",
+                apiKey = "bad-key\r\nX-Injected: true",
+                model = "whisper-1",
+                allowLocalHttp = true
+            )
+        )
+        val res = recognizer.recognize(
+            VoiceRecognitionRequest(
+                pcm16Samples = shortArrayOf(10, 20),
+                sampleRateHz = 16_000,
+                languageHint = VoiceLanguageHint.AUTO,
+                variant = ChineseVariant.SIMPLIFIED
+            )
+        )
+        assertFalse(res.isSuccess)
+        assertEquals(VoiceErrorCode.NOT_CONFIGURED, res.errorCode)
+    }
 }

@@ -262,6 +262,7 @@ class VoiceImeSessionHelperTest {
         settings: DuoImeSettings = DuoImeSettings(),
         isOnlineFlavor: Boolean = false,
         hasPermission: Boolean = true,
+        onlineRecognizer: FakeVoiceRecognizer? = null,
         polisher: FakePolisher? = null
     ): Harness {
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -276,6 +277,7 @@ class VoiceImeSessionHelperTest {
         val platform = FakePlatform(
             isOnlineFlavor = isOnlineFlavor,
             hasPermission = hasPermission,
+            online = onlineRecognizer,
             polisher = polisher
         )
         val env = HarnessEnv(
@@ -760,6 +762,7 @@ class VoiceImeSessionHelperTest {
                 alwaysIncognito = true
             ),
             isOnlineFlavor = true,
+            onlineRecognizer = onlineRecognizer,
             polisher = FakePolisher { VoicePolishResult("never", targetVariantApplied = true) }
         )
         hOnline.controller.setIncognito(true)

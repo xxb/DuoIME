@@ -19,9 +19,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -73,6 +76,7 @@ internal object VoiceOnlineDownloadCoordinator {
         val entry = VoiceModelHttpsDownloader.catalogEntry(modelId)
         synchronized(lock) {
             if (activeJob?.isActive == true || VoiceWorkspaceCoordinator.uiState.value.isBusy) return
+            val retiringJob = activeJob
             _uiState.value = VoiceDownloadUiState(
                 activeModelId = modelId,
                 phase = VoiceDownloadPhase.DOWNLOADING,
@@ -82,7 +86,8 @@ internal object VoiceOnlineDownloadCoordinator {
                 feedback = null
             )
             activeJob = scope.launch {
-                runDownloadAndInstall(appContext, modelId)
+                val myJob = currentCoroutineContext().job
+                runDownloadAndInstall(appContext, modelId, myJob, retiringJob)
             }
         }
     }
@@ -90,60 +95,79 @@ internal object VoiceOnlineDownloadCoordinator {
     fun cancelDownload() {
         synchronized(lock) {
             activeJob?.cancel()
-            activeJob = null
         }
     }
 
     @Suppress("TooGenericExceptionCaught")
-    private suspend fun runDownloadAndInstall(appContext: Context, modelId: VoiceDownloadableModelId) {
+    private suspend fun runDownloadAndInstall(
+        appContext: Context,
+        modelId: VoiceDownloadableModelId,
+        myJob: Job,
+        retiringJob: Job?
+    ) {
         val entry = VoiceModelHttpsDownloader.catalogEntry(modelId)
         val workspaceParent = VoiceModelInstaller.userModelDir(appContext).parentFile
-        if (workspaceParent == null) {
-            finishState(VoiceDownloadUiFeedback.DownloadFailed(VoiceDownloadFailureReason.IO_ERROR))
-            return
-        }
-        workspaceParent.mkdirs()
-        pruneStaleDownloadDirs(workspaceParent)
-        val downloadDir = File(workspaceParent, ".voice_dl_${System.nanoTime()}")
+        var downloadDir: File? = null
         try {
+            retiringJob?.cancelAndJoin()
+            if (workspaceParent == null) {
+                finishStateIfCurrent(myJob, VoiceDownloadUiFeedback.DownloadFailed(VoiceDownloadFailureReason.IO_ERROR))
+                return
+            }
+            workspaceParent.mkdirs()
+            val stagedDir = File(workspaceParent, ".voice_dl_${System.nanoTime()}").also { downloadDir = it }
+            pruneStaleDownloadDirs(workspaceParent, excludeName = stagedDir.name)
             val result = VoiceModelHttpsDownloader.downloadModelFiles(
                 entry = entry,
-                destDir = downloadDir,
+                destDir = stagedDir,
                 onProgress = { progress ->
-                    _uiState.value = _uiState.value.copy(
-                        bytesDownloaded = progress.bytesDownloaded,
-                        totalBytes = progress.totalBytes,
-                        fraction = progress.fraction
-                    )
+                    updateStateIfCurrent(myJob) { cur ->
+                        cur.copy(
+                            bytesDownloaded = progress.bytesDownloaded,
+                            totalBytes = progress.totalBytes,
+                            fraction = progress.fraction
+                        )
+                    }
                 },
                 ioDispatcher = Dispatchers.IO
             )
-            handleDownloadOutcome(appContext, entry.displayName, result)
+            handleDownloadOutcome(appContext, entry.displayName, result, myJob)
         } catch (_: CancellationException) {
-            finishState(VoiceDownloadUiFeedback.Cancelled)
-        } catch (_: Throwable) {
-            finishState(VoiceDownloadUiFeedback.DownloadFailed(VoiceDownloadFailureReason.IO_ERROR))
+            finishStateIfCurrent(myJob, VoiceDownloadUiFeedback.Cancelled)
+        } catch (_: Exception) {
+            finishStateIfCurrent(myJob, VoiceDownloadUiFeedback.DownloadFailed(VoiceDownloadFailureReason.IO_ERROR))
         } finally {
-            withContext(NonCancellable + Dispatchers.IO) {
-                if (downloadDir.exists()) {
-                    runCatching { downloadDir.deleteRecursively() }
+            downloadDir?.let { dir ->
+                withContext(NonCancellable + Dispatchers.IO) {
+                    if (dir.exists()) {
+                        runCatching { dir.deleteRecursively() }
+                    }
                 }
             }
             synchronized(lock) {
-                activeJob = null
+                if (activeJob === myJob) {
+                    activeJob = null
+                }
             }
         }
     }
 
-    private suspend fun handleDownloadOutcome(appContext: Context, displayName: String, result: VoiceDownloadResult) {
+    private suspend fun handleDownloadOutcome(
+        appContext: Context,
+        displayName: String,
+        result: VoiceDownloadResult,
+        myJob: Job
+    ) {
         when (result) {
-            VoiceDownloadResult.Cancelled -> finishState(VoiceDownloadUiFeedback.Cancelled)
-            is VoiceDownloadResult.Failure -> finishState(VoiceDownloadUiFeedback.DownloadFailed(result.reason))
+            VoiceDownloadResult.Cancelled -> finishStateIfCurrent(myJob, VoiceDownloadUiFeedback.Cancelled)
+            is VoiceDownloadResult.Failure -> finishStateIfCurrent(
+                myJob,
+                VoiceDownloadUiFeedback.DownloadFailed(result.reason)
+            )
             is VoiceDownloadResult.Success -> {
-                _uiState.value = _uiState.value.copy(
-                    phase = VoiceDownloadPhase.INSTALLING,
-                    fraction = 1f
-                )
+                updateStateIfCurrent(myJob) { cur ->
+                    cur.copy(phase = VoiceDownloadPhase.INSTALLING, fraction = 1f)
+                }
                 val installed = VoiceWorkspaceCoordinator.installDownloadedFiles(
                     context = appContext,
                     modelFile = result.modelFile,
@@ -153,23 +177,35 @@ internal object VoiceOnlineDownloadCoordinator {
                     is VoiceModelImportResult.Success -> VoiceDownloadUiFeedback.Installed(displayName)
                     is VoiceModelImportResult.Failure -> VoiceDownloadUiFeedback.InstallFailed(installed.reason)
                 }
-                finishState(feedback)
+                finishStateIfCurrent(myJob, feedback)
             }
         }
     }
 
-    private fun finishState(feedback: VoiceDownloadUiFeedback) {
-        _uiState.value = VoiceDownloadUiState(
-            activeModelId = null,
-            phase = VoiceDownloadPhase.IDLE,
-            feedback = feedback
-        )
+    private fun updateStateIfCurrent(myJob: Job, transform: (VoiceDownloadUiState) -> VoiceDownloadUiState) {
+        synchronized(lock) {
+            if (activeJob === myJob) {
+                _uiState.value = transform(_uiState.value)
+            }
+        }
     }
 
-    private fun pruneStaleDownloadDirs(parent: File) {
+    private fun finishStateIfCurrent(myJob: Job, feedback: VoiceDownloadUiFeedback) {
+        synchronized(lock) {
+            if (activeJob === myJob) {
+                _uiState.value = VoiceDownloadUiState(
+                    activeModelId = null,
+                    phase = VoiceDownloadPhase.IDLE,
+                    feedback = feedback
+                )
+            }
+        }
+    }
+
+    private fun pruneStaleDownloadDirs(parent: File, excludeName: String) {
         val children = parent.listFiles() ?: return
         for (child in children) {
-            if (child.isDirectory && child.name.startsWith(".voice_dl_")) {
+            if (child.isDirectory && child.name.startsWith(".voice_dl_") && child.name != excludeName) {
                 runCatching { child.deleteRecursively() }
             }
         }

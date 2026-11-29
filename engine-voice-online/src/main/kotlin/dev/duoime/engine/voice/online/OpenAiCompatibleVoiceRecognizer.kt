@@ -10,7 +10,6 @@ import dev.duoime.core.voice.VoiceRecognitionResult
 import dev.duoime.core.voice.VoiceRecognizer
 import dev.duoime.core.voice.VoiceRecognizerStatus
 import dev.duoime.core.voice.VoiceTranscriptPostProcessor
-import java.io.ByteArrayOutputStream
 import java.util.UUID
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -159,7 +158,7 @@ public class OpenAiCompatibleVoiceRecognizer(
                 } else {
                     VoiceErrorCode.RECOGNITION_FAILED
                 },
-                errorDetail = VoiceHttpTransport.sanitizeErrorMessage(errDetail, config.apiKey)
+                errorDetail = VoiceHttpTransport.sanitizeErrorMessage(errDetail, config.apiKey.trim())
             )
         }
         val rawText = extractTranscriptText(resp.bodyText, resp.contentType)
@@ -202,35 +201,33 @@ public class OpenAiCompatibleVoiceRecognizer(
         model: String,
         languageIso: String?
     ): ByteArray {
-        val out = ByteArrayOutputStream(wavBytes.size + 512)
-        writeFilePart(out, boundary, wavBytes)
-        writeTextPart(out, boundary, "model", model)
-        writeTextPart(out, boundary, "response_format", "json")
-        if (languageIso != null) {
-            writeTextPart(out, boundary, "language", languageIso)
-        }
-        out.write("--$boundary--\r\n".toByteArray(Charsets.UTF_8))
-        return out.toByteArray()
-    }
-
-    private fun writeFilePart(out: ByteArrayOutputStream, boundary: String, wavBytes: ByteArray) {
-        val header = buildString {
+        val prefix = buildString {
             append("--").append(boundary).append("\r\n")
             append("Content-Disposition: form-data; name=\"file\"; filename=\"speech.wav\"\r\n")
             append("Content-Type: audio/wav\r\n\r\n")
-        }
-        out.write(header.toByteArray(Charsets.UTF_8))
-        out.write(wavBytes)
-        out.write("\r\n".toByteArray(Charsets.UTF_8))
+        }.toByteArray(Charsets.UTF_8)
+        val suffix = buildString {
+            append("\r\n")
+            appendTextPart(boundary, "model", model)
+            appendTextPart(boundary, "response_format", "json")
+            if (languageIso != null) {
+                appendTextPart(boundary, "language", languageIso)
+            }
+            append("--").append(boundary).append("--\r\n")
+        }.toByteArray(Charsets.UTF_8)
+
+        // Single exact-size allocation (zero ByteArrayOutputStream resize copies left unzeroed on heap).
+        val body = ByteArray(prefix.size + wavBytes.size + suffix.size)
+        System.arraycopy(prefix, 0, body, 0, prefix.size)
+        System.arraycopy(wavBytes, 0, body, prefix.size, wavBytes.size)
+        System.arraycopy(suffix, 0, body, prefix.size + wavBytes.size, suffix.size)
+        return body
     }
 
-    private fun writeTextPart(out: ByteArrayOutputStream, boundary: String, name: String, value: String) {
-        val part = buildString {
-            append("--").append(boundary).append("\r\n")
-            append("Content-Disposition: form-data; name=\"").append(name).append("\"\r\n\r\n")
-            append(value).append("\r\n")
-        }
-        out.write(part.toByteArray(Charsets.UTF_8))
+    private fun StringBuilder.appendTextPart(boundary: String, name: String, value: String) {
+        append("--").append(boundary).append("\r\n")
+        append("Content-Disposition: form-data; name=\"").append(name).append("\"\r\n\r\n")
+        append(value).append("\r\n")
     }
 
     private fun resolveLanguageIsoOrNull(hint: VoiceLanguageHint): String? = when (hint) {

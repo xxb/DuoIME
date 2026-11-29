@@ -8,6 +8,7 @@ import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
 import java.net.URI
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -189,14 +190,17 @@ public object VoiceModelHttpsDownloader {
         allowLocalHttpForTesting: Boolean
     ): VoiceDownloadResult = withContext(ioDispatcher) {
         val activeConn = AtomicReference<HttpURLConnection?>(null)
+        val cancelledFlag = AtomicBoolean(false)
         val cancelHandle = currentCoroutineContext().job.invokeOnCompletion { cause ->
             if (cause != null) {
+                cancelledFlag.set(true)
                 runCatching { activeConn.get()?.disconnect() }
             }
         }
         var succeeded = false
         try {
-            val result = downloadBothFiles(entry, destDir, onProgress, activeConn, allowLocalHttpForTesting)
+            val result =
+                downloadBothFiles(entry, destDir, onProgress, activeConn, cancelledFlag, allowLocalHttpForTesting)
             succeeded = result is VoiceDownloadResult.Success
             result
         } catch (_: CancellationException) {
@@ -212,11 +216,15 @@ public object VoiceModelHttpsDownloader {
                     err.message ?: err::class.simpleName.orEmpty()
                 )
             }
-        } catch (err: Throwable) {
-            VoiceDownloadResult.Failure(
-                VoiceDownloadFailureReason.IO_ERROR,
-                err.message ?: err::class.simpleName.orEmpty()
-            )
+        } catch (err: Exception) {
+            if (!currentCoroutineContext().job.isActive) {
+                VoiceDownloadResult.Cancelled
+            } else {
+                VoiceDownloadResult.Failure(
+                    VoiceDownloadFailureReason.IO_ERROR,
+                    err.message ?: err::class.simpleName.orEmpty()
+                )
+            }
         } finally {
             cancelHandle.dispose()
             runCatching { activeConn.getAndSet(null)?.disconnect() }
@@ -228,11 +236,13 @@ public object VoiceModelHttpsDownloader {
         }
     }
 
+    @Suppress("LongParameterList")
     private suspend fun downloadBothFiles(
         entry: VoiceDownloadCatalogEntry,
         destDir: File,
         onProgress: (VoiceDownloadProgress) -> Unit,
         activeConn: AtomicReference<HttpURLConnection?>,
+        cancelledFlag: AtomicBoolean,
         allowLocalHttpForTesting: Boolean
     ): VoiceDownloadResult {
         if (destDir.exists()) destDir.deleteRecursively()
@@ -251,6 +261,7 @@ public object VoiceModelHttpsDownloader {
             targetFile = tokensOut,
             progressCtx = FileProgressContext(1, 2, 0L, totalExpected, onProgress),
             activeConn = activeConn,
+            cancelledFlag = cancelledFlag,
             allowLocalHttpForTesting = allowLocalHttpForTesting
         )
         if (tokensErr != null) return tokensErr
@@ -261,6 +272,7 @@ public object VoiceModelHttpsDownloader {
             targetFile = modelOut,
             progressCtx = FileProgressContext(2, 2, tokensSize, totalExpected, onProgress),
             activeConn = activeConn,
+            cancelledFlag = cancelledFlag,
             allowLocalHttpForTesting = allowLocalHttpForTesting
         )
         if (modelErr != null) return modelErr
@@ -269,11 +281,13 @@ public object VoiceModelHttpsDownloader {
         return VoiceDownloadResult.Success(modelFile = modelOut, tokensFile = tokensOut)
     }
 
+    @Suppress("LongParameterList")
     private suspend fun downloadSingleFile(
         spec: VoiceDownloadFileSpec,
         targetFile: File,
         progressCtx: FileProgressContext,
         activeConn: AtomicReference<HttpURLConnection?>,
+        cancelledFlag: AtomicBoolean,
         allowLocalHttpForTesting: Boolean
     ): VoiceDownloadResult.Failure? {
         val initial = VoiceEndpointPolicy.validateRequestUrl(spec.url, allowLocalHttp = allowLocalHttpForTesting)
@@ -292,7 +306,8 @@ public object VoiceModelHttpsDownloader {
                 spec = spec,
                 partFile = partFile,
                 progressCtx = progressCtx,
-                activeConn = activeConn
+                activeConn = activeConn,
+                cancelledFlag = cancelledFlag
             )
             when (hop) {
                 is DownloadHop.Success -> {
@@ -326,12 +341,14 @@ public object VoiceModelHttpsDownloader {
         }
     }
 
+    @Suppress("LongParameterList")
     private suspend fun openAndStreamOrRedirect(
         uri: URI,
         spec: VoiceDownloadFileSpec,
         partFile: File,
         progressCtx: FileProgressContext,
-        activeConn: AtomicReference<HttpURLConnection?>
+        activeConn: AtomicReference<HttpURLConnection?>,
+        cancelledFlag: AtomicBoolean
     ): DownloadHop {
         val conn = (uri.toURL().openConnection() as HttpURLConnection).apply {
             instanceFollowRedirects = false
@@ -342,6 +359,11 @@ public object VoiceModelHttpsDownloader {
             setRequestProperty("User-Agent", "DuoIME-ModelDownloader")
         }
         activeConn.set(conn)
+        if (cancelledFlag.get()) {
+            runCatching { conn.disconnect() }
+            activeConn.compareAndSet(conn, null)
+            throw CancellationException("Model download cancelled before I/O")
+        }
         return try {
             val code = conn.responseCode
             val location = conn.getHeaderField("Location")
