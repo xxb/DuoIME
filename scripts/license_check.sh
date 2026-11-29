@@ -116,16 +116,17 @@ for rel in paths:
     # Enforce manifest privacy and library isolation rules.
     if rel.endswith("AndroidManifest.xml"):
         text = full.read_text(encoding="utf-8", errors="replace")
-        if "android.permission.INTERNET" in text:
-            fail(rel, "banned_internet_permission")
-        for storage_perm in (
+        if "android.permission.INTERNET" in text and rel != "app/src/online/AndroidManifest.xml":
+            fail(rel, "banned_internet_permission", "INTERNET is permitted ONLY in app/src/online/AndroidManifest.xml")
+        for forbidden_perm in (
+            "android.permission.ACCESS_NETWORK_STATE",
             "android.permission.READ_EXTERNAL_STORAGE",
             "android.permission.WRITE_EXTERNAL_STORAGE",
             "android.permission.READ_MEDIA_IMAGES",
             "android.permission.MANAGE_EXTERNAL_STORAGE",
         ):
-            if storage_perm in text:
-                fail(rel, "banned_storage_permission", storage_perm)
+            if forbidden_perm in text:
+                fail(rel, "banned_manifest_permission", forbidden_perm)
         if "TelemetryInitializer" in text:
             fail(rel, "banned_ort_telemetry_initializer")
         if re.search(r"""android:directBootAware\s*=\s*["']true["']""", text):
@@ -148,30 +149,35 @@ for rel in paths:
                             "app_manifest_provider_must_not_be_exported",
                             prov.attrib.get(f"{ns}name", "<provider>"),
                         )
-                pickers = [
-                    act for act in activities if "SketchPhotoPickerActivity" in act.attrib.get(f"{ns}name", "")
-                ]
-                if not pickers:
-                    fail(rel, "missing_sketch_photo_picker_activity")
-                for picker in pickers:
-                    if picker.attrib.get(f"{ns}exported") != "false":
-                        fail(
-                            rel,
-                            "sketch_photo_picker_activity_must_not_be_exported",
-                            picker.attrib.get(f"{ns}name", ""),
-                        )
-                    if picker.attrib.get(f"{ns}noHistory") == "true":
-                        fail(
-                            rel,
-                            "sketch_photo_picker_activity_must_not_set_no_history",
-                            picker.attrib.get(f"{ns}name", ""),
-                        )
+                for act_simple_name, rule_prefix in (
+                    ("SketchPhotoPickerActivity", "sketch_photo_picker_activity"),
+                    ("VoicePermissionActivity", "voice_permission_activity"),
+                ):
+                    matched = [
+                        act for act in activities if act_simple_name in act.attrib.get(f"{ns}name", "")
+                    ]
+                    if not matched:
+                        fail(rel, f"missing_{rule_prefix}")
+                    for act in matched:
+                        if act.attrib.get(f"{ns}exported") != "false":
+                            fail(
+                                rel,
+                                f"{rule_prefix}_must_not_be_exported",
+                                act.attrib.get(f"{ns}name", ""),
+                            )
+                        if act.attrib.get(f"{ns}noHistory") == "true":
+                            fail(
+                                rel,
+                                f"{rule_prefix}_must_not_set_no_history",
+                                act.attrib.get(f"{ns}name", ""),
+                            )
             except ET.ParseError as exc:
                 fail(rel, "invalid_android_manifest_xml", str(exc))
         if (
             rel.startswith("duoime-embed/")
             or rel.startswith("engine-rime/")
             or rel.startswith("engine-handwriting/")
+            or rel.startswith("engine-voice-offline/")
         ):
             if "<service" in text or "BIND_INPUT_METHOD" in text:
                 fail(rel, "library_aar_must_not_declare_ime_service")

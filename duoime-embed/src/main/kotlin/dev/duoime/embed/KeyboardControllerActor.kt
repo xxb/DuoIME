@@ -236,6 +236,20 @@ internal class KeyboardControllerActor(
         }
     }
 
+    private suspend fun handleVoiceEvent(engine: InputEngine, event: ControllerEvent) {
+        when (event) {
+            is ControllerEvent.CommitVoiceText -> if (event.text.isNotEmpty()) {
+                handleDirectText(engine, event.text, keepPanelOpen = event.keepPanelOpen)
+            }
+            is ControllerEvent.UndoVoiceText -> if (event.codePointCount > 0) {
+                sinkDispatcher.flushComposition(engine)
+                withSink { it.deleteBackward(event.codePointCount) }
+                publishState(engine)
+            }
+            else -> Unit
+        }
+    }
+
     private suspend fun processLifecycleEvent(engine: InputEngine, event: ControllerEvent) {
         when (event) {
             is ControllerEvent.EditorChanged -> {
@@ -262,7 +276,7 @@ internal class KeyboardControllerActor(
             is ControllerEvent.HandwritingStrokesChanged,
             is ControllerEvent.HandwritingRecognized,
             is ControllerEvent.ReloadHandwritingModel -> handleHandwritingEvent(engine, event)
-            else -> Unit
+            else -> handleVoiceEvent(engine, event)
         }
     }
 
@@ -662,22 +676,9 @@ internal class KeyboardControllerActor(
             derived
         )
         return buildControllerUiState(
-            isEngineReady,
-            engineIssue,
-            isUsingFallbackEngine,
-            snapshot,
-            heightFraction,
-            isOverlayMode,
-            editorContext,
-            prefs,
-            session,
-            effective,
-            derived,
-            windowItems,
-            hasMoreWindow,
-            clipboardEntries,
-            clipboardRecordingEnabled,
-            handwriting.status
+            isEngineReady, engineIssue, isUsingFallbackEngine, snapshot, heightFraction, isOverlayMode,
+            editorContext, prefs, session, effective, derived, windowItems, hasMoreWindow,
+            clipboardEntries, clipboardRecordingEnabled, handwriting.status
         )
     }
 }

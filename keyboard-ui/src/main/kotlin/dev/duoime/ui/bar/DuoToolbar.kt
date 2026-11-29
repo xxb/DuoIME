@@ -53,6 +53,7 @@ import dev.duoime.ui.R
 import dev.duoime.ui.icon.DismissKeyboardIcon
 import dev.duoime.ui.icon.DrawerIcon
 import dev.duoime.ui.icon.HeightIcon
+import dev.duoime.ui.icon.MicIcon
 import dev.duoime.ui.icon.NumberRowIcon
 import dev.duoime.ui.icon.PenIcon
 import dev.duoime.ui.icon.SwapScreenIcon
@@ -109,6 +110,7 @@ data class DuoToolbarState(
     val engineIssueTag: String? = null,
     val langKeyPlacement: LangKeyPlacement = LangKeyPlacement.TOOLBAR,
     val canUseClipboard: Boolean = false,
+    val canUseVoice: Boolean = false,
     val activePanel: KeyboardPanel = KeyboardPanel.PRIMARY
 )
 
@@ -145,6 +147,7 @@ object DuoToolbarMeta {
     private fun MutableList<KeyAction>.appendPinActions(pin: QuickPin, state: DuoToolbarState) {
         when (pin) {
             QuickPin.SKETCH -> add(KeyAction.OpenPanel(KeyboardPanel.SKETCH))
+            QuickPin.VOICE -> if (state.canUseVoice) add(KeyAction.OpenPanel(KeyboardPanel.VOICE))
             QuickPin.SCHEME_SWITCH -> appendSchemePinActions(state)
             QuickPin.CLIPBOARD -> if (state.canUseClipboard) {
                 add(KeyAction.PasteLatestClipboard)
@@ -172,7 +175,7 @@ object DuoToolbarMeta {
             QuickPin.NUMBER_ROW -> add(KeyAction.ToggleNumberRow)
             QuickPin.HEIGHT -> add(KeyAction.CycleHeight)
             QuickPin.SWITCH_IME -> if (state.canSwitchIme) add(KeyAction.SwitchIme)
-            QuickPin.SKETCH, QuickPin.SCHEME_SWITCH, QuickPin.CLIPBOARD -> Unit
+            QuickPin.SKETCH, QuickPin.VOICE, QuickPin.SCHEME_SWITCH, QuickPin.CLIPBOARD -> Unit
         }
     }
 }
@@ -181,6 +184,7 @@ object DuoToolbarMeta {
 private data class ToolbarIconDescriptions(
     val drawer: String,
     val sketch: String,
+    val voice: String,
     val swap: String,
     val swapOverlay: String,
     val dismiss: String,
@@ -212,6 +216,7 @@ fun DuoToolbar(
     val descriptions = ToolbarIconDescriptions(
         drawer = stringResource(R.string.duo_toolbar_drawer),
         sketch = stringResource(R.string.duo_toolbar_sketch),
+        voice = stringResource(R.string.duo_toolbar_voice),
         swap = stringResource(R.string.duo_toolbar_swap_screen),
         swapOverlay = stringResource(R.string.duo_toolbar_swap_screen_overlay),
         dismiss = stringResource(R.string.duo_toolbar_dismiss),
@@ -335,6 +340,22 @@ private fun LazyListScope.toolbarPinItems(
                     PenIcon(tint = tint)
                 }
             }
+            QuickPin.VOICE -> if (state.canUseVoice) {
+                item(key = "pin_voice") {
+                    val action = KeyAction.OpenPanel(KeyboardPanel.VOICE)
+                    ToolbarIconChip(
+                        description = descriptions.voice,
+                        selected = state.activePanel == KeyboardPanel.VOICE,
+                        colors = colors,
+                        onClick = {
+                            onKeyPressDown(FeedbackKey(action, descriptions.voice, FeedbackZone.TOOLBAR))
+                            onAction(action)
+                        }
+                    ) { tint ->
+                        MicIcon(tint = tint)
+                    }
+                }
+            }
             QuickPin.SCHEME_SWITCH -> item(key = "pin_scheme") {
                 SchemePillChip(
                     activeScheme = state.activeChineseScheme,
@@ -446,7 +467,7 @@ private fun LazyListScope.toolbarUtilityPinItem(
                 }
             }
         }
-        QuickPin.SKETCH, QuickPin.SCHEME_SWITCH, QuickPin.CLIPBOARD -> Unit
+        QuickPin.SKETCH, QuickPin.VOICE, QuickPin.SCHEME_SWITCH, QuickPin.CLIPBOARD -> Unit
     }
 }
 

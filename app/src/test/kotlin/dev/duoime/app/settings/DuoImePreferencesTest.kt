@@ -8,6 +8,9 @@ import dev.duoime.core.model.ChineseVariant
 import dev.duoime.core.model.KeyboardPrefs
 import dev.duoime.core.model.Language
 import dev.duoime.core.sketch.SketchMode
+import dev.duoime.core.voice.VoiceEngineKind
+import dev.duoime.core.voice.VoiceLanguageHint
+import dev.duoime.core.voice.VoicePolishPreset
 import dev.duoime.engine.rime.RimeEngineMetadata
 import dev.duoime.ui.theme.DuoThemePreset
 import org.junit.Assert.assertEquals
@@ -506,5 +509,43 @@ class DuoImePreferencesTest {
             sketchActive = true
         )
         assertEquals(432, compactSketch)
+    }
+
+    @Test
+    fun voicePreferencesPersistAndSurviveGeneralSettingsSaves() {
+        val backing = InMemorySharedPreferences()
+        val prefs = DuoImePreferences(backing)
+        val initial = prefs.load()
+        assertEquals(VoiceEngineKind.OFFLINE, initial.voiceEngineKind)
+        assertEquals(VoiceLanguageHint.AUTO, initial.voiceLanguageHint)
+        assertEquals(VoicePolishPreset.OFF, initial.voicePolishPreset)
+        assertFalse(initial.voiceAlwaysPreview)
+        assertTrue(initial.voiceSilenceAutoStop)
+        assertFalse(initial.voiceAllowLanHttp)
+
+        // Live quick selections from Voice panel persist
+        prefs.updateVoiceQuickSelection(
+            engineKind = VoiceEngineKind.ONLINE,
+            languageHint = VoiceLanguageHint.ENGLISH,
+            polishPreset = VoicePolishPreset.CLEAN
+        )
+
+        // General settings save updates preview/silence/LAN toggles without clobbering live voice quick selections
+        val merged = prefs.saveGeneralSettingsPreservingKeyboardPrefs(
+            initial.copy(
+                voiceAlwaysPreview = true,
+                voiceSilenceAutoStop = false,
+                voiceAllowLanHttp = true
+            )
+        )
+        assertEquals(VoiceEngineKind.ONLINE, merged.voiceEngineKind)
+        assertEquals(VoiceLanguageHint.ENGLISH, merged.voiceLanguageHint)
+        assertEquals(VoicePolishPreset.CLEAN, merged.voicePolishPreset)
+        assertTrue(merged.voiceAlwaysPreview)
+        assertFalse(merged.voiceSilenceAutoStop)
+        assertTrue(merged.voiceAllowLanHttp)
+
+        val reloaded = DuoImePreferences(backing).load()
+        assertEquals(merged, reloaded)
     }
 }

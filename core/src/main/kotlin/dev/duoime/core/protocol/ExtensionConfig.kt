@@ -40,8 +40,9 @@ data class ExtensionToolbarButton(
  * Sandboxed configuration parsed from `EditorInfo.extras["dev.duoime.ext.v1"]`.
  *
  * Additive v1 fields (`fieldKind`, `initialLanguage`, `defaultSymbolTab`, `langKeyPlacement`,
- * `candidatePaging`, `noLearning`) fall back per-field to `null` when unrecognized or wrong-typed,
- * while unknown top-level keys are ignored and unsupported `"version"` values fail closed to `null`.
+ * `candidatePaging`, `noLearning`, `allowVoice`) fall back per-field to `null` when unrecognized
+ * or wrong-typed, while unknown top-level keys are ignored and unsupported `"version"` values fail
+ * closed to `null`.
  */
 data class ExtensionConfig(
     val schemaVersion: Int = SUPPORTED_SCHEMA_VERSION,
@@ -54,7 +55,8 @@ data class ExtensionConfig(
     val defaultSymbolTab: SymbolTabId? = null,
     val langKeyPlacement: LangKeyPlacement? = null,
     val candidatePaging: CandidatePaging? = null,
-    val noLearning: Boolean? = null
+    val noLearning: Boolean? = null,
+    val allowVoice: Boolean? = null
 ) {
     companion object {
         const val SUPPORTED_SCHEMA_VERSION: Int = 1
@@ -125,7 +127,8 @@ object ExtensionConfigParser {
             defaultSymbolTab = parseSoftSymbolTab(root["defaultSymbolTab"]),
             langKeyPlacement = parseSoftLangKeyPlacement(root["langKeyPlacement"]),
             candidatePaging = parseSoftCandidatePaging(root["candidatePaging"]),
-            noLearning = parseSoftBoolean(root["noLearning"])
+            noLearning = parseSoftBoolean(root["noLearning"]),
+            allowVoice = parseSoftBoolean(root["allowVoice"])
         )
     }
 

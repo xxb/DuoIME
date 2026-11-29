@@ -68,7 +68,9 @@ import dev.duoime.app.settings.PerAppInlineOverridesCard
 import dev.duoime.app.settings.RimeWorkspaceCoordinator
 import dev.duoime.app.settings.SettingSwitchRow
 import dev.duoime.app.settings.SystemPinImeCard
+import dev.duoime.app.settings.VoiceSettingsCard
 import dev.duoime.app.settings.formatEngineStatusLabel
+import dev.duoime.app.voice.VoiceFlavorBridge
 import dev.duoime.ui.theme.DuoThemePreset
 
 /**
@@ -254,6 +256,11 @@ private fun DuoImeSettingsScreen(
         )
 
         HandwritingSettingsCard()
+
+        VoiceSettingsCard(
+            settings = settings,
+            onSettingsChanged = onSettingsChanged
+        )
 
         PreferencesCard(
             settings = settings,
@@ -501,7 +508,12 @@ private fun PrivacyLicenseCard() {
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(text = stringResource(R.string.card_privacy_title), style = MaterialTheme.typography.titleMedium)
-            Text(text = stringResource(R.string.privacy_summary), style = MaterialTheme.typography.bodySmall)
+            Text(
+                text = stringResource(
+                    if (VoiceFlavorBridge.isOnlineFlavor) R.string.privacy_summary_online else R.string.privacy_summary
+                ),
+                style = MaterialTheme.typography.bodySmall
+            )
             Text(text = stringResource(R.string.license_summary), style = MaterialTheme.typography.bodySmall)
         }
     }

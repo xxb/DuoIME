@@ -2,37 +2,51 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 DuoIME Contributors
 #
-# Verifies built :app release APK, :duoime-embed release AAR, optional :engine-rime AAR,
-# and optional :engine-handwriting AAR against M1-M3 gates:
+# Verifies built :app release APKs (offline / online / both), :duoime-embed release AAR,
+# and optional engine AARs (:engine-rime, :engine-handwriting, :engine-voice-offline) against M1-M4 gates:
 # - APK size <= 44 MiB (with arm64-v8a ORT 1.23.2 + bundled compressed PP-OCRv5 model)
-# - Package ID == dev.duoime.app
-# - Zero android.permission.INTERNET (and no storage/location/contacts permissions)
+# - Package ID == dev.duoime.app across BOTH flavors
+# - offline APK: ZERO android.permission.INTERNET & NO network_security_config.xml
+# - online APK: HAS android.permission.INTERNET + network_security_config.xml + data_extraction_rules.xml
+# - BOTH APKs: HAS RECORD_AUDIO; ZERO ACCESS_NETWORK_STATE/storage/location/contacts permissions
 # - Zero ai.onnxruntime.TelemetryInitializer providers
-# - android:allowBackup="false" and directBootAware absent/false
+# - android:allowBackup="false", directBootAware absent/false
+# - FileProvider, SketchPhotoPickerActivity & VoicePermissionActivity exported="false" (no noHistory="true")
 # - When --require-release-signed (or REQUIRE_RELEASE_SIGNED=1):
-#   - Requires app-release.apk (rejects app-release-unsigned.apk)
+#   - Requires signed app-<flavor>-release.apk (rejects unsigned APK)
 #   - Verifies APK signature with apksigner and rejects Android Debug certificates
-# - When --require-rime-native (or REQUIRE_RIME_NATIVE=1):
-#   - Requires lib/arm64-v8a/libduoime_rime.so in release APK (and in :engine-rime AAR if module exists)
-# - When --require-handwriting-model (or REQUIRE_HANDWRITING_MODEL=1):
-#   - Requires assets/duoime/handwriting/{inference.onnx,ppocrv5_dict.txt} in APK and :engine-handwriting AAR
-#   - Requires arm64-v8a libonnxruntime.so + libonnxruntime4j_jni.so in APK
+# - When --require-rime-native / --require-handwriting-model:
+#   - Enforces arm64-v8a Rime/ORT native libs & bundled PP-OCRv5 handwriting assets
 # - Every native .so in APK/AAR has ELF PT_LOAD p_align >= 16384 (16 KB) and APK .so entries
 #   are stored uncompressed (ZIP_STORED) at 16 KB-aligned file offsets
 # - Zero banned binaries/assets (Yuyan, pinyin4j, GPL/LGPL Rime packs, prebuilt *.bin) in APK/AAR
 # - :duoime-embed AAR has zero jni/*.so, zero IME <service>, zero permissions, zero <provider>, zero Material classes
-# - Optional :engine-rime & :engine-handwriting AARs have zero <service>, zero permissions, zero <provider>, zero Material classes
 #
 # Usage:
-#   bash scripts/verify_artifacts.sh [--require-release-signed] [--require-rime-native] [--require-handwriting-model]
+#   bash scripts/verify_artifacts.sh [--flavor offline|online|both] [--require-release-signed] [--require-rime-native] [--require-handwriting-model]
 
 set -euo pipefail
 
+FLAVOR_MODE="${VERIFY_FLAVOR:-both}"
 REQUIRE_RELEASE_SIGNED="${REQUIRE_RELEASE_SIGNED:-0}"
 REQUIRE_RIME_NATIVE="${REQUIRE_RIME_NATIVE:-0}"
 REQUIRE_HANDWRITING_MODEL="${REQUIRE_HANDWRITING_MODEL:-0}"
-for arg in "$@"; do
-    case "$arg" in
+
+usage() {
+    echo "Usage: $0 [--flavor offline|online|both] [--require-release-signed] [--require-rime-native] [--require-handwriting-model]" >&2
+    exit 2
+}
+
+while (( $# > 0 )); do
+    case "$1" in
+        --flavor)
+            shift
+            if (( $# == 0 )); then usage; fi
+            FLAVOR_MODE="$1"
+            ;;
+        --flavor=*)
+            FLAVOR_MODE="${1#*=}"
+            ;;
         --require-release-signed)
             REQUIRE_RELEASE_SIGNED=1
             ;;
@@ -43,37 +57,25 @@ for arg in "$@"; do
             REQUIRE_HANDWRITING_MODEL=1
             ;;
         *)
-            echo "Usage: $0 [--require-release-signed] [--require-rime-native] [--require-handwriting-model]" >&2
-            exit 2
+            usage
             ;;
     esac
+    shift
 done
+
+FLAVORS=()
+case "$FLAVOR_MODE" in
+    offline) FLAVORS=(offline) ;;
+    online) FLAVORS=(online) ;;
+    both) FLAVORS=(offline online) ;;
+    *)
+        echo "ERROR: Invalid --flavor value '$FLAVOR_MODE' (expected offline, online, or both)" >&2
+        exit 2
+        ;;
+esac
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
-
-SIGNED_APK="app/build/outputs/apk/release/app-release.apk"
-UNSIGNED_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
-
-APK_PATH=""
-if [[ "$REQUIRE_RELEASE_SIGNED" == "1" ]]; then
-    if [[ ! -f "$SIGNED_APK" ]]; then
-        echo "ERROR: release-signed APK required at $SIGNED_APK (unsigned APK is rejected when signing is required)" >&2
-        exit 1
-    fi
-    APK_PATH="$SIGNED_APK"
-else
-    for candidate in "$SIGNED_APK" "$UNSIGNED_APK"; do
-        if [[ -f "$candidate" ]]; then
-            APK_PATH="$candidate"
-            break
-        fi
-    done
-    if [[ -z "$APK_PATH" ]]; then
-        echo "ERROR: release APK not found under app/build/outputs/apk/release/" >&2
-        exit 1
-    fi
-fi
 
 AAR_PATH="duoime-embed/build/outputs/aar/duoime-embed-release.aar"
 if [[ ! -f "$AAR_PATH" ]]; then
@@ -111,85 +113,167 @@ if [[ -z "$AAPT2_BIN" ]]; then
 fi
 
 MAX_BYTES=46137344
-APK_BYTES="$(wc -c < "$APK_PATH" | tr -d '[:space:]')"
-APK_MB="$(python3 -c "print(f'{int($APK_BYTES) / (1024 * 1024):.2f}')")"
-echo "==> Release APK: $APK_PATH (${APK_BYTES} bytes / ${APK_MB} MiB; limit 44.00 MiB)"
-if (( APK_BYTES > MAX_BYTES )); then
-    echo "ERROR: APK size ${APK_BYTES} exceeds M3 44 MiB budget (${MAX_BYTES} bytes)" >&2
-    exit 1
-fi
+RESOLVED_APKS=()
 
-if [[ "$REQUIRE_RELEASE_SIGNED" == "1" || "$APK_PATH" == "$SIGNED_APK" ]]; then
-    APKSIGNER_BIN="$(find_sdk_tool apksigner || true)"
-    if [[ -z "$APKSIGNER_BIN" ]]; then
-        echo "ERROR: apksigner binary not found in ANDROID_HOME/build-tools or PATH" >&2
-        exit 1
-    fi
-    echo "==> Verifying APK signature via apksigner..."
-    SIGNER_OUT="$("$APKSIGNER_BIN" verify --print-certs "$APK_PATH")"
-    printf '%s\n' "$SIGNER_OUT"
-    if ! printf '%s\n' "$SIGNER_OUT" | grep -Fq "Signer #1 certificate DN:"; then
-        echo "ERROR: apksigner verify output missing Signer #1 certificate DN" >&2
-        exit 1
-    fi
+verify_single_apk() {
+    local flavor="$1"
+    local signed_apk="app/build/outputs/apk/${flavor}/release/app-${flavor}-release.apk"
+    local unsigned_apk="app/build/outputs/apk/${flavor}/release/app-${flavor}-release-unsigned.apk"
+    local apk_path=""
+
     if [[ "$REQUIRE_RELEASE_SIGNED" == "1" ]]; then
-        if printf '%s\n' "$SIGNER_OUT" | grep -Eiq 'CN=Android Debug|OU=Android,\s*O=Android'; then
-            echo "ERROR: Release APK is signed with an Android Debug certificate!" >&2
+        if [[ ! -f "$signed_apk" ]]; then
+            echo "ERROR: release-signed ${flavor} APK required at $signed_apk (unsigned APK is rejected when signing is required)" >&2
+            exit 1
+        fi
+        apk_path="$signed_apk"
+    else
+        for candidate in "$signed_apk" "$unsigned_apk"; do
+            if [[ -f "$candidate" ]]; then
+                apk_path="$candidate"
+                break
+            fi
+        done
+        if [[ -z "$apk_path" ]]; then
+            echo "ERROR: release ${flavor} APK not found under app/build/outputs/apk/${flavor}/release/" >&2
             exit 1
         fi
     fi
-fi
 
-echo "==> Inspecting APK permissions via aapt2..."
-PERMS_OUT="$("$AAPT2_BIN" dump permissions "$APK_PATH")"
-printf '%s\n' "$PERMS_OUT"
-
-if ! printf '%s\n' "$PERMS_OUT" | grep -Fq "package: dev.duoime.app"; then
-    echo "ERROR: Expected package dev.duoime.app in aapt2 permissions output" >&2
-    exit 1
-fi
-
-for forbidden_perm in \
-    "android.permission.INTERNET" \
-    "android.permission.ACCESS_NETWORK_STATE" \
-    "android.permission.READ_EXTERNAL_STORAGE" \
-    "android.permission.WRITE_EXTERNAL_STORAGE" \
-    "android.permission.READ_MEDIA_IMAGES" \
-    "android.permission.MANAGE_EXTERNAL_STORAGE" \
-    "android.permission.READ_CONTACTS" \
-    "android.permission.ACCESS_FINE_LOCATION" \
-    "android.permission.ACCESS_COARSE_LOCATION"; do
-    if printf '%s\n' "$PERMS_OUT" | grep -Fq "$forbidden_perm"; then
-        echo "ERROR: Forbidden permission found in APK: $forbidden_perm" >&2
+    local apk_bytes
+    apk_bytes="$(wc -c < "$apk_path" | tr -d '[:space:]')"
+    local apk_mb
+    apk_mb="$(python3 -c "print(f'{int($apk_bytes) / (1024 * 1024):.2f}')")"
+    echo "==> [${flavor}] Release APK: $apk_path (${apk_bytes} bytes / ${apk_mb} MiB; limit 44.00 MiB)"
+    if (( apk_bytes > MAX_BYTES )); then
+        echo "ERROR: [${flavor}] APK size ${apk_bytes} exceeds 44 MiB budget (${MAX_BYTES} bytes)" >&2
         exit 1
     fi
-done
 
-echo "==> Inspecting APK AndroidManifest flags via aapt2 xmltree..."
-MANIFEST_TREE="$("$AAPT2_BIN" dump xmltree "$APK_PATH" --file AndroidManifest.xml)"
-if ! printf '%s\n' "$MANIFEST_TREE" | grep -Eq 'allowBackup\(0x[0-9a-f]+\)=(false|\(type 0x12\)0x0)'; then
-    echo "ERROR: APK AndroidManifest must declare android:allowBackup=\"false\"" >&2
-    exit 1
-fi
-if printf '%s\n' "$MANIFEST_TREE" | grep -Eq 'directBootAware\(0x[0-9a-f]+\)=(true|\(type 0x12\)0xffffffff)'; then
-    echo "ERROR: APK AndroidManifest must not enable android:directBootAware=\"true\"" >&2
-    exit 1
-fi
-if printf '%s\n' "$MANIFEST_TREE" | grep -Fq "TelemetryInitializer"; then
-    echo "ERROR: APK AndroidManifest contains banned ai.onnxruntime.TelemetryInitializer provider" >&2
-    exit 1
-fi
-MANIFEST_TREE="$MANIFEST_TREE" python3 - <<'PY'
+    if [[ "$REQUIRE_RELEASE_SIGNED" == "1" || "$apk_path" == "$signed_apk" ]]; then
+        local apksigner_bin
+        apksigner_bin="$(find_sdk_tool apksigner || true)"
+        if [[ -z "$apksigner_bin" ]]; then
+            echo "ERROR: apksigner binary not found in ANDROID_HOME/build-tools or PATH" >&2
+            exit 1
+        fi
+        echo "==> [${flavor}] Verifying APK signature via apksigner..."
+        local signer_out
+        signer_out="$("$apksigner_bin" verify --print-certs "$apk_path")"
+        printf '%s\n' "$signer_out"
+        if ! printf '%s\n' "$signer_out" | grep -Fq "Signer #1 certificate DN:"; then
+            echo "ERROR: [${flavor}] apksigner verify output missing Signer #1 certificate DN" >&2
+            exit 1
+        fi
+        if [[ "$REQUIRE_RELEASE_SIGNED" == "1" ]]; then
+            if printf '%s\n' "$signer_out" | grep -Eiq 'CN=Android Debug|OU=Android,\s*O=Android'; then
+                echo "ERROR: [${flavor}] Release APK is signed with an Android Debug certificate!" >&2
+                exit 1
+            fi
+        fi
+    fi
+
+    echo "==> [${flavor}] Inspecting APK permissions via aapt2..."
+    local perms_out
+    perms_out="$("$AAPT2_BIN" dump permissions "$apk_path")"
+    printf '%s\n' "$perms_out"
+
+    if ! printf '%s\n' "$perms_out" | grep -Fq "package: dev.duoime.app"; then
+        echo "ERROR: [${flavor}] Expected package dev.duoime.app in aapt2 permissions output" >&2
+        exit 1
+    fi
+
+    if ! printf '%s\n' "$perms_out" | grep -Fq "android.permission.RECORD_AUDIO"; then
+        echo "ERROR: [${flavor}] Expected android.permission.RECORD_AUDIO in APK permissions" >&2
+        exit 1
+    fi
+
+    if [[ "$flavor" == "offline" ]]; then
+        if printf '%s\n' "$perms_out" | grep -Fq "android.permission.INTERNET"; then
+            echo "ERROR: [offline] Forbidden android.permission.INTERNET found in offline APK!" >&2
+            exit 1
+        fi
+    elif [[ "$flavor" == "online" ]]; then
+        if ! printf '%s\n' "$perms_out" | grep -Fq "android.permission.INTERNET"; then
+            echo "ERROR: [online] Expected android.permission.INTERNET in online APK!" >&2
+            exit 1
+        fi
+    fi
+
+    for forbidden_perm in \
+        "android.permission.ACCESS_NETWORK_STATE" \
+        "android.permission.READ_EXTERNAL_STORAGE" \
+        "android.permission.WRITE_EXTERNAL_STORAGE" \
+        "android.permission.READ_MEDIA_IMAGES" \
+        "android.permission.MANAGE_EXTERNAL_STORAGE" \
+        "android.permission.READ_CONTACTS" \
+        "android.permission.ACCESS_FINE_LOCATION" \
+        "android.permission.ACCESS_COARSE_LOCATION"; do
+        if printf '%s\n' "$perms_out" | grep -Fq "$forbidden_perm"; then
+            echo "ERROR: [${flavor}] Forbidden permission found in APK: $forbidden_perm" >&2
+            exit 1
+        fi
+    done
+
+    echo "==> [${flavor}] Inspecting APK AndroidManifest flags via aapt2 xmltree..."
+    local manifest_tree
+    manifest_tree="$("$AAPT2_BIN" dump xmltree "$apk_path" --file AndroidManifest.xml)"
+    local resources_dump
+    resources_dump="$("$AAPT2_BIN" dump resources "$apk_path")"
+
+    if ! printf '%s\n' "$manifest_tree" | grep -Eq 'allowBackup\(0x[0-9a-f]+\)=(false|\(type 0x12\)0x0)'; then
+        echo "ERROR: [${flavor}] APK AndroidManifest must declare android:allowBackup=\"false\"" >&2
+        exit 1
+    fi
+    if printf '%s\n' "$manifest_tree" | grep -Eq 'directBootAware\(0x[0-9a-f]+\)=(true|\(type 0x12\)0xffffffff)'; then
+        echo "ERROR: [${flavor}] APK AndroidManifest must not enable android:directBootAware=\"true\"" >&2
+        exit 1
+    fi
+    if printf '%s\n' "$manifest_tree" | grep -Fq "TelemetryInitializer"; then
+        echo "ERROR: [${flavor}] APK AndroidManifest contains banned ai.onnxruntime.TelemetryInitializer provider" >&2
+        exit 1
+    fi
+
+    if [[ "$flavor" == "offline" ]]; then
+        if printf '%s\n' "$manifest_tree" | grep -Fq "networkSecurityConfig"; then
+            echo "ERROR: [offline] offline APK AndroidManifest must NOT declare networkSecurityConfig" >&2
+            exit 1
+        fi
+        if printf '%s\n' "$resources_dump" | grep -Fq "xml/network_security_config"; then
+            echo "ERROR: [offline] offline APK must NOT package xml/network_security_config" >&2
+            exit 1
+        fi
+    elif [[ "$flavor" == "online" ]]; then
+        if ! printf '%s\n' "$manifest_tree" | grep -Fq "networkSecurityConfig"; then
+            echo "ERROR: [online] online APK AndroidManifest must declare networkSecurityConfig" >&2
+            exit 1
+        fi
+        if ! printf '%s\n' "$manifest_tree" | grep -Fq "dataExtractionRules"; then
+            echo "ERROR: [online] online APK AndroidManifest must declare dataExtractionRules" >&2
+            exit 1
+        fi
+        if ! printf '%s\n' "$resources_dump" | grep -Fq "xml/network_security_config"; then
+            echo "ERROR: [online] online APK must package xml/network_security_config" >&2
+            exit 1
+        fi
+        if ! printf '%s\n' "$resources_dump" | grep -Fq "xml/data_extraction_rules"; then
+            echo "ERROR: [online] online APK must package xml/data_extraction_rules" >&2
+            exit 1
+        fi
+    fi
+
+    MANIFEST_TREE="$manifest_tree" FLAVOR_NAME="$flavor" python3 - <<'PY'
 import os
 import re
 import sys
 
+flavor = os.environ["FLAVOR_NAME"]
 lines = os.environ["MANIFEST_TREE"].splitlines()
 elem_re = re.compile(r"^(\s*)E:\s+([A-Za-z0-9_.-]+)\b")
 attr_re = re.compile(r"^(\s*)A:\s+([^\s=(]+)(?:\([^)]*\))?=(.*)$")
 
 providers = []
-picker_activities = []
+checked_activities = {"SketchPhotoPickerActivity": [], "VoicePermissionActivity": []}
 i = 0
 while i < len(lines):
     m = elem_re.match(lines[i])
@@ -222,23 +306,37 @@ while i < len(lines):
     is_no_history_true = bool(re.search(r"^(true|\(type 0x12\)0xffffffff)$", no_history))
     if tag == "provider":
         providers.append((name, exported, is_exported_false))
-    elif tag == "activity" and "SketchPhotoPickerActivity" in name:
-        picker_activities.append((name, exported, is_exported_false, no_history, is_no_history_true))
+    elif tag == "activity":
+        for key in checked_activities:
+            if key in name:
+                checked_activities[key].append((name, exported, is_exported_false, no_history, is_no_history_true))
     i = j
 
 if not any("FileProvider" in name for name, _, _ in providers):
-    sys.exit("ERROR: Expected FileProvider <provider> in APK AndroidManifest")
+    sys.exit(f"ERROR: [{flavor}] Expected FileProvider <provider> in APK AndroidManifest")
 for name, exported, ok in providers:
     if not ok:
-        sys.exit(f"ERROR: APK <provider> {name} must enforce android:exported=\"false\" (got '{exported}')")
-if not picker_activities:
-    sys.exit("ERROR: Expected SketchPhotoPickerActivity in APK AndroidManifest")
-for name, exported, ok, no_history, bad_no_history in picker_activities:
-    if not ok:
-        sys.exit(f"ERROR: APK SketchPhotoPickerActivity {name} must enforce android:exported=\"false\" (got '{exported}')")
-    if bad_no_history:
-        sys.exit(f"ERROR: APK SketchPhotoPickerActivity {name} must not set android:noHistory=\"true\" (got '{no_history}')")
+        sys.exit(f"ERROR: [{flavor}] APK <provider> {name} must enforce android:exported=\"false\" (got '{exported}')")
+for act_key, entries in checked_activities.items():
+    if not entries:
+        sys.exit(f"ERROR: [{flavor}] Expected {act_key} in APK AndroidManifest")
+    for name, exported, ok, no_history, bad_no_history in entries:
+        if not ok:
+            sys.exit(
+                f"ERROR: [{flavor}] APK {act_key} {name} must enforce android:exported=\"false\" (got '{exported}')"
+            )
+        if bad_no_history:
+            sys.exit(
+                f"ERROR: [{flavor}] APK {act_key} {name} must not set android:noHistory=\"true\" (got '{no_history}')"
+            )
 PY
+
+    RESOLVED_APKS+=("${flavor}:${apk_path}")
+}
+
+for flavor in "${FLAVORS[@]}"; do
+    verify_single_apk "$flavor"
+done
 
 RIME_AAR_PATH="engine-rime/build/outputs/aar/engine-rime-release.aar"
 if [[ "$REQUIRE_RIME_NATIVE" == "1" && -f "engine-rime/build.gradle.kts" && ! -f "$RIME_AAR_PATH" ]]; then
@@ -252,8 +350,17 @@ if [[ "$REQUIRE_HANDWRITING_MODEL" == "1" && -f "engine-handwriting/build.gradle
     exit 1
 fi
 
-echo "==> Inspecting APK and AAR contents, 16 KB ELF/ZIP alignment, and hygiene..."
-python3 - "$APK_PATH" "$AAR_PATH" "$RIME_AAR_PATH" "$HW_AAR_PATH" "$REQUIRE_RIME_NATIVE" "$REQUIRE_HANDWRITING_MODEL" <<'PY'
+VOICE_OFFLINE_AAR_PATH="engine-voice-offline/build/outputs/aar/engine-voice-offline-release.aar"
+
+echo "==> Inspecting APK(s) and AAR contents, 16 KB ELF/ZIP alignment, and hygiene..."
+python3 - \
+    "$AAR_PATH" \
+    "$RIME_AAR_PATH" \
+    "$HW_AAR_PATH" \
+    "$VOICE_OFFLINE_AAR_PATH" \
+    "$REQUIRE_RIME_NATIVE" \
+    "$REQUIRE_HANDWRITING_MODEL" \
+    "${RESOLVED_APKS[@]}" <<'PY'
 import io
 import os
 import re
@@ -261,7 +368,8 @@ import struct
 import sys
 import zipfile
 
-apk_path, aar_path, rime_aar_path, hw_aar_path, require_rime_flag, require_hw_flag = sys.argv[1:7]
+aar_path, rime_aar_path, hw_aar_path, voice_aar_path, require_rime_flag, require_hw_flag = sys.argv[1:7]
+flavor_apks = [arg.split(":", 1) for arg in sys.argv[7:]]
 require_rime_native = require_rime_flag == "1"
 require_handwriting_model = require_hw_flag == "1"
 
@@ -314,20 +422,20 @@ def verify_elf_16kb(raw: bytes, label: str) -> None:
             )
 
 
-def verify_apk_so_zip_alignment(apk_file, info: zipfile.ZipInfo) -> None:
+def verify_apk_so_zip_alignment(apk_file, info: zipfile.ZipInfo, label: str) -> None:
     if info.compress_type != zipfile.ZIP_STORED:
         sys.exit(
-            f"ERROR: APK native library {info.filename} must be uncompressed (ZIP_STORED) for 16 KB alignment"
+            f"ERROR: {label} native library {info.filename} must be uncompressed (ZIP_STORED) for 16 KB alignment"
         )
     apk_file.seek(info.header_offset)
     local_hdr = apk_file.read(30)
     if len(local_hdr) != 30 or local_hdr[:4] != b"PK\x03\x04":
-        sys.exit(f"ERROR: invalid ZIP local file header for {info.filename}")
+        sys.exit(f"ERROR: invalid ZIP local file header for {label}:{info.filename}")
     fname_len, extra_len = struct.unpack("<HH", local_hdr[26:30])
     data_offset = info.header_offset + 30 + fname_len + extra_len
     if data_offset % 16384 != 0:
         sys.exit(
-            f"ERROR: APK native library {info.filename} data offset {data_offset} "
+            f"ERROR: {label} native library {info.filename} data offset {data_offset} "
             f"(mod 16384 = {data_offset % 16384}) is not 16 KB aligned"
         )
 
@@ -368,41 +476,47 @@ def verify_library_aar(archive_path: str, label: str, forbid_native: bool) -> tu
     return found_so, name_set
 
 
-apk_so_entries = []
-apk_entry_names = set()
-with open(apk_path, "rb") as raw_apk, zipfile.ZipFile(raw_apk, "r") as zf:
-    for info in zf.infolist():
-        name = info.filename
-        apk_entry_names.add(name)
-        if banned_re.search(name):
-            sys.exit(f"ERROR: Banned entry in APK: {name}")
-        if name.startswith("lib/") and name.endswith(".so"):
-            verify_elf_16kb(zf.read(info), f"APK:{name}")
-            verify_apk_so_zip_alignment(raw_apk, info)
-            apk_so_entries.append(name)
+for flavor, apk_path in flavor_apks:
+    label = f"APK[{flavor}]"
+    apk_so_entries = []
+    apk_entry_names = set()
+    with open(apk_path, "rb") as raw_apk, zipfile.ZipFile(raw_apk, "r") as zf:
+        for info in zf.infolist():
+            name = info.filename
+            apk_entry_names.add(name)
+            if banned_re.search(name):
+                sys.exit(f"ERROR: Banned entry in {label}: {name}")
+            if flavor == "offline" and "network_security_config" in name:
+                sys.exit(f"ERROR: [offline] APK must not bundle {name}")
+            if name.startswith("lib/") and name.endswith(".so"):
+                verify_elf_16kb(zf.read(info), f"{label}:{name}")
+                verify_apk_so_zip_alignment(raw_apk, info, label)
+                apk_so_entries.append(name)
 
-if require_rime_native and "lib/arm64-v8a/libduoime_rime.so" not in apk_so_entries:
-    sys.exit(
-        "ERROR: --require-rime-native set, but lib/arm64-v8a/libduoime_rime.so is missing from APK"
-    )
+    if require_rime_native and "lib/arm64-v8a/libduoime_rime.so" not in apk_so_entries:
+        sys.exit(
+            f"ERROR: --require-rime-native set, but lib/arm64-v8a/libduoime_rime.so is missing from {label}"
+        )
 
-if require_handwriting_model:
-    for required_asset in (
-        "assets/duoime/handwriting/inference.onnx",
-        "assets/duoime/handwriting/ppocrv5_dict.txt",
-    ):
-        if required_asset not in apk_entry_names:
-            sys.exit(
-                f"ERROR: --require-handwriting-model set, but {required_asset} is missing from APK"
-            )
-    for required_ort_so in (
-        "lib/arm64-v8a/libonnxruntime.so",
-        "lib/arm64-v8a/libonnxruntime4j_jni.so",
-    ):
-        if required_ort_so not in apk_so_entries:
-            sys.exit(
-                f"ERROR: --require-handwriting-model set, but {required_ort_so} is missing from APK"
-            )
+    if require_handwriting_model:
+        for required_asset in (
+            "assets/duoime/handwriting/inference.onnx",
+            "assets/duoime/handwriting/ppocrv5_dict.txt",
+        ):
+            if required_asset not in apk_entry_names:
+                sys.exit(
+                    f"ERROR: --require-handwriting-model set, but {required_asset} is missing from {label}"
+                )
+        for required_ort_so in (
+            "lib/arm64-v8a/libonnxruntime.so",
+            "lib/arm64-v8a/libonnxruntime4j_jni.so",
+        ):
+            if required_ort_so not in apk_so_entries:
+                sys.exit(
+                    f"ERROR: --require-handwriting-model set, but {required_ort_so} is missing from {label}"
+                )
+
+    print(f"{label} inspected ({len(apk_so_entries)} native libs, 16 KB ELF/ZIP verified).")
 
 verify_library_aar(aar_path, "Embed AAR", forbid_native=True)
 
@@ -427,7 +541,11 @@ if os.path.isfile(hw_aar_path):
                 )
     print(f"Handwriting AAR inspected ({len(hw_so)} native libs, assets & manifest verified).")
 
-print(f"APK ({len(apk_so_entries)} native libs, 16 KB ELF/ZIP verified) and Embed AAR inspections passed.")
+if os.path.isfile(voice_aar_path):
+    verify_library_aar(voice_aar_path, "Voice Offline AAR", forbid_native=True)
+    print("Voice Offline AAR inspected (0 native libs, manifest & hygiene verified).")
+
+print("All APK and AAR inspections passed.")
 PY
 
 echo "==> Artifact verification passed."

@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import dev.duoime.core.engine.InputSink
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.resolveEffectiveLangKeyPlacement
+import dev.duoime.core.voice.VoiceUiAction
 import dev.duoime.engine.lite.LiteEngineMetadata
 import dev.duoime.ui.DuoKeyboardCallbacks
 import dev.duoime.ui.DuoKeyboardPlaceholder
@@ -259,7 +260,9 @@ private fun DuoImeKeyboardContent(
         canUseClipboard = hostChrome.canUseClipboard,
         sketchMode = derived.sketchMode,
         sketchExpanded = derived.sketchExpanded,
-        handwritingStatus = state.handwritingStatus
+        handwritingStatus = state.handwritingStatus,
+        canUseVoice = hostChrome.canUseVoice,
+        voiceState = hostChrome.voiceState
     )
 
     DuoTheme(preset = chromePolicy.themePreset) {
@@ -334,6 +337,14 @@ internal fun buildKeyboardCallbacks(
     onLoadMoreCandidates = {
         if (!preDispatchState.value.syncIfComposing()) {
             controller.loadMoreCandidates()
+        }
+    },
+    onVoiceAction = { voiceAction ->
+        val handler = hostChromeState.value.onVoiceEvent
+        if (handler != null) {
+            handler(voiceAction)
+        } else if (voiceAction == VoiceUiAction.ClosePanel) {
+            controller.closePanel()
         }
     }
 )

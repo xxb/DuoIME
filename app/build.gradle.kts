@@ -155,6 +155,21 @@ android {
         }
     }
 
+    flavorDimensions += "connectivity"
+    productFlavors {
+        create("offline") {
+            dimension = "connectivity"
+            isDefault = true
+            buildConfigField("boolean", "VOICE_ONLINE_ENABLED", "false")
+            buildConfigField("String", "CONNECTIVITY_FLAVOR", "\"offline\"")
+        }
+        create("online") {
+            dimension = "connectivity"
+            buildConfigField("boolean", "VOICE_ONLINE_ENABLED", "true")
+            buildConfigField("String", "CONNECTIVITY_FLAVOR", "\"online\"")
+        }
+    }
+
     signingConfigs {
         if (hasReleaseSigning) {
             create("release") {

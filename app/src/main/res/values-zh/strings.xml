@@ -185,5 +185,23 @@
 
     <string name="card_privacy_title">隐私与开源许可</string>
     <string name="privacy_summary">零网络权限、禁用云备份 (allowBackup=false)，密码输入框自动回退至同屏英文并关闭词频学习。</string>
+    <string name="privacy_summary_online">在线版仅用于用户主动配置的语音接口与手动模型下载，仍禁用云备份与设备迁移，并在密码框及无痕模式下自动锁闭语音输入。</string>
     <string name="license_summary">采用 BSD-3-Clause 开源协议，完整保留内置 :engine-lite、:engine-rime 与 :engine-handwriting 组件的 MIT / Apache-2.0 / BSL-1.0 / BSD-2-Clause 开源声明。</string>
+
+    <string name="card_voice_title">语音输入</string>
+    <string name="voice_flavor_badge_offline">构建版本：离线版（零网络权限）</string>
+    <string name="voice_flavor_badge_online">构建版本：在线版（已启用网络权限）</string>
+    <string name="voice_perm_granted">已授权 — 仅在内存中采集语音，绝不落盘</string>
+    <string name="voice_perm_denied">未授权 — 需要麦克风权限以开始录音</string>
+    <string name="voice_perm_summary">麦克风权限：%1$s</string>
+    <string name="voice_btn_grant_mic">授予麦克风权限</string>
+    <string name="voice_btn_open_app_settings">应用设置</string>
+    <string name="voice_pref_always_preview">插入前始终预览</string>
+    <string name="voice_pref_always_preview_desc">关闭时（且未开启 AI 润色）识别后立即插入并提供一键撤销；开启后每次均先预览再确认插入。</string>
+    <string name="voice_pref_silence_auto_stop">静音 2.5 秒自动停止</string>
+    <string name="voice_pref_silence_auto_stop_desc">轻触录音模式下说完停顿 2.5 秒自动结束；长按松手模式不受影响。</string>
+    <string name="voice_pref_allow_lan_http">允许局域网 HTTP（LAN / Tailscale）</string>
+    <string name="voice_pref_allow_lan_http_desc">默认关闭（仅允许 HTTPS）。开启后仅对本机回环、RFC1918 局域网、Tailscale 与 .local 主机放行 HTTP，公网 HTTP 始终拦截。</string>
+    <string name="voice_engine_status_placeholder_offline">离线语音模型：尚未安装 — 本地 ONNX 模型导入（SenseVoice-Small / Paraformer-zh）将在下一阶段开放。</string>
+    <string name="voice_engine_status_placeholder_online">语音引擎：离线 ONNX 模型尚未安装；OpenAI 兼容语音识别与 AI 润色配置将在下一阶段开放。</string>
 </resources>

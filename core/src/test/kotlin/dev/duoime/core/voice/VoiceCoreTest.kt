@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 DuoIME Contributors
+package dev.duoime.core.voice
+
+import dev.duoime.core.model.ChineseVariant
+import dev.duoime.core.model.EditorContext
+import dev.duoime.core.model.FieldKind
+import dev.duoime.core.model.KeyboardNavReducer
+import dev.duoime.core.model.KeyboardPanel
+import dev.duoime.core.model.KeyboardPrefs
+import dev.duoime.core.model.SessionState
+import dev.duoime.core.model.deriveKeyboardState
+import dev.duoime.core.model.toInputConstraints
+import dev.duoime.core.protocol.ExtensionConfig
+import dev.duoime.core.protocol.ExtensionConfigParser
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class VoiceCoreTest {
+
+    @Test
+    fun resolveVoiceLockoutEnforcesFailClosedPrecedence() {
+        val basePrefs = KeyboardPrefs()
+        val session = SessionState(panel = KeyboardPanel.VOICE)
+
+        // Normal text field -> NONE
+        val normalCtx = EditorContext(packageName = "com.example.notes", fieldKind = FieldKind.TEXT)
+        val normalDerived = deriveKeyboardState(basePrefs, session, normalCtx.toInputConstraints())
+        assertEquals(VoiceLockoutReason.NONE, resolveVoiceLockoutReason(normalDerived, normalCtx))
+
+        // Host explicitly disables voice -> HOST_DISABLED
+        val hostDisabledCtx = normalCtx.copy(extension = ExtensionConfig(allowVoice = false))
+        val hostDisabledDerived = deriveKeyboardState(basePrefs, session, hostDisabledCtx.toInputConstraints())
+        assertEquals(VoiceLockoutReason.HOST_DISABLED, resolveVoiceLockoutReason(hostDisabledDerived, hostDisabledCtx))
+
+        // Password field ALWAYS locks out even when host declares allowVoice = true
+        val pwCtx = EditorContext(
+            isPassword = true,
+            fieldKind = FieldKind.PASSWORD,
+            extension = ExtensionConfig(allowVoice = true)
+        )
+        val pwDerived = deriveKeyboardState(basePrefs, session, pwCtx.toInputConstraints())
+        assertEquals(VoiceLockoutReason.PASSWORD_FIELD, resolveVoiceLockoutReason(pwDerived, pwCtx))
+
+        // Password takes precedence over incognito and host allowVoice = false
+        val pwIncognitoCtx = pwCtx.copy(
+            incognito = true,
+            extension = ExtensionConfig(allowVoice = false)
+        )
+        val pwIncognitoDerived = deriveKeyboardState(
+            basePrefs.copy(incognito = true),
+            session,
+            pwIncognitoCtx.toInputConstraints()
+        )
+        assertEquals(VoiceLockoutReason.PASSWORD_FIELD, resolveVoiceLockoutReason(pwIncognitoDerived, pwIncognitoCtx))
+
+        // User incognito ALWAYS locks out even when host declares allowVoice = true
+        val userIncognitoDerived = deriveKeyboardState(
+            basePrefs.copy(incognito = true),
+            session,
+            normalCtx.copy(extension = ExtensionConfig(allowVoice = true)).toInputConstraints()
+        )
+        assertEquals(
+            VoiceLockoutReason.INCOGNITO,
+            resolveVoiceLockoutReason(
+                userIncognitoDerived,
+                normalCtx.copy(extension = ExtensionConfig(allowVoice = true))
+            )
+        )
+
+        // Editor incognito flag locks out even when user prefs incognito is false
+        val editorIncognitoCtx = normalCtx.copy(
+            incognito = true,
+            extension = ExtensionConfig(allowVoice = true)
+        )
+        val editorIncognitoDerived = deriveKeyboardState(basePrefs, session, editorIncognitoCtx.toInputConstraints())
+        assertEquals(
+            VoiceLockoutReason.INCOGNITO,
+            resolveVoiceLockoutReason(editorIncognitoDerived, editorIncognitoCtx)
+        )
+
+        // Host noLearning=true locks out as INCOGNITO even if allowVoice=true
+        val noLearnCtx = normalCtx.copy(
+            extension = ExtensionConfig(noLearning = true, allowVoice = true)
+        )
+        val noLearnDerived = deriveKeyboardState(basePrefs, session, noLearnCtx.toInputConstraints())
+        assertEquals(VoiceLockoutReason.INCOGNITO, resolveVoiceLockoutReason(noLearnDerived, noLearnCtx))
+
+        // Null editorContext still honors derived password / incognito state fail-closed
+        assertEquals(VoiceLockoutReason.INCOGNITO, resolveVoiceLockoutReason(userIncognitoDerived, null))
+        assertEquals(VoiceLockoutReason.PASSWORD_FIELD, resolveVoiceLockoutReason(pwDerived, null))
+    }
+
+    @Test
+    fun extensionConfigParserParsesAllowVoiceFailSoftAndPreservesCoreConfig() {
+        val allowFalse = ExtensionConfigParser.parse("""{"version":1,"allowVoice":false}""")
+        assertEquals(false, allowFalse?.allowVoice)
+
+        val allowTrue = ExtensionConfigParser.parse("""{"version":1,"allowVoice":true}""")
+        assertEquals(true, allowTrue?.allowVoice)
+
+        // Wrong-typed string falls back per-field to null without discarding valid config
+        val wrongType = ExtensionConfigParser.parse("""{"version":1,"hostName":"Notes","allowVoice":"false"}""")
+        assertEquals("Notes", wrongType?.hostName)
+        assertNull(wrongType?.allowVoice)
+
+        val omitted = ExtensionConfigParser.parse("""{"version":1}""")
+        assertNull(omitted?.allowVoice)
+    }
+
+    @Test
+    fun postProcessorStripsAsrTagsAndEnforcesStrictSinglePassNonIdempotentS2t() {
+        // Simulate non-idempotent OpenCC mapping: 干扰 -> 干擾, re-running maps 干 -> 幹!
+        val nonIdempotentS2t: (String) -> String = { input ->
+            if (input.contains("干扰")) {
+                input.replace("干扰", "干擾")
+            } else {
+                input.replace("干", "幹")
+            }
+        }
+
+        val rawWithTags = "<|zh|><|NEUTRAL|><|Speech|><|withitn|>  干扰\u202E  test\nline  "
+        val (canonical, traditional) = VoiceTranscriptPostProcessor.processRawTranscript(
+            raw = rawWithTags,
+            targetVariant = ChineseVariant.TRADITIONAL,
+            s2tTransform = nonIdempotentS2t
+        )
+        assertEquals("干扰 test line", canonical)
+        assertEquals("干擾 test line", traditional)
+
+        // Toggling Simplified -> Traditional again from preserved canonical never double-converts
+        val simplified = VoiceTranscriptPostProcessor.applySinglePassVariant(
+            cleanedText = canonical,
+            targetVariant = ChineseVariant.SIMPLIFIED,
+            s2tTransform = nonIdempotentS2t
+        )
+        assertEquals("干扰 test line", simplified)
+        val traditionalAgain = VoiceTranscriptPostProcessor.applySinglePassVariant(
+            cleanedText = canonical,
+            targetVariant = ChineseVariant.TRADITIONAL,
+            s2tTransform = nonIdempotentS2t
+        )
+        assertEquals("干擾 test line", traditionalAgain)
+
+        // Stage-2 LLM polish already returned Traditional -> skip S2T completely!
+        val llmPolished = VoiceTranscriptPostProcessor.applySinglePassVariant(
+            cleanedText = "干擾 test line",
+            targetVariant = ChineseVariant.TRADITIONAL,
+            alreadyInTargetVariant = true,
+            s2tTransform = nonIdempotentS2t
+        )
+        assertEquals("干擾 test line", llmPolished)
+    }
+
+    @Test
+    fun voiceContractsStateAndReducerHandleVoicePanelOrthogonally() {
+        val prefs = KeyboardPrefs()
+        val constraints = EditorContext(fieldKind = FieldKind.NUMBER).toInputConstraints()
+        val opened = KeyboardNavReducer.openPanel(prefs, SessionState(), constraints, KeyboardPanel.VOICE)
+        val derived = deriveKeyboardState(opened.prefs, opened.session, constraints)
+        assertEquals(KeyboardPanel.VOICE, derived.panel)
+        assertFalse(derived.panelLocked)
+        assertFalse(derived.candidatesExpanded)
+
+        // Closing returns to forced NUMBER base panel without clobbering prefs
+        val closed = KeyboardNavReducer.closePanel(opened.prefs, opened.session, constraints)
+        assertEquals(KeyboardPanel.NUMBER, deriveKeyboardState(closed.prefs, closed.session, constraints).panel)
+        assertEquals(prefs, closed.prefs)
+
+        // VoiceRecognitionRequest equality compares PCM contents properly
+        val req1 = VoiceRecognitionRequest(shortArrayOf(1, -2, 3))
+        val req2 = VoiceRecognitionRequest(shortArrayOf(1, -2, 3))
+        val req3 = VoiceRecognitionRequest(shortArrayOf(1, -2, 4))
+        assertEquals(req1, req2)
+        assertEquals(req1.hashCode(), req2.hashCode())
+        assertNotEquals(req1, req3)
+
+        // VoicePanelState derived helpers
+        val preview = VoicePanelState(
+            phase = VoicePhase.PREVIEW,
+            rawText = "raw text",
+            polishedText = "polished text",
+            showingRaw = false
+        )
+        assertEquals("polished text", preview.activePreviewText)
+        assertEquals("raw text", preview.copy(showingRaw = true).activePreviewText)
+        assertEquals("raw text", preview.copy(polishedText = null).activePreviewText)
+
+        val nearLimit = VoicePanelState(phase = VoicePhase.RECORDING, elapsedMs = 50_000L)
+        assertTrue(nearLimit.isNearLimit)
+        assertFalse(nearLimit.copy(elapsedMs = 49_999L).isNearLimit)
+        assertFalse(VoicePanelState.UNAVAILABLE.available)
+    }
+}

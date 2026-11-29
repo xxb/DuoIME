@@ -338,3 +338,98 @@ internal fun PenIcon(tint: Color, modifier: Modifier = Modifier, iconSize: Dp = 
         )
     }
 }
+
+@Composable
+internal fun MicIcon(tint: Color, modifier: Modifier = Modifier, iconSize: Dp = DEFAULT_ICON_SIZE) {
+    Canvas(modifier = modifier.size(iconSize)) {
+        val stroke = ICON_STROKE_DP.toPx()
+        val w = size.width
+        val h = size.height
+        val style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        // Microphone capsule
+        val capsuleW = w * 0.32f
+        val capsuleH = h * 0.48f
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset((w - capsuleW) * 0.5f, h * 0.10f),
+            size = Size(capsuleW, capsuleH),
+            cornerRadius = CornerRadius(capsuleW * 0.5f, capsuleW * 0.5f),
+            style = style
+        )
+        // U-cradle arc around capsule
+        drawArc(
+            color = tint,
+            startAngle = 0f,
+            sweepAngle = 180f,
+            useCenter = false,
+            topLeft = Offset(w * 0.20f, h * 0.26f),
+            size = Size(w * 0.60f, h * 0.48f),
+            style = style
+        )
+        // Vertical stem & base
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.50f, h * 0.74f),
+            end = Offset(w * 0.50f, h * 0.90f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.32f, h * 0.90f),
+            end = Offset(w * 0.68f, h * 0.90f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+@Composable
+internal fun MicOffIcon(tint: Color, modifier: Modifier = Modifier, iconSize: Dp = DEFAULT_ICON_SIZE) {
+    Canvas(modifier = modifier.size(iconSize)) {
+        val stroke = ICON_STROKE_DP.toPx()
+        val w = size.width
+        val h = size.height
+        val style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val capsuleW = w * 0.32f
+        val capsuleH = h * 0.48f
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset((w - capsuleW) * 0.5f, h * 0.10f),
+            size = Size(capsuleW, capsuleH),
+            cornerRadius = CornerRadius(capsuleW * 0.5f, capsuleW * 0.5f),
+            style = style
+        )
+        drawArc(
+            color = tint,
+            startAngle = 0f,
+            sweepAngle = 180f,
+            useCenter = false,
+            topLeft = Offset(w * 0.20f, h * 0.26f),
+            size = Size(w * 0.60f, h * 0.48f),
+            style = style
+        )
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.50f, h * 0.74f),
+            end = Offset(w * 0.50f, h * 0.90f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.32f, h * 0.90f),
+            end = Offset(w * 0.68f, h * 0.90f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round
+        )
+        // Diagonal mute slash
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.14f, h * 0.14f),
+            end = Offset(w * 0.86f, h * 0.86f),
+            strokeWidth = stroke * 1.15f,
+            cap = StrokeCap.Round
+        )
+    }
+}

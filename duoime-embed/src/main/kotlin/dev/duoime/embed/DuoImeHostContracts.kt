@@ -10,6 +10,8 @@ import dev.duoime.core.model.SymbolTabId
 import dev.duoime.core.model.ToolbarMode
 import dev.duoime.core.protocol.ExtensionToolbarButton
 import dev.duoime.core.sketch.SketchExportTarget
+import dev.duoime.core.voice.VoicePanelState
+import dev.duoime.core.voice.VoiceUiAction
 import dev.duoime.ui.theme.DuoThemePreset
 
 /**
@@ -37,6 +39,7 @@ data class ChromePolicy(
         val EMBED_DEFAULT_PINS: List<QuickPin> = listOf(QuickPin.SCHEME_SWITCH)
         val APP_DEFAULT_PINS: List<QuickPin> = listOf(
             QuickPin.SKETCH,
+            QuickPin.VOICE,
             QuickPin.SCHEME_SWITCH,
             QuickPin.CLIPBOARD,
             QuickPin.SWAP_SCREEN
@@ -65,11 +68,14 @@ data class HostChrome(
     val onPasteSketchBackground: (() -> Unit)? = null,
     val onPickSketchBackground: (() -> Unit)? = null,
     val canCommitSketchImage: Boolean = false,
-    val allowSketchSendFallback: Boolean = false
+    val allowSketchSendFallback: Boolean = false,
+    val voiceState: VoicePanelState = VoicePanelState.UNAVAILABLE,
+    val onVoiceEvent: ((VoiceUiAction) -> Unit)? = null
 ) {
     val canSwapScreen: Boolean get() = onSwapScreen != null
     val canSwitchIme: Boolean get() = onSwitchIme != null
     val showDismiss: Boolean get() = onDismiss != null
+    val canUseVoice: Boolean get() = onVoiceEvent != null && voiceState.available
 
     companion object {
         val NONE: HostChrome = HostChrome()

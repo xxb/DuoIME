@@ -11,6 +11,9 @@ import dev.duoime.core.model.Language
 import dev.duoime.core.model.migrateLegacyInputMode
 import dev.duoime.core.policy.DisplayPlacementPolicy
 import dev.duoime.core.sketch.SketchMode
+import dev.duoime.core.voice.VoiceEngineKind
+import dev.duoime.core.voice.VoiceLanguageHint
+import dev.duoime.core.voice.VoicePolishPreset
 import dev.duoime.engine.rime.RimeEngineMetadata
 import dev.duoime.ui.feedback.KeyFeedbackOptions
 import dev.duoime.ui.feedback.KeySoundStyle
@@ -63,7 +66,13 @@ data class DuoImeSettings(
     val soundVolume: Float = KeyFeedbackOptions.DEFAULT_SOUND_VOLUME,
     val followSystemRingerMode: Boolean = false,
     val customRimeSchemaId: String? = null,
-    val clipboardEnabled: Boolean = true
+    val clipboardEnabled: Boolean = true,
+    val voiceEngineKind: VoiceEngineKind = VoiceEngineKind.OFFLINE,
+    val voiceLanguageHint: VoiceLanguageHint = VoiceLanguageHint.AUTO,
+    val voicePolishPreset: VoicePolishPreset = VoicePolishPreset.OFF,
+    val voiceAlwaysPreview: Boolean = false,
+    val voiceSilenceAutoStop: Boolean = true,
+    val voiceAllowLanHttp: Boolean = false
 ) {
     val darkTheme: Boolean
         get() = themePreset == DuoThemePreset.DARK
@@ -181,7 +190,16 @@ class DuoImePreferences internal constructor(
             ),
             followSystemRingerMode = prefs.getBoolean(KEY_FOLLOW_SYSTEM_RINGER_MODE, false),
             customRimeSchemaId = customRimeSchemaId,
-            clipboardEnabled = prefs.getBoolean(KEY_CLIPBOARD_ENABLED, true)
+            clipboardEnabled = prefs.getBoolean(KEY_CLIPBOARD_ENABLED, true),
+            voiceEngineKind = parseEnumOrNull<VoiceEngineKind>(prefs.getString(KEY_VOICE_ENGINE_KIND, null))
+                ?: VoiceEngineKind.OFFLINE,
+            voiceLanguageHint = parseEnumOrNull<VoiceLanguageHint>(prefs.getString(KEY_VOICE_LANGUAGE_HINT, null))
+                ?: VoiceLanguageHint.AUTO,
+            voicePolishPreset = parseEnumOrNull<VoicePolishPreset>(prefs.getString(KEY_VOICE_POLISH_PRESET, null))
+                ?: VoicePolishPreset.OFF,
+            voiceAlwaysPreview = prefs.getBoolean(KEY_VOICE_ALWAYS_PREVIEW, false),
+            voiceSilenceAutoStop = prefs.getBoolean(KEY_VOICE_SILENCE_AUTO_STOP, true),
+            voiceAllowLanHttp = prefs.getBoolean(KEY_VOICE_ALLOW_LAN_HTTP, false)
         )
     }
 
@@ -216,6 +234,12 @@ class DuoImePreferences internal constructor(
             .putFloat(KEY_SOUND_VOLUME, KeyFeedbackOptions.clampSoundVolume(settings.soundVolume))
             .putBoolean(KEY_FOLLOW_SYSTEM_RINGER_MODE, settings.followSystemRingerMode)
             .putBoolean(KEY_CLIPBOARD_ENABLED, settings.clipboardEnabled)
+            .putString(KEY_VOICE_ENGINE_KIND, settings.voiceEngineKind.name)
+            .putString(KEY_VOICE_LANGUAGE_HINT, settings.voiceLanguageHint.name)
+            .putString(KEY_VOICE_POLISH_PRESET, settings.voicePolishPreset.name)
+            .putBoolean(KEY_VOICE_ALWAYS_PREVIEW, settings.voiceAlwaysPreview)
+            .putBoolean(KEY_VOICE_SILENCE_AUTO_STOP, settings.voiceSilenceAutoStop)
+            .putBoolean(KEY_VOICE_ALLOW_LAN_HTTP, settings.voiceAllowLanHttp)
         if (sanitizedCustomSchema == null) {
             editor.remove(KEY_CUSTOM_RIME_SCHEMA_ID)
         } else {
@@ -247,10 +271,29 @@ class DuoImePreferences internal constructor(
             chineseScheme = live.chineseScheme,
             chineseVariant = live.chineseVariant,
             preferredSketchMode = live.preferredSketchMode,
-            customRimeSchemaId = live.customRimeSchemaId
+            customRimeSchemaId = live.customRimeSchemaId,
+            voiceEngineKind = live.voiceEngineKind,
+            voiceLanguageHint = live.voiceLanguageHint,
+            voicePolishPreset = live.voicePolishPreset
         )
         save(merged)
         return merged
+    }
+
+    fun updateVoiceQuickSelection(
+        engineKind: VoiceEngineKind? = null,
+        languageHint: VoiceLanguageHint? = null,
+        polishPreset: VoicePolishPreset? = null
+    ): DuoImeSettings {
+        val current = load()
+        val updated = current.copy(
+            voiceEngineKind = engineKind ?: current.voiceEngineKind,
+            voiceLanguageHint = languageHint ?: current.voiceLanguageHint,
+            voicePolishPreset = polishPreset ?: current.voicePolishPreset
+        )
+        if (updated == current) return current
+        save(updated)
+        return updated
     }
 
     /**
@@ -346,6 +389,12 @@ class DuoImePreferences internal constructor(
         private const val KEY_FOLLOW_SYSTEM_RINGER_MODE = "follow_system_ringer_mode"
         internal const val KEY_CUSTOM_RIME_SCHEMA_ID = "custom_rime_schema_id"
         internal const val KEY_CLIPBOARD_ENABLED = "clipboard_enabled"
+        internal const val KEY_VOICE_ENGINE_KIND = "voice_engine_kind"
+        internal const val KEY_VOICE_LANGUAGE_HINT = "voice_language_hint"
+        internal const val KEY_VOICE_POLISH_PRESET = "voice_polish_preset"
+        internal const val KEY_VOICE_ALWAYS_PREVIEW = "voice_always_preview"
+        internal const val KEY_VOICE_SILENCE_AUTO_STOP = "voice_silence_auto_stop"
+        internal const val KEY_VOICE_ALLOW_LAN_HTTP = "voice_allow_lan_http"
         private const val NO_PAIRED_DISPLAY = -1
 
         internal fun resolvePersistedThemePreset(rawThemePreset: String?, legacyDarkTheme: Boolean): DuoThemePreset {

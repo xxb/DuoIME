@@ -33,6 +33,7 @@ import dev.duoime.ui.panel.DuoQuickDrawerMeta
 import dev.duoime.ui.panel.DuoSymbolPanelMeta
 import dev.duoime.ui.sketch.DuoSketchCallbacks
 import dev.duoime.ui.sketch.DuoSketchPanelMeta
+import dev.duoime.ui.voice.DuoVoicePanelMeta
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -53,6 +54,7 @@ class ZeroDuplicationInvariantTest {
         OPEN_NUMBER,
         OPEN_CLIPBOARD,
         OPEN_SKETCH,
+        OPEN_VOICE,
         PASTE_LATEST_CLIPBOARD,
         SWITCH_VARIANT,
         SCHEME_SWITCH,
@@ -70,7 +72,8 @@ class ZeroDuplicationInvariantTest {
         val canSwapScreen: Boolean,
         val canSwitchIme: Boolean,
         val showDismiss: Boolean,
-        val canUseClipboard: Boolean
+        val canUseClipboard: Boolean,
+        val canUseVoice: Boolean
     )
 
     @Test
@@ -88,7 +91,17 @@ class ZeroDuplicationInvariantTest {
                 for (canSwitchIme in listOf(false, true)) {
                     for (showDismiss in listOf(false, true)) {
                         for (canUseClipboard in listOf(false, true)) {
-                            add(HostCapabilities(canSwap, canSwitchIme, showDismiss, canUseClipboard))
+                            for (canUseVoice in listOf(false, true)) {
+                                add(
+                                    HostCapabilities(
+                                        canSwap,
+                                        canSwitchIme,
+                                        showDismiss,
+                                        canUseClipboard,
+                                        canUseVoice
+                                    )
+                                )
+                            }
                         }
                     }
                 }
@@ -233,6 +246,7 @@ class ZeroDuplicationInvariantTest {
                                 isIncognito = derived.effectiveIncognito,
                                 canToggleIncognito = derived.canToggleIncognito,
                                 canUseClipboard = caps.canUseClipboard,
+                                canUseVoice = caps.canUseVoice,
                                 sketchMode = derived.sketchMode,
                                 sketchExpanded = derived.sketchExpanded
                             )
@@ -359,6 +373,16 @@ class ZeroDuplicationInvariantTest {
                 counts[NavBucket.OPEN_SKETCH.ordinal]
             )
         }
+        if (surfaceState.drawerOpen &&
+            surfaceState.toolbarMode == ToolbarMode.FULL &&
+            QuickPin.VOICE in surfaceState.toolbarPins
+        ) {
+            assertEquals(
+                "Drawer must omit redundant Voice tile when pinned in FULL toolbar in $label",
+                0,
+                counts[NavBucket.OPEN_VOICE.ordinal]
+            )
+        }
         if (!surfaceState.canToggleLanguage) {
             assertEquals(
                 "Scheme switch must be gated off when !canToggleLanguage in $label",
@@ -400,6 +424,13 @@ class ZeroDuplicationInvariantTest {
                 counts[NavBucket.PASTE_LATEST_CLIPBOARD.ordinal]
             )
         }
+        if (!surfaceState.canUseVoice) {
+            assertEquals(
+                "Voice must be hidden when !canUseVoice in $label",
+                0,
+                counts[NavBucket.OPEN_VOICE.ordinal]
+            )
+        }
         assertEquals(
             "ToggleReverseFlick must appear once in quick drawer and never outside it in $label",
             if (surfaceState.drawerOpen) 1 else 0,
@@ -422,7 +453,7 @@ class ZeroDuplicationInvariantTest {
             fieldKind = derived.fieldKind,
             mode = derived.activeMode
         )
-        KeyboardPanel.SYMBOL, KeyboardPanel.CLIPBOARD, KeyboardPanel.SKETCH ->
+        KeyboardPanel.SYMBOL, KeyboardPanel.CLIPBOARD, KeyboardPanel.SKETCH, KeyboardPanel.VOICE ->
             BuiltInLayouts.symbolsV0(derived.activeMode)
         KeyboardPanel.PRIMARY -> when (derived.activeMode) {
             InputMode.PINYIN_T9 -> BuiltInLayouts.t9(
@@ -470,6 +501,9 @@ class ZeroDuplicationInvariantTest {
                 )
             )
         }
+        if (derived.panel == KeyboardPanel.VOICE) {
+            return DuoVoicePanelMeta.visibleActions()
+        }
         val primaryActions = layout.rows.flatMap { it.keys }.filter { !it.isSlot }.map { it.action }
         val secondaryActions = layout.rows.flatMap { it.keys }
             .filter { !it.isSlot }
@@ -495,6 +529,7 @@ class ZeroDuplicationInvariantTest {
                     KeyboardPanel.NUMBER -> record(NavBucket.OPEN_NUMBER)
                     KeyboardPanel.CLIPBOARD -> record(NavBucket.OPEN_CLIPBOARD)
                     KeyboardPanel.SKETCH -> record(NavBucket.OPEN_SKETCH)
+                    KeyboardPanel.VOICE -> record(NavBucket.OPEN_VOICE)
                     KeyboardPanel.PRIMARY -> Unit
                 }
                 KeyAction.PasteLatestClipboard -> record(NavBucket.PASTE_LATEST_CLIPBOARD)

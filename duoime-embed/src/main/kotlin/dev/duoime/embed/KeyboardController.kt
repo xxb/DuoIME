@@ -178,6 +178,19 @@ class KeyboardController(
 
     fun reloadHandwritingModel() = sendEvent(ControllerEvent.ReloadHandwritingModel)
 
+    /**
+     * Commits finalized voice transcript [text] through the single FIFO actor, flushing any
+     * active inline composition first.
+     */
+    fun commitVoiceText(text: String, keepPanelOpen: Boolean = true) =
+        sendEvent(ControllerEvent.CommitVoiceText(text, keepPanelOpen))
+
+    /**
+     * Undoes a recent auto-inserted voice utterance on the single FIFO actor by flushing active
+     * composing text and deleting [codePointCount] characters backward.
+     */
+    fun undoVoiceText(codePointCount: Int) = sendEvent(ControllerEvent.UndoVoiceText(codePointCount))
+
     fun reset() = sendEvent(ControllerEvent.Reset)
 
     fun reloadEngine(

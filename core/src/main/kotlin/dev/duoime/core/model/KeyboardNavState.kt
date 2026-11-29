@@ -30,7 +30,8 @@ enum class KeyboardPanel {
     NUMBER,
     SYMBOL,
     CLIPBOARD,
-    SKETCH
+    SKETCH,
+    VOICE
 }
 
 /**
@@ -108,6 +109,7 @@ fun resolveEffectiveLangKeyPlacement(requested: LangKeyPlacement, toolbarMode: T
  */
 enum class QuickPin {
     SKETCH,
+    VOICE,
     SCHEME_SWITCH,
     CLIPBOARD,
     SWAP_SCREEN,
@@ -281,7 +283,8 @@ private fun resolveDerivedPanel(sessionPanel: KeyboardPanel, forcedPanel: Keyboa
     forcedPanel == null -> sessionPanel
     sessionPanel == KeyboardPanel.SYMBOL ||
         sessionPanel == KeyboardPanel.CLIPBOARD ||
-        sessionPanel == KeyboardPanel.SKETCH -> sessionPanel
+        sessionPanel == KeyboardPanel.SKETCH ||
+        sessionPanel == KeyboardPanel.VOICE -> sessionPanel
     else -> forcedPanel
 }
 

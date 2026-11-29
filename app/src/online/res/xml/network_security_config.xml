@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Online flavor network security config:
+  Platform cleartext is permitted solely so users who explicitly opt in to the off-by-default
+  "Allow local-network HTTP (LAN / Tailscale)" toggle can reach self-hosted loopback / RFC1918 /
+  Tailscale / .local endpoints. VoiceEndpointPolicy enforces fail-closed HTTPS-only for all public
+  hosts and blocks cleartext unless that toggle is enabled.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

@@ -129,13 +129,31 @@ class DuoKeyboardStringsTest {
         }
 
         // Traditional Chinese files must use Traditional terminology without Simplified leftovers
-        val forbiddenSimplified = listOf("剪贴板", "切换输入法", "换行", "符号", "数字行", "九宫格")
+        val forbiddenSimplified = listOf(
+            "剪贴板",
+            "切换输入法",
+            "换行",
+            "符号",
+            "数字行",
+            "九宫格",
+            "语音",
+            "麦克风",
+            "离线",
+            "在线",
+            "润色",
+            "识别",
+            "撤销"
+        )
         for (tradQualifier in listOf("values-zh-rTW", "values-zh-rHK")) {
             val trad = parsed.getValue(tradQualifier)
             assertEquals("換行", trad["duo_key_newline"])
             assertEquals("符號", trad["duo_key_sym"])
             assertEquals("剪貼簿", trad["duo_toolbar_clipboard"])
             assertEquals("切換輸入法", trad["duo_drawer_switch_ime"])
+            assertEquals("語音輸入", trad["duo_toolbar_voice"])
+            assertEquals("離線", trad["duo_voice_engine_offline"])
+            assertEquals("線上", trad["duo_voice_engine_online"])
+            assertEquals("↺ 復原", trad["duo_voice_undo"])
             for ((key, value) in trad) {
                 for (simp in forbiddenSimplified) {
                     assertFalse(

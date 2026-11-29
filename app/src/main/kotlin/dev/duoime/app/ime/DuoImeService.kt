@@ -70,6 +70,7 @@ import dev.duoime.app.dualscreen.OverlaySurface
 import dev.duoime.app.dualscreen.PhysicalDisplayMetrics
 import dev.duoime.app.dualscreen.PlacementEvaluationSnapshot
 import dev.duoime.app.dualscreen.SystemImePinDetector
+import dev.duoime.app.settings.AppLanguage
 import dev.duoime.app.settings.DuoImePreferences
 import dev.duoime.app.settings.DuoImeSettings
 import dev.duoime.app.settings.HandwritingRuntimeBridge
@@ -78,6 +79,10 @@ import dev.duoime.app.settings.LiveSettingsPlacementAction
 import dev.duoime.app.settings.ProvideLocalizedContext
 import dev.duoime.app.settings.RimeWorkspaceCoordinator
 import dev.duoime.app.settings.resolveLiveSettingsAction
+import dev.duoime.app.voice.AndroidVoiceAudioRecorder
+import dev.duoime.app.voice.AndroidVoiceSessionPlatform
+import dev.duoime.app.voice.VoiceImeSessionHelper
+import dev.duoime.app.voice.VoiceSessionCallbacks
 import dev.duoime.core.engine.InputSink
 import dev.duoime.core.model.ClipboardEntry
 import dev.duoime.core.model.EditorContext
@@ -91,6 +96,8 @@ import dev.duoime.core.policy.PlacementDecision
 import dev.duoime.core.policy.PlacementReason
 import dev.duoime.core.sketch.SketchMimeMatcher
 import dev.duoime.core.sketch.SketchMode
+import dev.duoime.core.voice.VoicePanelState
+import dev.duoime.core.voice.VoiceUiAction
 import dev.duoime.embed.ChromePolicy
 import dev.duoime.embed.DuoImeKeyboard
 import dev.duoime.embed.HostChrome
@@ -102,6 +109,7 @@ import dev.duoime.ui.feedback.KeyFeedbackOptions
 import dev.duoime.ui.theme.DuoThemePreset
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -109,6 +117,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -148,6 +157,7 @@ class DuoImeService : InputMethodService() {
     private lateinit var clipboardStore: ClipboardHistoryStore
     private lateinit var clipboardMonitor: SystemClipboardMonitor
     private lateinit var sketchHelper: SketchImeSessionHelper
+    private lateinit var voiceHelper: VoiceImeSessionHelper
 
     private var displayManager: DisplayManager? = null
     private var pinObserverHandle: AutoCloseable? = null
@@ -197,83 +207,66 @@ class DuoImeService : InputMethodService() {
             store = clipboardStore,
             signatureStore = DuoImeClipboardRegistry.getSignatureStore(applicationContext)
         ) { currentClipboardPolicy() }
-        engineSessionFactory = DuoImeEngineSessionFactory(
+        engineSessionFactory = DuoImeEngineSessionFactory(applicationContext, BuildConfig.VERSION_NAME)
+        controller = createDuoImeController(
             appContext = applicationContext,
-            distributionVersion = BuildConfig.VERSION_NAME
-        )
-        val initialEnginePlan = engineSessionFactory.prepare(initialSettings)
-
-        controller = KeyboardController(
             scope = serviceScope,
-            config = KeyboardControllerConfig(
-                engineDispatcher = engineDispatcher,
-                sinkDispatcher = Dispatchers.Main.immediate,
-                initialHeightFraction = initialSettings.heightFraction,
-                initialOverlayMode = false,
-                modeSchemaIds = resolveModeSchemaIds(initialSettings),
-                initialPrefs = initialSettings.toKeyboardPrefs(),
-                handwritingRecognizerFactory = { HandwritingRuntimeBridge.createRecognizer(applicationContext) }
-            ),
-            engineFactory = initialEnginePlan.primaryFactory,
-            hostCallbacks = KeyboardHostCallbacks(
-                onSwapScreenRequested = { handleSwapScreenRequested() },
-                onDismissRequested = { handleDismissRequested() },
-                onSwitchImeRequested = { showImePicker() },
-                onHeightFractionChanged = { fraction -> handleHeightChanged(fraction) },
-                onPrefsChanged = { updatedPrefs -> handleKeyboardPrefsChanged(updatedPrefs) },
-                onFeedbackKey = { key -> feedbackController.onKeyPress(key, cachedFeedbackOptions) },
-                onRepeatFeedbackKey = { key -> feedbackController.onKeyRepeat(key, cachedFeedbackOptions) },
-                onToggleClipboardPin = { id -> clipboardStore.togglePin(id) },
-                onDeleteClipboardEntry = { id ->
-                    clipboardMonitor.markCurrentClipSeen()
-                    clipboardStore.delete(id)
-                },
-                onClearClipboard = { includePinned ->
-                    clipboardMonitor.markCurrentClipSeen()
-                    clipboardStore.clear(includePinned)
-                },
-                readDirectPasteText = { readDirectPasteFromSystemOrStore(applicationContext, clipboardStore) }
-            ),
-            fallbackEngineFactory = initialEnginePlan.fallbackFactory
+            engineDispatcher = engineDispatcher,
+            initialSettings = initialSettings,
+            plan = engineSessionFactory.prepare(initialSettings),
+            callbacks = createHostCallbacks()
         )
         RimeWorkspaceCoordinator.attachController(controller)
         HandwritingWorkspaceCoordinator.attachController(controller)
         sketchHelper = SketchImeSessionHelper(
-            context = applicationContext,
-            scope = serviceScope,
-            controller = controller,
-            sinkProvider = { inputSink },
-            themePresetProvider = { settingsFlow.value.themePreset },
-            editorContextProvider = { currentEditorContext },
-            currentEditorPackageProvider = { (lastEditorInfo ?: currentInputEditorInfo)?.packageName },
-            currentEditorSessionProvider = ::currentEditorSessionToken,
-            isInputViewActiveProvider = { isClipboardViewActive }
+            applicationContext, serviceScope, controller, { inputSink }, { settingsFlow.value.themePreset },
+            { currentEditorContext }, { (lastEditorInfo ?: currentInputEditorInfo)?.packageName },
+            ::currentEditorSessionToken, { isClipboardViewActive }
+        ).also { it.start() }
+        voiceHelper = createVoiceImeSessionHelper(
+            applicationContext, serviceScope, controller, preferences, { settingsFlow.value },
+            { currentEditorContext }, ::currentEditorSessionToken, { isClipboardViewActive }, ::openSettingsActivity
         ).also { it.start() }
         startStateCollectors()
+        initDisplayAndPlacement(initialSettings)
+        pinObserverHandle = SystemImePinDetector.observe(contentResolver, mainHandler) {
+            sessionController.onRelevantEnvironmentChanged()
+        }
+        prefsObserverHandle = preferences.observe {
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                applyLiveSettings(preferences.load())
+            } else {
+                mainHandler.post { applyLiveSettings(preferences.load()) }
+            }
+        }
+    }
 
+    private fun createHostCallbacks(): KeyboardHostCallbacks = createDuoImeHostCallbacks(
+        appContext = applicationContext,
+        clipboardStore = clipboardStore,
+        clipboardMonitor = clipboardMonitor,
+        feedbackController = feedbackController,
+        feedbackOptionsProvider = ::effectiveFeedbackOptions,
+        onSwapScreenRequested = ::handleSwapScreenRequested,
+        onDismissRequested = ::handleDismissRequested,
+        onSwitchImeRequested = ::showImePicker,
+        onHeightFractionChanged = ::handleHeightChanged,
+        onPrefsChanged = ::handleKeyboardPrefsChanged
+    )
+
+    private fun initDisplayAndPlacement(initialSettings: DuoImeSettings) {
         displayManager = (getSystemService(DISPLAY_SERVICE) as? DisplayManager)?.also { dm ->
             dm.registerDisplayListener(displayListener, mainHandler)
         }
         val initialPeerEligible = refreshEligiblePeerDisplay()
-
-        val overlaySurface = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            OverlayHost(
-                serviceContext = this,
-                scope = serviceScope,
-                controller = controller,
-                inputSink = overlaySinkProxy,
-                initialHostChrome = buildHostChrome(initialPeerEligible),
-                initialAppLanguage = initialSettings.appLanguage,
-                onOverlayHiddenByHost = { sessionController.onOverlayHiddenByHost() }
-            ).also { overlayHost = it }.let { host ->
-                createOverlaySurfaceAdapter(host) { id -> displayManager?.getDisplay(id) }
-            }
-        } else {
-            null
-        }
+        val overlaySurface = createDuoImeOverlaySurface(
+            this, serviceScope, controller, overlaySinkProxy, buildHostChrome(initialPeerEligible),
+            initialSettings.appLanguage, { overlayHost = it }, { id -> displayManager?.getDisplay(id) },
+            { sessionController.onOverlayHiddenByHost() }
+        )
         sessionController = DualScreenSessionController(
             overlaySurface = overlaySurface,
-            evaluatePlacementInput = { buildPlacementEvaluationSnapshot() },
+            evaluatePlacementInput = ::buildPlacementEvaluationSnapshot,
             onOverlayApplied = { decision ->
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     feedbackController.attachFallbackView(overlayHost?.activeView)
@@ -290,17 +283,6 @@ class DuoImeService : InputMethodService() {
                 requestInsetsRefresh()
             }
         )
-
-        pinObserverHandle = SystemImePinDetector.observe(contentResolver, mainHandler) {
-            sessionController.onRelevantEnvironmentChanged()
-        }
-        prefsObserverHandle = preferences.observe {
-            if (Looper.myLooper() == Looper.getMainLooper()) {
-                applyLiveSettings(preferences.load())
-            } else {
-                mainHandler.post { applyLiveSettings(preferences.load()) }
-            }
-        }
     }
 
     override fun onEvaluateFullscreenMode(): Boolean = false
@@ -326,6 +308,7 @@ class DuoImeService : InputMethodService() {
         val keyboardState by controller.uiState.collectAsState()
         val hasEligiblePeerDisplay by hasEligiblePeerDisplayFlow.collectAsState()
         val canCommitSketchImage by canCommitSketchImageFlow.collectAsState()
+        val voiceState by voiceHelper.state.collectAsState()
 
         if (decision is PlacementDecision.Overlay) {
             Box(
@@ -353,7 +336,7 @@ class DuoImeService : InputMethodService() {
             physicalDensity = physicalDensity,
             controller = controller,
             sink = inlineSinkProxy,
-            hostChrome = buildHostChrome(hasEligiblePeerDisplay, canCommitSketchImage),
+            hostChrome = buildHostChrome(hasEligiblePeerDisplay, canCommitSketchImage, voiceState),
             onOpenSettings = ::openSettingsActivity
         )
     }
@@ -383,7 +366,12 @@ class DuoImeService : InputMethodService() {
         when (backAction) {
             BackKeyAction.COLLAPSE_CANDIDATES -> return true.also { controller.collapseCandidates() }
             BackKeyAction.CLOSE_DRAWER -> return true.also { controller.toggleDrawer() }
-            BackKeyAction.CLOSE_PANEL -> return true.also { controller.closePanel() }
+            BackKeyAction.CLOSE_PANEL -> return true.also {
+                if (uiState.derived.panel == KeyboardPanel.VOICE) {
+                    voiceHelper.abortActiveSession(clearUndo = true)
+                }
+                controller.closePanel()
+            }
             BackKeyAction.DISMISS_OVERLAY -> return true.also { handleDismissRequested() }
             BackKeyAction.PASS_THROUGH -> Unit
         }
@@ -411,6 +399,7 @@ class DuoImeService : InputMethodService() {
         super.onStartInput(attribute, restarting)
         if (shouldAdvanceEditorSession(restarting, oldIc, currentInputConnection, prevInfo, attribute)) {
             editorSessionToken++
+            if (::voiceHelper.isInitialized) voiceHelper.abortActiveSession(clearUndo = true)
         }
         activeEditorConnection = currentInputConnection
         lastEditorInfo = attribute
@@ -440,6 +429,7 @@ class DuoImeService : InputMethodService() {
         composeOwner.onResume()
         sessionController.onStartInputView()
         sketchHelper.onInputViewActive()
+        voiceHelper.onInputViewActive()
     }
 
     override fun onUpdateSelection(
@@ -473,27 +463,28 @@ class DuoImeService : InputMethodService() {
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
-        stopClipboardMonitoring()
-        sessionController.onFinishInputView()
-        feedbackController.onInputHidden()
-        flushComposingOn()
-        controller.reset()
-        composeOwner.onPauseToCreated()
+        teardownVisibleInputView(sessionController::onFinishInputView)
         super.onFinishInputView(finishingInput)
     }
 
     override fun onWindowHidden() {
+        teardownVisibleInputView(sessionController::onWindowHidden)
+        super.onWindowHidden()
+    }
+
+    private fun teardownVisibleInputView(onSessionTeardown: () -> Unit) {
+        if (::voiceHelper.isInitialized) voiceHelper.abortActiveSession(clearUndo = true)
         stopClipboardMonitoring()
-        sessionController.onWindowHidden()
+        onSessionTeardown()
         feedbackController.onInputHidden()
         flushComposingOn()
         controller.reset()
         composeOwner.onPauseToCreated()
-        super.onWindowHidden()
     }
 
     override fun onFinishInput() {
         editorSessionToken++
+        if (::voiceHelper.isInitialized) voiceHelper.abortActiveSession(clearUndo = true)
         stopClipboardMonitoring()
         sessionController.onFinishInput()
         flushComposingOn()
@@ -501,6 +492,16 @@ class DuoImeService : InputMethodService() {
         lastEditorInfo = null
         controller.reset()
         super.onFinishInput()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (::voiceHelper.isInitialized) voiceHelper.onTrimMemory(level)
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        if (::voiceHelper.isInitialized) voiceHelper.onLowMemory()
     }
 
     override fun onDestroy() {
@@ -517,6 +518,7 @@ class DuoImeService : InputMethodService() {
         RimeWorkspaceCoordinator.detachController(controller)
         HandwritingWorkspaceCoordinator.detachController(controller)
         if (::sketchHelper.isInitialized) sketchHelper.onDestroy()
+        if (::voiceHelper.isInitialized) voiceHelper.onDestroy()
         controller.close()
         serviceScope.coroutineContext[Job]?.invokeOnCompletion {
             engineExecutor.shutdown()
@@ -554,25 +556,24 @@ class DuoImeService : InputMethodService() {
         requestHideSelf(0)
     }
 
+    private fun effectiveFeedbackOptions(): KeyFeedbackOptions =
+        if (::voiceHelper.isInitialized && voiceHelper.isRecording) {
+            cachedFeedbackOptions.copy(soundEnabled = false)
+        } else {
+            cachedFeedbackOptions
+        }
+
     private fun buildHostChrome(
         hasEligiblePeerDisplay: Boolean,
-        canCommitSketchImage: Boolean = canCommitSketchImageFlow.value
+        canCommitSketchImage: Boolean = canCommitSketchImageFlow.value,
+        voiceState: VoicePanelState = voiceHelper.state.value
     ): HostChrome = buildDuoImeHostChrome(
-        hasEligiblePeerDisplay = hasEligiblePeerDisplay,
-        canCommitSketchImage = canCommitSketchImage,
-        onSwapScreen = ::handleSwapScreenRequested,
-        onSwitchIme = ::showImePicker,
-        onDismiss = ::handleDismissRequested,
-        onOpenSettings = ::openSettingsActivity,
-        sketchHelper = sketchHelper
+        hasEligiblePeerDisplay, canCommitSketchImage, ::handleSwapScreenRequested, ::showImePicker,
+        ::handleDismissRequested, ::openSettingsActivity, sketchHelper, voiceState, voiceHelper::onUiAction
     )
 
     private fun currentEditorSessionToken(): Long =
-        if (currentInputConnection == null || editorSessionToken <= NO_EDITOR_SESSION) {
-            NO_EDITOR_SESSION
-        } else {
-            editorSessionToken
-        }
+        if (currentInputConnection == null || editorSessionToken <= NO_EDITOR_SESSION) NO_EDITOR_SESSION else editorSessionToken
 
     private fun stopClipboardMonitoring() {
         isClipboardViewActive = false
@@ -580,96 +581,80 @@ class DuoImeService : InputMethodService() {
         clipboardMonitor.stop()
     }
 
-    private fun currentClipboardPolicy(): ClipboardRecordingPolicy? = resolveClipboardRecordingPolicy(
-        isInputViewActive = isClipboardViewActive,
-        settings = settingsFlow.value,
-        editorContext = currentEditorContext
-    )
+    private fun currentClipboardPolicy(): ClipboardRecordingPolicy? =
+        resolveClipboardRecordingPolicy(isClipboardViewActive, settingsFlow.value, currentEditorContext)
 
     private fun startStateCollectors() = launchDuoImeStateCollectors(
-        scope = serviceScope,
-        controller = controller,
-        engineSessionFactory = engineSessionFactory,
-        clipboardStore = clipboardStore,
-        settingsFlow = settingsFlow,
-        overlayHostProvider = { overlayHost }
+        serviceScope,
+        controller,
+        engineSessionFactory,
+        clipboardStore,
+        settingsFlow,
+        voiceHelper.state,
+        {
+            overlayHost
+        },
+        { voiceState -> buildHostChrome(hasEligiblePeerDisplayFlow.value, canCommitSketchImageFlow.value, voiceState) }
     )
 
     private fun refreshEligiblePeerDisplay(): Boolean {
         val rawDisplays = displayManager?.displays?.map(DisplayClassifier::fromAndroidDisplay).orEmpty()
-        val sourceDisplayId = resolveSourceDisplayId()
         val eligible = DisplayClassifier.hasEligiblePeerDisplay(
             displays = rawDisplays,
             pairedPeerDisplayId = settingsFlow.value.pairedPeerDisplayId,
-            sourceDisplayId = sourceDisplayId
+            sourceDisplayId = resolveSourceDisplayId()
         )
         hasEligiblePeerDisplayFlow.value = eligible
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            overlayHost?.updateHostChrome(buildHostChrome(eligible))
-        }
+        updateOverlayChrome(eligible)
         return eligible
     }
 
     private fun handleDisplayAddedOrRemoved(displayId: Int, removed: Boolean) {
         refreshEligiblePeerDisplay()
-        if (removed) {
-            sessionController.onDisplayRemoved(displayId)
-        } else {
-            sessionController.onRelevantEnvironmentChanged()
-        }
+        if (removed) sessionController.onDisplayRemoved(displayId) else sessionController.onRelevantEnvironmentChanged()
     }
 
     private fun handleDisplayChanged(changedDisplayId: Int) {
         refreshEligiblePeerDisplay()
         if (!sessionController.isInputViewActive) return
-        val currentActiveStates = snapshotDisplayActiveStates()
-        val activeStateChanged = currentActiveStates != lastDisplayActiveStates
-        val attachedId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            overlayHost?.attachedDisplayId ?: Display.INVALID_DISPLAY
-        } else {
-            Display.INVALID_DISPLAY
-        }
-        val shouldReevaluate = DisplayClassifier.shouldReevaluateOnDisplayChange(
+        val shouldReevaluate = shouldReevaluateDuoImeDisplayChange(
             changedDisplayId = changedDisplayId,
-            sourceDisplayId = lastSourceDisplayId,
-            attachedOverlayDisplayId = attachedId,
-            pairedPeerDisplayId = settingsFlow.value.pairedPeerDisplayId,
-            activeStateChanged = activeStateChanged
+            displayManager = displayManager,
+            lastActiveStates = lastDisplayActiveStates,
+            lastSourceDisplayId = lastSourceDisplayId,
+            overlayHost = overlayHost,
+            pairedPeerDisplayId = settingsFlow.value.pairedPeerDisplayId
         )
-        if (!shouldReevaluate) return
-        sessionController.onRelevantEnvironmentChanged()
+        if (shouldReevaluate) sessionController.onRelevantEnvironmentChanged()
     }
-
-    private fun snapshotDisplayActiveStates(): Map<Int, Boolean> = displayManager?.displays
-        ?.associate { it.displayId to DisplayClassifier.isDisplayActive(it.state) }
-        .orEmpty()
 
     private fun buildPlacementEvaluationSnapshot(): PlacementEvaluationSnapshot {
         val settings = settingsFlow.value
         val rawDisplays = displayManager?.displays?.map(DisplayClassifier::fromAndroidDisplay).orEmpty()
-        lastDisplayActiveStates = rawDisplays.associate {
-            it.displayId to DisplayClassifier.isDisplayActive(it.state)
-        }
+        lastDisplayActiveStates = rawDisplays.associate { it.displayId to DisplayClassifier.isDisplayActive(it.state) }
         val candidates = DisplayClassifier.classifyDisplays(rawDisplays, settings.pairedPeerDisplayId)
-        val sourceDisplayId = resolveSourceDisplayId()
-        lastSourceDisplayId = sourceDisplayId
-        val eligiblePeer = DisplayClassifier.hasEligiblePeerDisplay(
-            candidates = candidates,
-            sourceDisplayId = sourceDisplayId
-        )
+        val sourceDisplayId = resolveSourceDisplayId().also { lastSourceDisplayId = it }
+        val eligiblePeer = DisplayClassifier.hasEligiblePeerDisplay(candidates, sourceDisplayId)
         hasEligiblePeerDisplayFlow.value = eligiblePeer
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            overlayHost?.updateHostChrome(buildHostChrome(eligiblePeer))
-        }
+        updateOverlayChrome(eligiblePeer)
         return buildDuoImePlacementSnapshot(
-            context = this,
-            settings = settings,
-            candidates = candidates,
-            sourceDisplayId = sourceDisplayId,
-            lastEditorInfo = lastEditorInfo,
-            overlayHiddenByHost = sessionController.overlayHiddenByHost,
-            sketchExpanded = controller.uiState.value.derived.sketchExpanded
+            this,
+            settings,
+            candidates,
+            sourceDisplayId,
+            lastEditorInfo,
+            sessionController.overlayHiddenByHost,
+            controller.uiState.value.derived.sketchExpanded
         )
+    }
+
+    private fun updateOverlayChrome(
+        hasEligiblePeerDisplay: Boolean,
+        canCommitSketchImage: Boolean = canCommitSketchImageFlow.value
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            overlayHost?.updateHostChrome(buildHostChrome(hasEligiblePeerDisplay, canCommitSketchImage))
+        }
     }
 
     private fun resolveSourceDisplayId(): Int = window?.window?.decorView?.display?.displayId ?: Display.DEFAULT_DISPLAY
@@ -682,22 +667,14 @@ class DuoImeService : InputMethodService() {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && overlayHost?.isShowing == true
 
     private fun hideOverlayWindow() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            overlayHost?.hide()
-        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) overlayHost?.hide()
     }
 
     private fun attachComposeOwnerToDecor() {
-        window?.window?.decorView?.let { decor ->
-            composeOwner.attachToView(decor)
-        }
+        window?.window?.decorView?.let(composeOwner::attachToView)
     }
 
-    private fun refreshSettings() {
-        val previous = settingsFlow.value
-        val latest = preferences.load()
-        syncSettingsIntoRuntime(previous, latest)
-    }
+    private fun refreshSettings() = syncSettingsIntoRuntime(settingsFlow.value, preferences.load())
 
     private fun applyLiveSettings(updated: DuoImeSettings) {
         if (isServiceDestroyed) return
@@ -705,12 +682,9 @@ class DuoImeService : InputMethodService() {
         if (updated == previous) return
         syncSettingsIntoRuntime(previous, updated)
         if (!sessionController.isInputViewActive) return
-
         when (resolveLiveSettingsAction(previous, updated)) {
-            LiveSettingsPlacementAction.SWAP_TOGGLED ->
-                sessionController.onSwapScreenToggled(updated.swapToSameScreen)
-            LiveSettingsPlacementAction.RELEVANT_ENVIRONMENT_CHANGED ->
-                sessionController.onRelevantEnvironmentChanged()
+            LiveSettingsPlacementAction.SWAP_TOGGLED -> sessionController.onSwapScreenToggled(updated.swapToSameScreen)
+            LiveSettingsPlacementAction.RELEVANT_ENVIRONMENT_CHANGED -> sessionController.onRelevantEnvironmentChanged()
             LiveSettingsPlacementAction.NONE -> Unit
         }
     }
@@ -718,30 +692,19 @@ class DuoImeService : InputMethodService() {
     private fun syncSettingsIntoRuntime(previous: DuoImeSettings, updated: DuoImeSettings) {
         settingsFlow.value = updated
         cachedFeedbackOptions = updated.toFeedbackOptions()
-        val updatedPrefs = updated.toKeyboardPrefs()
-        if (updatedPrefs != previous.toKeyboardPrefs()) {
-            controller.updatePrefs(updatedPrefs)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && updated.appLanguage != previous.appLanguage) {
-            overlayHost?.updateAppLanguage(updated.appLanguage)
-        }
-        if (kotlin.math.abs(updated.heightFraction - previous.heightFraction) >= 0.0001f) {
-            controller.updateHeightFraction(updated.heightFraction)
-        }
-        if (updated.engineBackend != previous.engineBackend) {
-            reloadEngineBackend(updated)
-        } else if (updated.customRimeSchemaId != previous.customRimeSchemaId) {
-            controller.updateSchemaMappings(resolveModeSchemaIds(updated))
-        }
+        applySettingsToDuoImeRuntime(
+            previous = previous,
+            updated = updated,
+            controller = controller,
+            overlayHost = overlayHost,
+            onReloadEngine = ::reloadEngineBackend,
+            onVoiceSettingsUpdated = { if (::voiceHelper.isInitialized) voiceHelper.onSettingsUpdated() }
+        )
     }
 
     private fun reloadEngineBackend(settings: DuoImeSettings) {
         val plan = engineSessionFactory.prepare(settings)
-        controller.reloadEngine(
-            engineFactory = plan.primaryFactory,
-            fallbackEngineFactory = plan.fallbackFactory,
-            modeSchemaIds = resolveModeSchemaIds(settings)
-        )
+        controller.reloadEngine(plan.primaryFactory, plan.fallbackFactory, resolveModeSchemaIds(settings))
     }
 
     private fun applyEditorInfo(info: EditorInfo?, restarting: Boolean = false) {
@@ -752,24 +715,181 @@ class DuoImeService : InputMethodService() {
         val canCommitImage = SketchMimeMatcher.acceptsImageMime(capabilities.imageMimeTypes) ||
             SketchMimeMatcher.acceptsImageMime(context.extension?.acceptImageMimes.orEmpty())
         canCommitSketchImageFlow.value = canCommitImage
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            overlayHost?.updateHostChrome(buildHostChrome(hasEligiblePeerDisplayFlow.value, canCommitImage))
-        }
+        updateOverlayChrome(hasEligiblePeerDisplayFlow.value, canCommitImage)
         controller.updateEditorContext(context, restarting = restarting)
     }
 
     private fun showImePicker() {
-        val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager ?: return
-        imm.showInputMethodPicker()
+        (getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager)?.showInputMethodPicker()
     }
 
     private fun openSettingsActivity() {
-        val intent = Intent(this, MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching {
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
-        runCatching { startActivity(intent) }
     }
 }
+
+@Suppress("LongParameterList")
+private fun createDuoImeHostCallbacks(
+    appContext: Context,
+    clipboardStore: ClipboardHistoryStore,
+    clipboardMonitor: SystemClipboardMonitor,
+    feedbackController: KeyFeedbackController,
+    feedbackOptionsProvider: () -> KeyFeedbackOptions,
+    onSwapScreenRequested: () -> Unit,
+    onDismissRequested: () -> Unit,
+    onSwitchImeRequested: () -> Unit,
+    onHeightFractionChanged: (Float) -> Unit,
+    onPrefsChanged: (KeyboardPrefs) -> Unit
+): KeyboardHostCallbacks = KeyboardHostCallbacks(
+    onSwapScreenRequested = onSwapScreenRequested,
+    onDismissRequested = onDismissRequested,
+    onSwitchImeRequested = onSwitchImeRequested,
+    onHeightFractionChanged = onHeightFractionChanged,
+    onPrefsChanged = onPrefsChanged,
+    onFeedbackKey = { key -> feedbackController.onKeyPress(key, feedbackOptionsProvider()) },
+    onRepeatFeedbackKey = { key -> feedbackController.onKeyRepeat(key, feedbackOptionsProvider()) },
+    onToggleClipboardPin = { id -> clipboardStore.togglePin(id) },
+    onDeleteClipboardEntry = { id ->
+        clipboardMonitor.markCurrentClipSeen()
+        clipboardStore.delete(id)
+    },
+    onClearClipboard = { includePinned ->
+        clipboardMonitor.markCurrentClipSeen()
+        clipboardStore.clear(includePinned)
+    },
+    readDirectPasteText = { readDirectPasteFromSystemOrStore(appContext, clipboardStore) }
+)
+
+@Suppress("LongParameterList")
+private fun shouldReevaluateDuoImeDisplayChange(
+    changedDisplayId: Int,
+    displayManager: DisplayManager?,
+    lastActiveStates: Map<Int, Boolean>,
+    lastSourceDisplayId: Int,
+    overlayHost: OverlayHost?,
+    pairedPeerDisplayId: Int?
+): Boolean {
+    val currentActiveStates = displayManager?.displays
+        ?.associate { it.displayId to DisplayClassifier.isDisplayActive(it.state) }
+        .orEmpty()
+    val attachedId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        overlayHost?.attachedDisplayId ?: Display.INVALID_DISPLAY
+    } else {
+        Display.INVALID_DISPLAY
+    }
+    return DisplayClassifier.shouldReevaluateOnDisplayChange(
+        changedDisplayId = changedDisplayId,
+        sourceDisplayId = lastSourceDisplayId,
+        attachedOverlayDisplayId = attachedId,
+        pairedPeerDisplayId = pairedPeerDisplayId,
+        activeStateChanged = currentActiveStates != lastActiveStates
+    )
+}
+
+@Suppress("LongParameterList")
+private fun applySettingsToDuoImeRuntime(
+    previous: DuoImeSettings,
+    updated: DuoImeSettings,
+    controller: KeyboardController,
+    overlayHost: OverlayHost?,
+    onReloadEngine: (DuoImeSettings) -> Unit,
+    onVoiceSettingsUpdated: () -> Unit
+) {
+    val updatedPrefs = updated.toKeyboardPrefs()
+    if (updatedPrefs != previous.toKeyboardPrefs()) {
+        controller.updatePrefs(updatedPrefs)
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && updated.appLanguage != previous.appLanguage) {
+        overlayHost?.updateAppLanguage(updated.appLanguage)
+    }
+    if (kotlin.math.abs(updated.heightFraction - previous.heightFraction) >= 0.0001f) {
+        controller.updateHeightFraction(updated.heightFraction)
+    }
+    if (updated.engineBackend != previous.engineBackend) {
+        onReloadEngine(updated)
+    } else if (updated.customRimeSchemaId != previous.customRimeSchemaId) {
+        controller.updateSchemaMappings(resolveModeSchemaIds(updated))
+    }
+    onVoiceSettingsUpdated()
+}
+
+@Suppress("LongParameterList")
+private fun createDuoImeController(
+    appContext: Context,
+    scope: CoroutineScope,
+    engineDispatcher: CoroutineDispatcher,
+    initialSettings: DuoImeSettings,
+    plan: EngineBootstrapPlan,
+    callbacks: KeyboardHostCallbacks
+): KeyboardController = KeyboardController(
+    scope = scope,
+    config = KeyboardControllerConfig(
+        engineDispatcher = engineDispatcher,
+        sinkDispatcher = Dispatchers.Main.immediate,
+        initialHeightFraction = initialSettings.heightFraction,
+        initialOverlayMode = false,
+        modeSchemaIds = resolveModeSchemaIds(initialSettings),
+        initialPrefs = initialSettings.toKeyboardPrefs(),
+        handwritingRecognizerFactory = { HandwritingRuntimeBridge.createRecognizer(appContext) }
+    ),
+    engineFactory = plan.primaryFactory,
+    hostCallbacks = callbacks,
+    fallbackEngineFactory = plan.fallbackFactory
+)
+
+@Suppress("LongParameterList")
+private fun createDuoImeOverlaySurface(
+    serviceContext: Context,
+    scope: CoroutineScope,
+    controller: KeyboardController,
+    inputSink: InputSink,
+    initialHostChrome: HostChrome,
+    initialAppLanguage: AppLanguage,
+    onHostCreated: (OverlayHost) -> Unit,
+    displayProvider: (Int) -> Display?,
+    onOverlayHiddenByHost: () -> Unit
+): OverlaySurface? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+    OverlayHost(
+        serviceContext = serviceContext,
+        scope = scope,
+        controller = controller,
+        inputSink = inputSink,
+        initialHostChrome = initialHostChrome,
+        initialAppLanguage = initialAppLanguage,
+        onOverlayHiddenByHost = onOverlayHiddenByHost
+    ).also(onHostCreated).let { host ->
+        createOverlaySurfaceAdapter(host, displayProvider)
+    }
+} else {
+    null
+}
+
+@Suppress("LongParameterList")
+private fun createVoiceImeSessionHelper(
+    context: Context,
+    scope: CoroutineScope,
+    controller: KeyboardController,
+    preferences: DuoImePreferences,
+    settingsProvider: () -> DuoImeSettings,
+    editorContextProvider: () -> EditorContext?,
+    currentEditorSessionProvider: () -> Long,
+    isInputViewActiveProvider: () -> Boolean,
+    onOpenSettings: () -> Unit
+): VoiceImeSessionHelper = VoiceImeSessionHelper(
+    scope = scope,
+    controller = controller,
+    audioCapture = AndroidVoiceAudioRecorder(context),
+    platform = AndroidVoiceSessionPlatform(context, preferences, onOpenSettings),
+    callbacks = VoiceSessionCallbacks(
+        settingsProvider = settingsProvider,
+        editorContextProvider = editorContextProvider,
+        currentEditorSessionProvider = currentEditorSessionProvider,
+        isInputViewActiveProvider = isInputViewActiveProvider,
+        s2tTransform = HandwritingRuntimeBridge.s2tTransform
+    )
+)
 
 @Suppress("LongParameterList")
 private fun launchDuoImeStateCollectors(
@@ -778,7 +898,9 @@ private fun launchDuoImeStateCollectors(
     engineSessionFactory: DuoImeEngineSessionFactory,
     clipboardStore: ClipboardHistoryStore,
     settingsFlow: MutableStateFlow<DuoImeSettings>,
-    overlayHostProvider: () -> OverlayHost?
+    voiceStateFlow: StateFlow<VoicePanelState>,
+    overlayHostProvider: () -> OverlayHost?,
+    overlayHostChromeProvider: (VoicePanelState) -> HostChrome
 ) {
     scope.launch {
         controller.uiState.collect { uiState ->
@@ -804,6 +926,11 @@ private fun launchDuoImeStateCollectors(
                         host.updateHeightFraction(fraction)
                     }
                 }
+        }
+        scope.launch {
+            voiceStateFlow.collect { voiceState ->
+                overlayHostProvider()?.updateHostChrome(overlayHostChromeProvider(voiceState))
+            }
         }
     }
 }
@@ -874,7 +1001,9 @@ private fun buildDuoImeHostChrome(
     onSwitchIme: () -> Unit,
     onDismiss: () -> Unit,
     onOpenSettings: () -> Unit,
-    sketchHelper: SketchImeSessionHelper
+    sketchHelper: SketchImeSessionHelper,
+    voiceState: VoicePanelState,
+    onVoiceEvent: (VoiceUiAction) -> Unit
 ): HostChrome = HostChrome(
     onSwapScreen = if (hasEligiblePeerDisplay) onSwapScreen else null,
     onSwitchIme = onSwitchIme,
@@ -885,7 +1014,9 @@ private fun buildDuoImeHostChrome(
     onPasteSketchBackground = sketchHelper::onPasteBackground,
     onPickSketchBackground = sketchHelper::onPickBackground,
     canCommitSketchImage = canCommitSketchImage,
-    allowSketchSendFallback = true
+    allowSketchSendFallback = true,
+    voiceState = voiceState,
+    onVoiceEvent = onVoiceEvent
 )
 
 @Suppress("LongParameterList")
@@ -1060,6 +1191,7 @@ internal fun resolveHardwareCandidatePageDirection(
 ): Boolean? {
     val suppressedPanel = activePanel == KeyboardPanel.SYMBOL ||
         activePanel == KeyboardPanel.CLIPBOARD ||
+        activePanel == KeyboardPanel.VOICE ||
         (activePanel == KeyboardPanel.SKETCH && sketchMode == SketchMode.WHITEBOARD)
     if (!isComposing || suppressedPanel) return null
     return when (keyCode) {

@@ -145,21 +145,22 @@ if [[ "$MODE" == "--test-signing" ]]; then
             exit 1
         fi
     fi
-    echo "==> Running release signing verification build..."
+    echo "==> Running release signing verification build (offline + online flavors)..."
     ./gradlew \
-        :app:assembleRelease \
+        :app:assembleOfflineRelease \
+        :app:assembleOnlineRelease \
         :duoime-embed:assembleRelease \
         :engine-rime:assembleRelease \
         :engine-handwriting:assembleRelease \
         -PrequireReleaseSigning=true \
         "${GRADLE_ARGS[@]}"
-    bash scripts/verify_artifacts.sh --require-release-signed "${ARTIFACT_VERIFY_ARGS[@]}"
+    bash scripts/verify_artifacts.sh --flavor both --require-release-signed "${ARTIFACT_VERIFY_ARGS[@]}"
     exit 0
 fi
 
 if (( HAS_JAVA == 1 && HAS_ANDROID_SDK == 1 )); then
     RELEASE_SIGNING_ARGS=()
-    VERIFY_ARGS=("${ARTIFACT_VERIFY_ARGS[@]}")
+    VERIFY_ARGS=(--flavor both "${ARTIFACT_VERIFY_ARGS[@]}")
     if [[ -n "${SIGNING_STORE_FILE:-}" ]]; then
         RELEASE_SIGNING_ARGS+=(-PrequireReleaseSigning=true)
         VERIFY_ARGS+=(--require-release-signed)
@@ -168,10 +169,10 @@ if (( HAS_JAVA == 1 && HAS_ANDROID_SDK == 1 )); then
         RELEASE_SIGNING_ARGS+=(-PrequireReleaseSigning=true)
         VERIFY_ARGS+=(--require-release-signed)
     else
-        echo "==> Notice: keytool not found; building unsigned release APK locally."
+        echo "==> Notice: keytool not found; building unsigned release APKs locally."
     fi
 
-    echo "==> Running full local verification..."
+    echo "==> Running full local verification (offline + online flavors)..."
     ./gradlew \
         ktlintCheck \
         detekt \
@@ -179,9 +180,14 @@ if (( HAS_JAVA == 1 && HAS_ANDROID_SDK == 1 )); then
         :core:test \
         :engine-lite:test \
         testDebugUnitTest \
-        :app:lintDebug \
-        :app:assembleDebug \
-        :app:assembleRelease \
+        :app:testOfflineDebugUnitTest \
+        :app:testOnlineDebugUnitTest \
+        :app:lintOfflineDebug \
+        :app:lintOnlineDebug \
+        :app:assembleOfflineDebug \
+        :app:assembleOnlineDebug \
+        :app:assembleOfflineRelease \
+        :app:assembleOnlineRelease \
         :duoime-embed:assembleRelease \
         :engine-rime:assembleRelease \
         :engine-handwriting:assembleRelease \

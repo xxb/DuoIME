@@ -39,6 +39,8 @@ import dev.duoime.core.model.ToolbarMode
 import dev.duoime.core.model.WindowCandidateItem
 import dev.duoime.core.protocol.ExtensionToolbarButton
 import dev.duoime.core.sketch.SketchMode
+import dev.duoime.core.voice.VoicePanelState
+import dev.duoime.core.voice.VoiceUiAction
 import dev.duoime.ui.bar.CandidateBar
 import dev.duoime.ui.bar.CandidateBarCallbacks
 import dev.duoime.ui.bar.CandidateBarState
@@ -67,6 +69,7 @@ import dev.duoime.ui.theme.DuoDimensionTokens
 import dev.duoime.ui.theme.LocalDuoColors
 import dev.duoime.ui.theme.LocalDuoDimensions
 import dev.duoime.ui.theme.resolveAdaptiveDimensions
+import dev.duoime.ui.voice.DuoVoicePanel
 import kotlin.math.roundToInt
 
 /**
@@ -107,7 +110,9 @@ data class DuoKeyboardSurfaceState(
     val canUseClipboard: Boolean = false,
     val sketchMode: SketchMode = SketchMode.HANDWRITING,
     val sketchExpanded: Boolean = false,
-    val handwritingStatus: HandwritingStatus = HandwritingStatus.READY
+    val handwritingStatus: HandwritingStatus = HandwritingStatus.READY,
+    val canUseVoice: Boolean = false,
+    val voiceState: VoicePanelState = VoicePanelState.UNAVAILABLE
 )
 
 /**
@@ -143,7 +148,8 @@ internal enum class HeaderSlotMode {
 }
 
 internal fun DuoKeyboardSurfaceState.resolveHeaderSlotMode(): HeaderSlotMode {
-    val suppressCandidates = activePanel == KeyboardPanel.SKETCH && sketchMode == SketchMode.WHITEBOARD
+    val suppressCandidates = (activePanel == KeyboardPanel.SKETCH && sketchMode == SketchMode.WHITEBOARD) ||
+        activePanel == KeyboardPanel.VOICE
     val hasCandidates = !suppressCandidates && (snapshot.isComposing || snapshot.candidates.isNotEmpty())
     return when (toolbarMode) {
         ToolbarMode.NONE -> HeaderSlotMode.NONE
@@ -173,6 +179,7 @@ fun DuoKeyboardSurfaceState.toToolbarState(): DuoToolbarState = DuoToolbarState(
     engineIssueTag = engineIssueTag,
     langKeyPlacement = langKeyPlacement,
     canUseClipboard = canUseClipboard,
+    canUseVoice = canUseVoice,
     activePanel = activePanel
 )
 
@@ -213,7 +220,8 @@ fun DuoKeyboardSurfaceState.toQuickDrawerState(): DuoQuickDrawerState = DuoQuick
     langKeyPlacement = langKeyPlacement,
     toolbarPins = toolbarPins,
     toolbarMode = toolbarMode,
-    reverseFlickDirection = reverseFlickDirection
+    reverseFlickDirection = reverseFlickDirection,
+    canUseVoice = canUseVoice
 )
 
 /**
@@ -231,7 +239,8 @@ data class DuoKeyboardCallbacks(
     val onDismissEngineError: () -> Unit = {},
     val onSelectWindowCandidate: (Int) -> Unit = onSelectCandidate,
     val onLoadMoreCandidates: () -> Unit = {},
-    val onUnlockSyllablesFrom: (Int) -> Unit = { onSelectSyllable(-1) }
+    val onUnlockSyllablesFrom: (Int) -> Unit = { onSelectSyllable(-1) },
+    val onVoiceAction: (VoiceUiAction) -> Unit = {}
 )
 
 /**
@@ -387,6 +396,12 @@ private fun SurfaceBody(
                 modifier = modifier
             )
         }
+        state.activePanel == KeyboardPanel.VOICE -> DuoVoicePanel(
+            state = state.voiceState,
+            onVoiceAction = callbacks.onVoiceAction,
+            onKeyPressDown = callbacks.onKeyPressDown,
+            modifier = modifier
+        )
         hasLeftSlot(state.layout) -> T9GridWithLeftRail(
             state = state,
             callbacks = callbacks,

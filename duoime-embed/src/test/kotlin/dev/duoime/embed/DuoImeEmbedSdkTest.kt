@@ -146,7 +146,13 @@ class DuoImeEmbedSdkTest {
     fun chromePolicyAndHostChromeResolveCapabilitiesAndEinkPagedDefault() {
         assertEquals(listOf(QuickPin.SCHEME_SWITCH), ChromePolicy.EMBED_DEFAULT.pins)
         assertEquals(
-            listOf(QuickPin.SKETCH, QuickPin.SCHEME_SWITCH, QuickPin.CLIPBOARD, QuickPin.SWAP_SCREEN),
+            listOf(
+                QuickPin.SKETCH,
+                QuickPin.VOICE,
+                QuickPin.SCHEME_SWITCH,
+                QuickPin.CLIPBOARD,
+                QuickPin.SWAP_SCREEN
+            ),
             ChromePolicy.APP_DEFAULT.pins
         )
         assertEquals(LangKeyPlacement.TOOLBAR, ChromePolicy.EMBED_DEFAULT.langKeyPlacement)
@@ -180,6 +186,8 @@ class DuoImeEmbedSdkTest {
         assertNull(HostChrome.NONE.onPickSketchBackground)
         assertFalse(HostChrome.NONE.canCommitSketchImage)
         assertFalse(HostChrome.NONE.allowSketchSendFallback)
+        assertFalse(HostChrome.NONE.canUseVoice)
+        assertNull(HostChrome.NONE.onVoiceEvent)
 
         val partial = HostChrome(onDismiss = {})
         assertFalse(partial.canSwapScreen)

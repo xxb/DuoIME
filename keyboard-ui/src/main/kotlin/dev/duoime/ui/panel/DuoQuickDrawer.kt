@@ -116,7 +116,8 @@ data class DuoQuickDrawerState(
     val langKeyPlacement: LangKeyPlacement = LangKeyPlacement.TOOLBAR,
     val toolbarPins: List<QuickPin> = DEFAULT_TOOLBAR_PINS,
     val toolbarMode: ToolbarMode = ToolbarMode.FULL,
-    val reverseFlickDirection: Boolean = false
+    val reverseFlickDirection: Boolean = false,
+    val canUseVoice: Boolean = false
 )
 
 internal fun DuoQuickDrawerState.showsLanguageControls(): Boolean = langKeyPlacement != LangKeyPlacement.TOOLBAR
@@ -126,6 +127,9 @@ internal fun DuoQuickDrawerState.showsSwapScreenTile(): Boolean =
 
 internal fun DuoQuickDrawerState.showsSketchTile(): Boolean =
     !(toolbarMode == ToolbarMode.FULL && QuickPin.SKETCH in toolbarPins)
+
+internal fun DuoQuickDrawerState.showsVoiceTile(): Boolean =
+    canUseVoice && !(toolbarMode == ToolbarMode.FULL && QuickPin.VOICE in toolbarPins)
 
 /**
  * Pure-JVM action metadata for [DuoQuickDrawer] verified by zero-duplication invariant tests.
@@ -154,6 +158,7 @@ object DuoQuickDrawerMeta {
         add(KeyAction.ToggleNumberRow)
         add(KeyAction.ToggleReverseFlick)
         if (state.showsSketchTile()) add(KeyAction.OpenPanel(KeyboardPanel.SKETCH))
+        if (state.showsVoiceTile()) add(KeyAction.OpenPanel(KeyboardPanel.VOICE))
         if (state.showsSwapScreenTile()) add(KeyAction.SwapScreen)
         if (state.canSwitchIme) add(KeyAction.SwitchIme)
     }
@@ -533,6 +538,7 @@ private fun DrawerUtilityRow(
         if (state.isOverlayMode) R.string.duo_drawer_swap_overlay else R.string.duo_drawer_swap_inline
     )
     val sketchLabel = stringResource(R.string.duo_drawer_sketch)
+    val voiceLabel = stringResource(R.string.duo_drawer_voice)
     val switchImeLabel = stringResource(R.string.duo_drawer_switch_ime)
 
     Row(
@@ -569,6 +575,19 @@ private fun DrawerUtilityRow(
                 onClick = {
                     onKeyPressDown(FeedbackKey(sketchAction, sketchLabel, FeedbackZone.TOOLBAR))
                     onAction(sketchAction)
+                }
+            )
+        }
+        if (state.showsVoiceTile()) {
+            val voiceAction = KeyAction.OpenPanel(KeyboardPanel.VOICE)
+            DrawerActionTile(
+                label = voiceLabel,
+                selected = false,
+                enabled = true,
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    onKeyPressDown(FeedbackKey(voiceAction, voiceLabel, FeedbackZone.TOOLBAR))
+                    onAction(voiceAction)
                 }
             )
         }

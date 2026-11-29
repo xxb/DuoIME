@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 DuoIME Contributors
+package dev.duoime.app.voice
+
+import android.content.Context
+import dev.duoime.app.settings.DuoImeSettings
+import dev.duoime.core.voice.VoiceEngineKind
+import dev.duoime.core.voice.VoicePolishPreset
+import dev.duoime.core.voice.VoiceRecognizer
+import dev.duoime.core.voice.VoiceTextPolisher
+
+/**
+ * `offline` flavor bridge: strictly offline, zero network dependencies, clamps engine selection to
+ * [VoiceEngineKind.OFFLINE] and polish preset to [VoicePolishPreset.OFF].
+ */
+internal object VoiceFlavorBridge {
+    val isOnlineFlavor: Boolean
+        get() = false
+
+    fun resolveEffectiveEngine(requested: VoiceEngineKind): VoiceEngineKind = VoiceEngineKind.OFFLINE
+
+    fun resolveEffectivePolishPreset(requested: VoicePolishPreset): VoicePolishPreset = VoicePolishPreset.OFF
+
+    fun createOfflineRecognizer(context: Context): VoiceRecognizer =
+        UnconfiguredVoiceRecognizer(VoiceEngineKind.OFFLINE)
+
+    fun createOnlineRecognizer(context: Context, settings: DuoImeSettings): VoiceRecognizer? = null
+
+    fun createTextPolisher(context: Context, settings: DuoImeSettings): VoiceTextPolisher? = null
+}

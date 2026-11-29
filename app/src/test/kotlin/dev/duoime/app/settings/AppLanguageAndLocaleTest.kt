@@ -226,12 +226,29 @@ class AppLanguageAndLocaleTest {
         }
 
         // Verify Traditional Chinese translations in values-zh-rTW & values-zh-rHK (excluding native-script app_lang_zh_cn)
-        val forbiddenSimplified = listOf("键盘", "剪贴板", "反馈", "内置屏", "外接屏", "虚拟屏", "设置", "启用")
+        val forbiddenSimplified = listOf(
+            "键盘",
+            "剪贴板",
+            "反馈",
+            "内置屏",
+            "外接屏",
+            "虚拟屏",
+            "设置",
+            "启用",
+            "语音",
+            "麦克风",
+            "离线",
+            "在线",
+            "网络",
+            "识别",
+            "撤销"
+        )
         for (tradQualifier in listOf("values-zh-rTW", "values-zh-rHK")) {
             val trad = parsed.getValue(tradQualifier)
             assertEquals("介面語言", trad["card_language_title"])
             assertEquals("內建螢幕", trad["display_kind_built_in"])
             assertEquals("剪貼簿歷史紀錄", trad["pref_clipboard_enabled"])
+            assertEquals("語音輸入", trad["card_voice_title"])
             for ((key, value) in trad) {
                 if (key == "app_lang_zh_cn") continue
                 for (simp in forbiddenSimplified) {

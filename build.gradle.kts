@@ -33,7 +33,14 @@ subprojects {
                 baseline = baselineFile
             }
             source.setFrom(
-                files("src/main/java", "src/main/kotlin").filter { it.exists() }
+                files(
+                    "src/main/java",
+                    "src/main/kotlin",
+                    "src/offline/java",
+                    "src/offline/kotlin",
+                    "src/online/java",
+                    "src/online/kotlin"
+                ).filter { it.exists() }
             )
         }
     }

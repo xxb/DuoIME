@@ -185,5 +185,23 @@
 
     <string name="card_privacy_title">Privacy &amp; Open Source</string>
     <string name="privacy_summary">Zero INTERNET permission, allowBackup=false, and password fields automatically fall back to Inline English mode with user learning disabled.</string>
+    <string name="privacy_summary_online">Online flavor declares INTERNET solely for user-configured voice endpoints and opt-in model downloads, with allowBackup=false, device-transfer exclusion, and automatic voice lockout in password and incognito fields.</string>
     <string name="license_summary">Licensed under BSD-3-Clause with permissive MIT, Apache-2.0, BSL-1.0, and BSD-2-Clause notices preserved for bundled :engine-lite, :engine-rime, and :engine-handwriting components.</string>
+
+    <string name="card_voice_title">Voice Input</string>
+    <string name="voice_flavor_badge_offline">Flavor: Offline (Zero Internet)</string>
+    <string name="voice_flavor_badge_online">Flavor: Online (Internet Enabled)</string>
+    <string name="voice_perm_granted">Granted — microphone ready for in-memory capture</string>
+    <string name="voice_perm_denied">Not granted — required to capture speech</string>
+    <string name="voice_perm_summary">Microphone permission: %1$s</string>
+    <string name="voice_btn_grant_mic">Grant Microphone</string>
+    <string name="voice_btn_open_app_settings">App Settings</string>
+    <string name="voice_pref_always_preview">Always preview before inserting</string>
+    <string name="voice_pref_always_preview_desc">OFF auto-inserts immediately with a 1-tap Undo pill when LLM polish is off; ON reviews every utterance before inserting.</string>
+    <string name="voice_pref_silence_auto_stop">Auto-stop after 2.5s silence</string>
+    <string name="voice_pref_silence_auto_stop_desc">Stops tap-to-toggle recording automatically after 2.5 seconds of trailing silence. Press-and-hold push-to-talk is unaffected.</string>
+    <string name="voice_pref_allow_lan_http">Allow local-network HTTP (LAN / Tailscale)</string>
+    <string name="voice_pref_allow_lan_http_desc">Off by default (HTTPS only). When enabled, permits cleartext HTTP strictly to loopback, RFC1918 LAN, Tailscale, and .local hosts.</string>
+    <string name="voice_engine_status_placeholder_offline">Offline ASR model: Not installed yet — local ONNX model import (SenseVoice-Small / Paraformer-zh) will be enabled in the next update.</string>
+    <string name="voice_engine_status_placeholder_online">Voice engines: Offline ONNX model not installed yet; OpenAI-compatible STT &amp; LLM polish configuration will be enabled in the next update.</string>
 </resources>

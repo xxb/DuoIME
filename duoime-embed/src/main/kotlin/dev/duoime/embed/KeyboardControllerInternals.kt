@@ -165,6 +165,10 @@ internal sealed interface ControllerEvent {
     ) : ControllerEvent
 
     data object ReloadHandwritingModel : ControllerEvent
+
+    data class CommitVoiceText(val text: String, val keepPanelOpen: Boolean = true) : ControllerEvent
+
+    data class UndoVoiceText(val codePointCount: Int) : ControllerEvent
 }
 
 internal data class EngineBootstrapResult(
@@ -481,7 +485,9 @@ internal fun isEngineInputEvent(event: ControllerEvent): Boolean = when (event) 
     is ControllerEvent.SelectSyllable,
     is ControllerEvent.UnlockSyllablesFrom,
     is ControllerEvent.Page,
-    is ControllerEvent.ExtensionButton -> true
+    is ControllerEvent.ExtensionButton,
+    is ControllerEvent.CommitVoiceText,
+    is ControllerEvent.UndoVoiceText -> true
     else -> false
 }
 
@@ -788,7 +794,7 @@ internal fun resolveKeyboardLayout(
     prefs: KeyboardPrefs,
     isComposing: Boolean = false
 ): LayoutSpec = when (derived.panel) {
-    KeyboardPanel.SYMBOL, KeyboardPanel.CLIPBOARD, KeyboardPanel.SKETCH ->
+    KeyboardPanel.SYMBOL, KeyboardPanel.CLIPBOARD, KeyboardPanel.SKETCH, KeyboardPanel.VOICE ->
         BuiltInLayouts.symbolsV0(mode = derived.activeMode)
     KeyboardPanel.NUMBER -> BuiltInLayouts.numberPad(fieldKind = derived.fieldKind, mode = derived.activeMode)
     KeyboardPanel.PRIMARY -> when (derived.activeMode) {
