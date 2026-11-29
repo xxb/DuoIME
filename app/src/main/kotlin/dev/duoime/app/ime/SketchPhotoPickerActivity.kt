@@ -3,6 +3,7 @@
 package dev.duoime.app.ime
 
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,6 +16,18 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+internal enum class PickerInitAction {
+    LAUNCH_PICKER,
+    RESUME_DECODE,
+    WAIT_FOR_RESULT
+}
+
+internal fun resolvePickerInitAction(launchedPicker: Boolean, pendingUriString: String?): PickerInitAction = when {
+    !pendingUriString.isNullOrBlank() -> PickerInitAction.RESUME_DECODE
+    !launchedPicker -> PickerInitAction.LAUNCH_PICKER
+    else -> PickerInitAction.WAIT_FOR_RESULT
+}
 
 internal sealed interface SketchPhotoPickOutcome {
     data class Loaded(val bitmap: Bitmap) : SketchPhotoPickOutcome
@@ -58,14 +71,56 @@ internal object SketchPhotoPickerBridge {
  */
 class SketchPhotoPickerActivity : ComponentActivity() {
     private var launchedPicker: Boolean = false
+    private var pendingUriString: String? = null
 
     private val openDocumentLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri == null) {
+            pendingUriString = null
             finish()
             return@registerForActivityResult
         }
+        pendingUriString = uri.toString()
+        startDecodeAndFinish(uri)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        launchedPicker = savedInstanceState?.getBoolean(KEY_LAUNCHED_PICKER, false) == true
+        pendingUriString = savedInstanceState?.getString(KEY_PENDING_URI)?.takeIf { it.isNotBlank() }
+        when (resolvePickerInitAction(launchedPicker, pendingUriString)) {
+            PickerInitAction.LAUNCH_PICKER -> {
+                launchedPicker = true
+                runCatching {
+                    openDocumentLauncher.launch(arrayOf("image/*"))
+                }.onFailure {
+                    SketchPhotoPickerBridge.deliver(SketchPhotoPickOutcome.Failed)
+                    finish()
+                }
+            }
+            PickerInitAction.RESUME_DECODE -> {
+                val uri = pendingUriString?.let { raw -> runCatching { Uri.parse(raw) }.getOrNull() }
+                if (uri != null) {
+                    startDecodeAndFinish(uri)
+                } else {
+                    pendingUriString = null
+                    SketchPhotoPickerBridge.deliver(SketchPhotoPickOutcome.Failed)
+                    finish()
+                }
+            }
+            PickerInitAction.WAIT_FOR_RESULT -> Unit
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_LAUNCHED_PICKER, launchedPicker)
+        pendingUriString?.let { outState.putString(KEY_PENDING_URI, it) }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun startDecodeAndFinish(uri: Uri) {
         lifecycleScope.launch {
             val bitmap = try {
                 withContext(Dispatchers.IO) {
@@ -81,31 +136,14 @@ class SketchPhotoPickerActivity : ComponentActivity() {
             } else {
                 SketchPhotoPickOutcome.Failed
             }
+            pendingUriString = null
             SketchPhotoPickerBridge.deliver(outcome)
             finish()
         }
     }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        launchedPicker = savedInstanceState?.getBoolean(KEY_LAUNCHED_PICKER, false) == true
-        if (!launchedPicker) {
-            launchedPicker = true
-            runCatching {
-                openDocumentLauncher.launch(arrayOf("image/*"))
-            }.onFailure {
-                SketchPhotoPickerBridge.deliver(SketchPhotoPickOutcome.Failed)
-                finish()
-            }
-        }
-    }
-
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        outState.putBoolean(KEY_LAUNCHED_PICKER, launchedPicker)
-    }
-
     private companion object {
         private const val KEY_LAUNCHED_PICKER: String = "duoime_sketch_picker_launched"
+        private const val KEY_PENDING_URI: String = "duoime_sketch_picker_pending_uri"
     }
 }

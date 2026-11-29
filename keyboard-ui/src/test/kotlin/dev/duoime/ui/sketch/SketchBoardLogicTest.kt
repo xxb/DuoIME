@@ -590,4 +590,31 @@ class SketchBoardLogicTest {
             assertTrue(board.statusNonce > prev)
         }
     }
+
+    @Test
+    fun boardResetGenerationIncrementsMonotonicallyOnClearAndBackgroundReplacement() {
+        val board = SketchBoardState().apply { mode = SketchMode.WHITEBOARD }
+        assertEquals(0L, board.boardResetGeneration)
+
+        // Normal strokes and status updates do not advance boardResetGeneration
+        board.beginStroke(SketchPoint(0.2f, 0.2f))
+        board.moveStroke(SketchPoint(0.7f, 0.7f))
+        board.finishStroke()
+        board.showStatus(SketchStatusCode.BG_PASTED)
+        assertEquals(0L, board.boardResetGeneration)
+
+        // clearBoard() increments boardResetGeneration
+        board.clearBoard()
+        val afterClearBoard = board.boardResetGeneration
+        assertTrue(afterClearBoard > 0L)
+
+        // clearAllSilent() increments boardResetGeneration
+        board.clearAllSilent()
+        val afterClearAll = board.boardResetGeneration
+        assertTrue(afterClearAll > afterClearBoard)
+
+        // setBackgroundBitmap(...) increments boardResetGeneration
+        board.setBackgroundBitmap(null)
+        assertTrue(board.boardResetGeneration > afterClearAll)
+    }
 }

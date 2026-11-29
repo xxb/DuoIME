@@ -160,6 +160,7 @@ class DuoImeService : InputMethodService() {
     private var activeEditorConnection: InputConnection? = null
     private var lastEditorInfo: EditorInfo? = null
     private var currentEditorContext: EditorContext? = null
+    private var editorSessionToken: Long = NO_EDITOR_SESSION
     private var isClipboardViewActive: Boolean = false
     private var lastSourceDisplayId: Int = Display.INVALID_DISPLAY
     private var lastDisplayActiveStates: Map<Int, Boolean> = emptyMap()
@@ -245,6 +246,7 @@ class DuoImeService : InputMethodService() {
             themePresetProvider = { settingsFlow.value.themePreset },
             editorContextProvider = { currentEditorContext },
             currentEditorPackageProvider = { (lastEditorInfo ?: currentInputEditorInfo)?.packageName },
+            currentEditorSessionProvider = ::currentEditorSessionToken,
             isInputViewActiveProvider = { isClipboardViewActive }
         ).also { it.start() }
         startStateCollectors()
@@ -402,10 +404,14 @@ class DuoImeService : InputMethodService() {
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         val oldIc = activeEditorConnection
+        val prevInfo = lastEditorInfo
         if (oldIc != null && oldIc !== currentInputConnection) {
             flushComposingOn(oldIc)
         }
         super.onStartInput(attribute, restarting)
+        if (shouldAdvanceEditorSession(restarting, oldIc, currentInputConnection, prevInfo, attribute)) {
+            editorSessionToken++
+        }
         activeEditorConnection = currentInputConnection
         lastEditorInfo = attribute
         inputSink.onStartInput(
@@ -487,6 +493,7 @@ class DuoImeService : InputMethodService() {
     }
 
     override fun onFinishInput() {
+        editorSessionToken++
         stopClipboardMonitoring()
         sessionController.onFinishInput()
         flushComposingOn()
@@ -560,6 +567,13 @@ class DuoImeService : InputMethodService() {
         sketchHelper = sketchHelper
     )
 
+    private fun currentEditorSessionToken(): Long =
+        if (currentInputConnection == null || editorSessionToken <= NO_EDITOR_SESSION) {
+            NO_EDITOR_SESSION
+        } else {
+            editorSessionToken
+        }
+
     private fun stopClipboardMonitoring() {
         isClipboardViewActive = false
         currentEditorContext = null
@@ -572,34 +586,14 @@ class DuoImeService : InputMethodService() {
         editorContext = currentEditorContext
     )
 
-    private fun startStateCollectors() {
-        serviceScope.launch {
-            controller.uiState.collect { uiState ->
-                engineSessionFactory.syncUiState(uiState)
-            }
-        }
-        serviceScope.launch {
-            combine(
-                clipboardStore.entries,
-                settingsFlow.map { it.clipboardEnabled }.distinctUntilChanged()
-            ) { entries, enabled -> entries to enabled }.collect { (entries, enabled) ->
-                controller.updateClipboardState(entries, enabled)
-            }
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            serviceScope.launch {
-                controller.uiState
-                    .map { it.heightFraction }
-                    .distinctUntilChanged()
-                    .collect { fraction ->
-                        val host = overlayHost
-                        if (host != null && host.isShowing) {
-                            host.updateHeightFraction(fraction)
-                        }
-                    }
-            }
-        }
-    }
+    private fun startStateCollectors() = launchDuoImeStateCollectors(
+        scope = serviceScope,
+        controller = controller,
+        engineSessionFactory = engineSessionFactory,
+        clipboardStore = clipboardStore,
+        settingsFlow = settingsFlow,
+        overlayHostProvider = { overlayHost }
+    )
 
     private fun refreshEligiblePeerDisplay(): Boolean {
         val rawDisplays = displayManager?.displays?.map(DisplayClassifier::fromAndroidDisplay).orEmpty()
@@ -776,6 +770,69 @@ class DuoImeService : InputMethodService() {
         runCatching { startActivity(intent) }
     }
 }
+
+@Suppress("LongParameterList")
+private fun launchDuoImeStateCollectors(
+    scope: CoroutineScope,
+    controller: KeyboardController,
+    engineSessionFactory: DuoImeEngineSessionFactory,
+    clipboardStore: ClipboardHistoryStore,
+    settingsFlow: MutableStateFlow<DuoImeSettings>,
+    overlayHostProvider: () -> OverlayHost?
+) {
+    scope.launch {
+        controller.uiState.collect { uiState ->
+            engineSessionFactory.syncUiState(uiState)
+        }
+    }
+    scope.launch {
+        combine(
+            clipboardStore.entries,
+            settingsFlow.map { it.clipboardEnabled }.distinctUntilChanged()
+        ) { entries, enabled -> entries to enabled }.collect { (entries, enabled) ->
+            controller.updateClipboardState(entries, enabled)
+        }
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        scope.launch {
+            controller.uiState
+                .map { it.heightFraction }
+                .distinctUntilChanged()
+                .collect { fraction ->
+                    val host = overlayHostProvider()
+                    if (host != null && host.isShowing) {
+                        host.updateHeightFraction(fraction)
+                    }
+                }
+        }
+    }
+}
+
+@Suppress("LongParameterList")
+private fun shouldAdvanceEditorSession(
+    restarting: Boolean,
+    oldIc: InputConnection?,
+    newIc: InputConnection?,
+    prevInfo: EditorInfo?,
+    nextInfo: EditorInfo?
+): Boolean = shouldAdvanceEditorSession(
+    restarting = restarting,
+    sameConnection = oldIc === newIc,
+    prevFieldId = prevInfo?.fieldId,
+    nextFieldId = nextInfo?.fieldId,
+    prevPackageName = prevInfo?.packageName,
+    nextPackageName = nextInfo?.packageName
+)
+
+@Suppress("LongParameterList")
+internal fun shouldAdvanceEditorSession(
+    restarting: Boolean,
+    sameConnection: Boolean,
+    prevFieldId: Int?,
+    nextFieldId: Int?,
+    prevPackageName: String?,
+    nextPackageName: String?
+): Boolean = !restarting || !sameConnection || prevFieldId != nextFieldId || prevPackageName != nextPackageName
 
 @Suppress("LongParameterList")
 private fun resolveInlineHeightAndDensity(

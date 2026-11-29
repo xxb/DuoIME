@@ -230,6 +230,32 @@ internal object SketchBackgroundImporter {
 }
 
 /**
+ * Pure-JVM guard ensuring an asynchronous clipboard background paste only applies when the
+ * originating editor session is still active and the whiteboard was not reset or replaced while
+ * decoding was in flight.
+ */
+internal fun shouldApplyBackgroundPaste(
+    startGen: Long,
+    currentGen: Long,
+    startSession: Long,
+    currentSession: Long
+): Boolean = startSession > NO_EDITOR_SESSION &&
+    currentSession == startSession &&
+    currentGen == startGen
+
+/**
+ * Pure-JVM guard ensuring a pending SAF photo pick only applies while the input view and
+ * captured editor session remain active across the engine fence.
+ */
+internal fun shouldApplyPendingPhotoPick(
+    isInputViewActive: Boolean,
+    startSession: Long,
+    currentSession: Long
+): Boolean = isInputViewActive &&
+    startSession > NO_EDITOR_SESSION &&
+    currentSession == startSession
+
+/**
  * Encapsulates whiteboard export, clipboard image paste, and SAF photo-picker result delivery for
  * [DuoImeService] to keep the IME service lean and lifecycle-safe.
  */
@@ -242,6 +268,7 @@ internal class SketchImeSessionHelper(
     private val themePresetProvider: () -> DuoThemePreset,
     private val editorContextProvider: () -> EditorContext?,
     private val currentEditorPackageProvider: () -> String?,
+    private val currentEditorSessionProvider: () -> Long,
     private val isInputViewActiveProvider: () -> Boolean
 ) {
     private val appContext: Context = context.applicationContext
@@ -250,7 +277,8 @@ internal class SketchImeSessionHelper(
             context = appContext,
             cacheManager = SketchCacheManager.forContext(appContext),
             sinkProvider = sinkProvider,
-            currentEditorPackageProvider = currentEditorPackageProvider
+            currentEditorPackageProvider = currentEditorPackageProvider,
+            currentEditorSessionProvider = currentEditorSessionProvider
         )
     )
     private var collectorJob: Job? = null
@@ -259,7 +287,7 @@ internal class SketchImeSessionHelper(
         if (collectorJob != null) return
         collectorJob = scope.launch {
             SketchPhotoPickerBridge.signals.collect {
-                if (isInputViewActiveProvider()) {
+                if (isInputViewActiveProvider() && currentEditorSessionProvider() > NO_EDITOR_SESSION) {
                     consumeAndApplyPendingPhotoPick()
                 }
             }
@@ -282,7 +310,8 @@ internal class SketchImeSessionHelper(
             themePreset = themePresetProvider(),
             effectiveIncognito = uiState.derived.effectiveIncognito,
             sinkCapabilities = sinkProvider().capabilities,
-            editorContext = editorContextProvider()
+            editorContext = editorContextProvider(),
+            editorSessionToken = currentEditorSessionProvider()
         )
         scope.launch {
             val status = exportCoordinator.export(target, snapshot, exportContext) ?: return@launch
@@ -295,7 +324,10 @@ internal class SketchImeSessionHelper(
 
     @Suppress("TooGenericExceptionCaught")
     fun onPasteBackground() {
+        val startSession = currentEditorSessionProvider()
+        if (startSession <= NO_EDITOR_SESSION) return
         val boardState = controller.sketchBoardState
+        val startGen = boardState.boardResetGeneration
         val uri = SketchBackgroundImporter.readClipboardImageUri(appContext)
         if (uri == null) {
             boardState.showStatus(SketchStatusCode.BG_NO_CLIPBOARD_IMAGE)
@@ -310,6 +342,17 @@ internal class SketchImeSessionHelper(
                 throw cancelled
             } catch (_: Throwable) {
                 null
+            }
+            // Fence behind any in-flight EditorChanged transition so clearAllSilent() completes first.
+            runCatching { controller.withActiveEngine { Unit } }
+            if (!shouldApplyBackgroundPaste(
+                    startGen = startGen,
+                    currentGen = boardState.boardResetGeneration,
+                    startSession = startSession,
+                    currentSession = currentEditorSessionProvider()
+                )
+            ) {
+                return@launch
             }
             if (bitmap != null) {
                 boardState.setBackgroundBitmap(bitmap)
@@ -334,9 +377,19 @@ internal class SketchImeSessionHelper(
     }
 
     private suspend fun consumeAndApplyPendingPhotoPick() {
-        val outcome = SketchPhotoPickerBridge.consumePending() ?: return
+        val startSession = currentEditorSessionProvider()
+        if (!shouldApplyPendingPhotoPick(isInputViewActiveProvider(), startSession, startSession)) return
         // Fence behind any in-flight EditorChanged transition so clearAllSilent() completes first.
         runCatching { controller.withActiveEngine { Unit } }
+        if (!shouldApplyPendingPhotoPick(
+                isInputViewActive = isInputViewActiveProvider(),
+                startSession = startSession,
+                currentSession = currentEditorSessionProvider()
+            )
+        ) {
+            return
+        }
+        val outcome = SketchPhotoPickerBridge.consumePending() ?: return
         val boardState = controller.sketchBoardState
         when (outcome) {
             is SketchPhotoPickOutcome.Loaded -> {

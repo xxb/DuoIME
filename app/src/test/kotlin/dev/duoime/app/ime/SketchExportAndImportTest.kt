@@ -18,6 +18,7 @@ import dev.duoime.ui.theme.DuoThemePreset
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.nio.file.Files
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -53,11 +54,15 @@ class SketchExportAndImportTest {
     private class FakeExportPlatform(
         override var sdkInt: Int = Build.VERSION_CODES.TIRAMISU,
         var currentPkg: String? = "com.target.app",
+        var currentSession: Long = 1L,
         var commitResult: Boolean = true,
         var hostCmdResult: Boolean = true,
         var clipboardResult: Boolean = true,
         var galleryResult: Boolean = true,
         var shareResult: Boolean = true,
+        var commitError: Throwable? = null,
+        var grantError: Throwable? = null,
+        var hostCmdError: Throwable? = null,
         var rendered: RenderedSketchPng? = RenderedSketchPng(byteArrayOf(1, 2, 3, 4), 800, 500),
         var onRenderHook: (() -> Unit)? = null
     ) : SketchExportPlatform {
@@ -81,18 +86,27 @@ class SketchExportAndImportTest {
 
         override fun currentEditorPackageName(): String? = currentPkg
 
+        override fun currentEditorSessionToken(): Long = currentSession
+
         override fun commitImageToSink(uri: String, mime: String, label: String): Boolean {
             log += "commitImage:$uri:$mime:$label"
+            commitError?.let { throw it }
             return commitResult
         }
 
         override fun grantReadUriPermission(targetPackage: String, uri: String) {
             log += "grantRead:$targetPackage:$uri"
+            grantError?.let { throw it }
+        }
+
+        override fun revokeReadUriPermission(uri: String) {
+            log += "revokeRead:$uri"
         }
 
         override fun sendHostImageCommand(commandId: String, jsonPayload: String): Boolean {
             lastHostCmdPayload = jsonPayload
             log += "hostCmd:$commandId"
+            hostCmdError?.let { throw it }
             return hostCmdResult
         }
 
@@ -199,13 +213,13 @@ class SketchExportAndImportTest {
             emptyCoord.export(
                 target = SketchExportTarget.COMMIT_CONTENT,
                 snapshot = SketchExportSnapshot(emptyList(), null, 1.6f),
-                context = SketchExportContext(DuoThemePreset.DARK, false, SinkCapabilities.STANDARD_IME, null)
+                context = SketchExportContext(DuoThemePreset.DARK, false, SinkCapabilities.STANDARD_IME, null, 1L)
             )
         )
         assertTrue(emptyPlatform.log.isEmpty())
 
         // 1) Channel 1: standard commitContent succeeds -> EXPORT_SENT (never grants extension permission)
-        val p1 = FakeExportPlatform(currentPkg = "com.chat.app")
+        val p1 = FakeExportPlatform(currentPkg = "com.chat.app", currentSession = 1L)
         val c1 = SketchExportCoordinator(p1, dispatcher, dispatcher, dispatcher)
         val res1 = c1.export(
             target = SketchExportTarget.COMMIT_CONTENT,
@@ -214,7 +228,8 @@ class SketchExportAndImportTest {
                 themePreset = DuoThemePreset.DARK,
                 effectiveIncognito = false,
                 sinkCapabilities = SinkCapabilities(imageMimeTypes = listOf("image/*")),
-                editorContext = EditorContext(packageName = "com.chat.app")
+                editorContext = EditorContext(packageName = "com.chat.app"),
+                editorSessionToken = 1L
             )
         )
         assertEquals(SketchStatusCode.EXPORT_SENT, res1)
@@ -222,7 +237,7 @@ class SketchExportAndImportTest {
         assertTrue(p1.log.none { it.startsWith("grantRead:") || it.startsWith("clipboard:") })
 
         // 2) Channel 2: extension acceptImageMimes succeeds with read-only grant + JSON payload
-        val p2 = FakeExportPlatform(currentPkg = "dev.shelldeck.app")
+        val p2 = FakeExportPlatform(currentPkg = "dev.shelldeck.app", currentSession = 1L)
         val c2 = SketchExportCoordinator(p2, dispatcher, dispatcher, dispatcher)
         val res2 = c2.export(
             target = SketchExportTarget.COMMIT_CONTENT,
@@ -234,7 +249,8 @@ class SketchExportAndImportTest {
                 editorContext = EditorContext(
                     packageName = "dev.shelldeck.app",
                     extension = ExtensionConfig(acceptImageMimes = listOf("image/png"))
-                )
+                ),
+                editorSessionToken = 1L
             )
         )
         assertEquals(SketchStatusCode.EXPORT_SENT, res2)
@@ -249,7 +265,7 @@ class SketchExportAndImportTest {
 
         // 3) TOCTOU guard: focused package switched mid-render -> MUST NOT grant URI or send host command;
         //    degrades cleanly to Decision 4A clipboard fallback with EXTRA_IS_SENSITIVE when incognito!
-        val p3 = FakeExportPlatform(currentPkg = "dev.shelldeck.app").apply {
+        val p3 = FakeExportPlatform(currentPkg = "dev.shelldeck.app", currentSession = 1L).apply {
             onRenderHook = { currentPkg = "com.other.evil" }
         }
         val c3 = SketchExportCoordinator(p3, dispatcher, dispatcher, dispatcher)
@@ -263,7 +279,8 @@ class SketchExportAndImportTest {
                 editorContext = EditorContext(
                     packageName = "dev.shelldeck.app",
                     extension = ExtensionConfig(acceptImageMimes = listOf("image/png"))
-                )
+                ),
+                editorSessionToken = 1L
             )
         )
         assertEquals(SketchStatusCode.EXPORT_COPIED_FALLBACK, res3)
@@ -272,7 +289,7 @@ class SketchExportAndImportTest {
         assertEquals(true, p3.lastClipboardSensitive)
 
         // 4) Unsupported app -> Decision 4A clipboard fallback
-        val p4 = FakeExportPlatform(currentPkg = "com.plain.notes")
+        val p4 = FakeExportPlatform(currentPkg = "com.plain.notes", currentSession = 1L)
         val c4 = SketchExportCoordinator(p4, dispatcher, dispatcher, dispatcher)
         val res4 = c4.export(
             target = SketchExportTarget.COMMIT_CONTENT,
@@ -281,7 +298,8 @@ class SketchExportAndImportTest {
                 themePreset = DuoThemePreset.EINK,
                 effectiveIncognito = false,
                 sinkCapabilities = SinkCapabilities(imageMimeTypes = emptyList()),
-                editorContext = EditorContext(packageName = "com.plain.notes")
+                editorContext = EditorContext(packageName = "com.plain.notes"),
+                editorSessionToken = 1L
             )
         )
         assertEquals(SketchStatusCode.EXPORT_COPIED_FALLBACK, res4)
@@ -301,7 +319,7 @@ class SketchExportAndImportTest {
             cClip.export(
                 target = SketchExportTarget.CLIPBOARD_PNG,
                 snapshot = snapshot,
-                context = SketchExportContext(DuoThemePreset.DARK, true, SinkCapabilities.STANDARD_IME, null)
+                context = SketchExportContext(DuoThemePreset.DARK, true, SinkCapabilities.STANDARD_IME, null, 1L)
             )
         )
         assertEquals(true, pClip.lastClipboardSensitive)
@@ -314,7 +332,7 @@ class SketchExportAndImportTest {
             c29.export(
                 target = SketchExportTarget.SAVE_GALLERY,
                 snapshot = snapshot,
-                context = SketchExportContext(DuoThemePreset.LIGHT, false, SinkCapabilities.STANDARD_IME, null)
+                context = SketchExportContext(DuoThemePreset.LIGHT, false, SinkCapabilities.STANDARD_IME, null, 1L)
             )
         )
         assertTrue(p29.log.contains("gallery:DuoIME_123456.png:4"))
@@ -328,7 +346,7 @@ class SketchExportAndImportTest {
             c28.export(
                 target = SketchExportTarget.SAVE_GALLERY,
                 snapshot = snapshot,
-                context = SketchExportContext(DuoThemePreset.DARK, false, SinkCapabilities.STANDARD_IME, null)
+                context = SketchExportContext(DuoThemePreset.DARK, false, SinkCapabilities.STANDARD_IME, null, 1L)
             )
         )
         assertTrue(p28.log.any { it.startsWith("share:content://") })
@@ -352,14 +370,14 @@ class SketchExportAndImportTest {
             cBusy.export(
                 SketchExportTarget.SAVE_GALLERY,
                 snapshot,
-                SketchExportContext(DuoThemePreset.DARK, false, SinkCapabilities.STANDARD_IME, null)
+                SketchExportContext(DuoThemePreset.DARK, false, SinkCapabilities.STANDARD_IME, null, 1L)
             )
         }
         val second = async {
             cBusy.export(
                 SketchExportTarget.SAVE_GALLERY,
                 snapshot,
-                SketchExportContext(DuoThemePreset.DARK, false, SinkCapabilities.STANDARD_IME, null)
+                SketchExportContext(DuoThemePreset.DARK, false, SinkCapabilities.STANDARD_IME, null, 1L)
             )
         }
         runCurrent()
@@ -417,6 +435,279 @@ class SketchExportAndImportTest {
                 ByteArrayInputStream(ByteArray(1025) { 7 }),
                 maxBytes = 1024L
             )
+        )
+    }
+
+    @Test
+    fun samePackageDifferentSessionRejectsCommitContentAndExtensionRoutesToClipboardFallback() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val snapshot = sampleSnapshot()
+
+        // 1) Same package, different session -> commitContent MUST NOT fire, falls back to clipboard
+        val pCommit = FakeExportPlatform(currentPkg = "com.chat.app", currentSession = 10L).apply {
+            onRenderHook = { currentSession = 11L }
+        }
+        val cCommit = SketchExportCoordinator(pCommit, dispatcher, dispatcher, dispatcher)
+        val resCommit = cCommit.export(
+            target = SketchExportTarget.COMMIT_CONTENT,
+            snapshot = snapshot,
+            context = SketchExportContext(
+                themePreset = DuoThemePreset.DARK,
+                effectiveIncognito = false,
+                sinkCapabilities = SinkCapabilities(imageMimeTypes = listOf("image/png")),
+                editorContext = EditorContext(packageName = "com.chat.app"),
+                editorSessionToken = 10L
+            )
+        )
+        assertEquals(SketchStatusCode.EXPORT_COPIED_FALLBACK, resCommit)
+        assertTrue("Different session must skip commitImageToSink", pCommit.log.none { it.startsWith("commitImage:") })
+        assertTrue(pCommit.log.any { it.startsWith("clipboard:") })
+
+        // 2) Same package, different session -> extension grant & command MUST NOT fire
+        val pExt = FakeExportPlatform(currentPkg = "dev.shelldeck.app", currentSession = 20L).apply {
+            onRenderHook = { currentSession = 21L }
+        }
+        val cExt = SketchExportCoordinator(pExt, dispatcher, dispatcher, dispatcher)
+        val resExt = cExt.export(
+            target = SketchExportTarget.COMMIT_CONTENT,
+            snapshot = snapshot,
+            context = SketchExportContext(
+                themePreset = DuoThemePreset.LIGHT,
+                effectiveIncognito = true,
+                sinkCapabilities = SinkCapabilities(imageMimeTypes = emptyList()),
+                editorContext = EditorContext(
+                    packageName = "dev.shelldeck.app",
+                    extension = ExtensionConfig(acceptImageMimes = listOf("image/png"))
+                ),
+                editorSessionToken = 20L
+            )
+        )
+        assertEquals(SketchStatusCode.EXPORT_COPIED_FALLBACK, resExt)
+        assertTrue("Different session must never grant URI", pExt.log.none { it.startsWith("grantRead:") })
+        assertTrue("Different session must never send host cmd", pExt.log.none { it.startsWith("hostCmd:") })
+        assertEquals(true, pExt.lastClipboardSensitive)
+
+        // 3) NO_EDITOR_SESSION (0L) rejects both routes cleanly
+        val pNoSession = FakeExportPlatform(currentPkg = "com.chat.app", currentSession = NO_EDITOR_SESSION)
+        val cNoSession = SketchExportCoordinator(pNoSession, dispatcher, dispatcher, dispatcher)
+        val resNoSession = cNoSession.export(
+            target = SketchExportTarget.COMMIT_CONTENT,
+            snapshot = snapshot,
+            context = SketchExportContext(
+                themePreset = DuoThemePreset.DARK,
+                effectiveIncognito = false,
+                sinkCapabilities = SinkCapabilities(imageMimeTypes = listOf("image/png")),
+                editorContext = EditorContext(
+                    packageName = "com.chat.app",
+                    extension = ExtensionConfig(acceptImageMimes = listOf("image/png"))
+                ),
+                editorSessionToken = NO_EDITOR_SESSION
+            )
+        )
+        assertEquals(SketchStatusCode.EXPORT_COPIED_FALLBACK, resNoSession)
+        assertTrue(pNoSession.log.none { it.startsWith("commitImage:") || it.startsWith("grantRead:") })
+
+        // 4) Session advancement rule for DuoImeService.onStartInput
+        assertFalse(shouldAdvanceEditorSession(true, true, 100, 100, "com.app", "com.app"))
+        assertTrue(shouldAdvanceEditorSession(false, true, 100, 100, "com.app", "com.app"))
+        assertTrue(shouldAdvanceEditorSession(true, false, 100, 100, "com.app", "com.app"))
+        assertTrue(shouldAdvanceEditorSession(true, true, 100, 101, "com.app", "com.app"))
+        assertTrue(shouldAdvanceEditorSession(true, true, 100, 100, "com.app", "com.other"))
+    }
+
+    @Test
+    fun commitContentAndExtensionExceptionsFallbackToClipboardAndRevokeGrantOnSendFailure() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val snapshot = sampleSnapshot()
+
+        // 1) commitImageToSink throws -> falls back cleanly to Decision 4A clipboard (not EXPORT_FAILED)
+        val pCommitThrow = FakeExportPlatform(
+            currentPkg = "com.chat.app",
+            currentSession = 5L,
+            commitError = SecurityException("IPC denied")
+        )
+        val res1 = SketchExportCoordinator(pCommitThrow, dispatcher, dispatcher, dispatcher).export(
+            target = SketchExportTarget.COMMIT_CONTENT,
+            snapshot = snapshot,
+            context = SketchExportContext(
+                themePreset = DuoThemePreset.DARK,
+                effectiveIncognito = false,
+                sinkCapabilities = SinkCapabilities(imageMimeTypes = listOf("image/png")),
+                editorContext = EditorContext(packageName = "com.chat.app"),
+                editorSessionToken = 5L
+            )
+        )
+        assertEquals(SketchStatusCode.EXPORT_COPIED_FALLBACK, res1)
+        assertTrue(pCommitThrow.log.any { it.startsWith("clipboard:") })
+
+        // 2) grantReadUriPermission throws -> falls back cleanly without calling revoke or sendHostImageCommand
+        val pGrantThrow = FakeExportPlatform(
+            currentPkg = "dev.shelldeck.app",
+            currentSession = 5L,
+            grantError = SecurityException("grant blocked")
+        )
+        val res2 = SketchExportCoordinator(pGrantThrow, dispatcher, dispatcher, dispatcher).export(
+            target = SketchExportTarget.COMMIT_CONTENT,
+            snapshot = snapshot,
+            context = SketchExportContext(
+                themePreset = DuoThemePreset.DARK,
+                effectiveIncognito = false,
+                sinkCapabilities = SinkCapabilities(imageMimeTypes = emptyList()),
+                editorContext = EditorContext(
+                    packageName = "dev.shelldeck.app",
+                    extension = ExtensionConfig(acceptImageMimes = listOf("image/png"))
+                ),
+                editorSessionToken = 5L
+            )
+        )
+        assertEquals(SketchStatusCode.EXPORT_COPIED_FALLBACK, res2)
+        assertTrue(pGrantThrow.log.none { it.startsWith("hostCmd:") || it.startsWith("revokeRead:") })
+        assertTrue(pGrantThrow.log.any { it.startsWith("clipboard:") })
+
+        // 3) sendHostImageCommand returns false -> revokes URI grant BEFORE clipboard fallback
+        val pCmdFalse = FakeExportPlatform(
+            currentPkg = "dev.shelldeck.app",
+            currentSession = 5L,
+            hostCmdResult = false
+        )
+        val res3 = SketchExportCoordinator(pCmdFalse, dispatcher, dispatcher, dispatcher).export(
+            target = SketchExportTarget.COMMIT_CONTENT,
+            snapshot = snapshot,
+            context = SketchExportContext(
+                themePreset = DuoThemePreset.DARK,
+                effectiveIncognito = false,
+                sinkCapabilities = SinkCapabilities(imageMimeTypes = emptyList()),
+                editorContext = EditorContext(
+                    packageName = "dev.shelldeck.app",
+                    extension = ExtensionConfig(acceptImageMimes = listOf("image/png"))
+                ),
+                editorSessionToken = 5L
+            )
+        )
+        assertEquals(SketchStatusCode.EXPORT_COPIED_FALLBACK, res3)
+        val revokeIdx3 = pCmdFalse.log.indexOfFirst { it.startsWith("revokeRead:") }
+        val clipIdx3 = pCmdFalse.log.indexOfFirst { it.startsWith("clipboard:") }
+        assertTrue(
+            "Expected revokeRead before clipboard fallback: ${pCmdFalse.log}",
+            revokeIdx3 >= 0 && clipIdx3 > revokeIdx3
+        )
+
+        // 4) sendHostImageCommand throws -> revokes URI grant and falls back cleanly to clipboard
+        val pCmdThrow = FakeExportPlatform(
+            currentPkg = "dev.shelldeck.app",
+            currentSession = 5L,
+            hostCmdError = IllegalStateException("dead binder")
+        )
+        val res4 = SketchExportCoordinator(pCmdThrow, dispatcher, dispatcher, dispatcher).export(
+            target = SketchExportTarget.COMMIT_CONTENT,
+            snapshot = snapshot,
+            context = SketchExportContext(
+                themePreset = DuoThemePreset.DARK,
+                effectiveIncognito = false,
+                sinkCapabilities = SinkCapabilities(imageMimeTypes = emptyList()),
+                editorContext = EditorContext(
+                    packageName = "dev.shelldeck.app",
+                    extension = ExtensionConfig(acceptImageMimes = listOf("image/png"))
+                ),
+                editorSessionToken = 5L
+            )
+        )
+        assertEquals(SketchStatusCode.EXPORT_COPIED_FALLBACK, res4)
+        assertTrue(pCmdThrow.log.any { it.startsWith("revokeRead:") })
+        assertTrue(pCmdThrow.log.any { it.startsWith("clipboard:") })
+
+        // 5) CancellationException propagates and still revokes extension URI grant
+        val pCancel = FakeExportPlatform(
+            currentPkg = "dev.shelldeck.app",
+            currentSession = 5L,
+            hostCmdError = CancellationException("cancelled")
+        )
+        var caughtCancel = false
+        try {
+            SketchExportCoordinator(pCancel, dispatcher, dispatcher, dispatcher).export(
+                target = SketchExportTarget.COMMIT_CONTENT,
+                snapshot = snapshot,
+                context = SketchExportContext(
+                    themePreset = DuoThemePreset.DARK,
+                    effectiveIncognito = false,
+                    sinkCapabilities = SinkCapabilities(imageMimeTypes = emptyList()),
+                    editorContext = EditorContext(
+                        packageName = "dev.shelldeck.app",
+                        extension = ExtensionConfig(acceptImageMimes = listOf("image/png"))
+                    ),
+                    editorSessionToken = 5L
+                )
+            )
+        } catch (_: CancellationException) {
+            caughtCancel = true
+        }
+        assertTrue("CancellationException must be rethrown", caughtCancel)
+        assertTrue("Grant must be revoked when cancelled", pCancel.log.any { it.startsWith("revokeRead:") })
+    }
+
+    @Test
+    fun publishPendingGalleryEntryDeletesPendingRowWhenZeroRowsUpdatedOrPublishThrows() {
+        var deleted = false
+        assertTrue(publishPendingGalleryEntry(publish = { 1 }, deletePending = { deleted = true }))
+        assertFalse(deleted)
+
+        deleted = false
+        assertFalse(publishPendingGalleryEntry(publish = { 0 }, deletePending = { deleted = true }))
+        assertTrue("updated == 0 must delete pending MediaStore entry", deleted)
+
+        deleted = false
+        assertFalse(publishPendingGalleryEntry(publish = { -1 }, deletePending = { deleted = true }))
+        assertTrue("negative update count must delete pending MediaStore entry", deleted)
+
+        deleted = false
+        assertFalse(
+            publishPendingGalleryEntry(
+                publish = { throw IllegalStateException("MediaStore failed") },
+                deletePending = { deleted = true }
+            )
+        )
+        assertTrue("publish exception must delete pending MediaStore entry", deleted)
+    }
+
+    @Test
+    fun shouldApplyBackgroundPastePendingPhotoPickAndPickerInitActionEnforceLifecycleInvariants() {
+        // Background paste guard: requires matching generation and positive matching session
+        assertTrue(shouldApplyBackgroundPaste(startGen = 3L, currentGen = 3L, startSession = 2L, currentSession = 2L))
+        assertFalse(shouldApplyBackgroundPaste(startGen = 3L, currentGen = 4L, startSession = 2L, currentSession = 2L))
+        assertFalse(shouldApplyBackgroundPaste(startGen = 3L, currentGen = 3L, startSession = 2L, currentSession = 3L))
+        assertFalse(shouldApplyBackgroundPaste(startGen = 3L, currentGen = 3L, startSession = 0L, currentSession = 0L))
+        assertFalse(shouldApplyBackgroundPaste(startGen = 3L, currentGen = 3L, startSession = 2L, currentSession = 0L))
+
+        // Pending SAF photo-pick guard: requires active input view and stable positive session across engine fence
+        assertTrue(shouldApplyPendingPhotoPick(isInputViewActive = true, startSession = 7L, currentSession = 7L))
+        assertFalse(shouldApplyPendingPhotoPick(isInputViewActive = false, startSession = 7L, currentSession = 7L))
+        assertFalse(shouldApplyPendingPhotoPick(isInputViewActive = true, startSession = 0L, currentSession = 0L))
+        assertFalse(shouldApplyPendingPhotoPick(isInputViewActive = true, startSession = 7L, currentSession = 8L))
+
+        // SketchPhotoPickerActivity init-action matrix across configuration-change recreation
+        assertEquals(
+            PickerInitAction.LAUNCH_PICKER,
+            resolvePickerInitAction(launchedPicker = false, pendingUriString = null)
+        )
+        assertEquals(
+            PickerInitAction.LAUNCH_PICKER,
+            resolvePickerInitAction(launchedPicker = false, pendingUriString = "   ")
+        )
+        assertEquals(
+            PickerInitAction.RESUME_DECODE,
+            resolvePickerInitAction(launchedPicker = true, pendingUriString = "content://media/picker/42")
+        )
+        assertEquals(
+            PickerInitAction.RESUME_DECODE,
+            resolvePickerInitAction(launchedPicker = false, pendingUriString = "content://media/picker/42")
+        )
+        assertEquals(
+            PickerInitAction.WAIT_FOR_RESULT,
+            resolvePickerInitAction(launchedPicker = true, pendingUriString = null)
+        )
+        assertEquals(
+            PickerInitAction.WAIT_FOR_RESULT,
+            resolvePickerInitAction(launchedPicker = true, pendingUriString = "")
         )
     }
 }

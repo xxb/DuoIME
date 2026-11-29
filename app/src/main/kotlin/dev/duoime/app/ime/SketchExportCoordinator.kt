@@ -25,6 +25,7 @@ import dev.duoime.ui.sketch.RenderedSketchPng
 import dev.duoime.ui.sketch.SketchBitmapExporter
 import dev.duoime.ui.sketch.SketchExportSnapshot
 import dev.duoime.ui.theme.DuoThemePreset
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -33,11 +34,14 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+internal const val NO_EDITOR_SESSION: Long = 0L
+
 internal data class SketchExportContext(
     val themePreset: DuoThemePreset,
     val effectiveIncognito: Boolean,
     val sinkCapabilities: SinkCapabilities,
-    val editorContext: EditorContext?
+    val editorContext: EditorContext?,
+    val editorSessionToken: Long
 )
 
 /**
@@ -52,9 +56,13 @@ internal interface SketchExportPlatform {
 
     fun currentEditorPackageName(): String?
 
+    fun currentEditorSessionToken(): Long
+
     fun commitImageToSink(uri: String, mime: String, label: String): Boolean
 
     fun grantReadUriPermission(targetPackage: String, uri: String)
+
+    fun revokeReadUriPermission(uri: String)
 
     fun sendHostImageCommand(commandId: String, jsonPayload: String): Boolean
 
@@ -71,6 +79,28 @@ internal fun buildSketchImageUriPayload(uri: String, mime: String, width: Int, h
     put("width", width)
     put("height", height)
 }.toString()
+
+/**
+ * Publishes a pending `MediaStore` gallery entry (`IS_PENDING = 0`) and deletes the orphaned
+ * pending row when `update(...)` updates `<= 0` rows or throws.
+ */
+@Suppress("TooGenericExceptionCaught")
+internal fun publishPendingGalleryEntry(publish: () -> Int, deletePending: () -> Unit): Boolean {
+    val updated = try {
+        publish()
+    } catch (cancelled: CancellationException) {
+        runCatching { deletePending() }
+        throw cancelled
+    } catch (_: Throwable) {
+        runCatching { deletePending() }
+        return false
+    }
+    if (updated <= 0) {
+        runCatching { deletePending() }
+        return false
+    }
+    return true
+}
 
 /**
  * Single-flight whiteboard PNG export coordinator handling:
@@ -125,32 +155,31 @@ internal class SketchExportCoordinator(
         return withContext(mainDispatcher) {
             val expectedPkg = context.editorContext?.packageName?.takeIf { it.isNotBlank() }
             val livePkg = platform.currentEditorPackageName()
+            val sameSession = context.editorSessionToken > NO_EDITOR_SESSION &&
+                platform.currentEditorSessionToken() == context.editorSessionToken
 
             val supportsCommitContent = SketchMimeMatcher.acceptsImageMime(
                 declaredMimes = context.sinkCapabilities.imageMimeTypes,
                 targetMime = MIME_PNG
             )
-            if (supportsCommitContent && (expectedPkg == null || livePkg == null || livePkg == expectedPkg)) {
-                if (platform.commitImageToSink(cached.contentUri, MIME_PNG, SKETCH_CLIP_LABEL)) {
-                    return@withContext SketchStatusCode.EXPORT_SENT
-                }
+            if (sameSession &&
+                supportsCommitContent &&
+                (expectedPkg == null || livePkg == null || livePkg == expectedPkg) &&
+                tryCommitImage(cached.contentUri)
+            ) {
+                return@withContext SketchStatusCode.EXPORT_SENT
             }
 
             val supportsExtension = expectedPkg != null && SketchMimeMatcher.acceptsImageMime(
                 declaredMimes = context.editorContext?.extension?.acceptImageMimes.orEmpty(),
                 targetMime = MIME_PNG
             )
-            if (supportsExtension && livePkg == expectedPkg) {
-                platform.grantReadUriPermission(expectedPkg, cached.contentUri)
-                val payload = buildSketchImageUriPayload(
-                    uri = cached.contentUri,
-                    mime = MIME_PNG,
-                    width = rendered.widthPx,
-                    height = rendered.heightPx
-                )
-                if (platform.sendHostImageCommand(EXT_CMD_SKETCH_IMAGE_URI, payload)) {
-                    return@withContext SketchStatusCode.EXPORT_SENT
-                }
+            if (sameSession &&
+                supportsExtension &&
+                livePkg == expectedPkg &&
+                trySendExtensionImage(expectedPkg, cached.contentUri, rendered)
+            ) {
+                return@withContext SketchStatusCode.EXPORT_SENT
             }
 
             val copied = platform.copyImageUriToClipboard(
@@ -160,6 +189,42 @@ internal class SketchExportCoordinator(
             )
             if (copied) SketchStatusCode.EXPORT_COPIED_FALLBACK else SketchStatusCode.EXPORT_FAILED
         }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun tryCommitImage(contentUri: String): Boolean = try {
+        platform.commitImageToSink(contentUri, MIME_PNG, SKETCH_CLIP_LABEL)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Throwable) {
+        false
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun trySendExtensionImage(targetPackage: String, contentUri: String, rendered: RenderedSketchPng): Boolean {
+        var granted = false
+        val sent = try {
+            platform.grantReadUriPermission(targetPackage, contentUri)
+            granted = true
+            val payload = buildSketchImageUriPayload(
+                uri = contentUri,
+                mime = MIME_PNG,
+                width = rendered.widthPx,
+                height = rendered.heightPx
+            )
+            platform.sendHostImageCommand(EXT_CMD_SKETCH_IMAGE_URI, payload)
+        } catch (cancelled: CancellationException) {
+            if (granted) {
+                runCatching { platform.revokeReadUriPermission(contentUri) }
+            }
+            throw cancelled
+        } catch (_: Throwable) {
+            false
+        }
+        if (!sent && granted) {
+            runCatching { platform.revokeReadUriPermission(contentUri) }
+        }
+        return sent
     }
 
     private suspend fun exportClipboardPng(
@@ -206,7 +271,8 @@ internal class AndroidSketchExportPlatform(
     private val context: Context,
     private val cacheManager: SketchCacheManager,
     private val sinkProvider: () -> InputSink,
-    private val currentEditorPackageProvider: () -> String?
+    private val currentEditorPackageProvider: () -> String?,
+    private val currentEditorSessionProvider: () -> Long
 ) : SketchExportPlatform {
     private val appContext: Context = context.applicationContext
 
@@ -220,6 +286,8 @@ internal class AndroidSketchExportPlatform(
 
     override fun currentEditorPackageName(): String? = currentEditorPackageProvider()
 
+    override fun currentEditorSessionToken(): Long = currentEditorSessionProvider()
+
     override fun commitImageToSink(uri: String, mime: String, label: String): Boolean =
         sinkProvider().commitImage(uri, mime, label)
 
@@ -229,6 +297,12 @@ internal class AndroidSketchExportPlatform(
             Uri.parse(uri),
             Intent.FLAG_GRANT_READ_URI_PERMISSION
         )
+    }
+
+    override fun revokeReadUriPermission(uri: String) {
+        runCatching {
+            appContext.revokeUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
     }
 
     override fun sendHostImageCommand(commandId: String, jsonPayload: String): Boolean =
@@ -272,20 +346,24 @@ internal class AndroidSketchExportPlatform(
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }
         val itemUri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
-        return try {
+        val written = try {
             resolver.openOutputStream(itemUri)?.use { out ->
                 out.write(pngBytes)
                 out.flush()
-            } ?: throw IllegalStateException("Unable to open MediaStore output stream")
-            val publishValues = ContentValues().apply {
-                put(MediaStore.Images.Media.IS_PENDING, 0)
-            }
-            resolver.update(itemUri, publishValues, null, null)
+            } ?: throw IOException("Unable to open MediaStore output stream")
             true
         } catch (_: Throwable) {
             runCatching { resolver.delete(itemUri, null, null) }
             false
         }
+        if (!written) return false
+        val publishValues = ContentValues().apply {
+            put(MediaStore.Images.Media.IS_PENDING, 0)
+        }
+        return publishPendingGalleryEntry(
+            publish = { resolver.update(itemUri, publishValues, null, null) },
+            deletePending = { resolver.delete(itemUri, null, null) }
+        )
     }
 
     @Suppress("TooGenericExceptionCaught")

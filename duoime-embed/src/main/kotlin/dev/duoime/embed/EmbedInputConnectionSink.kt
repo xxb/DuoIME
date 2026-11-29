@@ -80,18 +80,23 @@ class AndroidEmbedConnectionBridge @JvmOverloads constructor(
         return ic.performPrivateCommand(action, bundle)
     }
 
+    @Suppress("TooGenericExceptionCaught")
     override fun commitContent(uri: String, mime: String, label: String?): Boolean {
         val info = editorInfo ?: return false
-        val parsedUri = runCatching { Uri.parse(uri) }.getOrNull() ?: return false
-        val description = ClipDescription(label ?: DEFAULT_CONTENT_LABEL, arrayOf(mime))
-        val contentInfo = InputContentInfoCompat(parsedUri, description, null)
-        return InputConnectionCompat.commitContent(
-            ic,
-            info,
-            contentInfo,
-            InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION,
-            null
-        )
+        return try {
+            val parsedUri = Uri.parse(uri) ?: return false
+            val description = ClipDescription(label ?: DEFAULT_CONTENT_LABEL, arrayOf(mime))
+            val contentInfo = InputContentInfoCompat(parsedUri, description, null)
+            InputConnectionCompat.commitContent(
+                ic,
+                info,
+                contentInfo,
+                InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION,
+                null
+            )
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     override fun readSelectionSnapshot(): EmbedSelectionSnapshot? {

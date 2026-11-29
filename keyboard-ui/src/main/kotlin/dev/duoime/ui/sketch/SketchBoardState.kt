@@ -73,6 +73,8 @@ class SketchBoardState {
         internal set
     var statusNonce: Long by mutableLongStateOf(0L)
         private set
+    var boardResetGeneration: Long = 0L
+        private set
     var eraserCursorNorm by mutableStateOf<SketchPoint?>(null)
         internal set
     var lassoPreviewPoints by mutableStateOf<List<SketchPoint>>(emptyList())
@@ -105,6 +107,7 @@ class SketchBoardState {
      * Never recycles the previous or incoming bitmap so Compose never renders a recycled backing.
      */
     fun setBackgroundBitmap(bitmap: Bitmap?) {
+        boardResetGeneration++
         if (bitmap == null || bitmap.width <= 0 || bitmap.height <= 0 || bitmap.isRecycled) {
             backgroundBitmap = null
             backgroundImageBitmap = null
@@ -319,6 +322,7 @@ class SketchBoardState {
     }
 
     fun clearBoard() {
+        boardResetGeneration++
         cancelLiveGesture()
         if (strokes.isNotEmpty()) {
             pushUndoSnapshot(strokes.toList(), blankCanvasAspect)
@@ -376,6 +380,7 @@ class SketchBoardState {
      * Silently clears both strokes and any attached background image (used on fresh editor entry).
      */
     fun clearAllSilent() {
+        boardResetGeneration++
         backgroundBitmap = null
         backgroundImageBitmap = null
         backgroundWidthPx = 0
