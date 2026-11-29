@@ -7,6 +7,7 @@ import dev.duoime.core.model.CandidateItem
 import dev.duoime.core.model.EngineSnapshot
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyboardPanel
+import dev.duoime.core.model.WindowCandidateItem
 import dev.duoime.ui.DuoKeyboardSurfaceState
 import dev.duoime.ui.showsExpandedCandidates
 import org.junit.Assert.assertEquals
@@ -70,5 +71,56 @@ class DuoCandidatePanelTest {
         assertFalse(base.copy(activePanel = KeyboardPanel.SYMBOL).showsExpandedCandidates())
         assertFalse(base.copy(activePanel = KeyboardPanel.CLIPBOARD).showsExpandedCandidates())
         assertFalse(base.copy(snapshot = EngineSnapshot.EMPTY).showsExpandedCandidates())
+    }
+
+    @Test
+    fun expandedGridScrollTargetTracksHardwarePagedWindowAndFallbackCandidates() {
+        val windowItems = listOf(
+            WindowCandidateItem(globalIndex = 0, pageIndex = 0, indexOnPage = 0, text = "一", highlighted = false),
+            WindowCandidateItem(globalIndex = 1, pageIndex = 0, indexOnPage = 1, text = "以", highlighted = false),
+            WindowCandidateItem(globalIndex = 2, pageIndex = 1, indexOnPage = 0, text = "意", highlighted = true),
+            WindowCandidateItem(globalIndex = 3, pageIndex = 1, indexOnPage = 1, text = "义", highlighted = false),
+            WindowCandidateItem(globalIndex = 4, pageIndex = 2, indexOnPage = 0, text = "亿", highlighted = false)
+        )
+        // Prefers highlighted item on hardware-selected page
+        assertEquals(
+            2,
+            resolveExpandedGridScrollTargetIndex(
+                windowItems = windowItems,
+                fallbackCandidatesCount = 2,
+                pageIndex = 1,
+                highlightedIndex = 0
+            )
+        )
+        // Falls back to first item of target page when highlight flags are absent
+        val unhighlighted = windowItems.map { it.copy(highlighted = false) }
+        assertEquals(
+            4,
+            resolveExpandedGridScrollTargetIndex(
+                windowItems = unhighlighted,
+                fallbackCandidatesCount = 1,
+                pageIndex = 2,
+                highlightedIndex = 0
+            )
+        )
+        // Fallback single-page candidates clamp highlighted index safely
+        assertEquals(
+            2,
+            resolveExpandedGridScrollTargetIndex(
+                windowItems = emptyList(),
+                fallbackCandidatesCount = 3,
+                pageIndex = 1,
+                highlightedIndex = 5
+            )
+        )
+        assertEquals(
+            -1,
+            resolveExpandedGridScrollTargetIndex(
+                windowItems = emptyList(),
+                fallbackCandidatesCount = 0,
+                pageIndex = 0,
+                highlightedIndex = 0
+            )
+        )
     }
 }

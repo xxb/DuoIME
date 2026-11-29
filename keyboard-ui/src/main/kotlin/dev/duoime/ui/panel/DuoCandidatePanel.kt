@@ -45,6 +45,7 @@ import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.WindowCandidateItem
 import dev.duoime.ui.R
+import dev.duoime.ui.bar.resolveScrollTargetIndex
 import dev.duoime.ui.grid.T9LeftRail
 import dev.duoime.ui.grid.T9LeftRailState
 import dev.duoime.ui.theme.DuoColorTokens
@@ -79,6 +80,23 @@ internal fun resolveCandidateGridSpan(text: String, columns: Int): Int {
         else -> safeColumns
     }
     return desired.coerceIn(1, safeColumns)
+}
+
+/**
+ * Pure-JVM target scroll index resolver for [DuoCandidatePanel] when hardware shoulder/page keys
+ * (`L1`/`R1`/`PageUp`/`PageDown`) step `snapshot.pageIndex` or `snapshot.highlightedIndex`.
+ */
+internal fun resolveExpandedGridScrollTargetIndex(
+    windowItems: List<WindowCandidateItem>,
+    fallbackCandidatesCount: Int,
+    pageIndex: Int,
+    highlightedIndex: Int
+): Int {
+    if (windowItems.isNotEmpty()) {
+        return resolveScrollTargetIndex(windowItems, pageIndex)
+    }
+    if (fallbackCandidatesCount <= 0) return -1
+    return highlightedIndex.coerceIn(0, fallbackCandidatesCount - 1)
 }
 
 /**
@@ -216,6 +234,21 @@ private fun ExpandedCandidateGrid(
     ) {
         if (gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0) {
             gridState.scrollToItem(0)
+        }
+    }
+
+    LaunchedEffect(snap.pageIndex, snap.highlightedIndex) {
+        val target = resolveExpandedGridScrollTargetIndex(
+            windowItems = windowItems,
+            fallbackCandidatesCount = snap.candidates.size,
+            pageIndex = snap.pageIndex,
+            highlightedIndex = snap.highlightedIndex
+        )
+        val itemCount = if (windowItems.isNotEmpty()) windowItems.size else snap.candidates.size
+        if (target in 0 until itemCount &&
+            (gridState.firstVisibleItemIndex != target || gridState.firstVisibleItemScrollOffset > 0)
+        ) {
+            gridState.scrollToItem(target)
         }
     }
 

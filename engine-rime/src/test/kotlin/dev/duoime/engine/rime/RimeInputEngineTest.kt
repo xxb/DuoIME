@@ -54,6 +54,9 @@ class RimeInputEngineTest {
             ),
             "nihc" to listOf(listOf("你好")),
             "626262" to listOf(listOf("妈妈妈", "妈", "马")),
+            "6264'26" to listOf(listOf("妈你安", "妈")),
+            "64'26" to listOf(listOf("你安", "泥岸")),
+            "6426" to listOf(listOf("年", "念")),
             "6262" to listOf(listOf("妈妈", "哪哪", "妈", "马")),
             "ma'62" to listOf(listOf("妈妈", "妈", "马", "马鞍")),
             "ma'ma" to listOf(listOf("妈妈", "骂骂")),
@@ -183,6 +186,7 @@ class RimeInputEngineTest {
             val preeditDisplay = if (confirmedPrefix.isNotEmpty()) {
                 val tail = when (raw) {
                     "626262" -> "6262"
+                    "6264'26" -> "64'26"
                     "ma'62", "6262" -> "62"
                     else -> raw.substringAfter('\'', raw)
                 }
@@ -217,11 +221,15 @@ class RimeInputEngineTest {
             val text = if (isTrad) s2tMap[base] ?: base else base
             // Single-char "妈"/"马" on multi-syllable input demonstrates partial commit vs in-composition confirm
             val isPartialCandidate = (base == "妈" || base == "马") &&
-                (raw == "ma'62" || raw == "6262" || raw == "626262")
+                (raw == "ma'62" || raw == "6262" || raw == "626262" || raw == "6264'26")
             if (confirmedPrefix.isEmpty() && isPartialCandidate) {
                 if (partialCommitMode) {
                     pendingCommit = text
-                    val nextTail = if (raw == "626262") "6262" else "62"
+                    val nextTail = when (raw) {
+                        "626262" -> "6262"
+                        "6264'26" -> "64'26"
+                        else -> "62"
+                    }
                     input.clear()
                     input.append(nextTail)
                     pageIndex = 0
@@ -597,6 +605,53 @@ class RimeInputEngineTest {
         assertEquals("妈妈", fullOutcome.commitText)
         assertTrue(fullOutcome.needsReplay)
         assertFalse(coordinator.isActive)
+
+        // 5) Explicit tail delimiter preservation: "6264'26" -> select "妈" must replay "64'26" (NOT "6426" / "nian")!
+        typeChars(engine, "6264'26")
+        assertEquals(KeyProcessResult.Consumed, engine.selectCandidate(1)) // "妈"
+        val afterDelimitedPartial = engine.state.value
+        assertEquals("妈64'26", afterDelimitedPartial.preedit)
+        assertEquals(listOf("你安", "泥岸"), afterDelimitedPartial.candidates.map { it.text })
+        assertFalse(
+            "Explicit delimiter must keep 64'26 split (not merged into nian)",
+            "nian" in afterDelimitedPartial.syllables
+        )
+        assertTrue("Expected 'ni' for leading 64 segment", "ni" in afterDelimitedPartial.syllables)
+        assertEquals(KeyProcessResult.CommitText("妈你安"), engine.selectCandidate(0))
+        assertFalse(engine.state.value.isComposing)
+
+        // 6) Coordinator distinguishes explicit user '\'' (even when Rime renders '\'' as space) from Rime auto-space
+        fun snapWithPreedit(preedit: String, rawInput: String) = RimeNativeSnapshot(
+            schemaId = RimeEngineMetadata.SCHEMA_T9_PINYIN,
+            schemaName = "T9",
+            isComposing = true,
+            isAsciiMode = false,
+            isTraditional = false,
+            preedit = preedit,
+            commitTextPreview = preedit,
+            pageIndex = 0,
+            isLastPage = true,
+            highlightedIndex = 0,
+            candidateTexts = listOf("你安"),
+            candidateComments = listOf(null),
+            rawInput = rawInput,
+            caretPos = rawInput.length
+        )
+
+        val spaceRenderedExplicit = T9SyllableCoordinator()
+        for (ch in "6264'26") {
+            if (ch == '\'') spaceRenderedExplicit.appendDelimiter() else spaceRenderedExplicit.appendDigit(ch)
+        }
+        val explicitOutcome = spaceRenderedExplicit.syncAfterSelection(null, snapWithPreedit("妈64 26", "6264'26"))
+        assertTrue(explicitOutcome.needsReplay)
+        assertEquals("64'26", spaceRenderedExplicit.buildReplaySequence())
+
+        val autoSegmented = T9SyllableCoordinator()
+        for (ch in "626426") autoSegmented.appendDigit(ch)
+        val autoOutcome = autoSegmented.syncAfterSelection(null, snapWithPreedit("妈64 26", "626426"))
+        assertTrue(autoOutcome.needsReplay)
+        assertEquals("6426", autoSegmented.buildReplaySequence())
+        assertTrue("Un-delimited 6426 tail must keep 'nian' available", "nian" in autoSegmented.currentOptions())
 
         engine.close()
     }

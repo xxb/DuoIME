@@ -179,8 +179,9 @@ internal class T9SyllableCoordinator {
         if (hasNonAsciiConfirmedPrefix(postSnapshot.preedit)) {
             return syncAfterInCompositionConfirm(postSnapshot.preedit)
         }
+        val priorDigits = rawDigits.toString()
         val trailingAscii = extractTrailingUncommittedInput(postSnapshot.preedit, postSnapshot.rawInput)
-        replaceDigitsFromTrailing(trailingAscii)
+        replaceDigitsFromTrailing(trailingAscii, priorDigits)
         return T9SelectionOutcome(commitText = null, needsReplay = false)
     }
 
@@ -190,12 +191,13 @@ internal class T9SyllableCoordinator {
             clear()
             return T9SelectionOutcome(commitText = combinedCommit, needsReplay = false)
         }
+        val priorDigits = rawDigits.toString()
         confirmedSegments.clear()
         val trailingAscii = extractTrailingUncommittedInput(postSnapshot.preedit, postSnapshot.rawInput)
         if (trailingAscii.isEmpty()) {
             clear()
         } else {
-            replaceDigitsFromTrailing(trailingAscii)
+            replaceDigitsFromTrailing(trailingAscii, priorDigits)
         }
         return T9SelectionOutcome(commitText = combinedCommit, needsReplay = false)
     }
@@ -217,7 +219,7 @@ internal class T9SyllableCoordinator {
             val combined = consumeConfirmedPrefix()
             return T9SelectionOutcome(commitText = combined, needsReplay = true)
         }
-        replaceDigitsFromTrailing(trailingAscii)
+        replaceDigitsFromTrailing(trailingAscii, priorDigits)
         if (rawDigits.isEmpty()) {
             val combined = consumeConfirmedPrefix()
             return T9SelectionOutcome(commitText = combined, needsReplay = true)
@@ -225,8 +227,8 @@ internal class T9SyllableCoordinator {
         return T9SelectionOutcome(commitText = null, needsReplay = true)
     }
 
-    private fun replaceDigitsFromTrailing(trailingAscii: String) {
-        val (nextDigits, nextLocked) = parseTrailingSegments(trailingAscii)
+    private fun replaceDigitsFromTrailing(trailingAscii: String, priorRawDigits: String) {
+        val (nextDigits, nextLocked) = parseTrailingSegments(trailingAscii, priorRawDigits)
         rawDigits.clear()
         rawDigits.append(nextDigits)
         locked.clear()
@@ -241,7 +243,7 @@ internal class T9SyllableCoordinator {
             splitIdx--
         }
         val confirmedPart = trimmed.substring(0, splitIdx).trim()
-        val trailingAscii = trimmed.substring(splitIdx).trim().replace(' ', '\'').lowercase()
+        val trailingAscii = trimmed.substring(splitIdx).trim().lowercase()
         return confirmedPart to trailingAscii
     }
 
@@ -252,21 +254,93 @@ internal class T9SyllableCoordinator {
     private fun isTrailingUncommittedChar(ch: Char): Boolean =
         ch in 'a'..'z' || ch in 'A'..'Z' || ch in '2'..'9' || ch == '\'' || ch == ' '
 
-    private fun parseTrailingSegments(trailingAscii: String): Pair<String, List<String>> {
+    private fun parseTrailingSegments(trailingAscii: String, priorRawDigits: String): Pair<String, List<String>> {
         val nextDigits = StringBuilder()
         val nextLocked = ArrayList<String>()
         var acceptingLocks = true
-        for (segment in trailingAscii.split('\'')) {
-            if (segment.isEmpty()) continue
+        var pendingExplicitDelimiter = false
+        var idx = 0
+        while (idx < trailingAscii.length) {
+            val ch = trailingAscii[idx]
+            if (ch == '\'' || ch == ' ') {
+                if (ch == '\'') pendingExplicitDelimiter = true
+                idx++
+                continue
+            }
+            val start = idx
+            while (idx < trailingAscii.length && trailingAscii[idx] != '\'' && trailingAscii[idx] != ' ') {
+                idx++
+            }
+            val segment = trailingAscii.substring(start, idx)
             if (acceptingLocks && isValidLockedSyllable(segment)) {
                 nextLocked.add(segment)
                 nextDigits.append(T9PinyinSyllableTable.toT9Digits(segment))
             } else {
                 acceptingLocks = false
+                if (pendingExplicitDelimiter && nextDigits.isNotEmpty() && nextDigits.last() != '\'') {
+                    nextDigits.append('\'')
+                }
                 appendDigitsFromSegment(segment, nextDigits)
             }
+            pendingExplicitDelimiter = false
         }
-        return nextDigits.toString() to nextLocked
+        val mergedDigits = mergeExplicitDelimitersFromPrior(nextDigits.toString(), priorRawDigits)
+        return mergedDigits to nextLocked
+    }
+
+    private fun mergeExplicitDelimitersFromPrior(parsedDigits: String, priorRawDigits: String): String {
+        if (parsedDigits.isEmpty() || priorRawDigits.isEmpty()) return parsedDigits
+        val plainTarget = parsedDigits.filter { it != '\'' }
+        if (plainTarget.isEmpty()) return parsedDigits
+        val suffixWithDelimiters = extractMatchingDigitSuffix(priorRawDigits, plainTarget) ?: return parsedDigits
+        if ('\'' !in suffixWithDelimiters) return parsedDigits
+        return unionInterDigitDelimiters(plainTarget, parsedDigits, suffixWithDelimiters)
+    }
+
+    private fun extractMatchingDigitSuffix(priorRawDigits: String, plainTarget: String): String? {
+        var targetIdx = plainTarget.lastIndex
+        var priorIdx = priorRawDigits.lastIndex
+        val reversed = StringBuilder()
+        while (priorIdx >= 0 && targetIdx >= 0) {
+            val ch = priorRawDigits[priorIdx]
+            when {
+                ch == '\'' -> {
+                    if (reversed.isNotEmpty()) reversed.append('\'')
+                    priorIdx--
+                }
+                ch == plainTarget[targetIdx] -> {
+                    reversed.append(ch)
+                    priorIdx--
+                    targetIdx--
+                }
+                else -> return null
+            }
+        }
+        return if (targetIdx < 0) reversed.reverse().toString() else null
+    }
+
+    private fun unionInterDigitDelimiters(plainTarget: String, first: String, second: String): String {
+        val result = StringBuilder(plainTarget.length + 4)
+        var firstIdx = 0
+        var secondIdx = 0
+        for (digit in plainTarget) {
+            var sawDelimiter = false
+            while (firstIdx < first.length && first[firstIdx] == '\'') {
+                sawDelimiter = true
+                firstIdx++
+            }
+            while (secondIdx < second.length && second[secondIdx] == '\'') {
+                sawDelimiter = true
+                secondIdx++
+            }
+            if (sawDelimiter && result.isNotEmpty()) {
+                result.append('\'')
+            }
+            result.append(digit)
+            firstIdx++
+            secondIdx++
+        }
+        return result.toString()
     }
 
     private fun isValidLockedSyllable(segment: String): Boolean =
@@ -339,7 +413,7 @@ internal class T9SyllableCoordinator {
             while (idx > 0 && isTrailingUncommittedChar(trimmedPreedit[idx - 1])) {
                 idx--
             }
-            val tail = trimmedPreedit.substring(idx).trim().replace(' ', '\'').lowercase()
+            val tail = trimmedPreedit.substring(idx).trim().lowercase()
             if (tail.isNotEmpty()) return tail
         }
         return rawInput.trim().lowercase()
