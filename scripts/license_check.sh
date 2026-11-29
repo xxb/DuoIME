@@ -12,6 +12,7 @@ import os
 import re
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 
@@ -117,6 +118,14 @@ for rel in paths:
         text = full.read_text(encoding="utf-8", errors="replace")
         if "android.permission.INTERNET" in text:
             fail(rel, "banned_internet_permission")
+        for storage_perm in (
+            "android.permission.READ_EXTERNAL_STORAGE",
+            "android.permission.WRITE_EXTERNAL_STORAGE",
+            "android.permission.READ_MEDIA_IMAGES",
+            "android.permission.MANAGE_EXTERNAL_STORAGE",
+        ):
+            if storage_perm in text:
+                fail(rel, "banned_storage_permission", storage_perm)
         if "TelemetryInitializer" in text:
             fail(rel, "banned_ort_telemetry_initializer")
         if re.search(r"""android:directBootAware\s*=\s*["']true["']""", text):
@@ -124,6 +133,35 @@ for rel in paths:
         if rel == "app/src/main/AndroidManifest.xml":
             if not re.search(r"""android:allowBackup\s*=\s*["']false["']""", text):
                 fail(rel, "missing_allow_backup_false")
+            try:
+                ns = "{http://schemas.android.com/apk/res/android}"
+                root = ET.fromstring(text)
+                app_el = root.find("application")
+                providers = app_el.findall("provider") if app_el is not None else []
+                activities = app_el.findall("activity") if app_el is not None else []
+                if not providers:
+                    fail(rel, "missing_app_fileprovider")
+                for prov in providers:
+                    if prov.attrib.get(f"{ns}exported") != "false":
+                        fail(
+                            rel,
+                            "app_manifest_provider_must_not_be_exported",
+                            prov.attrib.get(f"{ns}name", "<provider>"),
+                        )
+                pickers = [
+                    act for act in activities if "SketchPhotoPickerActivity" in act.attrib.get(f"{ns}name", "")
+                ]
+                if not pickers:
+                    fail(rel, "missing_sketch_photo_picker_activity")
+                for picker in pickers:
+                    if picker.attrib.get(f"{ns}exported") != "false":
+                        fail(
+                            rel,
+                            "sketch_photo_picker_activity_must_not_be_exported",
+                            picker.attrib.get(f"{ns}name", ""),
+                        )
+            except ET.ParseError as exc:
+                fail(rel, "invalid_android_manifest_xml", str(exc))
         if (
             rel.startswith("duoime-embed/")
             or rel.startswith("engine-rime/")
@@ -135,6 +173,18 @@ for rel in paths:
                 fail(rel, "library_aar_must_declare_zero_permissions")
             if "<provider" in text:
                 fail(rel, "library_aar_must_not_declare_provider")
+
+    if rel == "app/src/main/res/xml/duoime_file_paths.xml":
+        try:
+            paths_root = ET.fromstring(full.read_text(encoding="utf-8", errors="replace"))
+            children = list(paths_root)
+            if not children:
+                fail(rel, "empty_file_provider_paths")
+            for child in children:
+                if child.tag != "cache-path":
+                    fail(rel, "file_provider_must_only_expose_cache_path", child.tag)
+        except ET.ParseError as exc:
+            fail(rel, "invalid_file_provider_paths_xml", str(exc))
 
 if violations:
     print("License & dependency policy check FAILED:", file=sys.stderr)

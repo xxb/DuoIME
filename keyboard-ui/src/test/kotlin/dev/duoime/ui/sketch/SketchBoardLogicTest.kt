@@ -531,4 +531,63 @@ class SketchBoardLogicTest {
         assertFalse(board.undoLastHandwritingStroke())
         assertEquals(listOf(whiteboardStrokeId), board.strokes.map { it.id })
     }
+
+    @Test
+    fun exportSnapshotFiltersOutHandwritingStrokesAndAllowSendFallbackExposesSendAction() {
+        val board = SketchBoardState()
+        assertTrue(board.exportSnapshot().isEmpty)
+
+        board.mode = SketchMode.HANDWRITING
+        board.beginStroke(SketchPoint(0.2f, 0.3f))
+        board.moveStroke(SketchPoint(0.6f, 0.7f))
+        board.finishStroke()
+        assertTrue(
+            "Transient handwriting strokes alone must produce an empty whiteboard export snapshot",
+            board.exportSnapshot().isEmpty
+        )
+
+        board.mode = SketchMode.WHITEBOARD
+        board.beginStroke(SketchPoint(0.1f, 0.2f))
+        board.moveStroke(SketchPoint(0.9f, 0.8f))
+        board.finishStroke()
+        val snapshot = board.exportSnapshot()
+        assertFalse(snapshot.isEmpty)
+        assertEquals(1, snapshot.strokes.size)
+        assertEquals(SketchMode.WHITEBOARD, snapshot.strokes.single().originMode)
+
+        val widthPx = SketchBitmapExporter.computeExportStrokeWidthPx(
+            contentRect = dev.duoime.core.sketch.SketchRect(0f, 0f, 1000f, 600f),
+            strokeWidthFraction = SketchStroke.DEFAULT_STROKE_WIDTH_FRACTION
+        )
+        assertEquals(6.6f, widthPx, 0.05f)
+
+        // Decision 4A: allowSendFallback exposes Send button even when canCommitImage == false
+        val fallbackOnlyCallbacks = DuoSketchCallbacks(
+            onRequestExport = {},
+            canCommitImage = false,
+            allowSendFallback = true
+        )
+        val fallbackActions = DuoSketchPanelMeta.visibleActions(SketchMode.WHITEBOARD, fallbackOnlyCallbacks)
+        assertTrue(KeyAction.RequestSketchExport(SketchExportTarget.COMMIT_CONTENT) in fallbackActions)
+        assertTrue(KeyAction.RequestSketchExport(SketchExportTarget.CLIPBOARD_PNG) in fallbackActions)
+        assertTrue(KeyAction.RequestSketchExport(SketchExportTarget.SAVE_GALLERY) in fallbackActions)
+
+        val noSendCallbacks = DuoSketchCallbacks(
+            onRequestExport = {},
+            canCommitImage = false,
+            allowSendFallback = false
+        )
+        val noSendActions = DuoSketchPanelMeta.visibleActions(SketchMode.WHITEBOARD, noSendCallbacks)
+        assertFalse(KeyAction.RequestSketchExport(SketchExportTarget.COMMIT_CONTENT) in noSendActions)
+        assertTrue(KeyAction.RequestSketchExport(SketchExportTarget.CLIPBOARD_PNG) in noSendActions)
+        assertTrue(KeyAction.RequestSketchExport(SketchExportTarget.SAVE_GALLERY) in noSendActions)
+
+        // All new M3-3 status codes update statusNonce cleanly
+        for (code in SketchStatusCode.entries) {
+            val prev = board.statusNonce
+            board.showStatus(code)
+            assertEquals(code, board.statusCode)
+            assertTrue(board.statusNonce > prev)
+        }
+    }
 }

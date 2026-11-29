@@ -2,12 +2,17 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.embed
 
+import android.content.ClipDescription
+import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import androidx.compose.runtime.Immutable
+import androidx.core.view.inputmethod.InputConnectionCompat
+import androidx.core.view.inputmethod.InputContentInfoCompat
 import dev.duoime.core.engine.InputSink
 import dev.duoime.core.layout.KeyCodes
 import dev.duoime.core.model.SinkCapabilities
@@ -37,6 +42,8 @@ interface EmbedConnectionBridge {
 
     fun performPrivateCommand(action: String, payload: String): Boolean
 
+    fun commitContent(uri: String, mime: String, label: String?): Boolean = false
+
     fun readSelectionSnapshot(): EmbedSelectionSnapshot? = null
 }
 
@@ -44,7 +51,10 @@ interface EmbedConnectionBridge {
  * Android [InputConnection] implementation of [EmbedConnectionBridge] dispatching paired
  * `ACTION_DOWN` and `ACTION_UP` key events without short-circuiting.
  */
-class AndroidEmbedConnectionBridge(private val ic: InputConnection) : EmbedConnectionBridge {
+class AndroidEmbedConnectionBridge @JvmOverloads constructor(
+    private val ic: InputConnection,
+    private val editorInfo: EditorInfo? = null
+) : EmbedConnectionBridge {
     override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean =
         ic.commitText(text, newCursorPosition)
 
@@ -70,6 +80,20 @@ class AndroidEmbedConnectionBridge(private val ic: InputConnection) : EmbedConne
         return ic.performPrivateCommand(action, bundle)
     }
 
+    override fun commitContent(uri: String, mime: String, label: String?): Boolean {
+        val info = editorInfo ?: return false
+        val parsedUri = runCatching { Uri.parse(uri) }.getOrNull() ?: return false
+        val description = ClipDescription(label ?: DEFAULT_CONTENT_LABEL, arrayOf(mime))
+        val contentInfo = InputContentInfoCompat(parsedUri, description, null)
+        return InputConnectionCompat.commitContent(
+            ic,
+            info,
+            contentInfo,
+            InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION,
+            null
+        )
+    }
+
     override fun readSelectionSnapshot(): EmbedSelectionSnapshot? {
         val extracted = ic.getExtractedText(ExtractedTextRequest(), 0) ?: return null
         val selStart = extracted.selectionStart
@@ -84,6 +108,7 @@ class AndroidEmbedConnectionBridge(private val ic: InputConnection) : EmbedConne
 
     companion object {
         const val PAYLOAD_KEY: String = "payload"
+        const val DEFAULT_CONTENT_LABEL: String = "DuoIME Sketch"
     }
 }
 
@@ -107,11 +132,13 @@ class EmbedInputConnectionSink(
         clockMs = clockMs
     )
 
+    @JvmOverloads
     constructor(
         inputConnection: InputConnection,
-        capabilities: SinkCapabilities = SinkCapabilities.STANDARD_IME
+        capabilities: SinkCapabilities = SinkCapabilities.STANDARD_IME,
+        editorInfo: EditorInfo? = null
     ) : this(
-        bridge = AndroidEmbedConnectionBridge(inputConnection),
+        bridge = AndroidEmbedConnectionBridge(inputConnection, editorInfo),
         capabilities = capabilities,
         clockMs = { System.nanoTime() / NANOS_PER_MS }
     )
@@ -292,6 +319,12 @@ class EmbedInputConnectionSink(
             selectionTracker.recordUnpredictableEdit()
         }
         ic.performEditorAction(action)
+    }
+
+    override fun commitImage(uri: String, mime: String, label: String?): Boolean {
+        if (uri.isBlank() || mime.isBlank()) return false
+        val ic = connectionProvider() ?: return false
+        return ic.commitContent(uri, mime, label)
     }
 
     override fun sendHostCommand(id: String, payload: String): Boolean {

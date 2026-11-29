@@ -154,11 +154,13 @@ for forbidden_perm in \
     "android.permission.ACCESS_NETWORK_STATE" \
     "android.permission.READ_EXTERNAL_STORAGE" \
     "android.permission.WRITE_EXTERNAL_STORAGE" \
+    "android.permission.READ_MEDIA_IMAGES" \
+    "android.permission.MANAGE_EXTERNAL_STORAGE" \
     "android.permission.READ_CONTACTS" \
     "android.permission.ACCESS_FINE_LOCATION" \
     "android.permission.ACCESS_COARSE_LOCATION"; do
     if printf '%s\n' "$PERMS_OUT" | grep -Fq "$forbidden_perm"; then
-        echo "ERROR: Forbidden permission found in M1 APK: $forbidden_perm" >&2
+        echo "ERROR: Forbidden permission found in APK: $forbidden_perm" >&2
         exit 1
     fi
 done
@@ -177,6 +179,62 @@ if printf '%s\n' "$MANIFEST_TREE" | grep -Fq "TelemetryInitializer"; then
     echo "ERROR: APK AndroidManifest contains banned ai.onnxruntime.TelemetryInitializer provider" >&2
     exit 1
 fi
+MANIFEST_TREE="$MANIFEST_TREE" python3 - <<'PY'
+import os
+import re
+import sys
+
+lines = os.environ["MANIFEST_TREE"].splitlines()
+elem_re = re.compile(r"^(\s*)E:\s+([A-Za-z0-9_.-]+)\b")
+attr_re = re.compile(r"^(\s*)A:\s+([^\s=(]+)(?:\([^)]*\))?=(.*)$")
+
+providers = []
+picker_activities = []
+i = 0
+while i < len(lines):
+    m = elem_re.match(lines[i])
+    if not m:
+        i += 1
+        continue
+    indent = len(m.group(1))
+    tag = m.group(2)
+    if tag not in ("provider", "activity"):
+        i += 1
+        continue
+    attrs = {}
+    j = i + 1
+    while j < len(lines):
+        if lines[j].strip() == "":
+            j += 1
+            continue
+        cur_indent = len(lines[j]) - len(lines[j].lstrip(" "))
+        if cur_indent <= indent:
+            break
+        am = attr_re.match(lines[j])
+        if am and cur_indent == indent + 2:
+            attr_key = am.group(2).rsplit(":", 1)[-1]
+            attrs[attr_key] = am.group(3).strip()
+        j += 1
+    name = attrs.get("name", "")
+    exported = attrs.get("exported", "")
+    is_exported_false = bool(re.search(r"^(false|\(type 0x12\)0x0)$", exported))
+    if tag == "provider":
+        providers.append((name, exported, is_exported_false))
+    elif tag == "activity" and "SketchPhotoPickerActivity" in name:
+        picker_activities.append((name, exported, is_exported_false))
+    i = j
+
+if not any("FileProvider" in name for name, _, _ in providers):
+    sys.exit("ERROR: Expected FileProvider <provider> in APK AndroidManifest")
+for name, exported, ok in providers:
+    if not ok:
+        sys.exit(f"ERROR: APK <provider> {name} must enforce android:exported=\"false\" (got '{exported}')")
+if not picker_activities:
+    sys.exit("ERROR: Expected SketchPhotoPickerActivity in APK AndroidManifest")
+for name, exported, ok in picker_activities:
+    if not ok:
+        sys.exit(f"ERROR: APK SketchPhotoPickerActivity {name} must enforce android:exported=\"false\" (got '{exported}')")
+PY
 
 RIME_AAR_PATH="engine-rime/build/outputs/aar/engine-rime-release.aar"
 if [[ "$REQUIRE_RIME_NATIVE" == "1" && -f "engine-rime/build.gradle.kts" && ! -f "$RIME_AAR_PATH" ]]; then

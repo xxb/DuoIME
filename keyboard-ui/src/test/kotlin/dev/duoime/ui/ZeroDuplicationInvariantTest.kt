@@ -31,6 +31,7 @@ import dev.duoime.ui.panel.DuoCandidatePanelMeta
 import dev.duoime.ui.panel.DuoClipboardPanelMeta
 import dev.duoime.ui.panel.DuoQuickDrawerMeta
 import dev.duoime.ui.panel.DuoSymbolPanelMeta
+import dev.duoime.ui.sketch.DuoSketchCallbacks
 import dev.duoime.ui.sketch.DuoSketchPanelMeta
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -458,7 +459,16 @@ class ZeroDuplicationInvariantTest {
             return DuoClipboardPanelMeta.bottomBarActions()
         }
         if (derived.panel == KeyboardPanel.SKETCH) {
-            return DuoSketchPanelMeta.visibleActions(derived.sketchMode)
+            return DuoSketchPanelMeta.visibleActions(
+                mode = derived.sketchMode,
+                callbacks = DuoSketchCallbacks(
+                    onRequestExport = {},
+                    onPasteBackground = {},
+                    onPickBackground = {},
+                    canCommitImage = true,
+                    allowSendFallback = true
+                )
+            )
         }
         val primaryActions = layout.rows.flatMap { it.keys }.filter { !it.isSlot }.map { it.action }
         val secondaryActions = layout.rows.flatMap { it.keys }

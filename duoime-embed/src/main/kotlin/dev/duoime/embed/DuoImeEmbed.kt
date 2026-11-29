@@ -183,8 +183,35 @@ private fun DuoImeKeyboardContent(
     }
 
     val hasOpenSettings = hostChrome.onOpenSettings != null
-    val sketchCallbacks = remember(hasOpenSettings) {
+    val hasRequestExport = hostChrome.onRequestSketchExport != null
+    val hasPasteBg = hostChrome.onPasteSketchBackground != null
+    val hasPickBg = hostChrome.onPickSketchBackground != null
+    val sketchCallbacks = remember(
+        hasOpenSettings,
+        hasRequestExport,
+        hasPasteBg,
+        hasPickBg,
+        hostChrome.canCommitSketchImage,
+        hostChrome.allowSketchSendFallback
+    ) {
         DuoSketchCallbacks(
+            onRequestExport = if (hasRequestExport) {
+                { target -> currentHostChrome.value.onRequestSketchExport?.invoke(target) }
+            } else {
+                null
+            },
+            onPasteBackground = if (hasPasteBg) {
+                { currentHostChrome.value.onPasteSketchBackground?.invoke() }
+            } else {
+                null
+            },
+            onPickBackground = if (hasPickBg) {
+                { currentHostChrome.value.onPickSketchBackground?.invoke() }
+            } else {
+                null
+            },
+            canCommitImage = hostChrome.canCommitSketchImage,
+            allowSendFallback = hostChrome.allowSketchSendFallback,
             onOpenHandwritingSettings = if (hasOpenSettings) {
                 { currentHostChrome.value.onOpenSettings?.invoke() }
             } else {

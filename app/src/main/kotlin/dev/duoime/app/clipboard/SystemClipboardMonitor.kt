@@ -193,12 +193,44 @@ internal fun readPrimaryClipCandidate(clipboardManager: ClipboardManager?): Clip
     }
 }
 
+/**
+ * Returns `true` when a `ClipDescription` declares at least one image MIME type and zero
+ * text MIME types so copied whiteboard PNGs (`ClipData.newUri` with `image/png`) never enter
+ * text [ClipboardHistoryStore] or disturb text clip deduplication.
+ */
+internal fun isImageOnlyClipDescription(mimeTypes: List<String>): Boolean {
+    var hasImage = false
+    for (raw in mimeTypes) {
+        val base = raw.substringBefore(';').trim().lowercase()
+        if (base.isEmpty()) continue
+        if (base.startsWith("text/")) return false
+        if (base.startsWith("image/")) hasImage = true
+    }
+    return hasImage
+}
+
+internal fun extractCandidateFromClipParts(
+    mimeTypes: List<String>,
+    itemText: CharSequence?,
+    isSensitive: Boolean,
+    timestampMillis: Long
+): ClipCandidate? {
+    if (isImageOnlyClipDescription(mimeTypes)) return null
+    val text = itemText?.toString()
+    return ClipCandidate(
+        text = text,
+        isSensitive = isSensitive,
+        timestampMillis = timestampMillis
+    )
+}
+
 internal fun extractCandidateFromClipData(clip: ClipData?): ClipCandidate? {
     if (clip == null || clip.itemCount <= 0) return null
     val description = clip.description ?: return null
-    val text = clip.getItemAt(0)?.text?.toString()
-    return ClipCandidate(
-        text = text,
+    val mimeTypes = List(description.mimeTypeCount) { idx -> description.getMimeType(idx).orEmpty() }
+    return extractCandidateFromClipParts(
+        mimeTypes = mimeTypes,
+        itemText = clip.getItemAt(0)?.text,
         isSensitive = isClipDescriptionSensitive(description),
         timestampMillis = description.timestamp
     )

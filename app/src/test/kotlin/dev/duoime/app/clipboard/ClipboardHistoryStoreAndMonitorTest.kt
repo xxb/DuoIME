@@ -715,4 +715,73 @@ class ClipboardHistoryStoreAndMonitorTest {
         assertEquals("newest-pinned", resolveDirectPasteText(liveCandidate = null, historyEntries = pinnedNewest))
         assertNull(resolveDirectPasteText(liveCandidate = null, historyEntries = emptyList()))
     }
+
+    @Test
+    fun monitorIgnoresImageOnlyClipsSoCopiedWhiteboardUrisNeverEnterTextHistory() {
+        assertTrue(isImageOnlyClipDescription(listOf("image/png")))
+        assertTrue(isImageOnlyClipDescription(listOf("IMAGE/JPEG; charset=binary")))
+        assertTrue(isImageOnlyClipDescription(listOf("image/png", "image/webp")))
+        assertFalse(isImageOnlyClipDescription(emptyList()))
+        assertFalse(isImageOnlyClipDescription(listOf("text/plain")))
+        assertFalse(isImageOnlyClipDescription(listOf("image/png", "text/plain")))
+
+        // Image-only ClipData (e.g. ClipData.newUri with image/png, even if raw content:// text were attached) -> null
+        assertNull(
+            extractCandidateFromClipParts(
+                mimeTypes = listOf("image/png"),
+                itemText = "content://dev.duoime.app.fileprovider/sketch_exports/sketch_1.png",
+                isSensitive = false,
+                timestampMillis = 1_000L
+            )
+        )
+        assertNull(
+            extractCandidateFromClipParts(
+                mimeTypes = listOf("image/png"),
+                itemText = null,
+                isSensitive = false,
+                timestampMillis = 1_000L
+            )
+        )
+        val textClip = extractCandidateFromClipParts(
+            mimeTypes = listOf("text/plain"),
+            itemText = "hello",
+            isSensitive = false,
+            timestampMillis = 1_500L
+        )
+        assertEquals("hello", textClip?.text)
+
+        val file = newTempHistoryFile()
+        val store = ClipboardHistoryStore(storageFile = file)
+        store.awaitPendingIo()
+        val sigStore = InMemoryClipSignatureStore()
+        val openPolicy = ClipboardRecordingPolicy(recordingEnabled = true, isIncognito = false, isPasswordField = false)
+        var currentClip: ClipCandidate? = ClipCandidate("prior-text", isSensitive = false, timestampMillis = 100L)
+        val monitor = SystemClipboardMonitor(
+            clipReader = { currentClip },
+            listenerRegistrar = FakeListenerRegistrar(),
+            store = store,
+            signatureStore = sigStore,
+            policyProvider = { openPolicy }
+        )
+
+        assertTrue(monitor.syncCurrentPrimaryClip())
+        val priorSig = sigStore.read()
+        assertEquals(listOf("prior-text"), store.entries.value.map { it.text })
+
+        // Simulated image-only ClipData.newUri (extractCandidateFromClipParts returns null, or null text)
+        currentClip = extractCandidateFromClipParts(
+            mimeTypes = listOf("image/png"),
+            itemText = null,
+            isSensitive = false,
+            timestampMillis = 200L
+        )
+        assertFalse(monitor.syncCurrentPrimaryClip())
+        currentClip = ClipCandidate(text = null, isSensitive = false, timestampMillis = 250L)
+        assertFalse(monitor.syncCurrentPrimaryClip())
+        assertEquals(listOf("prior-text"), store.entries.value.map { it.text })
+        assertEquals("Image-only clips must not disturb text clip signature", priorSig, sigStore.read())
+
+        store.awaitPendingIo()
+        store.shutdown()
+    }
 }

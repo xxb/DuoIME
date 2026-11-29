@@ -121,4 +121,15 @@
     <string name="duo_sketch_status_snapped_trapezoid">已规整为梯形</string>
     <string name="duo_sketch_status_erased_strokes">已擦除 %1$d 笔</string>
     <string name="duo_sketch_status_board_cleared">已清空画布</string>
+    <string name="duo_sketch_status_export_empty">画板为空，暂无可导出内容</string>
+    <string name="duo_sketch_status_export_sent">图片已发送</string>
+    <string name="duo_sketch_status_export_copied">图片已复制到剪贴板</string>
+    <string name="duo_sketch_status_export_copied_fallback">目标应用不支持直接插图，已复制到剪贴板</string>
+    <string name="duo_sketch_status_export_saved_gallery">已保存到相册 (Pictures/DuoIME)</string>
+    <string name="duo_sketch_status_export_shared">已打开系统分享</string>
+    <string name="duo_sketch_status_export_failed">图片导出失败</string>
+    <string name="duo_sketch_status_bg_pasted">已贴入剪贴板底图</string>
+    <string name="duo_sketch_status_bg_imported">已导入底图照片</string>
+    <string name="duo_sketch_status_bg_no_clipboard_image">剪贴板中未找到图片</string>
+    <string name="duo_sketch_status_bg_load_failed">无法加载图片</string>
 </resources>

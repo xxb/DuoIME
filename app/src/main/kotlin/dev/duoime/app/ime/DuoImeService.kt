@@ -89,6 +89,7 @@ import dev.duoime.core.policy.DisplayPlacementInput
 import dev.duoime.core.policy.DisplayPlacementPolicy
 import dev.duoime.core.policy.PlacementDecision
 import dev.duoime.core.policy.PlacementReason
+import dev.duoime.core.sketch.SketchMimeMatcher
 import dev.duoime.core.sketch.SketchMode
 import dev.duoime.embed.ChromePolicy
 import dev.duoime.embed.DuoImeKeyboard
@@ -137,6 +138,7 @@ class DuoImeService : InputMethodService() {
         PlacementDecision.Inline(reason = PlacementReason.NO_ELIGIBLE_OPPOSITE_DISPLAY)
     )
     private val hasEligiblePeerDisplayFlow = MutableStateFlow(false)
+    private val canCommitSketchImageFlow = MutableStateFlow(false)
 
     private lateinit var preferences: DuoImePreferences
     private lateinit var engineSessionFactory: DuoImeEngineSessionFactory
@@ -145,6 +147,7 @@ class DuoImeService : InputMethodService() {
     private lateinit var feedbackController: KeyFeedbackController
     private lateinit var clipboardStore: ClipboardHistoryStore
     private lateinit var clipboardMonitor: SystemClipboardMonitor
+    private lateinit var sketchHelper: SketchImeSessionHelper
 
     private var displayManager: DisplayManager? = null
     private var pinObserverHandle: AutoCloseable? = null
@@ -162,7 +165,11 @@ class DuoImeService : InputMethodService() {
     private var lastDisplayActiveStates: Map<Int, Boolean> = emptyMap()
 
     private val inputSink = InputConnectionSink(
-        connectionProvider = { currentInputConnection?.let(::AndroidInputConnectionBridge) }
+        connectionProvider = {
+            currentInputConnection?.let { ic ->
+                AndroidInputConnectionBridge(ic, lastEditorInfo ?: currentInputEditorInfo)
+            }
+        }
     )
     private val inlineSinkProxy: InputSink = SinkIdentityProxy(inputSink)
     private val overlaySinkProxy: InputSink = SinkIdentityProxy(inputSink)
@@ -230,6 +237,16 @@ class DuoImeService : InputMethodService() {
         )
         RimeWorkspaceCoordinator.attachController(controller)
         HandwritingWorkspaceCoordinator.attachController(controller)
+        sketchHelper = SketchImeSessionHelper(
+            context = applicationContext,
+            scope = serviceScope,
+            controller = controller,
+            sinkProvider = { inputSink },
+            themePresetProvider = { settingsFlow.value.themePreset },
+            editorContextProvider = { currentEditorContext },
+            currentEditorPackageProvider = { (lastEditorInfo ?: currentInputEditorInfo)?.packageName },
+            isInputViewActiveProvider = { isClipboardViewActive }
+        ).also { it.start() }
         startStateCollectors()
 
         displayManager = (getSystemService(DISPLAY_SERVICE) as? DisplayManager)?.also { dm ->
@@ -306,6 +323,7 @@ class DuoImeService : InputMethodService() {
         val decision by decisionFlow.collectAsState()
         val keyboardState by controller.uiState.collectAsState()
         val hasEligiblePeerDisplay by hasEligiblePeerDisplayFlow.collectAsState()
+        val canCommitSketchImage by canCommitSketchImageFlow.collectAsState()
 
         if (decision is PlacementDecision.Overlay) {
             Box(
@@ -316,29 +334,16 @@ class DuoImeService : InputMethodService() {
             return
         }
 
-        val systemDensity = LocalDensity.current
-        val configuration = LocalConfiguration.current
         val displayMetrics = LocalContext.current.resources.displayMetrics
-        val (displayWidthPx, displayHeightPx) = resolveInlineDisplayBoundsPx(
+        val (heightDp, physicalDensity) = resolveInlineHeightAndDensity(
             dialog = window,
-            configuration = configuration,
-            systemDensity = systemDensity.density,
-            displayMetrics = displayMetrics
-        )
-        val physicalDensity = PhysicalDisplayMetrics.resolvePhysicalDensity(
-            display = window?.window?.decorView?.display,
+            configuration = LocalConfiguration.current,
+            systemDensity = LocalDensity.current,
             displayMetrics = displayMetrics,
-            currentWidthPx = displayWidthPx,
-            currentHeightPx = displayHeightPx
-        )
-        val heightPx = DuoImePreferences.computeInlineKeyboardHeightPx(
-            windowHeightPx = displayHeightPx,
             heightFraction = keyboardState.heightFraction,
-            density = physicalDensity,
-            expanded = keyboardState.derived.sketchExpanded,
+            sketchExpanded = keyboardState.derived.sketchExpanded,
             sketchActive = keyboardState.derived.panel == KeyboardPanel.SKETCH
         )
-        val heightDp = with(systemDensity) { heightPx.toDp() }
         InlineImeSurfaceBody(
             settings = settings,
             warnSystemImePin = decision.warnSystemImePin,
@@ -346,7 +351,7 @@ class DuoImeService : InputMethodService() {
             physicalDensity = physicalDensity,
             controller = controller,
             sink = inlineSinkProxy,
-            hostChrome = buildHostChrome(hasEligiblePeerDisplay),
+            hostChrome = buildHostChrome(hasEligiblePeerDisplay, canCommitSketchImage),
             onOpenSettings = ::openSettingsActivity
         )
     }
@@ -428,6 +433,7 @@ class DuoImeService : InputMethodService() {
         }
         composeOwner.onResume()
         sessionController.onStartInputView()
+        sketchHelper.onInputViewActive()
     }
 
     override fun onUpdateSelection(
@@ -503,6 +509,7 @@ class DuoImeService : InputMethodService() {
         prefsObserverHandle = null
         RimeWorkspaceCoordinator.detachController(controller)
         HandwritingWorkspaceCoordinator.detachController(controller)
+        if (::sketchHelper.isInitialized) sketchHelper.onDestroy()
         controller.close()
         serviceScope.coroutineContext[Job]?.invokeOnCompletion {
             engineExecutor.shutdown()
@@ -514,7 +521,9 @@ class DuoImeService : InputMethodService() {
     }
 
     private fun flushComposingOn(connection: InputConnection? = activeEditorConnection ?: currentInputConnection) {
-        inputSink.finishComposingOnEditorSwitch(connection?.let(::AndroidInputConnectionBridge))
+        inputSink.finishComposingOnEditorSwitch(
+            connection?.let { AndroidInputConnectionBridge(it, lastEditorInfo) }
+        )
     }
 
     private fun handleSwapScreenRequested() {
@@ -538,16 +547,17 @@ class DuoImeService : InputMethodService() {
         requestHideSelf(0)
     }
 
-    private fun buildHostChrome(hasEligiblePeerDisplay: Boolean): HostChrome = HostChrome(
-        onSwapScreen = if (hasEligiblePeerDisplay) {
-            { handleSwapScreenRequested() }
-        } else {
-            null
-        },
-        onSwitchIme = { showImePicker() },
-        onDismiss = { handleDismissRequested() },
-        canUseClipboard = true,
-        onOpenSettings = ::openSettingsActivity
+    private fun buildHostChrome(
+        hasEligiblePeerDisplay: Boolean,
+        canCommitSketchImage: Boolean = canCommitSketchImageFlow.value
+    ): HostChrome = buildDuoImeHostChrome(
+        hasEligiblePeerDisplay = hasEligiblePeerDisplay,
+        canCommitSketchImage = canCommitSketchImage,
+        onSwapScreen = ::handleSwapScreenRequested,
+        onSwitchIme = ::showImePicker,
+        onDismiss = ::handleDismissRequested,
+        onOpenSettings = ::openSettingsActivity,
+        sketchHelper = sketchHelper
     )
 
     private fun stopClipboardMonitoring() {
@@ -657,31 +667,14 @@ class DuoImeService : InputMethodService() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             overlayHost?.updateHostChrome(buildHostChrome(eligiblePeer))
         }
-        val hasOverlayPerm = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Settings.canDrawOverlays(this)
-        val detectedPin = SystemImePinDetector.readSystemImePin(contentResolver)
-        val effectivePin = SystemImePinDetector.resolveEffectivePin(detectedPin, settings.manualSystemImePin)
-        val pkgName = lastEditorInfo?.packageName
-        val isPassword = lastEditorInfo?.let {
-            EditorInfoMapper.fromEditorInfo(it, userIncognito = false).isPassword
-        } ?: false
-        return PlacementEvaluationSnapshot(
-            input = DisplayPlacementInput(
-                displays = candidates,
-                sourceDisplayId = sourceDisplayId,
-                hasOverlayPermission = hasOverlayPerm,
-                systemImePin = effectivePin,
-                isPasswordField = isPassword,
-                perAppInlineOverride = pkgName != null && pkgName in settings.perAppInlinePackages,
-                swapToSameScreen = settings.swapToSameScreen,
-                overlayHiddenByHost = sessionController.overlayHiddenByHost,
-                apiLevel = Build.VERSION.SDK_INT,
-                heightFraction = if (controller.uiState.value.derived.sketchExpanded) {
-                    DisplayPlacementPolicy.MAX_HEIGHT_FRACTION
-                } else {
-                    settings.heightFraction
-                }
-            ),
-            themePreset = settings.themePreset
+        return buildDuoImePlacementSnapshot(
+            context = this,
+            settings = settings,
+            candidates = candidates,
+            sourceDisplayId = sourceDisplayId,
+            lastEditorInfo = lastEditorInfo,
+            overlayHiddenByHost = sessionController.overlayHiddenByHost,
+            sketchExpanded = controller.uiState.value.derived.sketchExpanded
         )
     }
 
@@ -762,6 +755,12 @@ class DuoImeService : InputMethodService() {
         inputSink.updateCapabilities(capabilities)
         val context = EditorInfoMapper.fromEditorInfo(info, userIncognito = false)
         currentEditorContext = if (info == null) null else context
+        val canCommitImage = SketchMimeMatcher.acceptsImageMime(capabilities.imageMimeTypes) ||
+            SketchMimeMatcher.acceptsImageMime(context.extension?.acceptImageMimes.orEmpty())
+        canCommitSketchImageFlow.value = canCommitImage
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            overlayHost?.updateHostChrome(buildHostChrome(hasEligiblePeerDisplayFlow.value, canCommitImage))
+        }
         controller.updateEditorContext(context, restarting = restarting)
     }
 
@@ -776,6 +775,98 @@ class DuoImeService : InputMethodService() {
         }
         runCatching { startActivity(intent) }
     }
+}
+
+@Suppress("LongParameterList")
+private fun resolveInlineHeightAndDensity(
+    dialog: Dialog?,
+    configuration: Configuration,
+    systemDensity: Density,
+    displayMetrics: DisplayMetrics,
+    heightFraction: Float,
+    sketchExpanded: Boolean,
+    sketchActive: Boolean
+): Pair<androidx.compose.ui.unit.Dp, Float> {
+    val (displayWidthPx, displayHeightPx) = resolveInlineDisplayBoundsPx(
+        dialog = dialog,
+        configuration = configuration,
+        systemDensity = systemDensity.density,
+        displayMetrics = displayMetrics
+    )
+    val physicalDensity = PhysicalDisplayMetrics.resolvePhysicalDensity(
+        display = dialog?.window?.decorView?.display,
+        displayMetrics = displayMetrics,
+        currentWidthPx = displayWidthPx,
+        currentHeightPx = displayHeightPx
+    )
+    val heightPx = DuoImePreferences.computeInlineKeyboardHeightPx(
+        windowHeightPx = displayHeightPx,
+        heightFraction = heightFraction,
+        density = physicalDensity,
+        expanded = sketchExpanded,
+        sketchActive = sketchActive
+    )
+    return with(systemDensity) { heightPx.toDp() } to physicalDensity
+}
+
+@Suppress("LongParameterList")
+private fun buildDuoImeHostChrome(
+    hasEligiblePeerDisplay: Boolean,
+    canCommitSketchImage: Boolean,
+    onSwapScreen: () -> Unit,
+    onSwitchIme: () -> Unit,
+    onDismiss: () -> Unit,
+    onOpenSettings: () -> Unit,
+    sketchHelper: SketchImeSessionHelper
+): HostChrome = HostChrome(
+    onSwapScreen = if (hasEligiblePeerDisplay) onSwapScreen else null,
+    onSwitchIme = onSwitchIme,
+    onDismiss = onDismiss,
+    canUseClipboard = true,
+    onOpenSettings = onOpenSettings,
+    onRequestSketchExport = sketchHelper::onRequestExport,
+    onPasteSketchBackground = sketchHelper::onPasteBackground,
+    onPickSketchBackground = sketchHelper::onPickBackground,
+    canCommitSketchImage = canCommitSketchImage,
+    allowSketchSendFallback = true
+)
+
+@Suppress("LongParameterList")
+private fun buildDuoImePlacementSnapshot(
+    context: Context,
+    settings: DuoImeSettings,
+    candidates: List<dev.duoime.core.policy.DisplayCandidate>,
+    sourceDisplayId: Int,
+    lastEditorInfo: EditorInfo?,
+    overlayHiddenByHost: Boolean,
+    sketchExpanded: Boolean
+): PlacementEvaluationSnapshot {
+    val hasOverlayPerm = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Settings.canDrawOverlays(context)
+    val detectedPin = SystemImePinDetector.readSystemImePin(context.contentResolver)
+    val effectivePin = SystemImePinDetector.resolveEffectivePin(detectedPin, settings.manualSystemImePin)
+    val pkgName = lastEditorInfo?.packageName
+    val isPassword = lastEditorInfo?.let {
+        EditorInfoMapper.fromEditorInfo(it, userIncognito = false).isPassword
+    } ?: false
+    return PlacementEvaluationSnapshot(
+        input = DisplayPlacementInput(
+            displays = candidates,
+            sourceDisplayId = sourceDisplayId,
+            hasOverlayPermission = hasOverlayPerm,
+            systemImePin = effectivePin,
+            isPasswordField = isPassword,
+            perAppInlineOverride = pkgName != null && pkgName in settings.perAppInlinePackages,
+            swapToSameScreen = settings.swapToSameScreen,
+            overlayHiddenByHost = overlayHiddenByHost,
+            apiLevel = Build.VERSION.SDK_INT,
+            heightFraction = if (sketchExpanded) {
+                DisplayPlacementPolicy.MAX_HEIGHT_FRACTION
+            } else {
+                settings.heightFraction
+            }
+        ),
+        themePreset = settings.themePreset
+    )
 }
 
 /**

@@ -2,10 +2,15 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.app.ime
 
+import android.content.ClipDescription
+import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
+import androidx.core.view.inputmethod.InputConnectionCompat
+import androidx.core.view.inputmethod.InputContentInfoCompat
 import dev.duoime.core.engine.InputSink
 import dev.duoime.core.layout.KeyCodes
 import dev.duoime.core.model.SinkCapabilities
@@ -25,6 +30,8 @@ interface ImeConnectionBridge {
     fun performEditorAction(editorAction: Int): Boolean
 
     fun performPrivateCommand(action: String, payload: String): Boolean
+
+    fun commitContent(uri: String, mime: String, label: String?): Boolean = false
 }
 
 /**
@@ -37,7 +44,10 @@ internal fun dispatchDownUpKeyEvents(sendDown: () -> Boolean, sendUp: () -> Bool
     return downSent && upSent
 }
 
-class AndroidInputConnectionBridge(private val ic: InputConnection) : ImeConnectionBridge {
+class AndroidInputConnectionBridge @JvmOverloads constructor(
+    private val ic: InputConnection,
+    private val editorInfo: EditorInfo? = null
+) : ImeConnectionBridge {
     override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean =
         ic.commitText(text, newCursorPosition)
 
@@ -64,8 +74,23 @@ class AndroidInputConnectionBridge(private val ic: InputConnection) : ImeConnect
         return ic.performPrivateCommand(action, bundle)
     }
 
+    override fun commitContent(uri: String, mime: String, label: String?): Boolean {
+        val info = editorInfo ?: return false
+        val parsedUri = runCatching { Uri.parse(uri) }.getOrNull() ?: return false
+        val description = ClipDescription(label ?: DEFAULT_CONTENT_LABEL, arrayOf(mime))
+        val contentInfo = InputContentInfoCompat(parsedUri, description, null)
+        return InputConnectionCompat.commitContent(
+            ic,
+            info,
+            contentInfo,
+            InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION,
+            null
+        )
+    }
+
     companion object {
         const val PAYLOAD_KEY: String = "payload"
+        const val DEFAULT_CONTENT_LABEL: String = "DuoIME Sketch"
     }
 }
 
@@ -187,6 +212,12 @@ class InputConnectionSink(
         val ic = connectionProvider() ?: return
         ic.performEditorAction(action)
         selectionTracker.recordUnpredictableEdit()
+    }
+
+    override fun commitImage(uri: String, mime: String, label: String?): Boolean {
+        if (uri.isBlank() || mime.isBlank()) return false
+        val ic = connectionProvider() ?: return false
+        return ic.commitContent(uri, mime, label)
     }
 
     override fun sendHostCommand(id: String, payload: String): Boolean {

@@ -43,6 +43,11 @@ class InputConnectionSinkTest {
             log.add("privateCmd:$action:$payload")
             return true
         }
+
+        override fun commitContent(uri: String, mime: String, label: String?): Boolean {
+            log.add("commitContent:$uri:$mime:${label.orEmpty()}")
+            return true
+        }
     }
 
     @Test
@@ -191,12 +196,18 @@ class InputConnectionSinkTest {
         sink.deleteBackward(1)
         sink.sendKey(KeyCodes.KEYCODE_ENTER)
         sink.sendHostCommand("board", "open")
+        assertTrue(
+            sink.commitImage("content://dev.duoime.app.fileprovider/sketch_exports/s1.png", "image/png", "Sketch")
+        )
+        assertFalse(sink.commitImage("", "image/png", "Sketch"))
+        assertFalse(sink.commitImage("content://s1", "", "Sketch"))
         assertEquals(
             listOf(
                 "commit:ls:1",
                 "key:${KeyCodes.KEYCODE_DEL}:0",
                 "key:${KeyCodes.KEYCODE_ENTER}:0",
-                "privateCmd:dev.duoime.cmd.board:open"
+                "privateCmd:dev.duoime.cmd.board:open",
+                "commitContent:content://dev.duoime.app.fileprovider/sketch_exports/s1.png:image/png:Sketch"
             ),
             bridge.log
         )
@@ -207,5 +218,6 @@ class InputConnectionSinkTest {
         sink.deleteBackward(1)
         sink.sendKey(KeyCodes.KEYCODE_ENTER)
         sink.performEditorAction(6)
+        assertFalse(sink.commitImage("content://s1", "image/png", "Sketch"))
     }
 }

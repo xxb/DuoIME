@@ -5,6 +5,7 @@
  */
 package dev.duoime.ui.sketch
 
+import android.graphics.Bitmap
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -14,6 +15,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import dev.duoime.core.sketch.SketchColorId
 import dev.duoime.core.sketch.SketchMode
 import dev.duoime.core.sketch.SketchPoint
@@ -53,6 +55,8 @@ class SketchBoardState {
         internal set
     var backgroundImageBitmap by mutableStateOf<ImageBitmap?>(null)
         internal set
+    var backgroundBitmap: Bitmap? = null
+        private set
     var backgroundWidthPx by mutableIntStateOf(0)
         internal set
     var backgroundHeightPx by mutableIntStateOf(0)
@@ -94,6 +98,39 @@ class SketchBoardState {
     var strokeListener: SketchStrokeListener? = null
 
     fun handwritingStrokesSnapshot(): List<SketchStroke> = strokes.filter { it.originMode == SketchMode.HANDWRITING }
+
+    /**
+     * Attaches or clears the whiteboard background image using a decoded software [Bitmap].
+     *
+     * Never recycles the previous or incoming bitmap so Compose never renders a recycled backing.
+     */
+    fun setBackgroundBitmap(bitmap: Bitmap?) {
+        if (bitmap == null || bitmap.width <= 0 || bitmap.height <= 0 || bitmap.isRecycled) {
+            backgroundBitmap = null
+            backgroundImageBitmap = null
+            backgroundWidthPx = 0
+            backgroundHeightPx = 0
+            if (strokes.isEmpty()) {
+                blankCanvasAspect = null
+            }
+            return
+        }
+        backgroundBitmap = bitmap
+        backgroundImageBitmap = bitmap.asImageBitmap()
+        backgroundWidthPx = bitmap.width
+        backgroundHeightPx = bitmap.height
+        blankCanvasAspect = null
+    }
+
+    /**
+     * Captures an immutable whiteboard snapshot (filtering out transient handwriting strokes)
+     * for off-Main-thread PNG export via [SketchBitmapExporter].
+     */
+    fun exportSnapshot(): SketchExportSnapshot = SketchExportSnapshot(
+        strokes = strokes.filter { it.originMode == SketchMode.WHITEBOARD },
+        backgroundBitmap = backgroundBitmap?.takeUnless { it.isRecycled },
+        aspectRatio = resolveExportAspect()
+    )
 
     fun resolveExportAspect(): Float = blankCanvasAspect ?: lastCanvasAspect
 
@@ -291,6 +328,7 @@ class SketchBoardState {
             }
             showStatus(SketchStatusCode.BOARD_CLEARED)
         } else if (hasBackgroundImage) {
+            backgroundBitmap = null
             backgroundImageBitmap = null
             backgroundWidthPx = 0
             backgroundHeightPx = 0
@@ -338,6 +376,7 @@ class SketchBoardState {
      * Silently clears both strokes and any attached background image (used on fresh editor entry).
      */
     fun clearAllSilent() {
+        backgroundBitmap = null
         backgroundImageBitmap = null
         backgroundWidthPx = 0
         backgroundHeightPx = 0

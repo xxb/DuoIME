@@ -79,6 +79,11 @@ class DuoImeEmbedSdkTest {
             return true
         }
 
+        override fun commitContent(uri: String, mime: String, label: String?): Boolean {
+            calls += "commitContent:$uri:$mime:${label.orEmpty()}"
+            return true
+        }
+
         override fun readSelectionSnapshot(): EmbedSelectionSnapshot? {
             readSelectionCount++
             return selectionSnapshot
@@ -104,6 +109,11 @@ class DuoImeEmbedSdkTest {
         sink.sendKey(KeyCodes.KEYCODE_ENTER, 0)
         sink.performEditorAction(EditorContext.IME_ACTION_SEND)
         assertTrue(sink.sendHostCommand("esc", "1"))
+        assertTrue(
+            sink.commitImage("content://dev.duoime.app.fileprovider/sketch_exports/a.png", "image/png", "Sketch")
+        )
+        assertFalse(sink.commitImage("", "image/png", "Sketch"))
+        assertFalse(sink.commitImage("content://a", "", "Sketch"))
 
         assertEquals(
             listOf(
@@ -118,7 +128,8 @@ class DuoImeEmbedSdkTest {
                 "key:${KeyCodes.KEYCODE_DEL}:0",
                 "key:${KeyCodes.KEYCODE_ENTER}:0",
                 "action:${EditorContext.IME_ACTION_SEND}",
-                "cmd:${EmbedInputConnectionSink.PRIVATE_CMD_PREFIX}esc:1"
+                "cmd:${EmbedInputConnectionSink.PRIVATE_CMD_PREFIX}esc:1",
+                "commitContent:content://dev.duoime.app.fileprovider/sketch_exports/a.png:image/png:Sketch"
             ),
             bridge.calls
         )
@@ -164,6 +175,11 @@ class DuoImeEmbedSdkTest {
         assertFalse(HostChrome.NONE.canSwitchIme)
         assertFalse(HostChrome.NONE.showDismiss)
         assertFalse(HostChrome.NONE.canUseClipboard)
+        assertNull(HostChrome.NONE.onRequestSketchExport)
+        assertNull(HostChrome.NONE.onPasteSketchBackground)
+        assertNull(HostChrome.NONE.onPickSketchBackground)
+        assertFalse(HostChrome.NONE.canCommitSketchImage)
+        assertFalse(HostChrome.NONE.allowSketchSendFallback)
 
         val partial = HostChrome(onDismiss = {})
         assertFalse(partial.canSwapScreen)

@@ -99,7 +99,7 @@ fun DuoImeTextInputHost(state: DuoImeState, enabled: Boolean = true, content: @C
                     val inputConnection = request.createInputConnection(editorInfo)
                     val capabilities = EmbedEditorInfoMapper.resolveSinkCapabilities(editorInfo)
                     val context = EmbedEditorInfoMapper.fromEditorInfo(editorInfo, userIncognito = false)
-                    val sink = EmbedInputConnectionSink(inputConnection, capabilities).apply {
+                    val sink = EmbedInputConnectionSink(inputConnection, capabilities, editorInfo).apply {
                         seedInitialSelection(
                             initialSelStart = editorInfo.initialSelStart,
                             initialSelEnd = editorInfo.initialSelEnd

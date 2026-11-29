@@ -121,4 +121,15 @@
     <string name="duo_sketch_status_snapped_trapezoid">Snapped to trapezoid</string>
     <string name="duo_sketch_status_erased_strokes">Erased %1$d strokes</string>
     <string name="duo_sketch_status_board_cleared">Canvas cleared</string>
+    <string name="duo_sketch_status_export_empty">Nothing on whiteboard to export</string>
+    <string name="duo_sketch_status_export_sent">Image sent</string>
+    <string name="duo_sketch_status_export_copied">Image copied to clipboard</string>
+    <string name="duo_sketch_status_export_copied_fallback">Target app does not support direct image insert; copied to clipboard</string>
+    <string name="duo_sketch_status_export_saved_gallery">Saved to gallery (Pictures/DuoIME)</string>
+    <string name="duo_sketch_status_export_shared">Opened system share sheet</string>
+    <string name="duo_sketch_status_export_failed">Image export failed</string>
+    <string name="duo_sketch_status_bg_pasted">Background pasted from clipboard</string>
+    <string name="duo_sketch_status_bg_imported">Background photo loaded</string>
+    <string name="duo_sketch_status_bg_no_clipboard_image">No image found in clipboard</string>
+    <string name="duo_sketch_status_bg_load_failed">Unable to load image</string>
 </resources>

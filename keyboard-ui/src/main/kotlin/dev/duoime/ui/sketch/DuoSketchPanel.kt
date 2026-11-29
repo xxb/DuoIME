@@ -139,6 +139,7 @@ data class DuoSketchCallbacks(
     val onPasteBackground: (() -> Unit)? = null,
     val onPickBackground: (() -> Unit)? = null,
     val canCommitImage: Boolean = false,
+    val allowSendFallback: Boolean = false,
     val onOpenHandwritingSettings: (() -> Unit)? = null
 ) {
     val canExport: Boolean get() = onRequestExport != null
@@ -168,7 +169,7 @@ object DuoSketchPanelMeta {
                 if (callbacks.canPasteBackground) add(KeyAction.PasteSketchBackground)
                 if (callbacks.canPickBackground) add(KeyAction.PickSketchBackground)
                 if (callbacks.canExport) {
-                    if (callbacks.canCommitImage) {
+                    if (callbacks.canCommitImage || callbacks.allowSendFallback) {
                         add(KeyAction.RequestSketchExport(SketchExportTarget.COMMIT_CONTENT))
                     }
                     add(KeyAction.RequestSketchExport(SketchExportTarget.CLIPBOARD_PNG))
@@ -775,7 +776,7 @@ private fun WhiteboardBottomBar(
                     onExport(SketchExportTarget.SAVE_GALLERY)
                 }
             )
-            if (callbacks.canCommitImage) {
+            if (callbacks.canCommitImage || callbacks.allowSendFallback) {
                 SketchBottomActionKey(
                     label = sendLabel,
                     enabled = true,
@@ -1097,7 +1098,7 @@ private fun SketchStatusBanner(text: String, isError: Boolean, colors: DuoColorT
     ) {
         BasicText(
             text = text,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             style = TextStyle(
                 color = fg,
@@ -1108,13 +1109,30 @@ private fun SketchStatusBanner(text: String, isError: Boolean, colors: DuoColorT
     }
 }
 
+private val SKETCH_STATUS_STRING_RES: Map<SketchStatusCode, Int> = mapOf(
+    SketchStatusCode.SNAPPED_LINE to R.string.duo_sketch_status_snapped_line,
+    SketchStatusCode.SNAPPED_CIRCLE to R.string.duo_sketch_status_snapped_circle,
+    SketchStatusCode.SNAPPED_RECTANGLE to R.string.duo_sketch_status_snapped_rect,
+    SketchStatusCode.SNAPPED_TRIANGLE to R.string.duo_sketch_status_snapped_triangle,
+    SketchStatusCode.SNAPPED_TRAPEZOID to R.string.duo_sketch_status_snapped_trapezoid,
+    SketchStatusCode.BOARD_CLEARED to R.string.duo_sketch_status_board_cleared,
+    SketchStatusCode.EXPORT_EMPTY to R.string.duo_sketch_status_export_empty,
+    SketchStatusCode.EXPORT_SENT to R.string.duo_sketch_status_export_sent,
+    SketchStatusCode.EXPORT_COPIED to R.string.duo_sketch_status_export_copied,
+    SketchStatusCode.EXPORT_COPIED_FALLBACK to R.string.duo_sketch_status_export_copied_fallback,
+    SketchStatusCode.EXPORT_SAVED_GALLERY to R.string.duo_sketch_status_export_saved_gallery,
+    SketchStatusCode.EXPORT_SHARED to R.string.duo_sketch_status_export_shared,
+    SketchStatusCode.EXPORT_FAILED to R.string.duo_sketch_status_export_failed,
+    SketchStatusCode.BG_PASTED to R.string.duo_sketch_status_bg_pasted,
+    SketchStatusCode.BG_IMPORTED to R.string.duo_sketch_status_bg_imported,
+    SketchStatusCode.BG_NO_CLIPBOARD_IMAGE to R.string.duo_sketch_status_bg_no_clipboard_image,
+    SketchStatusCode.BG_LOAD_FAILED to R.string.duo_sketch_status_bg_load_failed
+)
+
 @Composable
-private fun resolveSketchStatusText(code: SketchStatusCode, arg: Int): String = when (code) {
-    SketchStatusCode.SNAPPED_LINE -> stringResource(R.string.duo_sketch_status_snapped_line)
-    SketchStatusCode.SNAPPED_CIRCLE -> stringResource(R.string.duo_sketch_status_snapped_circle)
-    SketchStatusCode.SNAPPED_RECTANGLE -> stringResource(R.string.duo_sketch_status_snapped_rect)
-    SketchStatusCode.SNAPPED_TRIANGLE -> stringResource(R.string.duo_sketch_status_snapped_triangle)
-    SketchStatusCode.SNAPPED_TRAPEZOID -> stringResource(R.string.duo_sketch_status_snapped_trapezoid)
-    SketchStatusCode.ERASED_STROKES -> stringResource(R.string.duo_sketch_status_erased_strokes, arg)
-    SketchStatusCode.BOARD_CLEARED -> stringResource(R.string.duo_sketch_status_board_cleared)
-}
+private fun resolveSketchStatusText(code: SketchStatusCode, arg: Int): String =
+    if (code == SketchStatusCode.ERASED_STROKES) {
+        stringResource(R.string.duo_sketch_status_erased_strokes, arg)
+    } else {
+        stringResource(SKETCH_STATUS_STRING_RES.getValue(code))
+    }

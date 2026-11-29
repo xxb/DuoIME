@@ -9,6 +9,7 @@ import dev.duoime.core.model.QuickPin
 import dev.duoime.core.model.SymbolTabId
 import dev.duoime.core.model.ToolbarMode
 import dev.duoime.core.protocol.ExtensionToolbarButton
+import dev.duoime.core.sketch.SketchExportTarget
 import dev.duoime.ui.theme.DuoThemePreset
 
 /**
@@ -59,7 +60,12 @@ data class HostChrome(
     val onDismiss: (() -> Unit)? = null,
     val onExtensionButton: ((ExtensionToolbarButton) -> Unit)? = null,
     val canUseClipboard: Boolean = false,
-    val onOpenSettings: (() -> Unit)? = null
+    val onOpenSettings: (() -> Unit)? = null,
+    val onRequestSketchExport: ((SketchExportTarget) -> Unit)? = null,
+    val onPasteSketchBackground: (() -> Unit)? = null,
+    val onPickSketchBackground: (() -> Unit)? = null,
+    val canCommitSketchImage: Boolean = false,
+    val allowSketchSendFallback: Boolean = false
 ) {
     val canSwapScreen: Boolean get() = onSwapScreen != null
     val canSwitchIme: Boolean get() = onSwitchIme != null
