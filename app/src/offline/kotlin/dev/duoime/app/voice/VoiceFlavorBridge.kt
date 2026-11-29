@@ -8,6 +8,7 @@ import dev.duoime.core.voice.VoiceEngineKind
 import dev.duoime.core.voice.VoicePolishPreset
 import dev.duoime.core.voice.VoiceRecognizer
 import dev.duoime.core.voice.VoiceTextPolisher
+import dev.duoime.engine.voice.offline.OnnxVoiceRecognizer
 
 /**
  * `offline` flavor bridge: strictly offline, zero network dependencies, clamps engine selection to
@@ -21,8 +22,7 @@ internal object VoiceFlavorBridge {
 
     fun resolveEffectivePolishPreset(requested: VoicePolishPreset): VoicePolishPreset = VoicePolishPreset.OFF
 
-    fun createOfflineRecognizer(context: Context): VoiceRecognizer =
-        UnconfiguredVoiceRecognizer(VoiceEngineKind.OFFLINE)
+    fun createOfflineRecognizer(context: Context): VoiceRecognizer = OnnxVoiceRecognizer(context.applicationContext)
 
     fun createOnlineRecognizer(context: Context, settings: DuoImeSettings): VoiceRecognizer? = null
 

@@ -15,14 +15,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,11 +42,22 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.duoime.app.R
 import dev.duoime.app.voice.VoiceFlavorBridge
+import dev.duoime.engine.voice.offline.VoiceModelImportFailureReason
+import dev.duoime.engine.voice.offline.VoiceModelLicenseId
+import java.util.Locale
+
+private const val VOICE_BYTES_PER_MIB: Double = 1024.0 * 1024.0
+
+private enum class PendingVoiceImportMode {
+    FILES_OR_ZIP,
+    FOLDER
+}
 
 /**
  * Settings card for DuoIME Voice Input: displays connectivity flavor badge (`offline` vs `online`),
  * live `RECORD_AUDIO` permission status & action, insertion/silence behavior toggles, opt-in LAN
- * HTTP toggle (on `online` flavor), and offline/online engine status placeholder.
+ * HTTP toggle (on `online` flavor), and Offline Voice ASR Model management (SAF `.zip`, 2-file,
+ * or folder import + upfront license notice + removal).
  */
 @Composable
 internal fun VoiceSettingsCard(settings: DuoImeSettings, onSettingsChanged: (DuoImeSettings) -> Unit) {
@@ -82,81 +98,306 @@ internal fun VoiceSettingsCard(settings: DuoImeSettings, onSettingsChanged: (Duo
 
             VoiceFlavorBadge(isOnlineFlavor = isOnlineFlavor)
 
-            val micStatusText = if (hasMicPermission) {
-                stringResource(R.string.voice_perm_granted)
-            } else {
-                stringResource(R.string.voice_perm_denied)
-            }
-            Text(
-                text = stringResource(R.string.voice_perm_summary, micStatusText),
-                style = MaterialTheme.typography.bodySmall
+            VoiceMicPermissionSection(
+                hasMicPermission = hasMicPermission,
+                deniedOnce = deniedOnce,
+                onRequestPermission = { micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
+                onOpenAppSettings = { openAppDetailsSettings(context) }
             )
 
-            if (!hasMicPermission) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+            VoiceBehaviorTogglesSection(
+                settings = settings,
+                isOnlineFlavor = isOnlineFlavor,
+                onSettingsChanged = onSettingsChanged
+            )
+
+            HorizontalDivider()
+
+            OfflineVoiceModelSection(isOnlineFlavor = isOnlineFlavor)
+        }
+    }
+}
+
+@Composable
+private fun VoiceMicPermissionSection(
+    hasMicPermission: Boolean,
+    deniedOnce: Boolean,
+    onRequestPermission: () -> Unit,
+    onOpenAppSettings: () -> Unit
+) {
+    val micStatusText = if (hasMicPermission) {
+        stringResource(R.string.voice_perm_granted)
+    } else {
+        stringResource(R.string.voice_perm_denied)
+    }
+    Text(
+        text = stringResource(R.string.voice_perm_summary, micStatusText),
+        style = MaterialTheme.typography.bodySmall
+    )
+    if (!hasMicPermission) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(
+                onClick = onRequestPermission,
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(text = stringResource(R.string.voice_btn_grant_mic))
+            }
+            if (deniedOnce) {
+                OutlinedButton(
+                    onClick = onOpenAppSettings,
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Button(
-                        onClick = { micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(text = stringResource(R.string.voice_btn_grant_mic))
-                    }
-                    if (deniedOnce) {
-                        OutlinedButton(
-                            onClick = { openAppDetailsSettings(context) },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(text = stringResource(R.string.voice_btn_open_app_settings))
-                        }
-                    }
+                    Text(text = stringResource(R.string.voice_btn_open_app_settings))
                 }
             }
-
-            SettingSwitchRow(
-                title = stringResource(R.string.voice_pref_always_preview),
-                checked = settings.voiceAlwaysPreview,
-                onCheckedChange = { onSettingsChanged(settings.copy(voiceAlwaysPreview = it)) }
-            )
-            Text(
-                text = stringResource(R.string.voice_pref_always_preview_desc),
-                style = MaterialTheme.typography.bodySmall
-            )
-
-            SettingSwitchRow(
-                title = stringResource(R.string.voice_pref_silence_auto_stop),
-                checked = settings.voiceSilenceAutoStop,
-                onCheckedChange = { onSettingsChanged(settings.copy(voiceSilenceAutoStop = it)) }
-            )
-            Text(
-                text = stringResource(R.string.voice_pref_silence_auto_stop_desc),
-                style = MaterialTheme.typography.bodySmall
-            )
-
-            if (isOnlineFlavor) {
-                SettingSwitchRow(
-                    title = stringResource(R.string.voice_pref_allow_lan_http),
-                    checked = settings.voiceAllowLanHttp,
-                    onCheckedChange = { onSettingsChanged(settings.copy(voiceAllowLanHttp = it)) }
-                )
-                Text(
-                    text = stringResource(R.string.voice_pref_allow_lan_http_desc),
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-
-            Text(
-                text = stringResource(
-                    if (isOnlineFlavor) {
-                        R.string.voice_engine_status_placeholder_online
-                    } else {
-                        R.string.voice_engine_status_placeholder_offline
-                    }
-                ),
-                style = MaterialTheme.typography.bodySmall
-            )
         }
+    }
+}
+
+@Composable
+private fun VoiceBehaviorTogglesSection(
+    settings: DuoImeSettings,
+    isOnlineFlavor: Boolean,
+    onSettingsChanged: (DuoImeSettings) -> Unit
+) {
+    SettingSwitchRow(
+        title = stringResource(R.string.voice_pref_always_preview),
+        checked = settings.voiceAlwaysPreview,
+        onCheckedChange = { onSettingsChanged(settings.copy(voiceAlwaysPreview = it)) }
+    )
+    Text(
+        text = stringResource(R.string.voice_pref_always_preview_desc),
+        style = MaterialTheme.typography.bodySmall
+    )
+
+    SettingSwitchRow(
+        title = stringResource(R.string.voice_pref_silence_auto_stop),
+        checked = settings.voiceSilenceAutoStop,
+        onCheckedChange = { onSettingsChanged(settings.copy(voiceSilenceAutoStop = it)) }
+    )
+    Text(
+        text = stringResource(R.string.voice_pref_silence_auto_stop_desc),
+        style = MaterialTheme.typography.bodySmall
+    )
+
+    if (isOnlineFlavor) {
+        SettingSwitchRow(
+            title = stringResource(R.string.voice_pref_allow_lan_http),
+            checked = settings.voiceAllowLanHttp,
+            onCheckedChange = { onSettingsChanged(settings.copy(voiceAllowLanHttp = it)) }
+        )
+        Text(
+            text = stringResource(R.string.voice_pref_allow_lan_http_desc),
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+}
+
+@Composable
+private fun OfflineVoiceModelSection(isOnlineFlavor: Boolean) {
+    val context = LocalContext.current
+    val modelState by VoiceWorkspaceCoordinator.uiState.collectAsState()
+    var pendingImportMode by remember { mutableStateOf<PendingVoiceImportMode?>(null) }
+    var showRemoveConfirm by remember { mutableStateOf(false) }
+
+    val filesLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            VoiceWorkspaceCoordinator.importDocuments(context, uris)
+        }
+    }
+    val folderLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri ->
+        if (treeUri != null) {
+            VoiceWorkspaceCoordinator.importFolder(context, treeUri)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        VoiceWorkspaceCoordinator.refreshStatus(context)
+    }
+
+    pendingImportMode?.let { mode ->
+        VoiceImportLicenseDialog(
+            onConfirm = {
+                pendingImportMode = null
+                when (mode) {
+                    PendingVoiceImportMode.FILES_OR_ZIP -> filesLauncher.launch(VoiceModelSafImporter.IMPORT_MIME_TYPES)
+                    PendingVoiceImportMode.FOLDER -> folderLauncher.launch(null)
+                }
+            },
+            onDismiss = { pendingImportMode = null }
+        )
+    }
+
+    if (showRemoveConfirm) {
+        VoiceRemoveModelDialog(
+            onConfirm = {
+                showRemoveConfirm = false
+                VoiceWorkspaceCoordinator.removeModel(context)
+            },
+            onDismiss = { showRemoveConfirm = false }
+        )
+    }
+
+    OfflineVoiceModelStatusAndActions(
+        modelState = modelState,
+        isOnlineFlavor = isOnlineFlavor,
+        onImportFiles = { pendingImportMode = PendingVoiceImportMode.FILES_OR_ZIP },
+        onImportFolder = { pendingImportMode = PendingVoiceImportMode.FOLDER },
+        onRemoveClick = { showRemoveConfirm = true }
+    )
+}
+
+@Composable
+private fun OfflineVoiceModelStatusAndActions(
+    modelState: VoiceWorkspaceUiState,
+    isOnlineFlavor: Boolean,
+    onImportFiles: () -> Unit,
+    onImportFolder: () -> Unit,
+    onRemoveClick: () -> Unit
+) {
+    Text(
+        text = stringResource(R.string.voice_model_section_title),
+        style = MaterialTheme.typography.titleSmall
+    )
+    Text(
+        text = formatVoiceModelStatus(modelState),
+        style = MaterialTheme.typography.bodySmall
+    )
+    if (modelState.isInstalled) {
+        VoiceModelLicenseBadge(licenseId = modelState.licenseId)
+    }
+    Text(
+        text = stringResource(R.string.voice_model_description),
+        style = MaterialTheme.typography.bodySmall
+    )
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        OutlinedButton(
+            onClick = onImportFiles,
+            enabled = !modelState.isBusy,
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(text = stringResource(R.string.voice_model_btn_import_files))
+        }
+        OutlinedButton(
+            onClick = onImportFolder,
+            enabled = !modelState.isBusy,
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(text = stringResource(R.string.voice_model_btn_import_folder))
+        }
+    }
+
+    if (modelState.isInstalled) {
+        OutlinedButton(
+            onClick = onRemoveClick,
+            enabled = !modelState.isBusy,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(text = stringResource(R.string.voice_model_btn_remove))
+        }
+    }
+
+    OfflineVoiceModelBusyAndFeedback(modelState = modelState, isOnlineFlavor = isOnlineFlavor)
+}
+
+@Composable
+private fun OfflineVoiceModelBusyAndFeedback(modelState: VoiceWorkspaceUiState, isOnlineFlavor: Boolean) {
+    modelState.busyOp?.let { busyOp ->
+        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        val busyLabel = when (busyOp) {
+            VoiceWorkspaceBusyOp.IMPORTING -> stringResource(R.string.voice_model_busy_importing)
+            VoiceWorkspaceBusyOp.REMOVING -> stringResource(R.string.voice_model_busy_removing)
+        }
+        Text(text = busyLabel, style = MaterialTheme.typography.bodySmall)
+    }
+
+    modelState.feedback?.let { feedback ->
+        val color = if (feedback is VoiceWorkspaceFeedback.Failed) {
+            MaterialTheme.colorScheme.error
+        } else {
+            MaterialTheme.colorScheme.primary
+        }
+        Text(
+            text = formatVoiceFeedback(feedback),
+            style = MaterialTheme.typography.bodySmall,
+            color = color
+        )
+    }
+
+    if (isOnlineFlavor) {
+        Text(
+            text = stringResource(R.string.voice_engine_status_placeholder_online),
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+}
+
+@Composable
+private fun VoiceImportLicenseDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.voice_model_license_dialog_title)) },
+        text = { Text(text = stringResource(R.string.voice_model_license_dialog_body)) },
+        confirmButton = {
+            Button(onClick = onConfirm) {
+                Text(text = stringResource(R.string.voice_model_license_dialog_confirm))
+            }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.btn_cancel))
+            }
+        }
+    )
+}
+
+@Composable
+private fun VoiceRemoveModelDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.voice_model_remove_dialog_title)) },
+        text = { Text(text = stringResource(R.string.voice_model_remove_dialog_body)) },
+        confirmButton = {
+            Button(onClick = onConfirm) {
+                Text(text = stringResource(R.string.voice_model_btn_remove))
+            }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.btn_cancel))
+            }
+        }
+    )
+}
+
+@Composable
+private fun VoiceModelLicenseBadge(licenseId: VoiceModelLicenseId) {
+    val label = when (licenseId) {
+        VoiceModelLicenseId.FUNASR_MODEL_LICENSE_V1_1 -> stringResource(R.string.voice_model_license_funasr)
+        VoiceModelLicenseId.APACHE_2_0 -> stringResource(R.string.voice_model_license_apache2)
+        VoiceModelLicenseId.UNKNOWN -> stringResource(R.string.voice_model_license_unknown)
+    }
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        shape = MaterialTheme.shapes.small
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+        )
     }
 }
 
@@ -186,6 +427,61 @@ private fun VoiceFlavorBadge(isOnlineFlavor: Boolean) {
         )
     }
 }
+
+@Composable
+private fun formatVoiceModelStatus(state: VoiceWorkspaceUiState): String {
+    if (!state.loaded) {
+        return stringResource(R.string.voice_model_status_checking)
+    }
+    if (!state.isInstalled) {
+        return stringResource(R.string.voice_model_status_missing)
+    }
+    val name = state.displayName ?: stringResource(R.string.voice_model_name_custom)
+    return stringResource(
+        R.string.voice_model_status_installed,
+        name,
+        formatVoiceMiB(state.modelSizeBytes),
+        state.vocabSize
+    )
+}
+
+@Composable
+private fun formatVoiceFeedback(feedback: VoiceWorkspaceFeedback): String = when (feedback) {
+    is VoiceWorkspaceFeedback.Imported -> stringResource(
+        R.string.voice_model_feedback_imported,
+        feedback.displayName,
+        formatVoiceMiB(feedback.modelSizeBytes),
+        feedback.vocabSize
+    )
+    VoiceWorkspaceFeedback.Removed -> stringResource(R.string.voice_model_feedback_removed)
+    is VoiceWorkspaceFeedback.Failed -> {
+        val reasonText = formatVoiceFailureReason(feedback.reason)
+        if (feedback.rolledBack) {
+            stringResource(R.string.voice_model_feedback_failed_rolled_back, reasonText)
+        } else {
+            stringResource(R.string.voice_model_feedback_failed, reasonText)
+        }
+    }
+}
+
+@Composable
+private fun formatVoiceFailureReason(reason: VoiceModelImportFailureReason): String = when (reason) {
+    VoiceModelImportFailureReason.EMPTY_ARCHIVE -> stringResource(R.string.voice_model_err_empty)
+    VoiceModelImportFailureReason.MISSING_MODEL -> stringResource(R.string.voice_model_err_missing_model)
+    VoiceModelImportFailureReason.MISSING_TOKENS -> stringResource(R.string.voice_model_err_missing_tokens)
+    VoiceModelImportFailureReason.INVALID_MODEL -> stringResource(R.string.voice_model_err_invalid_model)
+    VoiceModelImportFailureReason.INVALID_TOKENS -> stringResource(R.string.voice_model_err_invalid_tokens)
+    VoiceModelImportFailureReason.TOO_MANY_FILES -> stringResource(R.string.voice_model_err_too_many_files)
+    VoiceModelImportFailureReason.FILE_TOO_LARGE -> stringResource(R.string.voice_model_err_file_too_large)
+    VoiceModelImportFailureReason.TOTAL_SIZE_TOO_LARGE -> stringResource(R.string.voice_model_err_total_too_large)
+    VoiceModelImportFailureReason.UNSAFE_PATH -> stringResource(R.string.voice_model_err_unsafe_path)
+    VoiceModelImportFailureReason.FORBIDDEN_FILE_TYPE -> stringResource(R.string.voice_model_err_forbidden_type)
+    VoiceModelImportFailureReason.IO_ERROR -> stringResource(R.string.voice_model_err_io)
+    VoiceModelImportFailureReason.VALIDATION_FAILED -> stringResource(R.string.voice_model_err_validation_failed)
+}
+
+private fun formatVoiceMiB(bytes: Long): String =
+    String.format(Locale.US, "%.1f", bytes.coerceAtLeast(0L).toDouble() / VOICE_BYTES_PER_MIB)
 
 private fun checkMicPermission(context: Context): Boolean = ContextCompat.checkSelfPermission(
     context,

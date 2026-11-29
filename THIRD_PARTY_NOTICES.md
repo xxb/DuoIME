@@ -165,13 +165,27 @@ on-device with zero network permissions and zero telemetry using only permissive
 
 ---
 
-## Planned Permissive Dependencies (M4)
+## Offline Voice Recognition Pipeline (M4-2, Option A 100% Permissive)
 
-As optional on-device voice models are integrated in subsequent milestones, their exact upstream
-commit/version pins and permissive license notices will be recorded here alongside the in-app
-Open-Source Licenses screen.
+DuoIME's optional `:engine-voice-offline` module executes local speech-to-text strictly on-device
+with zero network permissions, zero storage permissions, and zero bundled voice model weights:
+
+- **Microsoft ONNX Runtime Android (`onnxruntime-android`)** (`1.23.2`, https://github.com/microsoft/onnxruntime)
+  - Copyright (c) Microsoft Corporation
+  - License: MIT (`SPDX-License-Identifier: MIT`; see MIT License text above)
+  - Scope: Shared with `:engine-handwriting` (`1.23.2`, 16 KB ELF aligned `arm64-v8a`, zero telemetry/network permissions).
+- **Pure-Kotlin Kaldi Fbank + LFR + CMVN & CTC/NAT Decoder Compatibility**
+  - Mathematical frontend and ONNX metadata/tensor contract compatibility references Apache-2.0 upstream specifications from **k2-fsa/kaldi-native-fbank** (https://github.com/csukuangfj/kaldi-native-fbank) and **k2-fsa/sherpa-onnx** (https://github.com/k2-fsa/sherpa-onnx), implemented cleanly from scratch in Kotlin with zero copied native binaries or `.so` files.
+- **User-Imported Optional Offline Voice Weights (Never Bundled or Committed)**
+  - **Paraformer-zh** (`csukuangfj/sherpa-onnx-paraformer-zh-2023-09-14`): Apache License, Version 2.0 (user-imported via Android SAF into app-private storage).
+  - **SenseVoice-Small** (`csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17`): governed by the non-OSI `FunASR Model Open Source License Agreement v1.1`; never committed to git or bundled in default binaries and gated behind an upfront license notice dialog when imported by the user.
+
+---
+
+## Planned Permissive Dependencies (M4-3)
 
 Copyleft Rime upstream packages (`rime-prelude`, `rime-essay`, `rime-luna-pinyin` under LGPL-3.0;
 `rime-ice` / `rime-frost` under GPL-3.0) and non-permissive voice weights (such as `SenseVoice`) are
-never committed to this repository or bundled in default binaries; optional user dictionaries remain
-strictly user-initiated local SAF imports with upfront license notices.
+never committed to this repository or bundled in default binaries; optional user dictionaries and
+offline voice models remain strictly user-initiated local SAF imports (or opt-in downloads in the
+`online` flavor) with upfront license notices.

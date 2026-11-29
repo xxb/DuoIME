@@ -78,6 +78,7 @@ import dev.duoime.app.settings.HandwritingWorkspaceCoordinator
 import dev.duoime.app.settings.LiveSettingsPlacementAction
 import dev.duoime.app.settings.ProvideLocalizedContext
 import dev.duoime.app.settings.RimeWorkspaceCoordinator
+import dev.duoime.app.settings.VoiceWorkspaceCoordinator
 import dev.duoime.app.settings.resolveLiveSettingsAction
 import dev.duoime.app.voice.AndroidVoiceAudioRecorder
 import dev.duoime.app.voice.AndroidVoiceSessionPlatform
@@ -227,6 +228,7 @@ class DuoImeService : InputMethodService() {
             applicationContext, serviceScope, controller, preferences, { settingsFlow.value },
             { currentEditorContext }, ::currentEditorSessionToken, { isClipboardViewActive }, ::openSettingsActivity
         ).also { it.start() }
+        VoiceWorkspaceCoordinator.attachVoiceHelper(voiceHelper)
         startStateCollectors()
         initDisplayAndPlacement(initialSettings)
         pinObserverHandle = SystemImePinDetector.observe(contentResolver, mainHandler) {
@@ -521,7 +523,10 @@ class DuoImeService : InputMethodService() {
         RimeWorkspaceCoordinator.detachController(controller)
         HandwritingWorkspaceCoordinator.detachController(controller)
         if (::sketchHelper.isInitialized) sketchHelper.onDestroy()
-        if (::voiceHelper.isInitialized) voiceHelper.onDestroy()
+        if (::voiceHelper.isInitialized) {
+            VoiceWorkspaceCoordinator.detachVoiceHelper(voiceHelper)
+            voiceHelper.onDestroy()
+        }
         controller.close()
         serviceScope.coroutineContext[Job]?.invokeOnCompletion {
             engineExecutor.shutdown()

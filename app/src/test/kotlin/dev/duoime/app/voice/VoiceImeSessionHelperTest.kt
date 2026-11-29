@@ -166,6 +166,8 @@ class VoiceImeSessionHelperTest {
         var appSettingsOpens: Int = 0
         var voiceSettingsOpens: Int = 0
         var unloadCalls: Int = 0
+        var reloadCalls: Int = 0
+        var reloadStatus: VoiceRecognizerStatus = VoiceRecognizerStatus.READY
 
         override fun hasRecordAudioPermission(): Boolean = hasPermission
 
@@ -202,6 +204,12 @@ class VoiceImeSessionHelperTest {
         override fun unloadOfflineSessionIfLoaded() {
             unloadCalls++
             offline.unloadSession()
+        }
+
+        override fun reloadOfflineModel(): VoiceRecognizerStatus {
+            reloadCalls++
+            offline.reloadModel()
+            return reloadStatus
         }
 
         override fun closeResources() {
@@ -648,6 +656,37 @@ class VoiceImeSessionHelperTest {
             "Must NOT arm Undo when ic.commitText returned false",
             h.helper.state.value.lastAutoInsertedText
         )
+
+        h.helper.onDestroy()
+        h.controller.close()
+    }
+
+    @Test
+    fun offlineModelReloadClearsStaleNoModelErrorAndUnloadsSession() = runTest {
+        val h = createHarness()
+        h.platform.offline.handler = {
+            VoiceRecognitionResult(
+                rawText = "",
+                status = VoiceRecognizerStatus.MODEL_NOT_INSTALLED,
+                errorCode = VoiceErrorCode.NO_MODEL
+            )
+        }
+        h.controller.openPanel(KeyboardPanel.VOICE)
+        advanceUntilIdle()
+        h.audio.completeWithSpeech()
+        advanceUntilIdle()
+        assertEquals(VoicePhase.ERROR, h.helper.state.value.phase)
+        assertEquals(VoiceErrorCode.NO_MODEL, h.helper.state.value.errorCode)
+
+        h.helper.unloadOfflineSession()
+        assertEquals(1, h.platform.unloadCalls)
+
+        h.platform.reloadStatus = VoiceRecognizerStatus.READY
+        h.helper.onOfflineModelChanged()
+        advanceUntilIdle()
+        assertEquals(1, h.platform.reloadCalls)
+        assertEquals(VoicePhase.IDLE, h.helper.state.value.phase)
+        assertNull(h.helper.state.value.errorCode)
 
         h.helper.onDestroy()
         h.controller.close()

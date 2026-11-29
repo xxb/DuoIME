@@ -239,6 +239,7 @@ dependencies {
     implementation(project(":engine-lite"))
     implementation(project(":engine-rime"))
     implementation(project(":engine-handwriting"))
+    implementation(project(":engine-voice-offline"))
     implementation(project(":keyboard-ui"))
 
     implementation(libs.androidx.core.ktx)

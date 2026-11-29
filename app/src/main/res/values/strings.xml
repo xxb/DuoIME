@@ -186,7 +186,7 @@
     <string name="card_privacy_title">Privacy &amp; Open Source</string>
     <string name="privacy_summary">Zero INTERNET permission, allowBackup=false, and password fields automatically fall back to Inline English mode with user learning disabled.</string>
     <string name="privacy_summary_online">Online flavor declares INTERNET solely for user-configured voice endpoints and opt-in model downloads, with allowBackup=false, device-transfer exclusion, and automatic voice lockout in password and incognito fields.</string>
-    <string name="license_summary">Licensed under BSD-3-Clause with permissive MIT, Apache-2.0, BSL-1.0, and BSD-2-Clause notices preserved for bundled :engine-lite, :engine-rime, and :engine-handwriting components.</string>
+    <string name="license_summary">Licensed under BSD-3-Clause with permissive MIT, Apache-2.0, BSL-1.0, and BSD-2-Clause notices preserved for bundled :engine-lite, :engine-rime, :engine-handwriting, and :engine-voice-offline components.</string>
 
     <string name="card_voice_title">Voice Input</string>
     <string name="voice_flavor_badge_offline">Flavor: Offline (Zero Internet)</string>
@@ -202,6 +202,40 @@
     <string name="voice_pref_silence_auto_stop_desc">Stops tap-to-toggle recording automatically after 2.5 seconds of trailing silence. Press-and-hold push-to-talk is unaffected.</string>
     <string name="voice_pref_allow_lan_http">Allow local-network HTTP (LAN / Tailscale)</string>
     <string name="voice_pref_allow_lan_http_desc">Off by default (HTTPS only). When enabled, permits cleartext HTTP strictly to loopback, RFC1918 LAN, Tailscale, and .local hosts.</string>
-    <string name="voice_engine_status_placeholder_offline">Offline ASR model: Not installed yet — local ONNX model import (SenseVoice-Small / Paraformer-zh) will be enabled in the next update.</string>
-    <string name="voice_engine_status_placeholder_online">Voice engines: Offline ONNX model not installed yet; OpenAI-compatible STT &amp; LLM polish configuration will be enabled in the next update.</string>
+    <string name="voice_model_section_title">Offline Voice ASR Model</string>
+    <string name="voice_model_description">Supports local SenseVoice-Small (zh/en + punctuation) or Paraformer-zh (Apache-2.0) ONNX models. Models are never bundled in the APK — import a .zip archive, both model.int8.onnx + tokens.txt, or an extracted folder via Android file picker.</string>
+    <string name="voice_model_status_checking">Offline voice model: Checking…</string>
+    <string name="voice_model_status_missing">Offline voice model: Not installed</string>
+    <string name="voice_model_status_installed">Installed: %1$s (%2$s MiB, %3$d tokens)</string>
+    <string name="voice_model_name_custom">Custom ONNX ASR</string>
+    <string name="voice_model_license_funasr">Model Weights: FunASR MODEL_LICENSE v1.1 (User-Supplied)</string>
+    <string name="voice_model_license_apache2">Model Weights: Apache-2.0 (User-Supplied)</string>
+    <string name="voice_model_license_unknown">Model Weights: Custom User-Supplied</string>
+    <string name="voice_model_btn_import_files">Import ZIP / Files</string>
+    <string name="voice_model_btn_import_folder">Import Folder</string>
+    <string name="voice_model_btn_remove">Remove Model</string>
+    <string name="voice_model_busy_importing">Validating &amp; importing offline voice model…</string>
+    <string name="voice_model_busy_removing">Removing offline voice model…</string>
+    <string name="voice_model_license_dialog_title">Offline Voice Model License &amp; Privacy Notice</string>
+    <string name="voice_model_license_dialog_body">DuoIME never bundles voice weights in the APK. Imported models stay strictly offline inside DuoIME\'s private app sandbox with zero storage permissions:\n\n• SenseVoice-Small weights are governed by the FunASR Model Open Source License Agreement v1.1 (non-OSI).\n• Paraformer-zh weights are governed by Apache-2.0.\n\nOnly import models whose license terms you accept.</string>
+    <string name="voice_model_license_dialog_confirm">Continue &amp; Choose</string>
+    <string name="voice_model_remove_dialog_title">Remove Offline Voice Model?</string>
+    <string name="voice_model_remove_dialog_body">This deletes the imported ONNX voice model and tokens.txt from DuoIME\'s private storage and frees disk space. You can import a model again at any time.</string>
+    <string name="voice_model_feedback_imported">Imported %1$s (%2$s MiB, %3$d tokens) and verified cleanly.</string>
+    <string name="voice_model_feedback_removed">Offline voice model removed.</string>
+    <string name="voice_model_feedback_failed">Import failed: %1$s</string>
+    <string name="voice_model_feedback_failed_rolled_back">Import failed (%1$s). Previous model was restored.</string>
+    <string name="voice_model_err_empty">No usable model files found.</string>
+    <string name="voice_model_err_missing_model">Missing .onnx voice model file.</string>
+    <string name="voice_model_err_missing_tokens">Missing tokens.txt — select a .zip bundle, folder, or both model.onnx and tokens.txt.</string>
+    <string name="voice_model_err_invalid_model">Selected .onnx file is corrupted or not a valid ONNX protobuf.</string>
+    <string name="voice_model_err_invalid_tokens">tokens.txt is empty or invalid.</string>
+    <string name="voice_model_err_too_many_files">Too many files in selection (limit 32).</string>
+    <string name="voice_model_err_file_too_large">A file exceeds the size limit (320 MiB per .onnx / 8 MiB per tokens.txt).</string>
+    <string name="voice_model_err_total_too_large">Total import size exceeds the 350 MiB limit.</string>
+    <string name="voice_model_err_unsafe_path">Unsafe or nested path rejected.</string>
+    <string name="voice_model_err_forbidden_type">Disallowed executable or binary file type rejected.</string>
+    <string name="voice_model_err_io">Could not read the selected files.</string>
+    <string name="voice_model_err_validation_failed">ONNX Runtime check failed — ensure this is a sherpa-onnx SenseVoice-Small or Paraformer-zh model matching tokens.txt.</string>
+    <string name="voice_engine_status_placeholder_online">Online voice engines: OpenAI-compatible STT, LLM polish, and one-tap HTTPS model download will be enabled in the next update.</string>
 </resources>

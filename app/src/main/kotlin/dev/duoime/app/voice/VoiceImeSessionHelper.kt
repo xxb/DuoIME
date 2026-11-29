@@ -29,11 +29,13 @@ import dev.duoime.core.voice.VoicePolishResult
 import dev.duoime.core.voice.VoiceRecognitionRequest
 import dev.duoime.core.voice.VoiceRecognitionResult
 import dev.duoime.core.voice.VoiceRecognizer
+import dev.duoime.core.voice.VoiceRecognizerStatus
 import dev.duoime.core.voice.VoiceTextPolisher
 import dev.duoime.core.voice.VoiceTranscriptPostProcessor
 import dev.duoime.core.voice.VoiceUiAction
 import dev.duoime.core.voice.resolveVoiceLockoutReason
 import dev.duoime.embed.KeyboardController
+import dev.duoime.engine.voice.offline.VoiceModelInstaller
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -87,6 +89,8 @@ internal interface VoiceSessionPlatform {
     fun textPolisher(settings: DuoImeSettings): VoiceTextPolisher?
 
     fun unloadOfflineSessionIfLoaded()
+
+    fun reloadOfflineModel(): VoiceRecognizerStatus = VoiceRecognizerStatus.READY
 
     fun closeResources()
 }
@@ -166,6 +170,15 @@ internal class AndroidVoiceSessionPlatform(
         if (offlineRecognizerLazy.isInitialized()) {
             runCatching { offlineRecognizerLazy.value.unloadSession() }
         }
+    }
+
+    override fun reloadOfflineModel(): VoiceRecognizerStatus = if (offlineRecognizerLazy.isInitialized()) {
+        runCatching { offlineRecognizerLazy.value.reloadModel() }
+            .getOrDefault(VoiceRecognizerStatus.ERROR)
+    } else if (VoiceModelInstaller.inspectInstalledModel(appContext).isInstalled) {
+        VoiceRecognizerStatus.READY
+    } else {
+        VoiceRecognizerStatus.MODEL_NOT_INSTALLED
     }
 
     override fun closeResources() {
@@ -317,6 +330,26 @@ internal class VoiceImeSessionHelper(
 
     fun onLowMemory() {
         unloadIdleRecognizerSession()
+    }
+
+    fun unloadOfflineSession() {
+        runCatching { platform.unloadOfflineSessionIfLoaded() }
+    }
+
+    fun onOfflineModelChanged() {
+        val status = runCatching { platform.reloadOfflineModel() }
+            .getOrDefault(VoiceRecognizerStatus.ERROR)
+        if (status == VoiceRecognizerStatus.READY) {
+            scope.launch(mainDispatcher) {
+                val cur = _state.value
+                if (cur.phase == VoicePhase.ERROR &&
+                    cur.errorCode == VoiceErrorCode.NO_MODEL &&
+                    cur.engineKind == VoiceEngineKind.OFFLINE
+                ) {
+                    _state.value = cur.copy(phase = VoicePhase.IDLE, errorCode = null, errorDetail = null)
+                }
+            }
+        }
     }
 
     fun onDestroy() {

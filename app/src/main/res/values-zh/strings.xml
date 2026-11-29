@@ -186,7 +186,7 @@
     <string name="card_privacy_title">隐私与开源许可</string>
     <string name="privacy_summary">零网络权限、禁用云备份 (allowBackup=false)，密码输入框自动回退至同屏英文并关闭词频学习。</string>
     <string name="privacy_summary_online">在线版仅用于用户主动配置的语音接口与手动模型下载，仍禁用云备份与设备迁移，并在密码框及无痕模式下自动锁闭语音输入。</string>
-    <string name="license_summary">采用 BSD-3-Clause 开源协议，完整保留内置 :engine-lite、:engine-rime 与 :engine-handwriting 组件的 MIT / Apache-2.0 / BSL-1.0 / BSD-2-Clause 开源声明。</string>
+    <string name="license_summary">采用 BSD-3-Clause 开源协议，完整保留内置 :engine-lite、:engine-rime、:engine-handwriting 与 :engine-voice-offline 组件的 MIT / Apache-2.0 / BSL-1.0 / BSD-2-Clause 开源声明。</string>
 
     <string name="card_voice_title">语音输入</string>
     <string name="voice_flavor_badge_offline">构建版本：离线版（零网络权限）</string>
@@ -202,6 +202,40 @@
     <string name="voice_pref_silence_auto_stop_desc">轻触录音模式下说完停顿 2.5 秒自动结束；长按松手模式不受影响。</string>
     <string name="voice_pref_allow_lan_http">允许局域网 HTTP（LAN / Tailscale）</string>
     <string name="voice_pref_allow_lan_http_desc">默认关闭（仅允许 HTTPS）。开启后仅对本机回环、RFC1918 局域网、Tailscale 与 .local 主机放行 HTTP，公网 HTTP 始终拦截。</string>
-    <string name="voice_engine_status_placeholder_offline">离线语音模型：尚未安装 — 本地 ONNX 模型导入（SenseVoice-Small / Paraformer-zh）将在下一阶段开放。</string>
-    <string name="voice_engine_status_placeholder_online">语音引擎：离线 ONNX 模型尚未安装；OpenAI 兼容语音识别与 AI 润色配置将在下一阶段开放。</string>
+    <string name="voice_model_section_title">离线语音模型</string>
+    <string name="voice_model_description">支持本地 SenseVoice-Small（中英混合+自动标点）或 Paraformer-zh（Apache-2.0）ONNX 模型。为保持安装包精简，模型不内置，请通过系统文件选择器导入 .zip 压缩包、同时选择 model.int8.onnx 与 tokens.txt，或选择解压后的文件夹。</string>
+    <string name="voice_model_status_checking">离线语音模型：正在检查…</string>
+    <string name="voice_model_status_missing">离线语音模型：尚未安装</string>
+    <string name="voice_model_status_installed">已安装：%1$s（%2$s MiB，%3$d 词条）</string>
+    <string name="voice_model_name_custom">自定义 ONNX 语音模型</string>
+    <string name="voice_model_license_funasr">模型权重许可：FunASR MODEL_LICENSE v1.1（用户自行导入）</string>
+    <string name="voice_model_license_apache2">模型权重许可：Apache-2.0（用户自行导入）</string>
+    <string name="voice_model_license_unknown">模型权重许可：用户自定义导入</string>
+    <string name="voice_model_btn_import_files">导入压缩包或文件</string>
+    <string name="voice_model_btn_import_folder">导入文件夹</string>
+    <string name="voice_model_btn_remove">移除模型</string>
+    <string name="voice_model_busy_importing">正在校验并导入离线语音模型…</string>
+    <string name="voice_model_busy_removing">正在移除离线语音模型…</string>
+    <string name="voice_model_license_dialog_title">离线语音模型许可与隐私说明</string>
+    <string name="voice_model_license_dialog_body">DuoIME 安装包绝不内置语音模型权重。导入的模型仅保存在应用私有沙箱内离线运行，无需存储权限：\n\n• SenseVoice-Small 权重受 FunASR Model Open Source License Agreement v1.1（非 OSI 协议）约束。\n• Paraformer-zh 权重采用 Apache-2.0 开源协议。\n\n请仅导入您确认并接受其许可条款的模型文件。</string>
+    <string name="voice_model_license_dialog_confirm">继续并选择</string>
+    <string name="voice_model_remove_dialog_title">移除离线语音模型？</string>
+    <string name="voice_model_remove_dialog_body">这将从 DuoIME 私有目录删除已导入的 ONNX 语音模型与 tokens.txt 以释放空间，您随时可以重新导入。</string>
+    <string name="voice_model_feedback_imported">已导入 %1$s（%2$s MiB，%3$d 词条）并通过校验。</string>
+    <string name="voice_model_feedback_removed">离线语音模型已移除。</string>
+    <string name="voice_model_feedback_failed">导入失败：%1$s</string>
+    <string name="voice_model_feedback_failed_rolled_back">导入失败（%1$s），已自动恢复原有模型。</string>
+    <string name="voice_model_err_empty">未找到可用的语音模型文件。</string>
+    <string name="voice_model_err_missing_model">缺少 .onnx 语音模型文件。</string>
+    <string name="voice_model_err_missing_tokens">缺少 tokens.txt — 请选择 .zip 压缩包、文件夹，或同时勾选 model.onnx 与 tokens.txt。</string>
+    <string name="voice_model_err_invalid_model">所选 .onnx 文件已损坏或不是有效的 ONNX 模型。</string>
+    <string name="voice_model_err_invalid_tokens">tokens.txt 为空或格式无效。</string>
+    <string name="voice_model_err_too_many_files">文件数量超出上限（最多 32 个）。</string>
+    <string name="voice_model_err_file_too_large">单个文件超出大小限制（.onnx 限 320 MiB，tokens.txt 限 8 MiB）。</string>
+    <string name="voice_model_err_total_too_large">导入总大小超出 350 MiB 限制。</string>
+    <string name="voice_model_err_unsafe_path">检测到不安全路径或过深目录，已拦截。</string>
+    <string name="voice_model_err_forbidden_type">包含禁止的可执行或二进制文件类型，已拦截。</string>
+    <string name="voice_model_err_io">无法读取所选文件。</string>
+    <string name="voice_model_err_validation_failed">ONNX Runtime 校验未通过 — 请确认文件为匹配的 sherpa-onnx SenseVoice-Small 或 Paraformer-zh 模型与 tokens.txt。</string>
+    <string name="voice_engine_status_placeholder_online">在线语音引擎：OpenAI 兼容语音识别、AI 润色与一键 HTTPS 模型下载将在下一阶段开放。</string>
 </resources>

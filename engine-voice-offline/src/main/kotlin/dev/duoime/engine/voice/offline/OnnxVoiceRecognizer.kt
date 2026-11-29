@@ -1,0 +1,438 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 DuoIME Contributors
+package dev.duoime.engine.voice.offline
+
+import ai.onnxruntime.OnnxJavaType
+import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtException
+import ai.onnxruntime.OrtSession
+import android.content.Context
+import dev.duoime.core.voice.VoiceEngineKind
+import dev.duoime.core.voice.VoiceErrorCode
+import dev.duoime.core.voice.VoiceLanguageHint
+import dev.duoime.core.voice.VoiceRecognitionRequest
+import dev.duoime.core.voice.VoiceRecognitionResult
+import dev.duoime.core.voice.VoiceRecognizer
+import dev.duoime.core.voice.VoiceRecognizerStatus
+import java.io.File
+import java.nio.FloatBuffer
+import java.nio.IntBuffer
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.withContext
+
+internal interface VoiceInferenceSession : AutoCloseable {
+    val metadata: VoiceOnnxMetadata
+    val tokens: VoiceTokens
+
+    fun inferChunk(lfrFeatures: LfrFeatures, languageHint: VoiceLanguageHint): String
+}
+
+/**
+ * Lazy, single-flight offline ONNX ASR recognizer supporting both SenseVoice-Small
+ * (`sense_voice_ctc`) and Paraformer-zh (`paraformer`) over a shared pure-Kotlin Kaldi Fbank +
+ * LFR + CMVN frontend on `onnxruntime-android:1.23.2`.
+ *
+ * - **Zero cold-boot cost:** constructing [OnnxVoiceRecognizer] performs zero disk I/O and zero
+ *   native ORT initialization; sessions are created lazily on first [recognize].
+ * - **Memory-safe IME lifecycle:** automatically unloads the ~550 MiB ORT session after
+ *   [idleUnloadMs] (default 90 s) of inactivity and immediately on [unloadSession] (e.g.
+ *   `onTrimMemory` / `onLowMemory` / pre-delete), while keeping [reloadModel] lightweight without
+ *   eagerly allocating native weights.
+ * - **Strict single-pass S2T ownership:** returns cleaned raw text WITHOUT running OpenCC S2T so
+ *   `VoiceTranscriptPostProcessor` remains the single owner of Simplified-to-Traditional output.
+ */
+public class OnnxVoiceRecognizer internal constructor(
+    private val modelDirProvider: () -> File,
+    private val intraOpThreads: Int = VoiceOfflineEngineMetadata.DEFAULT_INTRA_OP_THREADS,
+    private val idleUnloadMs: Long = VoiceOfflineEngineMetadata.DEFAULT_IDLE_UNLOAD_MS,
+    private val sessionOpener: ((File, File) -> VoiceInferenceSession)? = null
+) : VoiceRecognizer {
+    public constructor(
+        context: Context,
+        intraOpThreads: Int = VoiceOfflineEngineMetadata.DEFAULT_INTRA_OP_THREADS,
+        idleUnloadMs: Long = VoiceOfflineEngineMetadata.DEFAULT_IDLE_UNLOAD_MS
+    ) : this(
+        modelDirProvider = { VoiceModelInstaller.userModelDir(context.applicationContext) },
+        intraOpThreads = intraOpThreads,
+        idleUnloadMs = idleUnloadMs
+    )
+
+    private val closed = AtomicBoolean(false)
+    private val fbankExtractor = KaldiFbankExtractor()
+    private val executor: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { runnable ->
+        Thread(runnable, "duoime-voice-ort").apply { isDaemon = true }
+    }
+    private val inferenceDispatcher = executor.asCoroutineDispatcher()
+
+    @Volatile
+    private var currentStatus: VoiceRecognizerStatus = VoiceRecognizerStatus.INITIALIZING
+
+    private var loadedSession: VoiceInferenceSession? = null
+    private var idleUnloadFuture: ScheduledFuture<*>? = null
+
+    override val kind: VoiceEngineKind = VoiceEngineKind.OFFLINE
+
+    override val status: VoiceRecognizerStatus
+        get() = currentStatus
+
+    override suspend fun recognize(request: VoiceRecognitionRequest): VoiceRecognitionResult {
+        if (closed.get()) {
+            return VoiceRecognitionResult(
+                rawText = "",
+                status = currentStatus,
+                errorCode = VoiceErrorCode.RECOGNITION_FAILED
+            )
+        }
+        return withContext(inferenceDispatcher) {
+            recognizeOnWorker(request)
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    override fun reloadModel(): VoiceRecognizerStatus {
+        if (closed.get()) return currentStatus
+        return try {
+            executor.submit<VoiceRecognizerStatus> {
+                closeLoadedSessionLocked()
+                val info = VoiceModelInstaller.inspectModelDir(modelDirProvider())
+                currentStatus = if (info.isInstalled) {
+                    VoiceRecognizerStatus.READY
+                } else {
+                    VoiceRecognizerStatus.MODEL_NOT_INSTALLED
+                }
+                currentStatus
+            }.get(UNLOAD_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        } catch (_: Throwable) {
+            currentStatus = VoiceRecognizerStatus.ERROR
+            currentStatus
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    override fun unloadSession() {
+        if (closed.get()) return
+        try {
+            executor.submit {
+                closeLoadedSessionLocked()
+            }.get(UNLOAD_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        } catch (_: Throwable) {
+            // Best-effort unload on memory pressure or workspace update.
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    override fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        try {
+            executor.submit {
+                closeLoadedSessionLocked()
+            }.get(UNLOAD_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        } catch (_: Throwable) {
+            // Best-effort native cleanup on shutdown.
+        } finally {
+            executor.shutdown()
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun recognizeOnWorker(request: VoiceRecognitionRequest): VoiceRecognitionResult {
+        if (closed.get()) {
+            return VoiceRecognitionResult(
+                rawText = "",
+                status = currentStatus,
+                errorCode = VoiceErrorCode.RECOGNITION_FAILED
+            )
+        }
+        cancelIdleUnloadLocked()
+        val session = ensureSessionOnWorker()
+            ?: return missingOrErrorResult()
+
+        return try {
+            val text = runChunkedRecognition(session, request)
+            currentStatus = VoiceRecognizerStatus.READY
+            VoiceRecognitionResult(rawText = text, status = VoiceRecognizerStatus.READY)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (err: Throwable) {
+            VoiceRecognitionResult(
+                rawText = "",
+                status = VoiceRecognizerStatus.ERROR,
+                errorCode = VoiceErrorCode.RECOGNITION_FAILED,
+                errorDetail = err.message ?: err::class.simpleName
+            )
+        } finally {
+            scheduleIdleUnloadLocked()
+        }
+    }
+
+    private fun runChunkedRecognition(session: VoiceInferenceSession, request: VoiceRecognitionRequest): String {
+        val metadata = session.metadata
+        val chunks = VoiceUtteranceChunker.splitForInference(request.pcm16Samples)
+        val chunkTexts = ArrayList<String>(chunks.size)
+        for (chunk in chunks) {
+            val fbank = fbankExtractor.extract(
+                pcm16Samples = chunk,
+                normalizeSamples = metadata.normalizeSamples
+            )
+            if (fbank.isEmpty) continue
+            val lfr = LfrCmvnProcessor.applyLfr(
+                fbank = fbank,
+                windowSize = metadata.lfrWindowSize,
+                windowShift = metadata.lfrWindowShift
+            )
+            if (lfr.isEmpty) continue
+            if (metadata.hasCmvn) {
+                LfrCmvnProcessor.applyCmvnInPlace(lfr, metadata.negMean, metadata.invStddev)
+            }
+            val decoded = session.inferChunk(lfr, request.languageHint)
+            if (decoded.isNotEmpty()) {
+                chunkTexts.add(decoded)
+            }
+        }
+        return VoiceUtteranceChunker.joinChunkTranscripts(chunkTexts)
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun ensureSessionOnWorker(): VoiceInferenceSession? {
+        loadedSession?.let { return it }
+        currentStatus = VoiceRecognizerStatus.INITIALIZING
+        val info = try {
+            VoiceModelInstaller.inspectModelDir(modelDirProvider())
+        } catch (_: Throwable) {
+            currentStatus = VoiceRecognizerStatus.ERROR
+            return null
+        }
+        val modelFile = info.modelFile
+        val tokensFile = info.tokensFile
+        if (!info.isInstalled || modelFile == null || tokensFile == null) {
+            currentStatus = VoiceRecognizerStatus.MODEL_NOT_INSTALLED
+            return null
+        }
+        return try {
+            val opened = sessionOpener?.invoke(modelFile, tokensFile)
+                ?: openOrtSession(modelFile, tokensFile, intraOpThreads)
+            loadedSession = opened
+            currentStatus = VoiceRecognizerStatus.READY
+            opened
+        } catch (_: Throwable) {
+            closeLoadedSessionLocked()
+            currentStatus = VoiceRecognizerStatus.ERROR
+            null
+        }
+    }
+
+    private fun missingOrErrorResult(): VoiceRecognitionResult {
+        val errorCode = if (currentStatus == VoiceRecognizerStatus.MODEL_NOT_INSTALLED) {
+            VoiceErrorCode.NO_MODEL
+        } else {
+            VoiceErrorCode.RECOGNITION_FAILED
+        }
+        return VoiceRecognitionResult(rawText = "", status = currentStatus, errorCode = errorCode)
+    }
+
+    private fun scheduleIdleUnloadLocked() {
+        cancelIdleUnloadLocked()
+        if (closed.get() || loadedSession == null || idleUnloadMs <= 0L) return
+        idleUnloadFuture = executor.schedule(
+            { closeLoadedSessionLocked() },
+            idleUnloadMs,
+            TimeUnit.MILLISECONDS
+        )
+    }
+
+    private fun cancelIdleUnloadLocked() {
+        idleUnloadFuture?.cancel(false)
+        idleUnloadFuture = null
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun closeLoadedSessionLocked() {
+        cancelIdleUnloadLocked()
+        val session = loadedSession
+        loadedSession = null
+        if (session != null) {
+            try {
+                session.close()
+            } catch (_: Throwable) {
+                // Ignore native teardown failures.
+            }
+        }
+    }
+
+    public companion object {
+        private const val UNLOAD_TIMEOUT_SECONDS: Long = 2L
+
+        /**
+         * Validates that [modelFile] and [tokensFile] load cleanly in ONNX Runtime, expose valid
+         * SenseVoice-Small or Paraformer-zh tensor contracts, and pass a `[1, 10, 560]` smoke
+         * probe matching `tokens.txt`.
+         */
+        public fun validateModelFiles(modelFile: File, tokensFile: File): VoiceModelValidationResult =
+            VoiceOnnxContractValidator.validateModelFiles(modelFile, tokensFile)
+    }
+}
+
+private fun openOrtSession(modelFile: File, tokensFile: File, intraOpThreads: Int): VoiceInferenceSession {
+    val tokens = VoiceTokens.fromFile(tokensFile)
+    val env = OrtEnvironment.getEnvironment()
+    val session = OrtSession.SessionOptions().use { opts ->
+        opts.setIntraOpNumThreads(intraOpThreads.coerceAtLeast(1))
+        opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT)
+        env.createSession(modelFile.absolutePath, opts)
+    }
+    val metadata = VoiceOnnxMetadata.parse(session.metadata.customMetadata, session.inputNames, tokens)
+    if (metadata == null) {
+        session.close()
+        throw IllegalStateException("Unsupported ONNX voice model metadata")
+    }
+    val contractError = VoiceOnnxContractValidator.inspectSessionContract(session, metadata, tokens)
+    if (contractError != null) {
+        session.close()
+        throw IllegalStateException(contractError)
+    }
+    return OrtVoiceInferenceSession(session = session, metadata = metadata, tokens = tokens)
+}
+
+private class OrtVoiceInferenceSession(
+    private val session: OrtSession,
+    override val metadata: VoiceOnnxMetadata,
+    override val tokens: VoiceTokens
+) : VoiceInferenceSession {
+
+    override fun inferChunk(lfrFeatures: LfrFeatures, languageHint: VoiceLanguageHint): String =
+        when (metadata.architecture) {
+            VoiceModelArchitecture.SENSE_VOICE_CTC -> inferSenseVoice(lfrFeatures, languageHint)
+            VoiceModelArchitecture.PARAFORMER -> inferParaformer(lfrFeatures)
+        }
+
+    override fun close() {
+        session.close()
+    }
+
+    private fun inferSenseVoice(lfr: LfrFeatures, languageHint: VoiceLanguageHint): String {
+        val env = OrtEnvironment.getEnvironment()
+        val langId = when (languageHint) {
+            VoiceLanguageHint.AUTO -> metadata.langAutoId
+            VoiceLanguageHint.CHINESE -> metadata.langZhId
+            VoiceLanguageHint.ENGLISH -> metadata.langEnId
+        }
+        val xShape = longArrayOf(1L, lfr.frameCount.toLong(), lfr.featureDim.toLong())
+        val scalarShape = longArrayOf(1L)
+        val tensors = ArrayList<OnnxTensor>(4)
+        return try {
+            val xTensor = OnnxTensor.createTensor(env, FloatBuffer.wrap(lfr.data), xShape).also(tensors::add)
+            val lenTensor = OnnxTensor.createTensor(env, IntBuffer.wrap(intArrayOf(lfr.frameCount)), scalarShape)
+                .also(tensors::add)
+            val langTensor = OnnxTensor.createTensor(env, IntBuffer.wrap(intArrayOf(langId)), scalarShape)
+                .also(tensors::add)
+            val itnTensor = OnnxTensor.createTensor(env, IntBuffer.wrap(intArrayOf(metadata.withItnId)), scalarShape)
+                .also(tensors::add)
+            val inputs = linkedMapOf(
+                "x" to xTensor,
+                "x_length" to lenTensor,
+                "language" to langTensor,
+                "text_norm" to itnTensor
+            )
+            session.run(inputs).use { result ->
+                val logitsTensor = (result.get("logits").orElse(result.get(0))) as? OnnxTensor
+                    ?: return ""
+                decodeSenseVoiceLogits(logitsTensor)
+            }
+        } finally {
+            tensors.forEach { tensor -> runCatching { tensor.close() } }
+        }
+    }
+
+    private fun decodeSenseVoiceLogits(logitsTensor: OnnxTensor): String {
+        val shape = logitsTensor.info.shape
+        if (logitsTensor.info.type != OnnxJavaType.FLOAT || shape.size != 3 || shape[0] != 1L) return ""
+        val timeSteps = shape[1].toInt()
+        val vocabSize = shape[2].toInt()
+        if (timeSteps <= 0 || vocabSize <= 0) return ""
+        val flat = readFloatTensor(logitsTensor, timeSteps * vocabSize)
+        return VoiceTokenDecoder.decodeSenseVoiceCtc(
+            logits = flat,
+            timeSteps = timeSteps,
+            vocabSize = vocabSize,
+            tokens = tokens,
+            blankId = metadata.blankId
+        )
+    }
+
+    private fun inferParaformer(lfr: LfrFeatures): String {
+        val env = OrtEnvironment.getEnvironment()
+        val shape = longArrayOf(1L, lfr.frameCount.toLong(), lfr.featureDim.toLong())
+        val scalarShape = longArrayOf(1L)
+        val tensors = ArrayList<OnnxTensor>(2)
+        return try {
+            val speechTensor = OnnxTensor.createTensor(env, FloatBuffer.wrap(lfr.data), shape).also(tensors::add)
+            val lenTensor = OnnxTensor.createTensor(env, IntBuffer.wrap(intArrayOf(lfr.frameCount)), scalarShape)
+                .also(tensors::add)
+            val inputs = linkedMapOf(
+                "speech" to speechTensor,
+                "speech_lengths" to lenTensor
+            )
+            session.run(inputs).use { result ->
+                val logitsTensor = (result.get("logits").orElse(result.get(0))) as? OnnxTensor
+                    ?: return ""
+                val tokenNumOpt = result.get("token_num")
+                val tokenNumTensor = (if (tokenNumOpt.isPresent) tokenNumOpt.get() else result.get(1))
+                    as? OnnxTensor
+                    ?: return ""
+                decodeParaformerOutputs(logitsTensor, tokenNumTensor)
+            }
+        } catch (_: OrtException) {
+            // Paraformer CIF can throw OrtException on pure silence (0 predicted tokens).
+            ""
+        } finally {
+            tensors.forEach { tensor -> runCatching { tensor.close() } }
+        }
+    }
+
+    private fun decodeParaformerOutputs(logitsTensor: OnnxTensor, tokenNumTensor: OnnxTensor): String {
+        val shape = logitsTensor.info.shape
+        if (logitsTensor.info.type != OnnxJavaType.FLOAT || shape.size != 3 || shape[0] != 1L) return ""
+        val timeSteps = shape[1].toInt()
+        val vocabSize = shape[2].toInt()
+        val tokenNum = readScalarInt(tokenNumTensor)
+        if (timeSteps <= 0 || vocabSize <= 0 || tokenNum <= 0) return ""
+        val flat = readFloatTensor(logitsTensor, timeSteps * vocabSize)
+        return VoiceTokenDecoder.decodeParaformerNat(
+            logits = flat,
+            timeSteps = timeSteps,
+            vocabSize = vocabSize,
+            tokenNum = tokenNum,
+            tokens = tokens,
+            eosId = metadata.eosId
+        )
+    }
+}
+
+private fun readFloatTensor(tensor: OnnxTensor, count: Int): FloatArray {
+    val flat = FloatArray(count)
+    val fb = tensor.floatBuffer.duplicate()
+    fb.rewind()
+    fb.get(flat)
+    return flat
+}
+
+private fun readScalarInt(tensor: OnnxTensor): Int = when (tensor.info.type) {
+    OnnxJavaType.INT32 -> {
+        val ib = tensor.intBuffer.duplicate()
+        ib.rewind()
+        if (ib.hasRemaining()) ib.get() else 0
+    }
+    OnnxJavaType.INT64 -> {
+        val lb = tensor.longBuffer.duplicate()
+        lb.rewind()
+        if (lb.hasRemaining()) lb.get().toInt() else 0
+    }
+    else -> 0
+}

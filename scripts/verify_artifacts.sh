@@ -351,6 +351,10 @@ if [[ "$REQUIRE_HANDWRITING_MODEL" == "1" && -f "engine-handwriting/build.gradle
 fi
 
 VOICE_OFFLINE_AAR_PATH="engine-voice-offline/build/outputs/aar/engine-voice-offline-release.aar"
+if [[ -f "engine-voice-offline/build.gradle.kts" && ! -f "$VOICE_OFFLINE_AAR_PATH" ]]; then
+    echo "ERROR: :engine-voice-offline AAR required at $VOICE_OFFLINE_AAR_PATH" >&2
+    exit 1
+fi
 
 echo "==> Inspecting APK(s) and AAR contents, 16 KB ELF/ZIP alignment, and hygiene..."
 python3 - \
@@ -486,6 +490,8 @@ for flavor, apk_path in flavor_apks:
             apk_entry_names.add(name)
             if banned_re.search(name):
                 sys.exit(f"ERROR: Banned entry in {label}: {name}")
+            if name.startswith("assets/duoime/voice/"):
+                sys.exit(f"ERROR: {label} must never bundle offline voice model weights: {name}")
             if flavor == "offline" and "network_security_config" in name:
                 sys.exit(f"ERROR: [offline] APK must not bundle {name}")
             if name.startswith("lib/") and name.endswith(".so"):
@@ -542,8 +548,11 @@ if os.path.isfile(hw_aar_path):
     print(f"Handwriting AAR inspected ({len(hw_so)} native libs, assets & manifest verified).")
 
 if os.path.isfile(voice_aar_path):
-    verify_library_aar(voice_aar_path, "Voice Offline AAR", forbid_native=True)
-    print("Voice Offline AAR inspected (0 native libs, manifest & hygiene verified).")
+    _, voice_names = verify_library_aar(voice_aar_path, "Voice Offline AAR", forbid_native=True)
+    for voice_entry in voice_names:
+        if voice_entry.lower().endswith(".onnx") or voice_entry.startswith("assets/duoime/voice/"):
+            sys.exit(f"ERROR: Voice Offline AAR must never bundle voice model weights: {voice_entry}")
+    print("Voice Offline AAR inspected (0 native libs, 0 bundled voice weights, manifest & hygiene verified).")
 
 print("All APK and AAR inspections passed.")
 PY

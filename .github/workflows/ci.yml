@@ -184,6 +184,7 @@ jobs:
             :duoime-embed:assembleRelease \
             :engine-rime:assembleRelease \
             :engine-handwriting:assembleRelease \
+            :engine-voice-offline:assembleRelease \
             -Pduoime.rimePrebuiltDir="${RUNNER_TEMP}/rime-prebuilt" \
             -PrequireRimeNative=true \
             -Pduoime.handwritingModelDir="${RUNNER_TEMP}/handwriting-model" \

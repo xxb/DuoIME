@@ -152,6 +152,7 @@ if [[ "$MODE" == "--test-signing" ]]; then
         :duoime-embed:assembleRelease \
         :engine-rime:assembleRelease \
         :engine-handwriting:assembleRelease \
+        :engine-voice-offline:assembleRelease \
         -PrequireReleaseSigning=true \
         "${GRADLE_ARGS[@]}"
     bash scripts/verify_artifacts.sh --flavor both --require-release-signed "${ARTIFACT_VERIFY_ARGS[@]}"
@@ -191,6 +192,7 @@ if (( HAS_JAVA == 1 && HAS_ANDROID_SDK == 1 )); then
         :duoime-embed:assembleRelease \
         :engine-rime:assembleRelease \
         :engine-handwriting:assembleRelease \
+        :engine-voice-offline:assembleRelease \
         "${RELEASE_SIGNING_ARGS[@]}" \
         "${GRADLE_ARGS[@]}"
     bash scripts/verify_artifacts.sh "${VERIFY_ARGS[@]}"
