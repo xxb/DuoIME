@@ -88,6 +88,14 @@ data class KeyboardControllerConfig(
     val initialPrefs: KeyboardPrefs = KeyboardPrefs(),
     val languageMemoryKey: String? = null,
     val handwritingRecognizerFactory: (suspend () -> HandwritingRecognizer)? = null,
+    /**
+     * Optional controller-layer Simplified-to-Traditional transform for handwriting candidates.
+     *
+     * Callers MUST leave this `null` when the [HandwritingRecognizer] supplied by
+     * [handwritingRecognizerFactory] already applies `request.variant` conversion internally
+     * (e.g. `OnnxHandwritingRecognizer` via `HandwritingRuntimeBridge`), otherwise non-idempotent
+     * OpenCC `s2t` mappings (such as `"咸阳" -> "咸陽"` or `"干扰" -> "干擾"`) would be double-converted.
+     */
     val handwritingS2tTransform: ((String) -> String)? = null,
     val handwritingDebounceMs: Long = DEFAULT_HANDWRITING_DEBOUNCE_MS
 ) {

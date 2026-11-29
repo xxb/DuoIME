@@ -161,12 +161,20 @@ internal class HandwritingSessionCoordinator(
     ): Boolean = when (event) {
         is ControllerEvent.HandwritingStrokeStarted -> {
             cancelPendingRecognition()
-            if (engine.state.value.isComposing) {
+            val cleared = if (candidates.isNotEmpty()) {
+                candidates = emptyList()
+                collapseExpanded()
+                true
+            } else {
+                false
+            }
+            val flushed = if (engine.state.value.isComposing) {
                 engineSinkDispatcher.flushComposition(engine)
                 true
             } else {
                 false
             }
+            flushed || cleared
         }
         is ControllerEvent.HandwritingStrokesChanged -> handleStrokesChanged(
             event = event,
@@ -204,9 +212,18 @@ internal class HandwritingSessionCoordinator(
                 }
             }
             is KeyAction.Backspace -> {
+                val hadCandidates = candidates.isNotEmpty()
+                if (hadCandidates) {
+                    candidates = emptyList()
+                    collapseExpanded()
+                }
                 val undone = withContext(sinkDispatcher) { boardState.undoLastHandwritingStroke() }
                 if (undone) {
-                    HandwritingKeyOutcome.HANDLED_NO_PUBLISH
+                    if (hadCandidates) {
+                        HandwritingKeyOutcome.HANDLED_PUBLISH
+                    } else {
+                        HandwritingKeyOutcome.HANDLED_NO_PUBLISH
+                    }
                 } else {
                     clearCandidates(bumpRevision = true)
                     collapseExpanded()
@@ -318,6 +335,13 @@ internal class HandwritingSessionCoordinator(
             collapseExpanded()
             return true
         }
+        val cleared = if (candidates.isNotEmpty()) {
+            candidates = emptyList()
+            collapseExpanded()
+            true
+        } else {
+            false
+        }
         val flushed = if (engine.state.value.isComposing) {
             engineSinkDispatcher.flushComposition(engine)
             true
@@ -332,7 +356,7 @@ internal class HandwritingSessionCoordinator(
             immediate = false,
             onResult = onResult
         )
-        return flushed
+        return flushed || cleared
     }
 
     private fun cancelPendingRecognition() {
@@ -446,7 +470,8 @@ internal class HandwritingSessionCoordinator(
 
     private fun applyTraditionalTransformIfNeeded(
         result: HandwritingResult,
-        variant: ChineseVariant
+        variant: ChineseVariant,
+        maxCandidates: Int = HandwritingRequest.DEFAULT_MAX_CANDIDATES
     ): HandwritingResult {
         val transform = s2tTransform
         if (variant != ChineseVariant.TRADITIONAL || transform == null || result.candidates.isEmpty()) {
@@ -461,7 +486,10 @@ internal class HandwritingSessionCoordinator(
             }
         }
         return result.copy(
-            candidates = deduped.entries.map { (text, score) -> HandwritingCandidate(text, score) }
+            candidates = deduped.entries
+                .sortedByDescending { it.value }
+                .take(maxCandidates)
+                .map { (text, score) -> HandwritingCandidate(text, score) }
         )
     }
 

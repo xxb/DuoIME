@@ -84,26 +84,35 @@ internal object HandwritingSafImporter {
     internal fun stageZipStream(
         inputStream: InputStream,
         stageDir: File,
-        fallbackDictFile: File?
+        fallbackDictFile: File?,
+        maxTotalImportBytes: Long = HandwritingWorkspaceManager.MAX_TOTAL_IMPORT_BYTES
     ): HandwritingStagingResult = try {
         ZipInputStream(BufferedInputStream(inputStream)).use { zis ->
             val entries = sequence {
                 while (true) {
                     val entry: ZipEntry = zis.nextEntry ?: break
-                    val name = entry.name
-                    if (!entry.isDirectory && name.isNotEmpty()) {
-                        yield(
-                            HandwritingImportEntry(
-                                relativePath = name,
-                                sizeBytes = entry.size,
-                                openStream = { NonClosingInputStream(zis) }
-                            )
-                        )
+                    val rawName = entry.name
+                    val normalizedName = if (entry.isDirectory && !rawName.endsWith("/")) {
+                        "$rawName/"
+                    } else {
+                        rawName
                     }
+                    yield(
+                        HandwritingImportEntry(
+                            relativePath = normalizedName,
+                            sizeBytes = entry.size,
+                            openStream = { NonClosingInputStream(zis) }
+                        )
+                    )
                     zis.closeEntry()
                 }
             }
-            HandwritingWorkspaceManager.stageArchiveEntries(entries, stageDir, fallbackDictFile)
+            HandwritingWorkspaceManager.stageArchiveEntries(
+                entries = entries,
+                stageDir = stageDir,
+                fallbackDictFile = fallbackDictFile,
+                maxTotalImportBytes = maxTotalImportBytes
+            )
         }
     } catch (err: Throwable) {
         HandwritingStagingResult.Failure(

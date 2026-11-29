@@ -2,12 +2,16 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.app.settings
 
+import dev.duoime.core.model.ChineseVariant
+import dev.duoime.engine.handwriting.CtcPrefixBeamDecoder
 import dev.duoime.engine.handwriting.HandwritingEngineMetadata
 import dev.duoime.engine.handwriting.HandwritingImportFailureReason
 import dev.duoime.engine.handwriting.HandwritingImportResult
 import dev.duoime.engine.handwriting.HandwritingModelInfo
 import dev.duoime.engine.handwriting.HandwritingModelSource
 import dev.duoime.engine.handwriting.HandwritingStagingResult
+import dev.duoime.engine.handwriting.HandwritingWorkspaceManager
+import dev.duoime.engine.handwriting.PpOcrV5Dictionary
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -165,6 +169,121 @@ class HandwritingSafImporterAndCoordinatorTest {
             assertEquals(2, reloadCount)
             assertEquals(HandwritingModelSource.BUNDLED, engine.uiState.value.modelSource)
             assertTrue(engine.uiState.value.feedback is HandwritingWorkspaceFeedback.ResetComplete)
+        } finally {
+            tmp.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun runtimeBridgeSinglePassS2tPreservesNonIdempotentOpenCcPhrases() {
+        // Non-idempotent OpenCC s2t phrases: single pass maps cleanly while a second pass would corrupt them.
+        val xianyangOnce = HandwritingRuntimeBridge.s2tTransform("咸阳")
+        val ganraoOnce = HandwritingRuntimeBridge.s2tTransform("干扰")
+        assertEquals("咸陽", xianyangOnce)
+        assertEquals("干擾", ganraoOnce)
+        assertEquals("鹹陽", HandwritingRuntimeBridge.s2tTransform(xianyangOnce))
+        assertEquals("幹擾", HandwritingRuntimeBridge.s2tTransform(ganraoOnce))
+
+        // Verify CtcPrefixBeamDecoder using HandwritingRuntimeBridge.s2tTransform keeps single-pass output intact
+        val dict = PpOcrV5Dictionary.fromLines(sequenceOf("\u3000", "咸", "阳", "干", "扰"))
+        val numClasses = dict.numClasses
+        val xianyangProbs = FloatArray(2 * numClasses).apply {
+            this[0 * numClasses + 2] = 0.92f // 咸
+            this[0 * numClasses + 0] = 0.08f
+            this[1 * numClasses + 3] = 0.92f // 阳
+            this[1 * numClasses + 0] = 0.08f
+        }
+        val xianyangDecoded = CtcPrefixBeamDecoder.decode(
+            postSoftmaxProbs = xianyangProbs,
+            timeSteps = 2,
+            numClasses = numClasses,
+            dictionary = dict,
+            variant = ChineseVariant.TRADITIONAL,
+            s2tTransform = HandwritingRuntimeBridge.s2tTransform
+        )
+        assertEquals("咸陽", xianyangDecoded.first().text)
+
+        val ganraoProbs = FloatArray(2 * numClasses).apply {
+            this[0 * numClasses + 4] = 0.92f // 干
+            this[0 * numClasses + 0] = 0.08f
+            this[1 * numClasses + 5] = 0.92f // 扰
+            this[1 * numClasses + 0] = 0.08f
+        }
+        val ganraoDecoded = CtcPrefixBeamDecoder.decode(
+            postSoftmaxProbs = ganraoProbs,
+            timeSteps = 2,
+            numClasses = numClasses,
+            dictionary = dict,
+            variant = ChineseVariant.TRADITIONAL,
+            s2tTransform = HandwritingRuntimeBridge.s2tTransform
+        )
+        assertEquals("干擾", ganraoDecoded.first().text)
+    }
+
+    @Test
+    fun safImporterBoundsSkippedMacOsxZipBombExcessEntriesAndTraversalDirs() {
+        val tmp = Files.createTempDirectory("duoime_hw_saf_bomb_test").toFile()
+        try {
+            val validOnnx = plausibleOnnxBytes(128)
+            val validDict = (1..16).joinToString("\n") { "字$it" }.toByteArray(Charsets.UTF_8)
+
+            // 1) 1 MiB compressed-zero __MACOSX entry is bounded by 256 KiB total import cap
+            val bombZip = buildZip(
+                "__MACOSX/._bomb.bin" to ByteArray(1024 * 1024),
+                "ppocrv5/inference.onnx" to validOnnx,
+                "ppocrv5/ppocrv5_dict.txt" to validDict
+            )
+            val bombResult = HandwritingSafImporter.stageZipStream(
+                inputStream = ByteArrayInputStream(bombZip),
+                stageDir = File(tmp, "stage_bomb"),
+                fallbackDictFile = null,
+                maxTotalImportBytes = 256L * 1024L
+            )
+            assertTrue(
+                "Expected failure on skipped zip bomb, got $bombResult",
+                bombResult is HandwritingStagingResult.Failure
+            )
+            assertEquals(
+                HandwritingImportFailureReason.TOTAL_SIZE_TOO_LARGE,
+                (bombResult as HandwritingStagingResult.Failure).reason
+            )
+
+            // 2) > MAX_IMPORT_FILES skipped entries (including directories) fail with TOO_MANY_FILES
+            val manySkippedEntries = (1..(HandwritingWorkspaceManager.MAX_IMPORT_FILES + 2)).map { idx ->
+                if (idx % 2 == 0) {
+                    "__MACOSX/dir_$idx/" to ByteArray(0)
+                } else {
+                    "__MACOSX/._junk_$idx" to ByteArray(8)
+                }
+            }.toTypedArray()
+            val tooManyZip = buildZip(*manySkippedEntries)
+            val tooManyResult = HandwritingSafImporter.stageZipStream(
+                inputStream = ByteArrayInputStream(tooManyZip),
+                stageDir = File(tmp, "stage_many"),
+                fallbackDictFile = null
+            )
+            assertTrue(tooManyResult is HandwritingStagingResult.Failure)
+            assertEquals(
+                HandwritingImportFailureReason.TOO_MANY_FILES,
+                (tooManyResult as HandwritingStagingResult.Failure).reason
+            )
+
+            // 3) Traversal directory entry is rejected as UNSAFE_PATH
+            val traversalDirZip = buildZip(
+                "../evil/" to ByteArray(0),
+                "inference.onnx" to validOnnx,
+                "ppocrv5_dict.txt" to validDict
+            )
+            val traversalDirResult = HandwritingSafImporter.stageZipStream(
+                inputStream = ByteArrayInputStream(traversalDirZip),
+                stageDir = File(tmp, "stage_traversal_dir"),
+                fallbackDictFile = null
+            )
+            assertTrue(traversalDirResult is HandwritingStagingResult.Failure)
+            assertEquals(
+                HandwritingImportFailureReason.UNSAFE_PATH,
+                (traversalDirResult as HandwritingStagingResult.Failure).reason
+            )
         } finally {
             tmp.deleteRecursively()
         }

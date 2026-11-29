@@ -2,9 +2,11 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.engine.handwriting
 
+import ai.onnxruntime.OnnxJavaType
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import ai.onnxruntime.TensorInfo
 import android.content.Context
 import dev.duoime.core.handwriting.HandwritingRecognizer
 import dev.duoime.core.handwriting.HandwritingRequest
@@ -128,8 +130,14 @@ public class OnnxHandwritingRecognizer(
             state.session.run(inputs).use { result ->
                 val outValue = result.get(state.outputName).orElse(result.get(0))
                 val outTensor = outValue as? OnnxTensor ?: return emptyList()
-                val outShape = outTensor.info.shape
-                if (outShape.size != 3 || outShape[1] <= 0L || outShape[2] <= 1L) {
+                val outInfo = outTensor.info
+                val outShape = outInfo.shape
+                if (outInfo.type != OnnxJavaType.FLOAT ||
+                    outShape.size != OUTPUT_RANK ||
+                    outShape[0] != 1L ||
+                    outShape[1] <= 0L ||
+                    outShape[2] != state.dictionary.numClasses.toLong()
+                ) {
                     return emptyList()
                 }
                 val timeSteps = outShape[1].toInt()
@@ -188,6 +196,12 @@ public class OnnxHandwritingRecognizer(
             }
             val inputName = resolvePreferredName(session.inputNames, HandwritingEngineMetadata.INPUT_TENSOR_NAME)
             val outputName = resolvePreferredName(session.outputNames, HandwritingEngineMetadata.OUTPUT_TENSOR_NAME)
+            val contractError = inspectSessionContract(session, inputName, outputName, dict.numClasses)
+            if (contractError != null) {
+                session.close()
+                currentStatus = HandwritingStatus.ERROR
+                return currentStatus
+            }
             loadedState = LoadedSessionState(
                 session = session,
                 dictionary = dict,
@@ -202,9 +216,6 @@ public class OnnxHandwritingRecognizer(
             currentStatus
         }
     }
-
-    private fun resolvePreferredName(names: Set<String>, preferred: String): String =
-        if (preferred in names) preferred else names.firstOrNull() ?: preferred
 
     @Suppress("TooGenericExceptionCaught")
     private fun closeLoadedSessionLocked() {
@@ -228,10 +239,16 @@ public class OnnxHandwritingRecognizer(
 
     public companion object {
         private const val CLOSE_TIMEOUT_SECONDS: Long = 2L
+        private const val INPUT_RANK: Int = 4
+        private const val OUTPUT_RANK: Int = 3
+        private const val EXPECTED_CHANNELS: Long = 3L
+        private const val MIN_DICT_ENTRIES: Int = 10
 
         /**
-         * Validates that [modelFile] and [dictFile] load cleanly in ONNX Runtime and expose valid
-         * input/output tensor contracts. Returns `null` on success or a diagnostic message on error.
+         * Validates that [modelFile] and [dictFile] load cleanly in ONNX Runtime, expose valid
+         * PP-OCRv5 input/output tensor contracts, and pass a `[1, 3, 48, 64]` FLOAT32 smoke probe
+         * matching [PpOcrV5Dictionary.numClasses]. Returns `null` on success or a diagnostic
+         * message on error.
          */
         @Suppress("TooGenericExceptionCaught")
         public fun validateModelFiles(modelFile: File, dictFile: File): String? {
@@ -240,25 +257,140 @@ public class OnnxHandwritingRecognizer(
             }
             return try {
                 val dict = PpOcrV5Dictionary.fromFile(dictFile)
-                if (dict.lineCount < 10) {
+                if (dict.lineCount < MIN_DICT_ENTRIES) {
                     return "Dictionary contains too few entries (${dict.lineCount})"
                 }
-                verifyOnnxSessionTensors(modelFile)
+                verifyOnnxSessionTensors(modelFile, dict)
             } catch (err: Throwable) {
                 err.message ?: err::class.simpleName.orEmpty()
             }
         }
 
-        private fun verifyOnnxSessionTensors(modelFile: File): String? {
+        internal fun validateTensorContract(
+            inputType: OnnxJavaType?,
+            inputShape: LongArray?,
+            outputType: OnnxJavaType?,
+            outputShape: LongArray?,
+            expectedNumClasses: Int
+        ): String? = validateInputTensorContract(inputType, inputShape)
+            ?: validateOutputTensorContract(outputType, outputShape, expectedNumClasses)
+
+        internal fun validateSmokeProbeOutput(
+            outputType: OnnxJavaType?,
+            outputShape: LongArray?,
+            expectedNumClasses: Int
+        ): String? = when {
+            outputType != OnnxJavaType.FLOAT ->
+                "Unsupported ONNX probe output type: $outputType (expected FLOAT)"
+            outputShape == null || outputShape.size != OUTPUT_RANK ->
+                "Unsupported ONNX probe output rank: ${outputShape?.size ?: 0} (expected $OUTPUT_RANK)"
+            outputShape[0] != 1L ->
+                "Unsupported ONNX probe output batch size: ${outputShape[0]} (expected 1)"
+            outputShape[1] <= 0L ->
+                "Unsupported ONNX probe output time steps: ${outputShape[1]} (expected > 0)"
+            outputShape[2] != expectedNumClasses.toLong() ->
+                "ONNX output vocabulary size ${outputShape[2]} does not match dictionary classes $expectedNumClasses"
+            else -> null
+        }
+
+        private fun validateInputTensorContract(inputType: OnnxJavaType?, inputShape: LongArray?): String? {
+            val expectedHeight = HandwritingEngineMetadata.INPUT_HEIGHT.toLong()
+            return when {
+                inputType != OnnxJavaType.FLOAT ->
+                    "Unsupported ONNX input type: $inputType (expected FLOAT)"
+                inputShape == null || inputShape.size != INPUT_RANK ->
+                    "Unsupported ONNX input rank: ${inputShape?.size ?: 0} (expected $INPUT_RANK)"
+                inputShape[0] != 1L && inputShape[0] >= 0L ->
+                    "Unsupported ONNX input batch dim: ${inputShape[0]} (expected 1 or dynamic)"
+                inputShape[1] != EXPECTED_CHANNELS && inputShape[1] >= 0L ->
+                    "Unsupported ONNX input channel dim: ${inputShape[1]} (expected $EXPECTED_CHANNELS or dynamic)"
+                inputShape[2] != expectedHeight && inputShape[2] >= 0L ->
+                    "Unsupported ONNX input height dim: ${inputShape[2]} (expected $expectedHeight or dynamic)"
+                inputShape[3] >= 0L ->
+                    "ONNX input width dim must be dynamic (< 0), got ${inputShape[3]}"
+                else -> null
+            }
+        }
+
+        private fun validateOutputTensorContract(
+            outputType: OnnxJavaType?,
+            outputShape: LongArray?,
+            expectedNumClasses: Int
+        ): String? = when {
+            expectedNumClasses <= 1 ->
+                "Invalid expected vocabulary class count: $expectedNumClasses"
+            outputType != OnnxJavaType.FLOAT ->
+                "Unsupported ONNX output type: $outputType (expected FLOAT)"
+            outputShape == null || outputShape.size != OUTPUT_RANK ->
+                "Unsupported ONNX output rank: ${outputShape?.size ?: 0} (expected $OUTPUT_RANK)"
+            outputShape[0] != 1L && outputShape[0] >= 0L ->
+                "Unsupported ONNX output batch dim: ${outputShape[0]} (expected 1 or dynamic)"
+            outputShape[1] == 0L ->
+                "Unsupported ONNX output time-step dim: 0"
+            outputShape[2] >= 0L && outputShape[2] != expectedNumClasses.toLong() ->
+                "ONNX output class dim ${outputShape[2]} does not match dictionary classes $expectedNumClasses"
+            else -> null
+        }
+
+        private fun resolvePreferredName(names: Set<String>, preferred: String): String =
+            if (preferred in names) preferred else names.firstOrNull() ?: preferred
+
+        private fun inspectSessionContract(
+            session: OrtSession,
+            inputName: String,
+            outputName: String,
+            expectedNumClasses: Int
+        ): String? {
+            if (session.inputNames.isEmpty() || session.outputNames.isEmpty()) {
+                return "ONNX model is missing required input/output tensors"
+            }
+            val inputInfo = session.inputInfo[inputName]?.info as? TensorInfo
+            val outputInfo = session.outputInfo[outputName]?.info as? TensorInfo
+            return validateTensorContract(
+                inputType = inputInfo?.type,
+                inputShape = inputInfo?.shape,
+                outputType = outputInfo?.type,
+                outputShape = outputInfo?.shape,
+                expectedNumClasses = expectedNumClasses
+            )
+        }
+
+        private fun verifyOnnxSessionTensors(modelFile: File, dict: PpOcrV5Dictionary): String? {
             val env = OrtEnvironment.getEnvironment()
             return OrtSession.SessionOptions().use { opts ->
                 opts.setIntraOpNumThreads(1)
                 env.createSession(modelFile.absolutePath, opts).use { session ->
-                    if (session.inputNames.isEmpty() || session.outputNames.isEmpty()) {
-                        "ONNX model is missing required input/output tensors"
-                    } else {
-                        null
-                    }
+                    val inputName = resolvePreferredName(
+                        session.inputNames,
+                        HandwritingEngineMetadata.INPUT_TENSOR_NAME
+                    )
+                    val outputName = resolvePreferredName(
+                        session.outputNames,
+                        HandwritingEngineMetadata.OUTPUT_TENSOR_NAME
+                    )
+                    inspectSessionContract(session, inputName, outputName, dict.numClasses)
+                        ?: runSmokeProbe(env, session, inputName, outputName, dict.numClasses)
+                }
+            }
+        }
+
+        private fun runSmokeProbe(
+            env: OrtEnvironment,
+            session: OrtSession,
+            inputName: String,
+            outputName: String,
+            expectedNumClasses: Int
+        ): String? {
+            val h = HandwritingEngineMetadata.INPUT_HEIGHT
+            val w = HandwritingEngineMetadata.MIN_INPUT_WIDTH
+            val probe = FloatArray(EXPECTED_CHANNELS.toInt() * h * w) { 1.0f }
+            val shape = longArrayOf(1L, EXPECTED_CHANNELS, h.toLong(), w.toLong())
+            return OnnxTensor.createTensor(env, FloatBuffer.wrap(probe), shape).use { inputTensor ->
+                session.run(Collections.singletonMap(inputName, inputTensor)).use { result ->
+                    val outValue = result.get(outputName).orElse(result.get(0))
+                    val outTensor = outValue as? OnnxTensor
+                        ?: return "ONNX smoke probe did not return a tensor output"
+                    validateSmokeProbeOutput(outTensor.info.type, outTensor.info.shape, expectedNumClasses)
                 }
             }
         }

@@ -2,6 +2,7 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.engine.handwriting
 
+import dev.duoime.core.handwriting.HandwritingCandidate
 import dev.duoime.core.model.ChineseVariant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -178,6 +179,92 @@ class CtcPrefixBeamDecoderTest {
             dictionary = dict
         )
         assertEquals("A B", candidates.first().text)
+    }
+
+    @Test
+    fun supplementScalingAndPostProcessDedupGuaranteeDescendingConfidenceOrdering() {
+        // 1) Low other-frame blank product: unscaled supplemental prob would exceed beam top-1,
+        //    but blank-product scaling keeps supplemental candidates on the exact CTC probability scale.
+        val glyphs = listOf("一", "二", "三", "十", "工", "土", "干")
+        val dict = PpOcrV5Dictionary.fromLines(sequenceOf("\u3000") + glyphs.asSequence())
+        val numClasses = dict.numClasses
+        val lowBlankFrames = listOf(
+            frameProbs(numClasses, 0 to 0.25f, 2 to 0.75f),
+            frameProbs(
+                numClasses,
+                0 to 0.05f,
+                2 to 0.30f,
+                3 to 0.20f,
+                4 to 0.15f,
+                5 to 0.12f,
+                6 to 0.08f,
+                7 to 0.06f,
+                8 to 0.04f
+            ),
+            frameProbs(numClasses, 0 to 0.25f, 2 to 0.75f)
+        )
+        val scaledCandidates = CtcPrefixBeamDecoder.decode(
+            postSoftmaxProbs = flattenFrames(lowBlankFrames),
+            timeSteps = lowBlankFrames.size,
+            numClasses = numClasses,
+            dictionary = dict,
+            maxCandidates = 10,
+            beamWidth = 2,
+            topMPerFrame = 2
+        )
+        assertTrue(scaledCandidates.size >= 6)
+        for (i in 1 until scaledCandidates.size) {
+            assertTrue(
+                "Expected descending confidence at $i: $scaledCandidates",
+                scaledCandidates[i - 1].score >= scaledCandidates[i].score
+            )
+        }
+
+        // 2) Zero other-frame blank product falls back cleanly below base.last().score while staying descending
+        val zeroBlankFrames = listOf(
+            frameProbs(numClasses, 2 to 1.0f),
+            frameProbs(
+                numClasses,
+                0 to 0.10f,
+                2 to 0.40f,
+                3 to 0.20f,
+                4 to 0.15f,
+                5 to 0.10f,
+                6 to 0.05f
+            )
+        )
+        val zeroFallbackCandidates = CtcPrefixBeamDecoder.decode(
+            postSoftmaxProbs = flattenFrames(zeroBlankFrames),
+            timeSteps = zeroBlankFrames.size,
+            numClasses = numClasses,
+            dictionary = dict,
+            maxCandidates = 8,
+            beamWidth = 2,
+            topMPerFrame = 2
+        )
+        assertTrue(zeroFallbackCandidates.isNotEmpty())
+        for (i in 1 until zeroFallbackCandidates.size) {
+            assertTrue(
+                "Expected descending confidence in zero-blank fallback at $i: $zeroFallbackCandidates",
+                zeroFallbackCandidates[i - 1].score >= zeroFallbackCandidates[i].score
+            )
+        }
+
+        // 3) Post-process dedup promotes a higher-scoring S2T-merged candidate to top-1 BEFORE truncation
+        val merged = CtcPrefixBeamDecoder.postProcessCandidates(
+            candidates = listOf(
+                HandwritingCandidate("國", 0.25f),
+                HandwritingCandidate("甲", 0.50f),
+                HandwritingCandidate("乙", 0.40f),
+                HandwritingCandidate("国", 0.75f)
+            ),
+            variant = ChineseVariant.TRADITIONAL,
+            s2tTransform = { it.replace("国", "國") },
+            maxCandidates = 2
+        )
+        assertEquals(listOf("國", "甲"), merged.map { it.text })
+        assertEquals(0.75f, merged[0].score, 1e-6f)
+        assertEquals(0.50f, merged[1].score, 1e-6f)
     }
 
     private fun frameProbs(numClasses: Int, vararg entries: Pair<Int, Float>): FloatArray {

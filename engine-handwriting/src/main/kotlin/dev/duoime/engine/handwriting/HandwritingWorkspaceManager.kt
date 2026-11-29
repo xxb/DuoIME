@@ -102,36 +102,76 @@ public object HandwritingWorkspaceManager {
         entries: Sequence<HandwritingImportEntry>,
         stageDir: File,
         fallbackDictFile: File? = null
+    ): HandwritingStagingResult = stageArchiveEntries(
+        entries = entries,
+        stageDir = stageDir,
+        fallbackDictFile = fallbackDictFile,
+        maxTotalImportBytes = MAX_TOTAL_IMPORT_BYTES
+    )
+
+    /**
+     * Stages a sequence of archive entries (`.zip`) into [stageDir] with a custom
+     * [maxTotalImportBytes] cap across both accepted and skipped archive entries.
+     */
+    public fun stageArchiveEntries(
+        entries: Sequence<HandwritingImportEntry>,
+        stageDir: File,
+        fallbackDictFile: File? = null,
+        maxTotalImportBytes: Long
     ): HandwritingStagingResult {
         val initError = prepareEmptyStageDir(stageDir)
         if (initError != null) return initError
 
         val extractDir = File(stageDir, ".raw_extract").apply { mkdirs() }
-        var fileCount = 0
+        var scannedEntries = 0
+        var acceptedFileCount = 0
         var totalBytes = 0L
         val buffer = ByteArray(COPY_BUFFER_BYTES)
 
         for (entry in entries) {
+            if (scannedEntries >= MAX_IMPORT_FILES) {
+                return HandwritingStagingResult.Failure(
+                    HandwritingImportFailureReason.TOO_MANY_FILES,
+                    "Archive exceeds maximum of $MAX_IMPORT_FILES entries"
+                )
+            }
+            scannedEntries++
+
             val check = sanitizeRelativePath(entry.relativePath)
             if (check is PathCheck.Unsafe) {
                 return HandwritingStagingResult.Failure(HandwritingImportFailureReason.UNSAFE_PATH, check.reason)
             }
-            if (check is PathCheck.Skip) continue
+            if (check is PathCheck.Skip) {
+                val drained = drainSkippedEntryBounded(entry, totalBytes, maxTotalImportBytes, buffer)
+                if (drained is CopyOutcome.Failure) {
+                    return HandwritingStagingResult.Failure(drained.reason, drained.detail)
+                }
+                totalBytes += (drained as CopyOutcome.Copied).bytesWritten
+                continue
+            }
             val relPath = (check as PathCheck.Accept).relativePath
 
-            val preflightError = validateEntryPreflight(relPath, entry.sizeBytes, fileCount)
+            val preflightError = validateEntryPreflight(relPath, entry.sizeBytes, totalBytes, maxTotalImportBytes)
             if (preflightError != null) return preflightError
 
             val maxForFile = resolveSingleFileLimit(relPath)
-            val copied = copyEntryBounded(entry, extractDir, relPath, maxForFile, totalBytes, buffer)
+            val copied = copyEntryBounded(
+                entry = entry,
+                extractDir = extractDir,
+                relPath = relPath,
+                maxSingleBytes = maxForFile,
+                currentTotalBytes = totalBytes,
+                maxTotalImportBytes = maxTotalImportBytes,
+                buffer = buffer
+            )
             if (copied is CopyOutcome.Failure) {
                 return HandwritingStagingResult.Failure(copied.reason, copied.detail)
             }
-            fileCount++
+            acceptedFileCount++
             totalBytes += (copied as CopyOutcome.Copied).bytesWritten
         }
 
-        if (fileCount == 0) {
+        if (acceptedFileCount == 0) {
             return HandwritingStagingResult.Failure(
                 HandwritingImportFailureReason.EMPTY_ARCHIVE,
                 "Archive contains no importable model files"
@@ -163,7 +203,15 @@ public object HandwritingWorkspaceManager {
         val buffer = ByteArray(COPY_BUFFER_BYTES)
         val copied = try {
             stagedModel.outputStream().use { output ->
-                streamWithBounds(inputStream, output, stagedModel.name, MAX_ONNX_FILE_BYTES, 0L, buffer)
+                streamWithBounds(
+                    input = inputStream,
+                    output = output,
+                    label = stagedModel.name,
+                    maxSingleBytes = MAX_ONNX_FILE_BYTES,
+                    currentTotalBytes = 0L,
+                    maxTotalImportBytes = MAX_TOTAL_IMPORT_BYTES,
+                    buffer = buffer
+                )
             }
         } catch (err: Throwable) {
             CopyOutcome.Failure(
@@ -305,7 +353,8 @@ public object HandwritingWorkspaceManager {
     private fun validateEntryPreflight(
         relPath: String,
         declaredSizeBytes: Long,
-        currentFileCount: Int
+        currentTotalBytes: Long,
+        maxTotalImportBytes: Long
     ): HandwritingStagingResult.Failure? {
         val forbiddenExt = findForbiddenExtension(relPath)
         if (forbiddenExt != null) {
@@ -314,17 +363,17 @@ public object HandwritingWorkspaceManager {
                 "Disallowed file type '.$forbiddenExt': $relPath"
             )
         }
-        if (currentFileCount >= MAX_IMPORT_FILES) {
-            return HandwritingStagingResult.Failure(
-                HandwritingImportFailureReason.TOO_MANY_FILES,
-                "Archive exceeds maximum of $MAX_IMPORT_FILES files"
-            )
-        }
         val maxForFile = resolveSingleFileLimit(relPath)
         if (declaredSizeBytes > maxForFile) {
             return HandwritingStagingResult.Failure(
                 HandwritingImportFailureReason.FILE_TOO_LARGE,
                 "File exceeds size limit: $relPath"
+            )
+        }
+        if (declaredSizeBytes > maxTotalImportBytes - currentTotalBytes) {
+            return HandwritingStagingResult.Failure(
+                HandwritingImportFailureReason.TOTAL_SIZE_TOO_LARGE,
+                "Import exceeds total size limit"
             )
         }
         return null
@@ -439,18 +488,24 @@ public object HandwritingWorkspaceManager {
         if (rawPath.startsWith('/')) {
             return PathCheck.Unsafe("Absolute path is not allowed: $rawPath")
         }
-        if (rawPath.endsWith('/')) return PathCheck.Skip
-        val segments = rawPath.split('/')
+        val isDirectory = rawPath.endsWith('/')
+        val trimmed = if (isDirectory) rawPath.dropLast(1) else rawPath
+        if (trimmed.isEmpty()) return PathCheck.Skip
+        val segments = trimmed.split('/')
         if (segments.any { it.isEmpty() || it == "." || it == ".." }) {
             return PathCheck.Unsafe("Path traversal segment rejected: $rawPath")
         }
         if (segments.first().contains(':')) {
             return PathCheck.Unsafe("Drive prefix is not allowed: $rawPath")
         }
-        if (segments.any { it in IGNORED_DIR_SEGMENTS }) return PathCheck.Skip
-        val fileName = segments.last()
-        if (fileName.lowercase() in IGNORED_FILE_NAMES || fileName.startsWith("._")) return PathCheck.Skip
+        if (isDirectory || isIgnoredImportPath(segments)) return PathCheck.Skip
         return PathCheck.Accept(segments.joinToString("/"))
+    }
+
+    private fun isIgnoredImportPath(segments: List<String>): Boolean {
+        if (segments.any { it in IGNORED_DIR_SEGMENTS }) return true
+        val fileName = segments.last()
+        return fileName.lowercase() in IGNORED_FILE_NAMES || fileName.startsWith("._")
     }
 
     private fun findForbiddenExtension(relativePath: String): String? {
@@ -467,6 +522,53 @@ public object HandwritingWorkspaceManager {
         data class Failure(val reason: HandwritingImportFailureReason, val detail: String) : CopyOutcome
     }
 
+    @Suppress("TooGenericExceptionCaught")
+    private fun drainSkippedEntryBounded(
+        entry: HandwritingImportEntry,
+        currentTotalBytes: Long,
+        maxTotalImportBytes: Long,
+        buffer: ByteArray
+    ): CopyOutcome {
+        if (entry.sizeBytes > maxTotalImportBytes - currentTotalBytes) {
+            return CopyOutcome.Failure(
+                HandwritingImportFailureReason.TOTAL_SIZE_TOO_LARGE,
+                "Import exceeds total size limit"
+            )
+        }
+        return try {
+            entry.openStream().use { input ->
+                drainStreamBounded(input, currentTotalBytes, maxTotalImportBytes, buffer)
+            }
+        } catch (err: Throwable) {
+            CopyOutcome.Failure(
+                HandwritingImportFailureReason.IO_ERROR,
+                "Failed reading ${entry.relativePath}: ${err.message ?: err::class.simpleName.orEmpty()}"
+            )
+        }
+    }
+
+    private fun drainStreamBounded(
+        input: InputStream,
+        currentTotalBytes: Long,
+        maxTotalImportBytes: Long,
+        buffer: ByteArray
+    ): CopyOutcome {
+        var drained = 0L
+        val remaining = maxTotalImportBytes - currentTotalBytes
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            drained += read
+            if (drained > remaining) {
+                return CopyOutcome.Failure(
+                    HandwritingImportFailureReason.TOTAL_SIZE_TOO_LARGE,
+                    "Import exceeds total size limit"
+                )
+            }
+        }
+        return CopyOutcome.Copied(drained)
+    }
+
     @Suppress("TooGenericExceptionCaught", "LongParameterList")
     private fun copyEntryBounded(
         entry: HandwritingImportEntry,
@@ -474,6 +576,7 @@ public object HandwritingWorkspaceManager {
         relPath: String,
         maxSingleBytes: Long,
         currentTotalBytes: Long,
+        maxTotalImportBytes: Long,
         buffer: ByteArray
     ): CopyOutcome {
         val canonicalRoot = extractDir.canonicalFile
@@ -488,7 +591,15 @@ public object HandwritingWorkspaceManager {
         return try {
             entry.openStream().use { input ->
                 target.outputStream().use { output ->
-                    streamWithBounds(input, output, relPath, maxSingleBytes, currentTotalBytes, buffer)
+                    streamWithBounds(
+                        input = input,
+                        output = output,
+                        label = relPath,
+                        maxSingleBytes = maxSingleBytes,
+                        currentTotalBytes = currentTotalBytes,
+                        maxTotalImportBytes = maxTotalImportBytes,
+                        buffer = buffer
+                    )
                 }
             }
         } catch (err: Throwable) {
@@ -506,9 +617,11 @@ public object HandwritingWorkspaceManager {
         label: String,
         maxSingleBytes: Long,
         currentTotalBytes: Long,
+        maxTotalImportBytes: Long,
         buffer: ByteArray
     ): CopyOutcome {
         var written = 0L
+        val remaining = maxTotalImportBytes - currentTotalBytes
         while (true) {
             val read = input.read(buffer)
             if (read < 0) break
@@ -519,7 +632,7 @@ public object HandwritingWorkspaceManager {
                     "File exceeds size limit while streaming: $label"
                 )
             }
-            if (currentTotalBytes + written > MAX_TOTAL_IMPORT_BYTES) {
+            if (written > remaining) {
                 return CopyOutcome.Failure(
                     HandwritingImportFailureReason.TOTAL_SIZE_TOO_LARGE,
                     "Import exceeds total size limit"

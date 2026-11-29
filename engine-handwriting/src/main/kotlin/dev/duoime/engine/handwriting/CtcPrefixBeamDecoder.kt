@@ -87,6 +87,7 @@ public object CtcPrefixBeamDecoder {
     private const val NEG_INF: Double = Double.NEGATIVE_INFINITY
     private const val MIN_ACTIVE_TOKEN_PROB: Float = 1e-7f
     private const val PEAK_FRAME_MIN_NON_BLANK_PROB: Float = 0.05f
+    private const val FALLBACK_SUPPLEMENT_RATIO: Double = 0.99
 
     /**
      * Decodes a flat `[timeSteps * numClasses]` post-Softmax probability buffer into ranked
@@ -318,18 +319,42 @@ public object CtcPrefixBeamDecoder {
         if (peakFrame < 0) return base
 
         val rowOffset = peakFrame * stride
-        val extras = ArrayList<HandwritingCandidate>()
+        val rawExtras = ArrayList<Pair<String, Float>>()
+        var maxExtraProb = 0f
         for (c in 1 until effectiveClasses) {
             val prob = probs[rowOffset + c]
             if (prob < SINGLE_CHAR_SUPPLEMENT_MIN_PROB) continue
             val token = normalizeEmittedText(dictionary.tokenAt(c).orEmpty())
             if (token.isNotEmpty()) {
-                extras.add(HandwritingCandidate(text = token, score = prob.coerceIn(0f, 1f)))
+                val clamped = prob.coerceIn(0f, 1f)
+                rawExtras.add(token to clamped)
+                if (clamped > maxExtraProb) maxExtraProb = clamped
             }
         }
-        if (extras.isEmpty()) return base
-        extras.sortByDescending { it.score }
+        if (rawExtras.isEmpty()) return base
+
+        val otherFramesBlankProd = computeOtherFramesBlankProduct(probs, timeSteps, stride, peakFrame)
+        val fallbackCeiling = ((base.lastOrNull()?.score ?: 1f).toDouble() * FALLBACK_SUPPLEMENT_RATIO)
+        val maxExtraDenom = maxExtraProb.toDouble().coerceAtLeast(MIN_PROB_CLAMP)
+        val extras = rawExtras.map { (token, prob) ->
+            val scaled = if (otherFramesBlankProd > 0.0) {
+                (prob.toDouble() * otherFramesBlankProd).toFloat().coerceIn(0f, 1f)
+            } else {
+                (fallbackCeiling * (prob.toDouble() / maxExtraDenom)).toFloat().coerceIn(0f, 1f)
+            }
+            HandwritingCandidate(text = token, score = scaled)
+        }.sortedByDescending { it.score }
         return base + extras
+    }
+
+    private fun computeOtherFramesBlankProduct(probs: FloatArray, timeSteps: Int, stride: Int, peakFrame: Int): Double {
+        var product = 1.0
+        for (t in 0 until timeSteps) {
+            if (t != peakFrame) {
+                product *= probs[t * stride].coerceIn(0f, 1f).toDouble()
+            }
+        }
+        return product
     }
 
     private fun findPeakNonBlankFrame(probs: FloatArray, timeSteps: Int, stride: Int): Int {
@@ -346,7 +371,7 @@ public object CtcPrefixBeamDecoder {
         return bestFrame
     }
 
-    private fun postProcessCandidates(
+    internal fun postProcessCandidates(
         candidates: List<HandwritingCandidate>,
         variant: ChineseVariant,
         s2tTransform: ((String) -> String)?,
@@ -367,12 +392,10 @@ public object CtcPrefixBeamDecoder {
                 deduped[finalText] = cand.score
             }
         }
-        val result = ArrayList<HandwritingCandidate>(minOf(deduped.size, maxCandidates))
-        for ((text, score) in deduped) {
-            result.add(HandwritingCandidate(text = text, score = score))
-            if (result.size >= maxCandidates) break
-        }
-        return result
+        return deduped.entries
+            .sortedByDescending { it.value }
+            .take(maxCandidates)
+            .map { (text, score) -> HandwritingCandidate(text = text, score = score) }
     }
 
     private fun renderPrefixText(tokens: IntArray, dictionary: PpOcrV5Dictionary): String {

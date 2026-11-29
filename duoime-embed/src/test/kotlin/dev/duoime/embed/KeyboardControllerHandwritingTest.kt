@@ -14,6 +14,8 @@ import dev.duoime.core.model.KeyboardPanel
 import dev.duoime.core.model.SinkCapabilities
 import dev.duoime.core.sketch.SketchMode
 import dev.duoime.core.sketch.SketchPoint
+import dev.duoime.engine.lite.ChineseConverter
+import dev.duoime.engine.lite.LiteBundledResources
 import dev.duoime.engine.lite.LiteInputEngine
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
@@ -423,6 +425,186 @@ class KeyboardControllerHandwritingTest {
             controller.uiState.value.snapshot.candidates.isEmpty()
         )
         assertEquals(listOf(whiteboardStrokeId), controller.sketchBoardState.strokes.map { it.id })
+        controller.close()
+    }
+
+    @Test
+    fun newStrokeAndBackspaceImmediatelyInvalidateStaleHandwritingCandidates() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val fakeRecognizer = FakeHandwritingRecognizer { req ->
+            val label = if (req.strokes.size == 1) "一" else "二"
+            HandwritingResult(
+                candidates = listOf(HandwritingCandidate(label, 0.95f)),
+                status = HandwritingStatus.READY
+            )
+        }
+        val sink = RecordingSink()
+        val controller = KeyboardController(
+            scope = this,
+            config = KeyboardControllerConfig(
+                engineDispatcher = dispatcher,
+                sinkDispatcher = dispatcher,
+                handwritingRecognizerFactory = { fakeRecognizer },
+                handwritingDebounceMs = 500L
+            ),
+            engineFactory = { LiteInputEngine.createDefault() }
+        )
+        controller.attachSink(sink)
+        advanceUntilIdle()
+
+        controller.dispatchKeyAction(KeyAction.OpenPanel(KeyboardPanel.SKETCH))
+        advanceUntilIdle()
+
+        // 1) Draw stroke 1 -> recognize "一"
+        controller.sketchBoardState.beginStroke(SketchPoint(0.2f, 0.3f))
+        controller.sketchBoardState.moveStroke(SketchPoint(0.7f, 0.3f))
+        controller.sketchBoardState.finishStroke()
+        advanceTimeBy(500L)
+        advanceUntilIdle()
+        assertEquals(listOf("一"), controller.uiState.value.snapshot.candidates.map { it.text })
+
+        // 2) Starting stroke 2 clears stale candidates IMMEDIATELY so pressing Space during debounce
+        //    neither commits obsolete "一" nor discards the new ink
+        controller.sketchBoardState.beginStroke(SketchPoint(0.2f, 0.6f))
+        runCurrent()
+        assertTrue(
+            "Starting a new stroke must immediately invalidate displayed candidates",
+            controller.uiState.value.snapshot.candidates.isEmpty()
+        )
+        controller.sketchBoardState.moveStroke(SketchPoint(0.7f, 0.6f))
+        controller.sketchBoardState.finishStroke()
+        runCurrent()
+        assertTrue(
+            "Candidates must remain cleared while new strokes wait for 500 ms debounce",
+            controller.uiState.value.snapshot.candidates.isEmpty()
+        )
+
+        // Press Space mid-debounce (at 200ms)
+        advanceTimeBy(200L)
+        controller.dispatchKeyAction(KeyAction.Space)
+        runCurrent()
+        assertFalse(
+            "Pressing Space during debounce must NOT commit obsolete candidate '一'",
+            "一" in sink.committed
+        )
+        assertEquals(
+            "Pressing Space during debounce must NOT discard the in-progress ink",
+            2,
+            controller.sketchBoardState.strokes.size
+        )
+
+        // Finish remaining debounce -> fresh 2-stroke candidate "二" appears
+        advanceTimeBy(300L)
+        advanceUntilIdle()
+        assertEquals(listOf("二"), controller.uiState.value.snapshot.candidates.map { it.text })
+
+        // 3) Expand candidates then press Backspace -> immediately clears stale candidates & collapses panel
+        controller.toggleCandidateExpand()
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.derived.candidatesExpanded)
+
+        controller.dispatchKeyAction(KeyAction.Backspace)
+        runCurrent()
+        assertEquals(0, sink.deleteBackwardCount)
+        assertEquals(1, controller.sketchBoardState.strokes.size)
+        assertFalse(controller.uiState.value.derived.candidatesExpanded)
+        assertTrue(
+            "Backspace must clear stale handwriting candidates immediately before debounce re-runs",
+            controller.uiState.value.snapshot.candidates.isEmpty()
+        )
+
+        advanceTimeBy(500L)
+        advanceUntilIdle()
+        assertEquals(listOf("一"), controller.uiState.value.snapshot.candidates.map { it.text })
+        controller.close()
+    }
+
+    @Test
+    fun singlePassS2tInRecognizerPreservesNonIdempotentOpenCcPhrases() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val converter = LiteBundledResources.openResource(LiteBundledResources.S2T_RESOURCE).use {
+            ChineseConverter.fromStream(it)
+        }
+        val fakeRecognizer = FakeHandwritingRecognizer { req ->
+            val raw = listOf("咸阳", "干扰")
+            val mapped = if (req.variant == ChineseVariant.TRADITIONAL) {
+                raw.map { converter.toTraditional(it) }
+            } else {
+                raw
+            }
+            HandwritingResult(
+                candidates = mapped.mapIndexed { idx, text -> HandwritingCandidate(text, 0.9f - idx * 0.1f) },
+                status = HandwritingStatus.READY
+            )
+        }
+        val controller = KeyboardController(
+            scope = this,
+            config = KeyboardControllerConfig(
+                engineDispatcher = dispatcher,
+                sinkDispatcher = dispatcher,
+                handwritingRecognizerFactory = { fakeRecognizer },
+                handwritingS2tTransform = null,
+                handwritingDebounceMs = 500L
+            ),
+            engineFactory = { LiteInputEngine.createDefault() }
+        )
+        advanceUntilIdle()
+
+        controller.setVariant(ChineseVariant.TRADITIONAL)
+        controller.dispatchKeyAction(KeyAction.OpenPanel(KeyboardPanel.SKETCH))
+        advanceUntilIdle()
+        controller.sketchBoardState.beginStroke(SketchPoint(0.2f, 0.5f))
+        controller.sketchBoardState.finishStroke()
+        advanceTimeBy(500L)
+        advanceUntilIdle()
+
+        assertEquals(
+            "Single-pass OpenCC S2T must preserve non-idempotent phrases without double conversion",
+            listOf("咸陽", "干擾"),
+            controller.uiState.value.snapshot.candidates.map { it.text }
+        )
+        controller.close()
+    }
+
+    @Test
+    fun coordinatorTraditionalTransformSortsDescendingAfterDedupAndPromotesHigherScore() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val fakeRecognizer = FakeHandwritingRecognizer {
+            HandwritingResult(
+                candidates = listOf(
+                    HandwritingCandidate("國", 0.20f),
+                    HandwritingCandidate("甲", 0.50f),
+                    HandwritingCandidate("国", 0.85f)
+                ),
+                status = HandwritingStatus.READY
+            )
+        }
+        val controller = KeyboardController(
+            scope = this,
+            config = KeyboardControllerConfig(
+                engineDispatcher = dispatcher,
+                sinkDispatcher = dispatcher,
+                handwritingRecognizerFactory = { fakeRecognizer },
+                handwritingS2tTransform = { it.replace("国", "國") },
+                handwritingDebounceMs = 500L
+            ),
+            engineFactory = { LiteInputEngine.createDefault() }
+        )
+        advanceUntilIdle()
+
+        controller.setVariant(ChineseVariant.TRADITIONAL)
+        controller.dispatchKeyAction(KeyAction.OpenPanel(KeyboardPanel.SKETCH))
+        advanceUntilIdle()
+        controller.sketchBoardState.beginStroke(SketchPoint(0.3f, 0.4f))
+        controller.sketchBoardState.finishStroke()
+        advanceTimeBy(500L)
+        advanceUntilIdle()
+
+        assertEquals(
+            "Higher-scoring S2T-merged candidate '國' (0.85) must promote to top-1 ahead of '甲' (0.50)",
+            listOf("國", "甲"),
+            controller.uiState.value.snapshot.candidates.map { it.text }
+        )
         controller.close()
     }
 }

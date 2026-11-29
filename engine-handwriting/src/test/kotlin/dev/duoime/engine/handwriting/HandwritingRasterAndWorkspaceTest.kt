@@ -2,17 +2,24 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.engine.handwriting
 
+import ai.onnxruntime.OnnxJavaType
 import dev.duoime.core.sketch.SketchMode
 import dev.duoime.core.sketch.SketchPoint
 import dev.duoime.core.sketch.SketchStroke
 import dev.duoime.core.sketch.SketchTool
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FilterInputStream
 import java.io.InputStream
 import java.nio.file.Files
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -240,6 +247,221 @@ class HandwritingRasterAndWorkspaceTest {
                 (htmlNotOnnx as HandwritingStagingResult.Failure).reason
             )
             assertFalse(HandwritingWorkspaceManager.isPlausibleOnnxFile(File(tmpRoot, "nonexistent.onnx")))
+        } finally {
+            tmpRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun onnxTensorContractValidationAcceptsPpOcrV5AndRejectsSchemaMismatches() {
+        val ppOcrClasses = HandwritingEngineMetadata.EXPECTED_DICT_LINES + 2 // 18,385
+
+        // Valid PP-OCRv5 dynamic batch/width & fixed height/channels/classes
+        assertNull(
+            OnnxHandwritingRecognizer.validateTensorContract(
+                inputType = OnnxJavaType.FLOAT,
+                inputShape = longArrayOf(-1L, 3L, 48L, -1L),
+                outputType = OnnxJavaType.FLOAT,
+                outputShape = longArrayOf(-1L, -1L, ppOcrClasses.toLong()),
+                expectedNumClasses = ppOcrClasses
+            )
+        )
+        // Valid static batch=1 + dynamic output class dim (deferred to smoke probe)
+        assertNull(
+            OnnxHandwritingRecognizer.validateTensorContract(
+                inputType = OnnxJavaType.FLOAT,
+                inputShape = longArrayOf(1L, 3L, 48L, -1L),
+                outputType = OnnxJavaType.FLOAT,
+                outputShape = longArrayOf(1L, -1L, -1L),
+                expectedNumClasses = ppOcrClasses
+            )
+        )
+        assertNull(
+            OnnxHandwritingRecognizer.validateSmokeProbeOutput(
+                outputType = OnnxJavaType.FLOAT,
+                outputShape = longArrayOf(1L, 12L, ppOcrClasses.toLong()),
+                expectedNumClasses = ppOcrClasses
+            )
+        )
+
+        // Invalid input dtype / rank / channels / height / static width
+        assertNotNull(
+            OnnxHandwritingRecognizer.validateTensorContract(
+                inputType = OnnxJavaType.INT64,
+                inputShape = longArrayOf(-1L, 3L, 48L, -1L),
+                outputType = OnnxJavaType.FLOAT,
+                outputShape = longArrayOf(-1L, -1L, ppOcrClasses.toLong()),
+                expectedNumClasses = ppOcrClasses
+            )
+        )
+        assertNotNull(
+            OnnxHandwritingRecognizer.validateTensorContract(
+                inputType = OnnxJavaType.FLOAT,
+                inputShape = longArrayOf(3L, 48L, -1L),
+                outputType = OnnxJavaType.FLOAT,
+                outputShape = longArrayOf(-1L, -1L, ppOcrClasses.toLong()),
+                expectedNumClasses = ppOcrClasses
+            )
+        )
+        assertNotNull(
+            OnnxHandwritingRecognizer.validateTensorContract(
+                inputType = OnnxJavaType.FLOAT,
+                inputShape = longArrayOf(-1L, 1L, 48L, -1L),
+                outputType = OnnxJavaType.FLOAT,
+                outputShape = longArrayOf(-1L, -1L, ppOcrClasses.toLong()),
+                expectedNumClasses = ppOcrClasses
+            )
+        )
+        assertNotNull(
+            OnnxHandwritingRecognizer.validateTensorContract(
+                inputType = OnnxJavaType.FLOAT,
+                inputShape = longArrayOf(-1L, 3L, 32L, -1L),
+                outputType = OnnxJavaType.FLOAT,
+                outputShape = longArrayOf(-1L, -1L, ppOcrClasses.toLong()),
+                expectedNumClasses = ppOcrClasses
+            )
+        )
+        assertNotNull(
+            OnnxHandwritingRecognizer.validateTensorContract(
+                inputType = OnnxJavaType.FLOAT,
+                inputShape = longArrayOf(1L, 3L, 48L, 320L),
+                outputType = OnnxJavaType.FLOAT,
+                outputShape = longArrayOf(1L, -1L, ppOcrClasses.toLong()),
+                expectedNumClasses = ppOcrClasses
+            )
+        )
+
+        // Invalid output dtype / rank / zero time steps / vocab mismatch / smoke probe mismatch
+        assertNotNull(
+            OnnxHandwritingRecognizer.validateTensorContract(
+                inputType = OnnxJavaType.FLOAT,
+                inputShape = longArrayOf(-1L, 3L, 48L, -1L),
+                outputType = OnnxJavaType.INT32,
+                outputShape = longArrayOf(-1L, -1L, ppOcrClasses.toLong()),
+                expectedNumClasses = ppOcrClasses
+            )
+        )
+        assertNotNull(
+            OnnxHandwritingRecognizer.validateTensorContract(
+                inputType = OnnxJavaType.FLOAT,
+                inputShape = longArrayOf(-1L, 3L, 48L, -1L),
+                outputType = OnnxJavaType.FLOAT,
+                outputShape = longArrayOf(-1L, ppOcrClasses.toLong()),
+                expectedNumClasses = ppOcrClasses
+            )
+        )
+        assertNotNull(
+            OnnxHandwritingRecognizer.validateTensorContract(
+                inputType = OnnxJavaType.FLOAT,
+                inputShape = longArrayOf(-1L, 3L, 48L, -1L),
+                outputType = OnnxJavaType.FLOAT,
+                outputShape = longArrayOf(1L, 0L, ppOcrClasses.toLong()),
+                expectedNumClasses = ppOcrClasses
+            )
+        )
+        assertNotNull(
+            OnnxHandwritingRecognizer.validateTensorContract(
+                inputType = OnnxJavaType.FLOAT,
+                inputShape = longArrayOf(-1L, 3L, 48L, -1L),
+                outputType = OnnxJavaType.FLOAT,
+                outputShape = longArrayOf(-1L, -1L, 6625L),
+                expectedNumClasses = ppOcrClasses
+            )
+        )
+        assertNotNull(
+            OnnxHandwritingRecognizer.validateSmokeProbeOutput(
+                outputType = OnnxJavaType.FLOAT,
+                outputShape = longArrayOf(1L, 12L, 6625L),
+                expectedNumClasses = ppOcrClasses
+            )
+        )
+    }
+
+    @Test
+    fun workspaceStagingBoundsSkippedZipBombAndExcessiveEntryCount() {
+        val tmpRoot = Files.createTempDirectory("duoime_hw_zip_bounds_test").toFile()
+        try {
+            // 1) Real ZipInputStream with 1 MiB compressed-zero __MACOSX entry stops early at 256 KiB cap
+            val bombBaos = ByteArrayOutputStream()
+            ZipOutputStream(bombBaos).use { zos ->
+                zos.putNextEntry(ZipEntry("__MACOSX/._bomb.bin"))
+                zos.write(ByteArray(1024 * 1024))
+                zos.closeEntry()
+                zos.putNextEntry(ZipEntry("inference.onnx"))
+                zos.write(createPlausibleOnnxBytes(128))
+                zos.closeEntry()
+                zos.putNextEntry(ZipEntry("ppocrv5_dict.txt"))
+                zos.write((1..16).joinToString("\n") { "字$it" }.toByteArray(Charsets.UTF_8))
+                zos.closeEntry()
+            }
+
+            var bytesDecompressed = 0L
+            var closeEntryCalls = 0
+            val bombResult = ZipInputStream(ByteArrayInputStream(bombBaos.toByteArray())).use { zis ->
+                val entries = sequence {
+                    while (true) {
+                        val entry = zis.nextEntry ?: break
+                        yield(
+                            HandwritingImportEntry(
+                                relativePath = entry.name,
+                                sizeBytes = entry.size,
+                                openStream = {
+                                    object : FilterInputStream(zis) {
+                                        override fun read(b: ByteArray, off: Int, len: Int): Int {
+                                            val n = super.read(b, off, len)
+                                            if (n > 0) bytesDecompressed += n
+                                            return n
+                                        }
+
+                                        override fun close() = Unit
+                                    }
+                                }
+                            )
+                        )
+                        closeEntryCalls++
+                        zis.closeEntry()
+                    }
+                }
+                HandwritingWorkspaceManager.stageArchiveEntries(
+                    entries = entries,
+                    stageDir = File(tmpRoot, "stage_bomb"),
+                    maxTotalImportBytes = 256L * 1024L
+                )
+            }
+            assertEquals(
+                HandwritingImportFailureReason.TOTAL_SIZE_TOO_LARGE,
+                (bombResult as HandwritingStagingResult.Failure).reason
+            )
+            assertEquals("Early failure must exit before zis.closeEntry() drains the bomb", 0, closeEntryCalls)
+            assertTrue(
+                "Decompression must halt promptly after crossing 256 KiB cap, got $bytesDecompressed bytes",
+                bytesDecompressed <= 256L * 1024L + 32L * 1024L
+            )
+
+            // 2) > MAX_IMPORT_FILES skipped entries fail with TOO_MANY_FILES
+            val manySkipped = (1..(HandwritingWorkspaceManager.MAX_IMPORT_FILES + 1)).asSequence().map { idx ->
+                HandwritingImportEntry("__MACOSX/._entry_$idx", 4L) { ByteArrayInputStream(ByteArray(4)) }
+            }
+            val tooManyResult = HandwritingWorkspaceManager.stageArchiveEntries(
+                entries = manySkipped,
+                stageDir = File(tmpRoot, "stage_too_many")
+            )
+            assertEquals(
+                HandwritingImportFailureReason.TOO_MANY_FILES,
+                (tooManyResult as HandwritingStagingResult.Failure).reason
+            )
+
+            // 3) Traversal directory entry is rejected as UNSAFE_PATH
+            val traversalDir = HandwritingWorkspaceManager.stageArchiveEntries(
+                entries = sequenceOf(
+                    HandwritingImportEntry("../escape_dir/", 0L) { ByteArrayInputStream(ByteArray(0)) }
+                ),
+                stageDir = File(tmpRoot, "stage_traversal_dir")
+            )
+            assertEquals(
+                HandwritingImportFailureReason.UNSAFE_PATH,
+                (traversalDir as HandwritingStagingResult.Failure).reason
+            )
         } finally {
             tmpRoot.deleteRecursively()
         }

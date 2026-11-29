@@ -204,8 +204,7 @@ class DuoImeService : InputMethodService() {
                 initialOverlayMode = false,
                 modeSchemaIds = resolveModeSchemaIds(initialSettings),
                 initialPrefs = initialSettings.toKeyboardPrefs(),
-                handwritingRecognizerFactory = { HandwritingRuntimeBridge.createRecognizer(applicationContext) },
-                handwritingS2tTransform = HandwritingRuntimeBridge.s2tTransform
+                handwritingRecognizerFactory = { HandwritingRuntimeBridge.createRecognizer(applicationContext) }
             ),
             engineFactory = initialEnginePlan.primaryFactory,
             hostCallbacks = KeyboardHostCallbacks(
