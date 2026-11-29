@@ -75,15 +75,45 @@ class VoiceEndpointPolicyAndWavTest {
         assertFalse(VoiceEndpointPolicy.isLocalNetworkHost(ipv6("", "", "ffff", ipv4(8, 8, 8, 8))))
 
         // Resolved IP verification blocks .local hostname resolving to a public IP (DNS rebinding)
+        // and pins verified local IPv4 / IPv6 addresses to eliminate a second DNS lookup (TOCTOU)
         val publicAddr = InetAddress.getByAddress(byteArrayOf(8, 8, 8, 8))
         val localAddr = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
         val rfc1918Addr = InetAddress.getByAddress(byteArrayOf(192.toByte(), 168.toByte(), 1, 50))
+        val ulaIpv6Addr = InetAddress.getByAddress(
+            byteArrayOf(0xFD.toByte(), 0x12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1)
+        )
         assertNotNull(
             VoiceEndpointPolicy.verifyResolvedLocalHttpHost("sneaky.local") { arrayOf(localAddr, publicAddr) }
         )
         assertNull(
             VoiceEndpointPolicy.verifyResolvedLocalHttpHost("box.local") { arrayOf(localAddr, rfc1918Addr) }
         )
+
+        val pinnedV4 = VoiceEndpointPolicy.resolveAndPinLocalHttpUri(
+            URI("http://box.local:8080/v1/audio/transcriptions?fmt=json")
+        ) { arrayOf(rfc1918Addr) }
+        assertTrue("Expected IPv4 pinned URI, got $pinnedV4", pinnedV4 is LocalHttpResolution.Verified)
+        val v4 = pinnedV4 as LocalHttpResolution.Verified
+        assertEquals(
+            "http://${ipv4(192, 168, 1, 50)}:8080/v1/audio/transcriptions?fmt=json",
+            v4.pinnedUri.toASCIIString()
+        )
+        assertEquals("box.local:8080", v4.hostHeader)
+
+        val pinnedV6 = VoiceEndpointPolicy.resolveAndPinLocalHttpUri(
+            URI("http://v6box.local:9000/v1/models")
+        ) { arrayOf(ulaIpv6Addr) }
+        assertTrue("Expected IPv6 pinned URI, got $pinnedV6", pinnedV6 is LocalHttpResolution.Verified)
+        val v6 = pinnedV6 as LocalHttpResolution.Verified
+        assertTrue(v6.pinnedUri.host!!.startsWith("[") && v6.pinnedUri.host!!.endsWith("]"))
+        assertEquals(9000, v6.pinnedUri.port)
+        assertEquals("/v1/models", v6.pinnedUri.rawPath)
+        assertEquals("v6box.local:9000", v6.hostHeader)
+
+        val blockedMixed = VoiceEndpointPolicy.resolveAndPinLocalHttpUri(
+            URI("http://rebind.local:8000/v1")
+        ) { arrayOf(localAddr, publicAddr) }
+        assertTrue("Mixed local+public DNS resolution must be blocked", blockedMixed is LocalHttpResolution.Blocked)
 
         // HTTPS -> HTTP downgrade redirect MUST be rejected even when allowLocalHttp = true
         val downgrade = VoiceEndpointPolicy.resolveRedirectTarget(

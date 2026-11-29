@@ -92,6 +92,14 @@ class OpenAiOnlineClientsTest {
 
             val connTest = OpenAiCompatibleVoiceRecognizer.testConnection(authConfig)
             assertTrue(connTest is VoiceConnectionTestResult.Success)
+
+            // Logical hostname ("localhost") pins to verified loopback IP without a second DNS lookup
+            val localhostConfig = authConfig.copy(baseUrl = "http://localhost:${server.address.port}/v1")
+            val localhostConn = OpenAiCompatibleVoiceRecognizer.testConnection(localhostConfig)
+            assertTrue(
+                "Expected localhost pinned connection success, got $localhostConn",
+                localhostConn is VoiceConnectionTestResult.Success
+            )
         } finally {
             server.stop(0)
         }

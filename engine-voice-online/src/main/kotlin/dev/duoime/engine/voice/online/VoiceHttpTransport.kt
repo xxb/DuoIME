@@ -206,13 +206,12 @@ internal object VoiceHttpTransport {
         activeConn: AtomicReference<HttpURLConnection?>,
         cancelledFlag: AtomicBoolean
     ): HopResult {
-        if (uri.scheme.equals("http", ignoreCase = true)) {
-            val hostCheck = VoiceEndpointPolicy.verifyResolvedLocalHttpHost(uri.host.orEmpty())
-            if (hostCheck != null) {
-                return HopResult.Done(VoiceHttpOutcome.Failure(VoiceErrorCode.NETWORK_ERROR, hostCheck.reason))
-            }
+        val (connectUri, hostHeader) = when (val pinned = VoiceEndpointPolicy.resolveAndPinLocalHttpUri(uri)) {
+            is LocalHttpResolution.Blocked ->
+                return HopResult.Done(VoiceHttpOutcome.Failure(VoiceErrorCode.NETWORK_ERROR, pinned.reason))
+            is LocalHttpResolution.Verified -> pinned.pinnedUri to pinned.hostHeader
         }
-        val conn = openConfiguredConnection(request, uri, sendAuth)
+        val conn = openConfiguredConnection(request, connectUri, hostHeader, sendAuth)
         activeConn.set(conn)
         if (cancelledFlag.get()) {
             runCatching { conn.disconnect() }
@@ -228,19 +227,26 @@ internal object VoiceHttpTransport {
         }
     }
 
-    private fun openConfiguredConnection(request: VoiceHttpRequest, uri: URI, sendAuth: Boolean): HttpURLConnection =
-        (uri.toURL().openConnection() as HttpURLConnection).apply {
-            instanceFollowRedirects = false
-            requestMethod = request.method
-            connectTimeout = request.connectTimeoutMs
-            readTimeout = request.readTimeoutMs
-            useCaches = false
-            setRequestProperty("Accept", "application/json, text/plain")
-            if (sendAuth && request.apiKey.isNotBlank()) {
-                setRequestProperty("Authorization", "Bearer ${request.apiKey}")
-            }
-            request.contentType?.let { setRequestProperty("Content-Type", it) }
+    private fun openConfiguredConnection(
+        request: VoiceHttpRequest,
+        uri: URI,
+        hostHeader: String?,
+        sendAuth: Boolean
+    ): HttpURLConnection = (uri.toURL().openConnection() as HttpURLConnection).apply {
+        instanceFollowRedirects = false
+        requestMethod = request.method
+        connectTimeout = request.connectTimeoutMs
+        readTimeout = request.readTimeoutMs
+        useCaches = false
+        setRequestProperty("Accept", "application/json, text/plain")
+        if (hostHeader != null) {
+            setRequestProperty("Host", hostHeader)
         }
+        if (sendAuth && request.apiKey.isNotBlank()) {
+            setRequestProperty("Authorization", "Bearer ${request.apiKey}")
+        }
+        request.contentType?.let { setRequestProperty("Content-Type", it) }
+    }
 
     private fun writeRequestBodyIfPresent(conn: HttpURLConnection, body: ByteArray?) {
         if (body == null) return

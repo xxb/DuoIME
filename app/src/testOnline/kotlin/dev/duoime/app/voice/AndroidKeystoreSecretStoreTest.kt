@@ -75,7 +75,7 @@ class AndroidKeystoreSecretStoreTest {
 
         assertFalse(store.hasSttApiKey())
         assertFalse(store.hasPolishApiKey())
-        assertEquals(VoiceOnlineSecrets(), store.readSecrets())
+        assertEquals(VoiceSecretReadResult.Loaded(VoiceOnlineSecrets()), store.readSecretsResult())
 
         assertTrue(store.saveSttApiKey("  sk-stt-secret-123  "))
         assertTrue(store.savePolishApiKey("sk-polish-secret-456"))
@@ -90,7 +90,7 @@ class AndroidKeystoreSecretStoreTest {
         val perms = Files.getPosixFilePermissions(secretFile.toPath())
         assertEquals(setOf(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE), perms)
 
-        val read = store.readSecrets()
+        val read = (store.readSecretsResult() as VoiceSecretReadResult.Loaded).secrets
         assertEquals("sk-stt-secret-123", read.sttApiKey)
         assertEquals("sk-polish-secret-456", read.polishApiKey)
         assertTrue(store.hasSttApiKey())
@@ -99,7 +99,10 @@ class AndroidKeystoreSecretStoreTest {
         // Clearing one key preserves the other; clearing both deletes secrets.enc
         assertTrue(store.clearSttApiKey())
         assertFalse(store.hasSttApiKey())
-        assertEquals("sk-polish-secret-456", store.readSecrets().polishApiKey)
+        assertEquals(
+            "sk-polish-secret-456",
+            (store.readSecretsResult() as VoiceSecretReadResult.Loaded).secrets.polishApiKey
+        )
         assertTrue(secretFile.isFile)
 
         assertTrue(store.clearPolishApiKey())
@@ -132,7 +135,7 @@ class AndroidKeystoreSecretStoreTest {
         // Tamper with ciphertext -> AEADBadTagException -> graceful wipe + resetKey
         secretFile.writeText("not-valid-base64-or-aead!!!", Charsets.UTF_8)
         val corruptStore = AndroidKeystoreSecretStore(secretFile, cipher)
-        assertEquals(VoiceOnlineSecrets(), corruptStore.readSecrets())
+        assertEquals(VoiceSecretReadResult.Loaded(VoiceOnlineSecrets()), corruptStore.readSecretsResult())
         assertFalse("Corrupted secrets file must be wiped on recovery", secretFile.exists())
         assertEquals(1, cipher.resetCount)
 
@@ -140,6 +143,9 @@ class AndroidKeystoreSecretStoreTest {
         cipher.failNextEncryptOnce = true
         assertTrue(corruptStore.saveSttApiKey("sk-recovered"))
         assertEquals(2, cipher.resetCount)
-        assertEquals("sk-recovered", corruptStore.readSecrets().sttApiKey)
+        assertEquals(
+            "sk-recovered",
+            (corruptStore.readSecretsResult() as VoiceSecretReadResult.Loaded).secrets.sttApiKey
+        )
     }
 }

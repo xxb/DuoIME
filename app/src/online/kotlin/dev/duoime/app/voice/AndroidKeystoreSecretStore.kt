@@ -162,14 +162,10 @@ internal class AndroidKeystoreSecretStore internal constructor(
         readSecretsUnlocked()
     }
 
-    fun readSecrets(): VoiceOnlineSecrets = when (val res = readSecretsResult()) {
-        is VoiceSecretReadResult.Loaded -> res.secrets
-        VoiceSecretReadResult.TransientUnavailable -> VoiceOnlineSecrets()
-    }
+    fun hasSttApiKey(): Boolean = (readSecretsResult() as? VoiceSecretReadResult.Loaded)?.secrets?.hasSttApiKey == true
 
-    fun hasSttApiKey(): Boolean = readSecrets().hasSttApiKey
-
-    fun hasPolishApiKey(): Boolean = readSecrets().hasPolishApiKey
+    fun hasPolishApiKey(): Boolean =
+        (readSecretsResult() as? VoiceSecretReadResult.Loaded)?.secrets?.hasPolishApiKey == true
 
     fun saveSttApiKey(apiKey: String): Boolean {
         val trimmed = apiKey.trim()

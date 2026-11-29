@@ -18,6 +18,19 @@ public sealed interface VoiceEndpointValidation {
 }
 
 /**
+ * Outcome of resolving and pinning a cleartext `http://` endpoint to a verified local IP literal
+ * so `HttpURLConnection` never performs a second DNS lookup (closing DNS-rebinding TOCTOU).
+ */
+public sealed interface LocalHttpResolution {
+    public data class Verified(
+        public val pinnedUri: URI,
+        public val hostHeader: String?
+    ) : LocalHttpResolution
+
+    public data class Blocked(public val reason: String) : LocalHttpResolution
+}
+
+/**
  * Fail-closed URL policy governing all network requests in `:engine-voice-online`:
  *
  * - Default mode (`allowLocalHttp = false`): permits **`https://` ONLY**.
@@ -207,44 +220,96 @@ public object VoiceEndpointPolicy {
     }
 
     /**
+     * Resolves a cleartext `http://` [uri] once, verifies that EVERY resolved [InetAddress] is
+     * strictly local/private, and returns a pinned IP-literal [URI] (plus logical `Host` header)
+     * so `HttpURLConnection` connects directly to the verified IP with zero second DNS lookup.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    public fun resolveAndPinLocalHttpUri(
+        uri: URI,
+        resolver: (String) -> Array<InetAddress> = InetAddress::getAllByName
+    ): LocalHttpResolution {
+        if (!uri.scheme.equals("http", ignoreCase = true)) {
+            return LocalHttpResolution.Verified(pinnedUri = uri, hostHeader = null)
+        }
+        val rawHost = uri.host?.trim().orEmpty()
+        val host = normalizeHost(rawHost)
+        if (host.isEmpty()) return LocalHttpResolution.Blocked("URL is missing a host")
+
+        if (isIpLiteralHost(host)) {
+            return if (isLocalIpLiteralHost(host)) {
+                LocalHttpResolution.Verified(pinnedUri = uri, hostHeader = null)
+            } else {
+                LocalHttpResolution.Blocked("Cleartext HTTP is blocked for public host '$host' (HTTPS required)")
+            }
+        }
+
+        val resolved = try {
+            resolver(host)
+        } catch (_: Exception) {
+            return LocalHttpResolution.Blocked("Could not resolve local HTTP host '$host'")
+        }
+        if (resolved.isEmpty() || resolved.any { !isLocalInetAddress(it) }) {
+            return LocalHttpResolution.Blocked(
+                "Blocked cleartext HTTP: host '$host' resolved to a non-local address"
+            )
+        }
+
+        val pinnedHost = formatPinnedHostLiteral(resolved.first())
+            ?: return LocalHttpResolution.Blocked("Invalid resolved IP address for host '$host'")
+        val pinnedUri = buildPinnedUri(uri, pinnedHost)
+            ?: return LocalHttpResolution.Blocked("Failed constructing pinned URI for host '$host'")
+        val hostHeader = if (uri.port > 0) "$rawHost:${uri.port}" else rawHost
+        return LocalHttpResolution.Verified(pinnedUri = pinnedUri, hostHeader = hostHeader)
+    }
+
+    /**
      * Verifies on an I/O thread that every address resolved for a cleartext `http://` [rawHost]
      * belongs strictly to local/private networks (blocking DNS rebinding or `.local` hosts that
      * resolve to public IPs). Returns `null` if safe, or a [VoiceEndpointValidation.Invalid] error.
      */
-    @Suppress("TooGenericExceptionCaught")
     public fun verifyResolvedLocalHttpHost(
         rawHost: String,
         resolver: (String) -> Array<InetAddress> = InetAddress::getAllByName
     ): VoiceEndpointValidation.Invalid? {
         val host = normalizeHost(rawHost)
         if (host.isEmpty()) return VoiceEndpointValidation.Invalid("URL is missing a host")
-        // Pure IP literals were already validated strictly syntactically without DNS.
-        parseIpv4OctetsOrNull(host)?.let { octets ->
-            return if (isLocalIpv4(octets)) {
-                null
-            } else {
-                VoiceEndpointValidation.Invalid("Cleartext HTTP is blocked for public host '$host' (HTTPS required)")
-            }
-        }
-        if (host.contains(':')) {
-            return if (isLocalIpv6Literal(host)) {
-                null
-            } else {
-                VoiceEndpointValidation.Invalid("Cleartext HTTP is blocked for public host '$host' (HTTPS required)")
-            }
-        }
-        val resolved = try {
-            resolver(host)
+        val syntheticUri = try {
+            val authority = if (host.contains(':')) "[$host]" else host
+            URI("http://$authority/")
         } catch (_: Exception) {
-            return VoiceEndpointValidation.Invalid("Could not resolve local HTTP host '$host'")
+            return VoiceEndpointValidation.Invalid("Malformed host '$host'")
         }
-        if (resolved.isEmpty() || resolved.any { !isLocalInetAddress(it) }) {
-            return VoiceEndpointValidation.Invalid(
-                "Blocked cleartext HTTP: host '$host' resolved to a non-local address"
-            )
+        return when (val res = resolveAndPinLocalHttpUri(syntheticUri, resolver)) {
+            is LocalHttpResolution.Verified -> null
+            is LocalHttpResolution.Blocked -> VoiceEndpointValidation.Invalid(res.reason)
         }
-        return null
     }
+
+    private fun isIpLiteralHost(host: String): Boolean = parseIpv4OctetsOrNull(host) != null || host.contains(':')
+
+    private fun isLocalIpLiteralHost(host: String): Boolean {
+        parseIpv4OctetsOrNull(host)?.let { return isLocalIpv4(it) }
+        return isLocalIpv6Literal(host)
+    }
+
+    private fun formatPinnedHostLiteral(address: InetAddress): String? {
+        val raw = address.hostAddress?.trim().orEmpty()
+        if (raw.isEmpty()) return null
+        return if (address.address.size == 16) {
+            "[${raw.replace("%", "%25")}]"
+        } else {
+            raw
+        }
+    }
+
+    private fun buildPinnedUri(original: URI, pinnedHost: String): URI? = runCatching {
+        val authority = if (original.port > 0) "$pinnedHost:${original.port}" else pinnedHost
+        val path = original.rawPath.orEmpty()
+        val query = original.rawQuery?.let { "?$it" }.orEmpty()
+        val fragment = original.rawFragment?.let { "#$it" }.orEmpty()
+        URI("${original.scheme}://$authority$path$query$fragment")
+    }.getOrNull()
 
     private fun isLocalIpv6Literal(host: String): Boolean {
         val withoutZone = host.substringBefore('%')
