@@ -13,6 +13,7 @@ import androidx.core.content.ContextCompat
 import dev.duoime.app.ime.NO_EDITOR_SESSION
 import dev.duoime.app.settings.DuoImePreferences
 import dev.duoime.app.settings.DuoImeSettings
+import dev.duoime.app.settings.VoiceWorkspaceCoordinator
 import dev.duoime.core.model.ChineseVariant
 import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.FieldKind
@@ -38,6 +39,7 @@ import dev.duoime.embed.KeyboardController
 import dev.duoime.engine.voice.offline.OnnxVoiceRecognizer
 import dev.duoime.engine.voice.offline.VoiceModelInstaller
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -88,6 +90,8 @@ internal interface VoiceSessionPlatform {
     fun onlineRecognizer(settings: DuoImeSettings): VoiceRecognizer?
 
     fun textPolisher(settings: DuoImeSettings): VoiceTextPolisher?
+
+    fun isOfflineModelMutationInProgress(): Boolean = false
 
     fun unloadOfflineSessionIfLoaded()
 
@@ -172,6 +176,8 @@ internal class AndroidVoiceSessionPlatform(
     override fun textPolisher(settings: DuoImeSettings): VoiceTextPolisher? =
         VoiceFlavorBridge.createTextPolisher(appContext, settings)
 
+    override fun isOfflineModelMutationInProgress(): Boolean = VoiceWorkspaceCoordinator.isMutationInProgress()
+
     override fun unloadOfflineSessionIfLoaded() {
         if (offlineRecognizerLazy.isInitialized()) {
             runCatching { offlineRecognizerLazy.value.unloadSession() }
@@ -227,6 +233,7 @@ internal class VoiceImeSessionHelper(
         get() = _state.value.phase == VoicePhase.RECORDING
 
     private val pushToTalkFlag = AtomicBoolean(false)
+    private val mutationGate = VoiceOfflineMutationGate(platform, mainDispatcher)
     private val previewCache = VoicePreviewCache()
     private val permissionTracker = VoicePermissionTracker()
     private var collectorJob: Job? = null
@@ -348,31 +355,22 @@ internal class VoiceImeSessionHelper(
         unloadIdleRecognizerSession()
     }
 
-    suspend fun prepareForOfflineModelMutation(timeoutMs: Long = OnnxVoiceRecognizer.DEFAULT_UNLOAD_AWAIT_MS): Boolean {
-        withContext(mainDispatcher) {
+    fun isOfflineModelMutationInProgress(): Boolean = mutationGate.isInProgress()
+
+    suspend fun beginOfflineModelMutation(timeoutMs: Long = OnnxVoiceRecognizer.DEFAULT_UNLOAD_AWAIT_MS): Boolean =
+        mutationGate.begin(timeoutMs) {
             val cur = _state.value
-            val busyOffline = cur.engineKind == VoiceEngineKind.OFFLINE &&
-                (cur.phase == VoicePhase.RECORDING || cur.phase == VoicePhase.TRANSCRIBING)
-            if (busyOffline) {
+            if (cur.isActiveOfflineTurn()) {
                 abortActiveSession(clearUndo = false)
             }
         }
-        return runCatching { platform.awaitOfflineSessionUnload(timeoutMs) }.getOrDefault(false)
-    }
+
+    fun endOfflineModelMutation() = mutationGate.end()
 
     fun onOfflineModelChanged() {
-        val status = runCatching { platform.reloadOfflineModel() }
-            .getOrDefault(VoiceRecognizerStatus.ERROR)
+        val status = runCatching { platform.reloadOfflineModel() }.getOrDefault(VoiceRecognizerStatus.ERROR)
         if (status == VoiceRecognizerStatus.READY) {
-            scope.launch(mainDispatcher) {
-                val cur = _state.value
-                if (cur.phase == VoicePhase.ERROR &&
-                    cur.errorCode == VoiceErrorCode.NO_MODEL &&
-                    cur.engineKind == VoiceEngineKind.OFFLINE
-                ) {
-                    _state.value = cur.copy(phase = VoicePhase.IDLE, errorCode = null, errorDetail = null)
-                }
-            }
+            scope.launch(mainDispatcher) { _state.value = _state.value.clearStaleNoModelError() }
         }
     }
 
@@ -517,14 +515,22 @@ internal class VoiceImeSessionHelper(
         }
         if (_state.value.phase == VoicePhase.RECORDING || _state.value.phase == VoicePhase.TRANSCRIBING) return
 
-        val turnId = ++activeTurnId
-        pushToTalkFlag.set(false)
-        previewCache.clear()
-        previewCache.previewSessionToken = startSession
         val settings = callbacks.settingsProvider()
         val effectiveEngine = platform.resolveEffectiveEngine(settings.voiceEngineKind)
         val effectivePolish = platform.resolveEffectivePolishPreset(settings.voicePolishPreset)
         val langHint = settings.voiceLanguageHint
+        if (effectiveEngine == VoiceEngineKind.OFFLINE && isOfflineModelMutationInProgress()) {
+            _state.value = _state.value.withVoiceError(
+                VoiceErrorCode.RECOGNITION_FAILED,
+                OFFLINE_MUTATION_BUSY_DETAIL
+            )
+            return
+        }
+
+        val turnId = ++activeTurnId
+        pushToTalkFlag.set(false)
+        previewCache.clear()
+        previewCache.previewSessionToken = startSession
 
         activeCaptureHandle?.requestCancel()
         val captureHandle = VoiceCaptureHandle().also { activeCaptureHandle = it }
@@ -639,7 +645,15 @@ internal class VoiceImeSessionHelper(
         )
 
         val settings = callbacks.settingsProvider()
-        val recognizer = resolveRecognizer(engineKind, settings)
+        val effectiveEngine = platform.resolveEffectiveEngine(engineKind)
+        if (effectiveEngine == VoiceEngineKind.OFFLINE && isOfflineModelMutationInProgress()) {
+            _state.value = _state.value.withVoiceError(
+                VoiceErrorCode.RECOGNITION_FAILED,
+                OFFLINE_MUTATION_BUSY_DETAIL
+            )
+            return
+        }
+        val recognizer = resolveRecognizer(effectiveEngine, settings)
         if (recognizer == null) {
             val missing = if (engineKind == VoiceEngineKind.ONLINE) VoiceErrorCode.NOT_CONFIGURED else VoiceErrorCode.NO_MODEL
             _state.value = _state.value.withVoiceError(missing)
@@ -865,8 +879,45 @@ internal class VoiceImeSessionHelper(
     companion object {
         private const val MAX_WAVEFORM_BARS: Int = 24
         internal const val MIN_UTTERANCE_MS: Long = 200L
+        private const val OFFLINE_MUTATION_BUSY_DETAIL: String = "Offline model update in progress"
     }
 }
+
+private class VoiceOfflineMutationGate(
+    private val platform: VoiceSessionPlatform,
+    private val mainDispatcher: CoroutineDispatcher
+) {
+    private val depth = AtomicInteger(0)
+
+    fun isInProgress(): Boolean = depth.get() > 0 || platform.isOfflineModelMutationInProgress()
+
+    suspend fun begin(timeoutMs: Long, abortActiveOfflineTurn: () -> Unit): Boolean {
+        depth.incrementAndGet()
+        val unloaded = try {
+            withContext(mainDispatcher) { abortActiveOfflineTurn() }
+            runCatching { platform.awaitOfflineSessionUnload(timeoutMs) }.getOrDefault(false)
+        } catch (cancelled: CancellationException) {
+            end()
+            throw cancelled
+        }
+        if (!unloaded) end()
+        return unloaded
+    }
+
+    fun end() {
+        depth.updateAndGet { cur -> (cur - 1).coerceAtLeast(0) }
+    }
+}
+
+private fun VoicePanelState.isActiveOfflineTurn(): Boolean =
+    engineKind == VoiceEngineKind.OFFLINE && (phase == VoicePhase.RECORDING || phase == VoicePhase.TRANSCRIBING)
+
+private fun VoicePanelState.clearStaleNoModelError(): VoicePanelState =
+    if (phase == VoicePhase.ERROR && errorCode == VoiceErrorCode.NO_MODEL && engineKind == VoiceEngineKind.OFFLINE) {
+        copy(phase = VoicePhase.IDLE, errorCode = null, errorDetail = null)
+    } else {
+        this
+    }
 
 private data class PermissionReturnTarget(
     val packageName: String?,

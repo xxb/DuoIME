@@ -35,13 +35,18 @@ class VoiceDecoderAndRecognizerTest {
                 "<|zh|> 1",
                 "  2",
                 "▁hello 3",
-                "测试 4"
+                " 4",
+                " a 5",
+                "测试 6  \r\n"
             )
         )
-        assertEquals(5, explicit.size)
+        assertEquals(7, explicit.size)
         assertEquals("<blank>", explicit.tokenAt(0))
         assertEquals(" ", explicit.tokenAt(2))
         assertEquals("▁hello", explicit.tokenAt(3))
+        assertEquals(" ", explicit.tokenAt(4))
+        assertEquals(" a", explicit.tokenAt(5))
+        assertEquals("测试", explicit.tokenAt(6))
         assertEquals(0, explicit.findId("<blank>"))
 
         val sequential = VoiceTokens.fromLines(listOf("<blank>", "a", "b"))
@@ -328,5 +333,75 @@ class VoiceDecoderAndRecognizerTest {
         val smallBuf = java.nio.FloatBuffer.allocate(16)
         assertEquals("", VoiceTokenDecoder.decodeSenseVoiceCtc(smallBuf, Int.MAX_VALUE, 12, tokens))
         assertEquals("", VoiceTokenDecoder.decodeParaformerNat(smallBuf, Int.MAX_VALUE, 12, 5, tokens))
+    }
+
+    @Test
+    fun recognizerRejectsMismatchedSampleRateAndPreservesStatusOnReloadTimeout() = runTest {
+        val modelDir = File(tempFolder.root, "voice_sr/user").apply { mkdirs() }
+        File(modelDir, VoiceOfflineEngineMetadata.MODEL_FILE_NAME).writeBytes(ByteArray(128) { 0x08 })
+        File(modelDir, VoiceOfflineEngineMetadata.TOKENS_FILE_NAME).writeText(
+            (0 until 12).joinToString("\n") { "tok$it $it" }
+        )
+        val openCount = AtomicInteger(0)
+        val inferenceStarted = CountDownLatch(1)
+        val releaseInference = CountDownLatch(1)
+        val fakeTokens = VoiceTokens.fromLines((0 until 12).map { "tok$it $it" })
+        val fakeMeta = VoiceOnnxMetadata(
+            architecture = VoiceModelArchitecture.SENSE_VOICE_CTC,
+            modelType = "sense_voice_ctc",
+            vocabSize = fakeTokens.size
+        )
+
+        val recognizer = OnnxVoiceRecognizer(
+            modelDirProvider = { modelDir },
+            idleUnloadMs = 0L,
+            reloadAwaitMs = 30L,
+            sessionOpener = { _, _ ->
+                openCount.incrementAndGet()
+                object : VoiceInferenceSession {
+                    override val metadata: VoiceOnnxMetadata = fakeMeta
+                    override val tokens: VoiceTokens = fakeTokens
+                    override fun inferChunk(lfrFeatures: LfrFeatures, languageHint: VoiceLanguageHint): String {
+                        inferenceStarted.countDown()
+                        releaseInference.await(2, TimeUnit.SECONDS)
+                        return "测试"
+                    }
+
+                    override fun close() = Unit
+                }
+            }
+        )
+
+        try {
+            // 1. Mismatched sample rate fails closed without opening ORT session
+            val badRate = recognizer.recognize(
+                VoiceRecognitionRequest(ShortArray(1600) { 500 }, sampleRateHz = 8_000)
+            )
+            assertFalse(badRate.isSuccess)
+            assertEquals(VoiceErrorCode.RECOGNITION_FAILED, badRate.errorCode)
+            assertTrue(badRate.errorDetail.orEmpty().contains("16000"))
+            assertEquals(0, openCount.get())
+
+            // 2. reloadModel() TimeoutException while worker is busy must NOT clobber status to ERROR
+            assertEquals(VoiceRecognizerStatus.READY, recognizer.reloadModel())
+            val workerThread = Thread {
+                kotlinx.coroutines.runBlocking {
+                    recognizer.recognize(VoiceRecognitionRequest(ShortArray(3200) { 1000 }))
+                }
+            }.apply { start() }
+            assertTrue(inferenceStarted.await(2, TimeUnit.SECONDS))
+
+            val statusDuringTimeout = recognizer.reloadModel()
+            assertEquals(VoiceRecognizerStatus.READY, statusDuringTimeout)
+            assertEquals(VoiceRecognizerStatus.READY, recognizer.status)
+
+            releaseInference.countDown()
+            workerThread.join(2_000L)
+            assertTrue(recognizer.awaitSessionUnload(2_000L))
+            assertEquals(VoiceRecognizerStatus.READY, recognizer.status)
+        } finally {
+            releaseInference.countDown()
+            recognizer.close()
+        }
     }
 }

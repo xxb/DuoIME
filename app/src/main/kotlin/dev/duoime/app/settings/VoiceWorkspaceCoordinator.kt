@@ -16,6 +16,7 @@ import dev.duoime.engine.voice.offline.VoiceModelStagingResult
 import dev.duoime.engine.voice.offline.VoiceModelValidationResult
 import dev.duoime.engine.voice.offline.VoiceModelWorkspaceManager
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -75,7 +76,9 @@ internal interface VoiceWorkspaceHost {
 
     fun validateModel(modelFile: File, tokensFile: File): VoiceModelValidationResult
 
-    suspend fun prepareForModelMutation(): Boolean
+    suspend fun beginModelMutation(): Boolean
+
+    fun endModelMutation()
 
     fun notifyLiveOfflineModelChanged()
 }
@@ -126,23 +129,26 @@ internal class VoiceWorkspaceCoordinatorEngine(
                 return@withLock finishFailure(staged.reason, staged.detail, rolledBack = false)
             }
 
-            // Abort any active offline turn and await live ~550 MiB ORT session teardown BEFORE
-            // running the smoke probe / swapping files to avoid dual-session RSS and file races.
-            val unloaded = withContext(ioDispatcher) { host.prepareForModelMutation() }
-            if (!unloaded) {
+            // Hold offline mutation guard across unload -> validation smoke probe -> atomic swap
+            // so concurrent IME turns cannot open a second ~550 MiB ORT session mid-validation.
+            val acquired = withContext(ioDispatcher) { host.beginModelMutation() }
+            if (!acquired) {
                 return@withLock finishFailure(
                     VoiceModelImportFailureReason.IO_ERROR,
                     "Offline voice engine is busy; try again once recognition finishes",
                     rolledBack = false
                 )
             }
-
-            val commitResult = withContext(ioDispatcher) {
-                VoiceModelWorkspaceManager.commitStagedModel(
-                    userModelDir = userDir,
-                    staged = staged as VoiceModelStagingResult.Success,
-                    validator = host::validateModel
-                )
+            val commitResult = try {
+                withContext(ioDispatcher) {
+                    VoiceModelWorkspaceManager.commitStagedModel(
+                        userModelDir = userDir,
+                        staged = staged as VoiceModelStagingResult.Success,
+                        validator = host::validateModel
+                    )
+                }
+            } finally {
+                withContext(NonCancellable + ioDispatcher) { host.endModelMutation() }
             }
             val latestInfo = withContext(ioDispatcher) { host.inspectInstalledModel() }
             withContext(ioDispatcher) { host.notifyLiveOfflineModelChanged() }
@@ -170,8 +176,8 @@ internal class VoiceWorkspaceCoordinatorEngine(
     suspend fun removeModel(host: VoiceWorkspaceHost): Boolean = operationMutex.withLock {
         _uiState.value = _uiState.value.copy(busyOp = VoiceWorkspaceBusyOp.REMOVING, feedback = null)
         try {
-            val unloaded = withContext(ioDispatcher) { host.prepareForModelMutation() }
-            if (!unloaded) {
+            val acquired = withContext(ioDispatcher) { host.beginModelMutation() }
+            if (!acquired) {
                 finishFailure(
                     reason = VoiceModelImportFailureReason.IO_ERROR,
                     detail = "Offline voice engine is busy; try again once recognition finishes",
@@ -179,8 +185,12 @@ internal class VoiceWorkspaceCoordinatorEngine(
                 )
                 return@withLock false
             }
-            val removed = withContext(ioDispatcher) {
-                VoiceModelWorkspaceManager.removeUserModel(host.userModelDir())
+            val removed = try {
+                withContext(ioDispatcher) {
+                    VoiceModelWorkspaceManager.removeUserModel(host.userModelDir())
+                }
+            } finally {
+                withContext(NonCancellable + ioDispatcher) { host.endModelMutation() }
             }
             val latestInfo = withContext(ioDispatcher) { host.inspectInstalledModel() }
             withContext(ioDispatcher) { host.notifyLiveOfflineModelChanged() }
@@ -259,10 +269,13 @@ internal class VoiceWorkspaceCoordinatorEngine(
  */
 internal object VoiceWorkspaceCoordinator {
     private val activeHelperRef = AtomicReference<VoiceImeSessionHelper?>(null)
+    private val mutationDepth = AtomicInteger(0)
     private val coordinatorScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val engine = VoiceWorkspaceCoordinatorEngine()
 
     val uiState: StateFlow<VoiceWorkspaceUiState> = engine.uiState
+
+    fun isMutationInProgress(): Boolean = mutationDepth.get() > 0
 
     fun attachVoiceHelper(helper: VoiceImeSessionHelper) {
         activeHelperRef.set(helper)
@@ -316,8 +329,30 @@ internal object VoiceWorkspaceCoordinator {
         override fun validateModel(modelFile: File, tokensFile: File): VoiceModelValidationResult =
             OnnxVoiceRecognizer.validateModelFiles(modelFile, tokensFile)
 
-        override suspend fun prepareForModelMutation(): Boolean =
-            activeHelperRef.get()?.prepareForOfflineModelMutation() ?: true
+        private var acquiredHelper: VoiceImeSessionHelper? = null
+
+        override suspend fun beginModelMutation(): Boolean {
+            mutationDepth.incrementAndGet()
+            val helper = activeHelperRef.get() ?: return true
+            val ok = try {
+                helper.beginOfflineModelMutation()
+            } catch (cancelled: CancellationException) {
+                mutationDepth.updateAndGet { cur -> (cur - 1).coerceAtLeast(0) }
+                throw cancelled
+            }
+            if (ok) {
+                acquiredHelper = helper
+            } else {
+                mutationDepth.updateAndGet { cur -> (cur - 1).coerceAtLeast(0) }
+            }
+            return ok
+        }
+
+        override fun endModelMutation() {
+            acquiredHelper?.endOfflineModelMutation()
+            acquiredHelper = null
+            mutationDepth.updateAndGet { cur -> (cur - 1).coerceAtLeast(0) }
+        }
 
         override fun notifyLiveOfflineModelChanged() {
             activeHelperRef.get()?.onOfflineModelChanged()

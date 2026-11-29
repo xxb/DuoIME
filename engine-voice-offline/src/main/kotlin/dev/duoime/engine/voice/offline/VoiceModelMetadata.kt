@@ -168,7 +168,7 @@ public class VoiceTokens(
             val lines = inputStream.bufferedReader(Charsets.UTF_8).useLines { seq ->
                 val collected = ArrayList<String>()
                 for (raw in seq) {
-                    val trimmed = raw.trimEnd('\r')
+                    val trimmed = raw.trimEnd('\r', '\n')
                     if (trimmed.isEmpty()) continue
                     require(collected.size < MAX_VOCAB_SIZE) {
                         "tokens.txt exceeds maximum supported vocabulary size ($MAX_VOCAB_SIZE)"
@@ -186,14 +186,8 @@ public class VoiceTokens(
             }
             val parsed = LinkedHashMap<Int, String>(lines.size)
             var maxId = -1
-            for ((idx, line) in lines.withIndex()) {
-                val spaceIdx = line.lastIndexOf(' ')
-                val explicitId = if (spaceIdx > 0) line.substring(spaceIdx + 1).trim().toIntOrNull() else null
-                val (token, id) = if (explicitId != null && explicitId >= 0) {
-                    line.substring(0, spaceIdx) to explicitId
-                } else {
-                    line to idx
-                }
+            for ((idx, rawLine) in lines.withIndex()) {
+                val (token, id) = parseTokenLine(rawLine, idx)
                 require(id in 0 until MAX_VOCAB_SIZE) {
                     "Token ID $id exceeds maximum supported vocabulary size ($MAX_VOCAB_SIZE)"
                 }
@@ -203,6 +197,17 @@ public class VoiceTokens(
             require(maxId >= 0) { "tokens.txt contains no valid token entries" }
             val table = Array(maxId + 1) { id -> parsed[id].orEmpty() }
             return VoiceTokens(table)
+        }
+
+        private fun parseTokenLine(rawLine: String, fallbackIdx: Int): Pair<String, Int> {
+            val withoutEol = rawLine.trimEnd('\r', '\n')
+            val trimmedRight = withoutEol.trimEnd(' ', '\t')
+            if (trimmedRight.isEmpty()) return withoutEol to fallbackIdx
+            val sepIdx = trimmedRight.lastIndexOfAny(charArrayOf(' ', '\t'))
+            val explicitId = if (sepIdx >= 0) trimmedRight.substring(sepIdx + 1).toIntOrNull() else null
+            if (explicitId == null || explicitId < 0) return withoutEol to fallbackIdx
+            val token = if (sepIdx == 0) " " else trimmedRight.substring(0, sepIdx)
+            return token to explicitId
         }
     }
 }

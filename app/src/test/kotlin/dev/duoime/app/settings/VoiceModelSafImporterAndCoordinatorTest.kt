@@ -237,9 +237,13 @@ class VoiceModelSafImporterAndCoordinatorTest {
                 return nextValidation
             }
 
-            override suspend fun prepareForModelMutation(): Boolean {
-                events += "unload"
+            override suspend fun beginModelMutation(): Boolean {
+                events += "beginMutation"
                 return allowMutation
+            }
+
+            override fun endModelMutation() {
+                events += "endMutation"
             }
 
             override fun notifyLiveOfflineModelChanged() {
@@ -252,7 +256,7 @@ class VoiceModelSafImporterAndCoordinatorTest {
         assertTrue(engine.uiState.value.loaded)
         assertFalse(engine.uiState.value.isInstalled)
 
-        // 2. Successful import unloads BEFORE validate and reloads AFTER
+        // 2. Successful import holds mutation guard across validate+swap and releases before reload
         val res1 = engine.importStaged(host) { stageDir ->
             VoiceModelSafImporter.stagePickedDocuments(
                 listOf(
@@ -263,13 +267,13 @@ class VoiceModelSafImporterAndCoordinatorTest {
             )
         }
         assertTrue(res1 is VoiceModelImportResult.Success)
-        assertEquals(listOf("unload", "validate", "reload"), events)
+        assertEquals(listOf("beginMutation", "validate", "endMutation", "reload"), events)
         assertTrue(engine.uiState.value.isInstalled)
         assertEquals("SenseVoice-Small", engine.uiState.value.displayName)
         assertEquals(VoiceModelLicenseId.FUNASR_MODEL_LICENSE_V1_1, engine.uiState.value.licenseId)
         assertTrue(engine.uiState.value.feedback is VoiceWorkspaceFeedback.Imported)
 
-        // 3. Failed second import rolls back to SenseVoice-Small
+        // 3. Failed second import still releases mutation guard and preserves SenseVoice-Small
         events.clear()
         nextValidation = VoiceModelValidationResult.Invalid("smoke probe mismatch")
         val res2 = engine.importStaged(host) { stageDir ->
@@ -283,6 +287,7 @@ class VoiceModelSafImporterAndCoordinatorTest {
         }
         assertTrue(res2 is VoiceModelImportResult.Failure)
         assertTrue((res2 as VoiceModelImportResult.Failure).rolledBack)
+        assertEquals(listOf("beginMutation", "validate", "endMutation", "reload"), events)
         assertTrue(engine.uiState.value.isInstalled)
         assertEquals("SenseVoice-Small", engine.uiState.value.displayName)
         val failFeedback = engine.uiState.value.feedback as VoiceWorkspaceFeedback.Failed
@@ -292,13 +297,14 @@ class VoiceModelSafImporterAndCoordinatorTest {
         events.clear()
         allowMutation = false
         assertFalse(engine.removeModel(host))
+        assertEquals(listOf("beginMutation"), events)
         assertTrue(engine.uiState.value.isInstalled)
         allowMutation = true
 
-        // 5. Remove unloads live session BEFORE deleting and notifies reload
+        // 5. Remove holds mutation guard across delete and releases before reload
         events.clear()
         assertTrue(engine.removeModel(host))
-        assertEquals(listOf("unload", "reload"), events)
+        assertEquals(listOf("beginMutation", "endMutation", "reload"), events)
         assertFalse(engine.uiState.value.isInstalled)
         assertEquals(VoiceWorkspaceFeedback.Removed, engine.uiState.value.feedback)
     }

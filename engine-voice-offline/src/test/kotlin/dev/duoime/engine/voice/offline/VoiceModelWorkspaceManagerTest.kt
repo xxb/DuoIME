@@ -162,4 +162,60 @@ class VoiceModelWorkspaceManagerTest {
         assertTrue(VoiceModelWorkspaceManager.removeUserModel(userDir))
         assertFalse(VoiceModelInstaller.inspectModelDir(userDir).isInstalled)
     }
+
+    @Test
+    fun swapValidatedStagePreservesExistingModelWhenBackupMoveFails() {
+        val parent = tempFolder.newFolder("voice_parent")
+        val userDir = File(parent, "user")
+        val initialStage = VoiceModelWorkspaceManager.stageModelAndTokensStreams(
+            modelStream = ByteArrayInputStream(fakeOnnxBytes(256)),
+            tokensStream = ByteArrayInputStream(fakeTokensText(16).toByteArray()),
+            stageDir = tempFolder.newFolder("stage_init")
+        ) as VoiceModelStagingResult.Success
+        val existingManifest = VoiceModelManifest(
+            architecture = VoiceModelArchitecture.PARAFORMER,
+            modelType = "paraformer",
+            displayName = "Paraformer-zh",
+            modelSizeBytes = 256L,
+            vocabSize = 16,
+            licenseId = VoiceModelLicenseId.APACHE_2_0,
+            installedAtEpochMs = 1000L
+        )
+        assertTrue(
+            VoiceModelWorkspaceManager.commitStagedModel(userDir, initialStage) { _, _ ->
+                VoiceModelValidationResult.Valid(existingManifest)
+            } is VoiceModelImportResult.Success
+        )
+
+        val replacementStage = tempFolder.newFolder("stage_replace").apply {
+            File(this, VoiceOfflineEngineMetadata.MODEL_FILE_NAME).writeBytes(fakeOnnxBytes(512))
+            File(this, VoiceOfflineEngineMetadata.TOKENS_FILE_NAME).writeText(fakeTokensText(24))
+        }
+        val replacementManifest = existingManifest.copy(displayName = "SenseVoice-Small", modelSizeBytes = 512L)
+
+        // Simulate filesystem failure mid-backup (creates partial backup dir then throws)
+        var capturedBackupDir: File? = null
+        val result = VoiceModelWorkspaceManager.swapValidatedStageLocked(
+            parent = parent,
+            userModelDir = userDir,
+            stagedDir = replacementStage,
+            manifest = replacementManifest
+        ) { src, dst ->
+            if (src == userDir) {
+                capturedBackupDir = dst
+                dst.mkdirs()
+                File(dst, "partial.tmp").writeText("partial")
+                throw java.io.IOException("Simulated backup move failure")
+            }
+        }
+
+        assertTrue(result is VoiceModelImportResult.Failure)
+        assertTrue((result as VoiceModelImportResult.Failure).rolledBack)
+        assertNotNull(capturedBackupDir)
+        assertFalse("Partial backup directory should be cleaned up", capturedBackupDir!!.exists())
+        val stillInstalled = VoiceModelInstaller.inspectModelDir(userDir)
+        assertTrue("Existing model must remain untouched when backup creation fails", stillInstalled.isInstalled)
+        assertEquals("Paraformer-zh", stillInstalled.displayName)
+        assertEquals(256L, stillInstalled.modelSizeBytes)
+    }
 }

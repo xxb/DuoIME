@@ -19,9 +19,11 @@ import java.io.File
 import java.nio.FloatBuffer
 import java.nio.IntBuffer
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -49,11 +51,15 @@ internal interface VoiceInferenceSession : AutoCloseable {
  *   eagerly allocating native weights.
  * - **Strict single-pass S2T ownership:** returns cleaned raw text WITHOUT running OpenCC S2T so
  *   `VoiceTranscriptPostProcessor` remains the single owner of Simplified-to-Traditional output.
+ * - **Audio input contract:** [recognize] strictly requires `16 kHz` mono PCM16 input matching
+ *   [KaldiFbankExtractor.DEFAULT_SAMPLE_RATE_HZ]; mismatched sample rates fail closed with
+ *   [VoiceErrorCode.RECOGNITION_FAILED].
  */
 public class OnnxVoiceRecognizer internal constructor(
     private val modelDirProvider: () -> File,
     private val intraOpThreads: Int = VoiceOfflineEngineMetadata.DEFAULT_INTRA_OP_THREADS,
     private val idleUnloadMs: Long = VoiceOfflineEngineMetadata.DEFAULT_IDLE_UNLOAD_MS,
+    private val reloadAwaitMs: Long = DEFAULT_UNLOAD_AWAIT_MS,
     private val sessionOpener: ((File, File) -> VoiceInferenceSession)? = null
 ) : VoiceRecognizer {
     public constructor(
@@ -92,6 +98,15 @@ public class OnnxVoiceRecognizer internal constructor(
                 errorCode = VoiceErrorCode.RECOGNITION_FAILED
             )
         }
+        if (request.sampleRateHz != fbankExtractor.sampleRateHz) {
+            return VoiceRecognitionResult(
+                rawText = "",
+                status = currentStatus,
+                errorCode = VoiceErrorCode.RECOGNITION_FAILED,
+                errorDetail = "Unsupported sample rate ${request.sampleRateHz} Hz " +
+                    "(expected ${fbankExtractor.sampleRateHz} Hz)"
+            )
+        }
         return withContext(inferenceDispatcher) {
             recognizeOnWorker(request)
         }
@@ -110,7 +125,12 @@ public class OnnxVoiceRecognizer internal constructor(
                     VoiceRecognizerStatus.MODEL_NOT_INSTALLED
                 }
                 currentStatus
-            }.get(DEFAULT_UNLOAD_AWAIT_MS, TimeUnit.MILLISECONDS)
+            }.get(reloadAwaitMs.coerceAtLeast(1L), TimeUnit.MILLISECONDS)
+        } catch (_: TimeoutException) {
+            // Leave currentStatus untouched while the queued reload drains behind active work.
+            currentStatus
+        } catch (_: RejectedExecutionException) {
+            currentStatus
         } catch (_: Throwable) {
             currentStatus = VoiceRecognizerStatus.ERROR
             currentStatus

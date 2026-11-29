@@ -678,8 +678,29 @@ class VoiceImeSessionHelperTest {
         assertEquals(VoicePhase.ERROR, h.helper.state.value.phase)
         assertEquals(VoiceErrorCode.NO_MODEL, h.helper.state.value.errorCode)
 
-        assertTrue(h.helper.prepareForOfflineModelMutation())
+        assertTrue(h.helper.beginOfflineModelMutation())
         assertEquals(1, h.platform.unloadCalls)
+        assertTrue(h.helper.isOfflineModelMutationInProgress())
+
+        // While offline mutation guard is held, starting a new offline turn MUST be blocked
+        val priorRecords = h.audio.recordCalls
+        val priorRecognizes = h.platform.offline.recognizeCalls
+        h.helper.onUiAction(VoiceUiAction.StartRecording)
+        advanceUntilIdle()
+        assertEquals(priorRecords, h.audio.recordCalls)
+        assertEquals(priorRecognizes, h.platform.offline.recognizeCalls)
+        assertEquals(VoicePhase.ERROR, h.helper.state.value.phase)
+        assertEquals(VoiceErrorCode.RECOGNITION_FAILED, h.helper.state.value.errorCode)
+
+        // Releasing mutation guard allows offline recording again; reload clears stale NO_MODEL
+        h.helper.endOfflineModelMutation()
+        assertTrue(!h.helper.isOfflineModelMutationInProgress())
+        h.helper.onUiAction(VoiceUiAction.StartRecording)
+        advanceUntilIdle()
+        assertEquals(priorRecords + 1, h.audio.recordCalls)
+        h.audio.completeWithSpeech()
+        advanceUntilIdle()
+        assertEquals(VoiceErrorCode.NO_MODEL, h.helper.state.value.errorCode)
 
         h.platform.reloadStatus = VoiceRecognizerStatus.READY
         h.helper.onOfflineModelChanged()

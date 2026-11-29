@@ -234,26 +234,35 @@ public object VoiceModelWorkspaceManager {
     }
 
     @Suppress("TooGenericExceptionCaught")
-    private fun swapValidatedStageLocked(
+    internal fun swapValidatedStageLocked(
         parent: File,
         userModelDir: File,
         stagedDir: File,
-        manifest: VoiceModelManifest
+        manifest: VoiceModelManifest,
+        mover: (File, File) -> Unit = ::movePath
     ): VoiceModelImportResult = withLock {
         parent.mkdirs()
         val backupDir = File(parent, ".voice_backup_${System.nanoTime()}")
         val hadPrevious = userModelDir.exists()
+        var backupCompleted = false
         try {
             if (hadPrevious) {
-                movePath(userModelDir, backupDir)
+                mover(userModelDir, backupDir)
+                backupCompleted = true
             }
-            movePath(stagedDir, userModelDir)
+            mover(stagedDir, userModelDir)
             if (backupDir.exists()) {
                 backupDir.deleteRecursively()
             }
             VoiceModelImportResult.Success(manifest)
         } catch (err: Throwable) {
-            val rolledBack = rollbackUserDir(userModelDir, backupDir, hadPrevious)
+            val rolledBack = rollbackUserDir(
+                userModelDir = userModelDir,
+                backupDir = backupDir,
+                hadPrevious = hadPrevious,
+                backupCompleted = backupCompleted,
+                mover = mover
+            )
             VoiceModelImportResult.Failure(
                 reason = VoiceModelImportFailureReason.IO_ERROR,
                 detail = err.message ?: err::class.simpleName.orEmpty(),
@@ -545,14 +554,27 @@ public object VoiceModelWorkspaceManager {
         movePath(tmp, target)
     }
 
-    private fun rollbackUserDir(userModelDir: File, backupDir: File, hadPrevious: Boolean): Boolean = runCatching {
+    private fun rollbackUserDir(
+        userModelDir: File,
+        backupDir: File,
+        hadPrevious: Boolean,
+        backupCompleted: Boolean,
+        mover: (File, File) -> Unit = ::movePath
+    ): Boolean = runCatching {
+        if (hadPrevious && !backupCompleted) {
+            if (backupDir.exists()) {
+                backupDir.deleteRecursively()
+            }
+            return@runCatching userModelDir.exists()
+        }
         if (userModelDir.exists()) {
             userModelDir.deleteRecursively()
         }
         if (hadPrevious && backupDir.exists()) {
-            movePath(backupDir, userModelDir)
+            mover(backupDir, userModelDir)
+            return@runCatching userModelDir.exists()
         }
-        true
+        !hadPrevious
     }.getOrDefault(false)
 }
 
