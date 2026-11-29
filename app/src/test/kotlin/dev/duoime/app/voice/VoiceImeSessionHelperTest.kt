@@ -46,9 +46,16 @@ class VoiceImeSessionHelperTest {
         override val capabilities: SinkCapabilities = SinkCapabilities.STANDARD_IME
         val commits = mutableListOf<String>()
         val deletes = mutableListOf<Int>()
+        var acceptCommit: Boolean = true
 
         override fun commitText(text: CharSequence) {
             commits += text.toString()
+        }
+
+        override fun commitTextConfirmed(text: CharSequence): Boolean {
+            if (!acceptCommit) return false
+            commits += text.toString()
+            return true
         }
 
         override fun setComposing(text: CharSequence?) = Unit
@@ -620,7 +627,7 @@ class VoiceImeSessionHelperTest {
         assertEquals(VoicePhase.ERROR, h.helper.state.value.phase)
         assertEquals(VoiceErrorCode.TOO_SHORT, h.helper.state.value.errorCode)
 
-        // Detached sink does NOT arm "Inserted + Undo" when commitVoiceText fails at sink time
+        // Detached sink or rejected ic.commitText(false) does NOT arm "Inserted + Undo"
         h.controller.detachSink(h.sink)
         h.helper.onUiAction(VoiceUiAction.StartRecording)
         advanceUntilIdle()
@@ -628,6 +635,17 @@ class VoiceImeSessionHelperTest {
         advanceUntilIdle()
         assertNull(
             "Must NOT arm Undo when sink was detached and commit did not succeed",
+            h.helper.state.value.lastAutoInsertedText
+        )
+
+        h.controller.attachSink(h.sink)
+        h.sink.acceptCommit = false
+        h.helper.onUiAction(VoiceUiAction.StartRecording)
+        advanceUntilIdle()
+        h.audio.completeWithSpeech()
+        advanceUntilIdle()
+        assertNull(
+            "Must NOT arm Undo when ic.commitText returned false",
             h.helper.state.value.lastAutoInsertedText
         )
 

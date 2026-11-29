@@ -31,6 +31,15 @@ interface InputSink {
 
     fun commitText(text: CharSequence)
 
+    /**
+     * Commits [text] and returns `true` iff the underlying editor connection accepted the write.
+     * Defaults to delegating to [commitText] and returning `true` for source compatibility.
+     */
+    fun commitTextConfirmed(text: CharSequence): Boolean {
+        commitText(text)
+        return true
+    }
+
     fun setComposing(text: CharSequence?)
 
     fun deleteBackward(count: Int = 1)

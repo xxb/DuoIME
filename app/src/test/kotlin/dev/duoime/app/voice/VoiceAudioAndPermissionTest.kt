@@ -166,10 +166,11 @@ class VoiceAudioAndPermissionTest {
     @Test
     fun inputConnectionSinkDeleteTrailingTextIsAtomicAndSafeAgainstMismatch() {
         var textBefore: CharSequence? = "你好👨‍👩‍👧‍👦"
+        var commitOk = true
         var deleteOk = true
         val surroundingDeletes = mutableListOf<Pair<Int, Int>>()
         val bridge = object : ImeConnectionBridge {
-            override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean = true
+            override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean = commitOk
             override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean = true
             override fun finishComposingText(): Boolean = true
             override fun sendDownUpKeyEvent(keyCode: Int, metaState: Int): Boolean = true
@@ -183,6 +184,16 @@ class VoiceAudioAndPermissionTest {
         }
         var activeBridge: ImeConnectionBridge? = bridge
         val sink = InputConnectionSink(connectionProvider = { activeBridge })
+        sink.onStartInput(0, 0)
+
+        // commitTextConfirmed reflects ic.commitText result and null IC cleanly
+        commitOk = false
+        assertFalse(sink.commitTextConfirmed("rejected"))
+        commitOk = true
+        activeBridge = null
+        assertFalse(sink.commitTextConfirmed("no-ic"))
+        activeBridge = bridge
+        assertTrue(sink.commitTextConfirmed("ok"))
         sink.onStartInput(0, 0)
 
         // Matching trailing ZWJ text -> single atomic deleteSurroundingText(utf16Length, 0)

@@ -199,10 +199,17 @@ class InputConnectionSink(
     }
 
     override fun commitText(text: CharSequence) {
-        val ic = connectionProvider() ?: return
-        ic.commitText(text, 1)
-        hasActiveComposing = false
-        selectionTracker.recordCommitText(text)
+        commitTextConfirmed(text)
+    }
+
+    override fun commitTextConfirmed(text: CharSequence): Boolean {
+        val ic = connectionProvider() ?: return false
+        val accepted = ic.commitText(text, 1)
+        if (accepted) {
+            hasActiveComposing = false
+            selectionTracker.recordCommitText(text)
+        }
+        return accepted
     }
 
     override fun setComposing(text: CharSequence?) {

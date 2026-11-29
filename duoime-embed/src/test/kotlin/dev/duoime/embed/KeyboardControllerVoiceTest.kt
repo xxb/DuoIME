@@ -23,13 +23,22 @@ import org.junit.Test
 class KeyboardControllerVoiceTest {
 
     private class OrderedVoiceSink(
-        var trailingDeleteResult: TrailingDeleteResult = TrailingDeleteResult.UNSUPPORTED
+        var trailingDeleteResult: TrailingDeleteResult = TrailingDeleteResult.UNSUPPORTED,
+        var commitAccepted: Boolean = true,
+        var throwOnCommit: Boolean = false
     ) : InputSink {
         override val capabilities: SinkCapabilities = SinkCapabilities.STANDARD_IME
         val ops = mutableListOf<String>()
 
         override fun commitText(text: CharSequence) {
             ops += "commit:$text"
+        }
+
+        override fun commitTextConfirmed(text: CharSequence): Boolean {
+            if (throwOnCommit) error("boom")
+            if (!commitAccepted) return false
+            ops += "commit:$text"
+            return true
         }
 
         override fun setComposing(text: CharSequence?) {
@@ -156,10 +165,25 @@ class KeyboardControllerVoiceTest {
         advanceUntilIdle()
         assertEquals(false, commitResult)
 
-        // Re-attach sink -> onResult(true) + explicit keepPanelOpen = false closes voice panel after commit
+        // Re-attach sink -> rejected commit (false) or throwing commit reports onResult(false)
         controller.attachSink(sink)
         controller.openPanel(KeyboardPanel.VOICE)
         advanceUntilIdle()
+        sink.commitAccepted = false
+        commitResult = null
+        controller.commitVoiceText("rejected", onResult = { commitResult = it })
+        advanceUntilIdle()
+        assertEquals(false, commitResult)
+
+        sink.commitAccepted = true
+        sink.throwOnCommit = true
+        commitResult = null
+        controller.commitVoiceText("throws", onResult = { commitResult = it })
+        advanceUntilIdle()
+        assertEquals(false, commitResult)
+
+        // Accepted commit -> onResult(true) + explicit keepPanelOpen = false closes voice panel after commit
+        sink.throwOnCommit = false
         commitResult = null
         controller.commitVoiceText("再见", keepPanelOpen = false, onResult = { commitResult = it })
         advanceUntilIdle()
@@ -172,11 +196,12 @@ class KeyboardControllerVoiceTest {
     @Test
     fun embedInputConnectionSinkDeleteTrailingTextIsAtomicAndSafe() {
         var textBefore: CharSequence? = "你好👨‍👩‍👧‍👦"
+        var commitResult = true
         var deleteResult = true
         val surroundingDeletes = mutableListOf<Pair<Int, Int>>()
         var keyEvents = 0
         val bridge = object : EmbedConnectionBridge {
-            override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean = true
+            override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean = commitResult
             override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean = true
             override fun finishComposingText(): Boolean = true
             override fun sendDownUpKeyEvent(keyCode: Int, metaState: Int): Boolean {
@@ -193,6 +218,14 @@ class KeyboardControllerVoiceTest {
         }
         var activeBridge: EmbedConnectionBridge? = bridge
         val sink = EmbedInputConnectionSink(connectionProvider = { activeBridge })
+
+        assertTrue(sink.commitTextConfirmed("ok"))
+        commitResult = false
+        assertFalse(sink.commitTextConfirmed("rejected"))
+        commitResult = true
+        activeBridge = null
+        assertFalse(sink.commitTextConfirmed("null-ic"))
+        activeBridge = bridge
 
         val zwj = "你好👨‍👩‍👧‍👦"
         assertEquals(TrailingDeleteResult.DELETED, sink.deleteTrailingText(zwj))

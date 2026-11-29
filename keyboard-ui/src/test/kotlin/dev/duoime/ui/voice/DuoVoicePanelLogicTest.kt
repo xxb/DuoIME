@@ -73,6 +73,22 @@ class DuoVoicePanelLogicTest {
         assertNull(machine.onPressDown(VoicePhase.TRANSCRIBING, nowMs = 5_000L))
         assertNull(machine.onPressDown(VoicePhase.POLISHING, nowMs = 5_100L))
         assertNull(machine.onPressDown(VoicePhase.PREVIEW, nowMs = 5_200L))
+
+        // Case 5: Cancel during held PTT (e.g. display swap / dispose) stops recording once and is idempotent
+        assertEquals(VoiceUiAction.StartRecording, machine.onPressDown(VoicePhase.IDLE, nowMs = 6_000L))
+        assertEquals(
+            VoiceUiAction.PromoteToPushToTalk,
+            machine.onHoldThresholdElapsed(VoicePhase.RECORDING, nowMs = 6_350L)
+        )
+        assertEquals(
+            VoiceUiAction.StopRecording,
+            machine.onRelease(VoicePhase.RECORDING, nowMs = 6_500L, cancelled = true)
+        )
+        assertNull(machine.onRelease(VoicePhase.RECORDING, nowMs = 6_501L, cancelled = true))
+
+        // Case 6: Cancel during short tap (< 300ms) does NOT spuriously stop tap-to-toggle recording
+        assertEquals(VoiceUiAction.StartRecording, machine.onPressDown(VoicePhase.IDLE, nowMs = 7_000L))
+        assertNull(machine.onRelease(VoicePhase.RECORDING, nowMs = 7_100L, cancelled = true))
     }
 
     @Test

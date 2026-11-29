@@ -697,7 +697,7 @@ private data class DirectTextOptions(
     val onResult: (Boolean) -> Unit = {}
 )
 
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "TooGenericExceptionCaught")
 private suspend fun commitDirectTextGuarded(
     engine: InputEngine,
     sinkDispatcher: EngineSinkDispatcher,
@@ -719,9 +719,18 @@ private suspend fun commitDirectTextGuarded(
     var committed = false
     withContext(coroutineDispatcher) {
         val sink = sinkProvider()
-        if (options.canExecute() && (!options.requireSink || sink != null)) {
-            sink?.commitText(text)
-            committed = true
+        if (options.canExecute()) {
+            committed = when {
+                sink != null -> try {
+                    sink.commitTextConfirmed(text)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Throwable) {
+                    false
+                }
+                !options.requireSink -> true
+                else -> false
+            }
         }
         options.onResult(committed)
     }

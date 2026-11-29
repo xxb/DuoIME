@@ -1050,11 +1050,7 @@ private class VoiceMicPointerController(
     }
 
     fun cancel() {
-        activePointerId = null
-        onPressedChanged(false)
-        pttJob?.cancel()
-        pttJob = null
-        gestureMachine.reset()
+        handleUp(cancelled = true)
     }
 
     fun performAccessibilityClick(): Boolean {

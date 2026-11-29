@@ -254,13 +254,19 @@ class EmbedInputConnectionSink(
     }
 
     override fun commitText(text: CharSequence) {
-        val ic = connectionProvider() ?: return
+        commitTextConfirmed(text)
+    }
+
+    override fun commitTextConfirmed(text: CharSequence): Boolean {
+        val ic = connectionProvider() ?: return false
+        val accepted = ic.commitText(text, 1)
+        if (!accepted) return false
         synchronized(stateLock) {
             activeComposing = false
             selectionTracker.recordCommitText(text)
         }
-        ic.commitText(text, 1)
         rebaselineAfterCompositionEnd(ic)
+        return true
     }
 
     override fun setComposing(text: CharSequence?) {
