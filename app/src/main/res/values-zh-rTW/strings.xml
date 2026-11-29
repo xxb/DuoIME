@@ -237,5 +237,4 @@
     <string name="voice_model_err_forbidden_type">包含禁止的可執行檔或二進位檔案類型，已攔截。</string>
     <string name="voice_model_err_io">無法讀取所選檔案。</string>
     <string name="voice_model_err_validation_failed">ONNX Runtime 驗證未通過 — 請確認檔案為相符的 sherpa-onnx SenseVoice-Small 或 Paraformer-zh 模型與 tokens.txt。</string>
-    <string name="voice_engine_status_placeholder_online">線上語音引擎：OpenAI 相容語音辨識、AI 潤飾與一鍵 HTTPS 模型下載將於下一階段開放。</string>
 </resources>

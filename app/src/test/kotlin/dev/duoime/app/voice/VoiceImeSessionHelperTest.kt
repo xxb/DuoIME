@@ -712,4 +712,67 @@ class VoiceImeSessionHelperTest {
         h.helper.onDestroy()
         h.controller.close()
     }
+
+    @Test
+    fun offlineAsrPairsWithOnlineCustomPolishAndLockoutsBlockOnlineEngines() = runTest {
+        var capturedCustomPrompt: String? = null
+        val polishGate = CompletableDeferred<VoicePolishResult>()
+        val polisher = FakePolisher { req ->
+            capturedCustomPrompt = req.customPrompt
+            polishGate.await()
+        }
+        val onlineRecognizer = FakeVoiceRecognizer(VoiceEngineKind.ONLINE) {
+            VoiceRecognitionResult(rawText = "should not run")
+        }
+        val h = createHarness(
+            settings = DuoImeSettings(
+                voiceEngineKind = VoiceEngineKind.OFFLINE,
+                voicePolishPreset = VoicePolishPreset.CUSTOM,
+                voicePolishCustomPrompt = "  Make bullet points  "
+            ),
+            isOnlineFlavor = true,
+            polisher = polisher
+        )
+        // Offline local ONNX ASR + Online Stage-2 Custom Polish
+        h.controller.openPanel(KeyboardPanel.VOICE)
+        advanceUntilIdle()
+        h.audio.completeWithSpeech()
+        advanceUntilIdle()
+
+        assertEquals(1, h.platform.offline.recognizeCalls)
+        assertEquals(VoicePhase.POLISHING, h.helper.state.value.phase)
+        assertEquals("干扰测试", h.helper.state.value.rawText)
+        assertEquals("Make bullet points", capturedCustomPrompt)
+
+        // Early "Insert raw" during POLISHING commits Stage-1 raw immediately
+        h.helper.onUiAction(VoiceUiAction.InsertRaw)
+        advanceUntilIdle()
+        assertEquals(listOf("干扰测试"), h.sink.commits)
+        polishGate.complete(VoicePolishResult(polishedText = "- 干扰测试", targetVariantApplied = true))
+        advanceUntilIdle()
+        assertEquals("Late polish result after InsertRaw must not overwrite state", 1, h.sink.commits.size)
+
+        // Lockout (INCOGNITO / PASSWORD / HOST_DISABLED) hard-blocks BOTH Online STT & Online Polish
+        val hOnline = createHarness(
+            settings = DuoImeSettings(
+                voiceEngineKind = VoiceEngineKind.ONLINE,
+                voicePolishPreset = VoicePolishPreset.CLEAN,
+                alwaysIncognito = true
+            ),
+            isOnlineFlavor = true,
+            polisher = FakePolisher { VoicePolishResult("never", targetVariantApplied = true) }
+        )
+        hOnline.controller.setIncognito(true)
+        hOnline.controller.openPanel(KeyboardPanel.VOICE)
+        advanceUntilIdle()
+        assertEquals(VoiceLockoutReason.INCOGNITO, hOnline.helper.state.value.lockoutReason)
+        assertEquals(0, hOnline.audio.recordCalls)
+        assertEquals(0, onlineRecognizer.recognizeCalls)
+        assertEquals(0, hOnline.platform.polisher!!.calls)
+
+        hOnline.helper.onDestroy()
+        hOnline.controller.close()
+        h.helper.onDestroy()
+        h.controller.close()
+    }
 }

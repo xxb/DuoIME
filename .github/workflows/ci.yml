@@ -167,11 +167,12 @@ jobs:
             echo "SIGNING_KEY_PASSWORD=${RESOLVED_KEY_PASS}"
           } >> "$GITHUB_ENV"
 
-      - name: Run unit tests, Android Lint, and assemble signed Release APKs (offline + online) & AARs
+      - name: Run unit tests, Android Lint, Maven Local publish, and assemble signed Release APKs (offline + online) & AARs
         run: |
           ./gradlew \
             :core:test \
             :engine-lite:test \
+            :engine-voice-online:test \
             testDebugUnitTest \
             :app:testOfflineDebugUnitTest \
             :app:testOnlineDebugUnitTest \
@@ -185,6 +186,11 @@ jobs:
             :engine-rime:assembleRelease \
             :engine-handwriting:assembleRelease \
             :engine-voice-offline:assembleRelease \
+            :core:publishToMavenLocal \
+            :engine-lite:publishToMavenLocal \
+            :keyboard-ui:publishToMavenLocal \
+            :duoime-embed:publishToMavenLocal \
+            -PduoimeVersion=0.0.0-ci \
             -Pduoime.rimePrebuiltDir="${RUNNER_TEMP}/rime-prebuilt" \
             -PrequireRimeNative=true \
             -Pduoime.handwritingModelDir="${RUNNER_TEMP}/handwriting-model" \

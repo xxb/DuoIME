@@ -3,6 +3,7 @@
 package dev.duoime.app.voice
 
 import android.content.Context
+import androidx.compose.runtime.Composable
 import dev.duoime.app.settings.DuoImeSettings
 import dev.duoime.core.voice.VoiceEngineKind
 import dev.duoime.core.voice.VoicePolishPreset
@@ -27,4 +28,7 @@ internal object VoiceFlavorBridge {
     fun createOnlineRecognizer(context: Context, settings: DuoImeSettings): VoiceRecognizer? = null
 
     fun createTextPolisher(context: Context, settings: DuoImeSettings): VoiceTextPolisher? = null
+
+    @Composable
+    fun OnlineVoiceSettingsSection(settings: DuoImeSettings, onSettingsChanged: (DuoImeSettings) -> Unit) = Unit
 }

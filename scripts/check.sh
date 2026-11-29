@@ -180,6 +180,7 @@ if (( HAS_JAVA == 1 && HAS_ANDROID_SDK == 1 )); then
         :duoime-embed:verifyNoMaterial3 \
         :core:test \
         :engine-lite:test \
+        :engine-voice-online:test \
         testDebugUnitTest \
         :app:testOfflineDebugUnitTest \
         :app:testOnlineDebugUnitTest \
@@ -193,12 +194,21 @@ if (( HAS_JAVA == 1 && HAS_ANDROID_SDK == 1 )); then
         :engine-rime:assembleRelease \
         :engine-handwriting:assembleRelease \
         :engine-voice-offline:assembleRelease \
+        :core:publishToMavenLocal \
+        :engine-lite:publishToMavenLocal \
+        :keyboard-ui:publishToMavenLocal \
+        :duoime-embed:publishToMavenLocal \
+        -PduoimeVersion=0.0.0-ci \
         "${RELEASE_SIGNING_ARGS[@]}" \
         "${GRADLE_ARGS[@]}"
     bash scripts/verify_artifacts.sh "${VERIFY_ARGS[@]}"
 elif (( HAS_JAVA == 1 )); then
-    echo "==> Notice: Android SDK not found locally; running pure-JVM checks (:core :engine-lite)..."
-    ./gradlew :core:ktlintCheck :core:detekt :core:test :engine-lite:ktlintCheck :engine-lite:detekt :engine-lite:test "${GRADLE_ARGS[@]}"
+    echo "==> Notice: Android SDK not found locally; running pure-JVM checks (:core :engine-lite :engine-voice-online)..."
+    ./gradlew \
+        :core:ktlintCheck :core:detekt :core:test \
+        :engine-lite:ktlintCheck :engine-lite:detekt :engine-lite:test \
+        :engine-voice-online:ktlintCheck :engine-voice-online:detekt :engine-voice-online:test \
+        "${GRADLE_ARGS[@]}"
 else
     echo "==> Notice: Neither JDK nor Android SDK is installed in this environment; skipping Gradle checks."
 fi

@@ -537,33 +537,25 @@ internal class VoiceImeSessionHelper(
         val prevJob = (activeJob ?: retiringJob)?.also { it.cancel() }
         retiringJob = null
 
+        val turn = VoiceTurnSpec(turnId, startSession, effectiveEngine, langHint, effectivePolish)
         _state.value = _state.value.resetForRecording(effectiveEngine, langHint, effectivePolish)
 
         activeJob = scope.launch(mainDispatcher) {
             prevJob?.cancelAndJoin()
-            if (turnId != activeTurnId || captureHandle.isCancelRequested) return@launch
-            runCaptureAndRecognizeTurn(turnId, startSession, captureHandle, effectiveEngine, langHint, effectivePolish)
+            if (turn.turnId != activeTurnId || captureHandle.isCancelRequested) return@launch
+            runCaptureAndRecognizeTurn(turn, captureHandle)
         }
     }
 
-    @Suppress("TooGenericExceptionCaught", "LongParameterList")
-    private suspend fun runCaptureAndRecognizeTurn(
-        turnId: Long,
-        startSession: Long,
-        captureHandle: VoiceCaptureHandle,
-        engineKind: VoiceEngineKind,
-        languageHint: VoiceLanguageHint,
-        polishPreset: VoicePolishPreset
-    ) {
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun runCaptureAndRecognizeTurn(turn: VoiceTurnSpec, captureHandle: VoiceCaptureHandle) {
         val captureResult = try {
             audioCapture.record(
                 handle = captureHandle,
                 autoStopOnSilence = { callbacks.settingsProvider().voiceSilenceAutoStop },
                 isPushToTalk = { pushToTalkFlag.get() },
                 onProgress = { progress ->
-                    scope.launch(mainDispatcher) {
-                        applyRecordingProgress(turnId, progress)
-                    }
+                    scope.launch(mainDispatcher) { applyRecordingProgress(turn.turnId, progress) }
                 }
             )
         } catch (cancelled: CancellationException) {
@@ -571,42 +563,21 @@ internal class VoiceImeSessionHelper(
         } catch (_: Throwable) {
             VoiceCaptureResult.Unavailable
         } finally {
-            if (activeCaptureHandle === captureHandle) {
-                activeCaptureHandle = null
-            }
+            if (activeCaptureHandle === captureHandle) activeCaptureHandle = null
         }
 
-        if (turnId != activeTurnId) {
-            if (captureResult is VoiceCaptureResult.Completed) {
-                captureResult.pcm16.fill(0)
-            }
+        if (turn.turnId != activeTurnId) {
+            if (captureResult is VoiceCaptureResult.Completed) captureResult.pcm16.fill(0)
             return
         }
 
         when (captureResult) {
             VoiceCaptureResult.Cancelled -> return
-            VoiceCaptureResult.Unavailable -> {
-                _state.value = _state.value.copy(
-                    phase = VoicePhase.ERROR,
-                    errorCode = VoiceErrorCode.AUDIO_UNAVAILABLE,
-                    errorDetail = null,
-                    isPushToTalkActive = false
-                )
-                return
-            }
-            is VoiceCaptureResult.Completed -> {
-                try {
-                    processCompletedAudio(
-                        turnId = turnId,
-                        startSession = startSession,
-                        capture = captureResult,
-                        engineKind = engineKind,
-                        languageHint = languageHint,
-                        polishPreset = polishPreset
-                    )
-                } finally {
-                    captureResult.pcm16.fill(0)
-                }
+            VoiceCaptureResult.Unavailable -> _state.value = _state.value.withVoiceError(VoiceErrorCode.AUDIO_UNAVAILABLE)
+            is VoiceCaptureResult.Completed -> try {
+                processCompletedAudio(turn, captureResult)
+            } finally {
+                captureResult.pcm16.fill(0)
             }
         }
     }
@@ -614,22 +585,12 @@ internal class VoiceImeSessionHelper(
     private fun applyRecordingProgress(turnId: Long, progress: VoiceCaptureProgress) {
         if (turnId != activeTurnId || _state.value.phase != VoicePhase.RECORDING) return
         val updatedBars = (_state.value.waveformLevels + progress.normalizedLevel).takeLast(MAX_WAVEFORM_BARS)
-        _state.value = _state.value.copy(
-            elapsedMs = progress.elapsedMs,
-            waveformLevels = updatedBars
-        )
+        _state.value = _state.value.copy(elapsedMs = progress.elapsedMs, waveformLevels = updatedBars)
     }
 
-    @Suppress("TooGenericExceptionCaught", "LongParameterList")
-    private suspend fun processCompletedAudio(
-        turnId: Long,
-        startSession: Long,
-        capture: VoiceCaptureResult.Completed,
-        engineKind: VoiceEngineKind,
-        languageHint: VoiceLanguageHint,
-        polishPreset: VoicePolishPreset
-    ) {
-        if (!canOperateOnSession(startSession)) {
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun processCompletedAudio(turn: VoiceTurnSpec, capture: VoiceCaptureResult.Completed) {
+        if (!canOperateOnSession(turn.startSession)) {
             abortActiveSession(clearUndo = true)
             return
         }
@@ -645,17 +606,18 @@ internal class VoiceImeSessionHelper(
         )
 
         val settings = callbacks.settingsProvider()
-        val effectiveEngine = platform.resolveEffectiveEngine(engineKind)
+        val effectiveEngine = platform.resolveEffectiveEngine(turn.engineKind)
         if (effectiveEngine == VoiceEngineKind.OFFLINE && isOfflineModelMutationInProgress()) {
-            _state.value = _state.value.withVoiceError(
-                VoiceErrorCode.RECOGNITION_FAILED,
-                OFFLINE_MUTATION_BUSY_DETAIL
-            )
+            _state.value = _state.value.withVoiceError(VoiceErrorCode.RECOGNITION_FAILED, OFFLINE_MUTATION_BUSY_DETAIL)
             return
         }
         val recognizer = resolveRecognizer(effectiveEngine, settings)
         if (recognizer == null) {
-            val missing = if (engineKind == VoiceEngineKind.ONLINE) VoiceErrorCode.NOT_CONFIGURED else VoiceErrorCode.NO_MODEL
+            val missing = if (turn.engineKind == VoiceEngineKind.ONLINE) {
+                VoiceErrorCode.NOT_CONFIGURED
+            } else {
+                VoiceErrorCode.NO_MODEL
+            }
             _state.value = _state.value.withVoiceError(missing)
             return
         }
@@ -663,12 +625,12 @@ internal class VoiceImeSessionHelper(
         val recognition = executeVoiceRecognition(
             recognizer,
             capture.pcm16,
-            languageHint,
+            turn.languageHint,
             controller.uiState.value.prefs.variant,
             callbacks.computeDispatcher
         )
 
-        if (turnId != activeTurnId || !canOperateOnSession(startSession)) return
+        if (turn.turnId != activeTurnId || !canOperateOnSession(turn.startSession)) return
         if (!recognition.isSuccess) {
             _state.value = _state.value.withVoiceError(
                 recognition.errorCode ?: VoiceErrorCode.RECOGNITION_FAILED,
@@ -687,62 +649,56 @@ internal class VoiceImeSessionHelper(
             return
         }
 
-        deliverRecognizedTranscript(turnId, startSession, canonical, displayRaw, languageHint, polishPreset, settings)
+        deliverRecognizedTranscript(turn, canonical, displayRaw, settings)
     }
 
-    @Suppress("LongParameterList")
     private suspend fun deliverRecognizedTranscript(
-        turnId: Long,
-        startSession: Long,
+        turn: VoiceTurnSpec,
         canonical: String,
         displayRaw: String,
-        languageHint: VoiceLanguageHint,
-        polishPreset: VoicePolishPreset,
         settings: DuoImeSettings
     ) {
         previewCache.canonicalRawText = canonical
-        previewCache.previewSessionToken = startSession
+        previewCache.previewSessionToken = turn.startSession
 
-        val polisher = if (platform.isOnlineFlavor && polishPreset != VoicePolishPreset.OFF) {
+        val polisher = if (platform.isOnlineFlavor && turn.polishPreset != VoicePolishPreset.OFF) {
             platform.textPolisher(settings)
         } else {
             null
         }
         when {
-            polisher != null ->
-                runPolishPhase(turnId, startSession, canonical, displayRaw, languageHint, polishPreset, polisher)
+            polisher != null -> runPolishPhase(turn, canonical, displayRaw, settings, polisher)
             settings.voiceAlwaysPreview -> _state.value = _state.value.enteringRawPreview(displayRaw)
-            else -> commitTranscriptFenced(text = displayRaw, capturedSession = startSession, recordForUndo = true)
+            else -> commitTranscriptFenced(text = displayRaw, capturedSession = turn.startSession, recordForUndo = true)
         }
     }
 
-    @Suppress("LongParameterList")
     private suspend fun runPolishPhase(
-        turnId: Long,
-        startSession: Long,
+        turn: VoiceTurnSpec,
         canonical: String,
         displayRaw: String,
-        languageHint: VoiceLanguageHint,
-        polishPreset: VoicePolishPreset,
+        settings: DuoImeSettings,
         polisher: VoiceTextPolisher
     ) {
         _state.value = _state.value.enteringPolishing(displayRaw)
         val targetVariant = controller.uiState.value.prefs.variant
+        val customPrompt = settings.voicePolishCustomPrompt.trim().takeIf { it.isNotEmpty() }
         val polishResult = executeVoicePolish(
             polisher,
             canonical,
-            polishPreset,
+            turn.polishPreset,
             targetVariant,
-            languageHint,
+            turn.languageHint,
+            customPrompt,
             callbacks.computeDispatcher
         )
-        if (turnId != activeTurnId || !canOperateOnSession(startSession)) return
+        if (turn.turnId != activeTurnId || !canOperateOnSession(turn.startSession)) return
         _state.value = _state.value.applyPolishOutcome(
-            polishResult = polishResult,
-            targetVariant = targetVariant,
-            liveVariant = controller.uiState.value.prefs.variant,
-            previewCache = previewCache,
-            s2tTransform = callbacks.s2tTransform
+            polishResult,
+            targetVariant,
+            controller.uiState.value.prefs.variant,
+            previewCache,
+            callbacks.s2tTransform
         )
     }
 
@@ -882,6 +838,14 @@ internal class VoiceImeSessionHelper(
         private const val OFFLINE_MUTATION_BUSY_DETAIL: String = "Offline model update in progress"
     }
 }
+
+private data class VoiceTurnSpec(
+    val turnId: Long,
+    val startSession: Long,
+    val engineKind: VoiceEngineKind,
+    val languageHint: VoiceLanguageHint,
+    val polishPreset: VoicePolishPreset
+)
 
 private class VoiceOfflineMutationGate(
     private val platform: VoiceSessionPlatform,
@@ -1129,6 +1093,7 @@ private suspend fun executeVoicePolish(
     preset: VoicePolishPreset,
     targetVariant: ChineseVariant,
     languageHint: VoiceLanguageHint,
+    customPrompt: String?,
     computeDispatcher: CoroutineDispatcher
 ): VoicePolishResult? = try {
     withContext(computeDispatcher) {
@@ -1137,7 +1102,8 @@ private suspend fun executeVoicePolish(
                 rawText = canonical,
                 preset = preset,
                 targetVariant = targetVariant,
-                languageHint = languageHint
+                languageHint = languageHint,
+                customPrompt = customPrompt
             )
         )
     }

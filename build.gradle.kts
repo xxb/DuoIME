@@ -44,4 +44,35 @@ subprojects {
             )
         }
     }
+
+    pluginManager.withPlugin("maven-publish") {
+        group = "dev.duoime"
+        version = providers.gradleProperty("duoimeVersion")
+            .orNull
+            ?.trim()
+            ?.removePrefix("v")
+            ?.takeIf { it.isNotEmpty() }
+            ?: "0.1.0-SNAPSHOT"
+
+        extensions.configure<org.gradle.api.publish.PublishingExtension> {
+            publications.withType<org.gradle.api.publish.maven.MavenPublication>().configureEach {
+                pom {
+                    name.set("DuoIME ${project.name}")
+                    description.set("DuoIME modular Compose IME library (${project.name})")
+                    url.set("https://github.com/xxb/DuoIME")
+                    licenses {
+                        license {
+                            name.set("BSD-3-Clause")
+                            url.set("https://opensource.org/licenses/BSD-3-Clause")
+                        }
+                    }
+                    scm {
+                        url.set("https://github.com/xxb/DuoIME")
+                        connection.set("scm:git:https://github.com/xxb/DuoIME.git")
+                        developerConnection.set("scm:git:https://github.com/xxb/DuoIME.git")
+                    }
+                }
+            }
+        }
+    }
 }

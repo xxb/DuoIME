@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: BSD-3-Clause -->
+<!-- Copyright (c) 2026 DuoIME Contributors -->
+<resources>
+    <string name="voice_online_dl_section_title">One-Tap Verified Model Download</string>
+    <string name="voice_online_dl_desc">Download pinned ONNX offline ASR models directly over HTTPS with streaming SHA-256 verification and ONNX Runtime validation before installation.</string>
+    <string name="voice_online_dl_btn_sensevoice">Download SenseVoice-Small (~228 MiB, Recommended)</string>
+    <string name="voice_online_dl_btn_paraformer">Download Paraformer-zh (~232 MiB, Apache-2.0)</string>
+    <string name="voice_online_dl_progress">Downloading: %1$s / %2$s MiB</string>
+    <string name="voice_online_dl_installing">Verifying SHA-256 &amp; validating with ONNX Runtime…</string>
+    <string name="voice_online_dl_sensevoice_dialog_title">SenseVoice-Small Model License Notice</string>
+    <string name="voice_online_dl_sensevoice_dialog_body">SenseVoice-Small model weights (~228 MiB) are downloaded directly from a pinned Hugging Face commit over HTTPS with SHA-256 verification.\n\nSenseVoice-Small weights are governed by the FunASR Model Open Source License Agreement v1.1 (non-OSI; commercial use may require registration with Alibaba DAMO Academy). If you prefer an OSI-approved Apache-2.0 model, choose Paraformer-zh instead.\n\nContinue downloading SenseVoice-Small?</string>
+    <string name="voice_online_dl_sensevoice_dialog_confirm">Accept &amp; Download</string>
+    <string name="voice_online_dl_feedback_installed">Downloaded and installed %1$s cleanly.</string>
+    <string name="voice_online_dl_feedback_cancelled">Model download cancelled.</string>
+    <string name="voice_online_dl_feedback_failed">Download failed: %1$s</string>
+    <string name="voice_online_dl_feedback_install_failed">Downloaded file failed validation (%1$s).</string>
+    <string name="voice_online_dl_err_unsafe_url">Blocked non-HTTPS download URL.</string>
+    <string name="voice_online_dl_err_http">Remote server returned an HTTP error.</string>
+    <string name="voice_online_dl_err_network">Network connection failed.</string>
+    <string name="voice_online_dl_err_timeout">Download timed out.</string>
+    <string name="voice_online_dl_err_sha256">SHA-256 checksum mismatch — download rejected and cleaned up.</string>
+    <string name="voice_online_dl_err_size">Downloaded file exceeded the safety size limit.</string>
+    <string name="voice_online_dl_err_io">Could not save downloaded file to private storage.</string>
+
+    <string name="voice_online_stt_title">Online Speech Recognition (OpenAI-Compatible)</string>
+    <string name="voice_online_preset_openai">OpenAI</string>
+    <string name="voice_online_preset_groq">Groq</string>
+    <string name="voice_online_preset_siliconflow">SiliconFlow</string>
+    <string name="voice_online_preset_custom_lan">Custom / LAN</string>
+    <string name="voice_online_base_url_label">API Base URL</string>
+    <string name="voice_online_base_url_hint">https://api.openai.com/v1</string>
+    <string name="voice_online_stt_model_label">STT Model ID</string>
+
+    <string name="voice_online_polish_title">AI Text Polish (Stage-2 LLM)</string>
+    <string name="voice_online_polish_desc">Optional Stage-2 text cleanup, conciseness, or EN↔ZH translation. Works with BOTH Offline Local ONNX ASR and Online STT; always shows Stage-1 raw transcript immediately with zero data loss on fallback.</string>
+    <string name="voice_online_polish_off">Off</string>
+    <string name="voice_online_polish_clean">Clean</string>
+    <string name="voice_online_polish_concise">Concise</string>
+    <string name="voice_online_polish_translate">Translate</string>
+    <string name="voice_online_polish_custom">Custom</string>
+    <string name="voice_online_polish_custom_prompt_label">Custom polish instruction</string>
+    <string name="voice_online_polish_custom_prompt_counter">%1$d / %2$d characters</string>
+    <string name="voice_online_polish_reuse_stt">Reuse STT endpoint &amp; API key</string>
+    <string name="voice_online_polish_model_label">Polish Chat Model ID</string>
+    <string name="voice_online_polish_url_label">Polish API Base URL</string>
+
+    <string name="voice_online_key_status_saved">Saved in Android Keystore</string>
+    <string name="voice_online_key_status_unset">Not set (optional for self-hosted LAN)</string>
+    <string name="voice_online_key_status_summary">API Key: %1$s</string>
+    <string name="voice_online_key_input_label">API Key</string>
+    <string name="voice_online_key_hint_replace">Enter new key to replace saved key</string>
+    <string name="voice_online_key_hint_new">Paste API key (encrypted in Android Keystore)</string>
+    <string name="voice_online_key_btn_save">Save Key</string>
+    <string name="voice_online_key_btn_clear">Clear Key</string>
+
+    <string name="voice_online_test_btn">Test Connection</string>
+    <string name="voice_online_test_running">Testing connection…</string>
+    <string name="voice_online_test_ok">Connected (HTTP %1$d: %2$s)</string>
+    <string name="voice_online_test_failed">Connection failed: %1$s</string>
+</resources>

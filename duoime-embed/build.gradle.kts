@@ -6,6 +6,7 @@ plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+    `maven-publish`
     alias(libs.plugins.ktlint)
     alias(libs.plugins.detekt)
 }
@@ -37,6 +38,12 @@ android {
         warningsAsErrors = false
         abortOnError = true
         checkDependencies = true
+    }
+
+    publishing {
+        singleVariant("release") {
+            withSourcesJar()
+        }
     }
 }
 
@@ -80,6 +87,17 @@ tasks.register("verifyNoMaterial3") {
         }
         if (violations.isNotEmpty()) {
             error("Forbidden Material dependency found in :duoime-embed:\n${violations.joinToString("\n")}")
+        }
+    }
+}
+
+afterEvaluate {
+    publishing {
+        publications {
+            create<MavenPublication>("release") {
+                artifactId = "duoime-embed"
+                from(components["release"])
+            }
         }
     }
 }

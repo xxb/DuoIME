@@ -72,7 +72,13 @@ data class DuoImeSettings(
     val voicePolishPreset: VoicePolishPreset = VoicePolishPreset.OFF,
     val voiceAlwaysPreview: Boolean = false,
     val voiceSilenceAutoStop: Boolean = true,
-    val voiceAllowLanHttp: Boolean = false
+    val voiceAllowLanHttp: Boolean = false,
+    val voiceSttBaseUrl: String = "",
+    val voiceSttModel: String = "",
+    val voicePolishReuseStt: Boolean = true,
+    val voicePolishBaseUrl: String = "",
+    val voicePolishModel: String = "",
+    val voicePolishCustomPrompt: String = ""
 ) {
     val darkTheme: Boolean
         get() = themePreset == DuoThemePreset.DARK
@@ -199,7 +205,13 @@ class DuoImePreferences internal constructor(
                 ?: VoicePolishPreset.OFF,
             voiceAlwaysPreview = prefs.getBoolean(KEY_VOICE_ALWAYS_PREVIEW, false),
             voiceSilenceAutoStop = prefs.getBoolean(KEY_VOICE_SILENCE_AUTO_STOP, true),
-            voiceAllowLanHttp = prefs.getBoolean(KEY_VOICE_ALLOW_LAN_HTTP, false)
+            voiceAllowLanHttp = prefs.getBoolean(KEY_VOICE_ALLOW_LAN_HTTP, false),
+            voiceSttBaseUrl = prefs.getString(KEY_VOICE_STT_BASE_URL, null)?.trim().orEmpty(),
+            voiceSttModel = prefs.getString(KEY_VOICE_STT_MODEL, null)?.trim().orEmpty(),
+            voicePolishReuseStt = prefs.getBoolean(KEY_VOICE_POLISH_REUSE_STT, true),
+            voicePolishBaseUrl = prefs.getString(KEY_VOICE_POLISH_BASE_URL, null)?.trim().orEmpty(),
+            voicePolishModel = prefs.getString(KEY_VOICE_POLISH_MODEL, null)?.trim().orEmpty(),
+            voicePolishCustomPrompt = prefs.getString(KEY_VOICE_POLISH_CUSTOM_PROMPT, null)?.trim().orEmpty()
         )
     }
 
@@ -240,6 +252,12 @@ class DuoImePreferences internal constructor(
             .putBoolean(KEY_VOICE_ALWAYS_PREVIEW, settings.voiceAlwaysPreview)
             .putBoolean(KEY_VOICE_SILENCE_AUTO_STOP, settings.voiceSilenceAutoStop)
             .putBoolean(KEY_VOICE_ALLOW_LAN_HTTP, settings.voiceAllowLanHttp)
+            .putString(KEY_VOICE_STT_BASE_URL, settings.voiceSttBaseUrl.trim())
+            .putString(KEY_VOICE_STT_MODEL, settings.voiceSttModel.trim())
+            .putBoolean(KEY_VOICE_POLISH_REUSE_STT, settings.voicePolishReuseStt)
+            .putString(KEY_VOICE_POLISH_BASE_URL, settings.voicePolishBaseUrl.trim())
+            .putString(KEY_VOICE_POLISH_MODEL, settings.voicePolishModel.trim())
+            .putString(KEY_VOICE_POLISH_CUSTOM_PROMPT, settings.voicePolishCustomPrompt.trim())
         if (sanitizedCustomSchema == null) {
             editor.remove(KEY_CUSTOM_RIME_SCHEMA_ID)
         } else {
@@ -395,6 +413,12 @@ class DuoImePreferences internal constructor(
         internal const val KEY_VOICE_ALWAYS_PREVIEW = "voice_always_preview"
         internal const val KEY_VOICE_SILENCE_AUTO_STOP = "voice_silence_auto_stop"
         internal const val KEY_VOICE_ALLOW_LAN_HTTP = "voice_allow_lan_http"
+        internal const val KEY_VOICE_STT_BASE_URL = "voice_stt_base_url"
+        internal const val KEY_VOICE_STT_MODEL = "voice_stt_model"
+        internal const val KEY_VOICE_POLISH_REUSE_STT = "voice_polish_reuse_stt"
+        internal const val KEY_VOICE_POLISH_BASE_URL = "voice_polish_base_url"
+        internal const val KEY_VOICE_POLISH_MODEL = "voice_polish_model"
+        internal const val KEY_VOICE_POLISH_CUSTOM_PROMPT = "voice_polish_custom_prompt"
         private const val NO_PAIRED_DISPLAY = -1
 
         internal fun resolvePersistedThemePreset(rawThemePreset: String?, legacyDarkTheme: Boolean): DuoThemePreset {

@@ -112,6 +112,36 @@ for rel in paths:
                     "banned_onnxruntime_1_29_plus",
                     f"onnxruntime {ver_match.group(0)} injects INTERNET & TelemetryInitializer; pin 1.23.2",
                 )
+        if rel != "settings.gradle.kts" and ":engine-voice-online" in text:
+            if rel != "app/build.gradle.kts":
+                fail(
+                    rel,
+                    "engine_voice_online_must_only_depend_in_app_online_flavor",
+                    "only app/build.gradle.kts onlineImplementation may reference :engine-voice-online",
+                )
+            else:
+                for line in text.splitlines():
+                    if ":engine-voice-online" in line and "onlineImplementation" not in line:
+                        fail(
+                            rel,
+                            "engine_voice_online_must_use_online_implementation",
+                            line.strip(),
+                        )
+
+    if (
+        rel.startswith("app/src/offline/")
+        or rel.startswith("duoime-embed/")
+        or rel.startswith("engine-voice-offline/")
+    ) and suffix in {".kt", ".java"}:
+        src_text = full.read_text(encoding="utf-8", errors="replace")
+        for forbidden_ref in (
+            "dev.duoime.engine.voice.online",
+            "AndroidKeystoreSecretStore",
+            "VoiceOnlineDownloadCoordinator",
+            "OnlineVoiceSettingsContent",
+        ):
+            if forbidden_ref in src_text:
+                fail(rel, "offline_or_embed_must_not_reference_online_voice", forbidden_ref)
 
     # Enforce manifest privacy and library isolation rules.
     if rel.endswith("AndroidManifest.xml"):

@@ -318,6 +318,13 @@ internal object VoiceWorkspaceCoordinator {
         }
     }
 
+    suspend fun installDownloadedFiles(context: Context, modelFile: File, tokensFile: File): VoiceModelImportResult {
+        val appContext = context.applicationContext
+        return engine.importStaged(AndroidVoiceWorkspaceHost(appContext)) { stageDir ->
+            VoiceModelWorkspaceManager.stageLocalModelFiles(modelFile, tokensFile, stageDir)
+        }
+    }
+
     private class AndroidVoiceWorkspaceHost(
         private val appContext: Context
     ) : VoiceWorkspaceHost {

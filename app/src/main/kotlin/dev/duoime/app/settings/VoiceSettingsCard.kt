@@ -113,7 +113,12 @@ internal fun VoiceSettingsCard(settings: DuoImeSettings, onSettingsChanged: (Duo
 
             HorizontalDivider()
 
-            OfflineVoiceModelSection(isOnlineFlavor = isOnlineFlavor)
+            OfflineVoiceModelSection()
+
+            VoiceFlavorBridge.OnlineVoiceSettingsSection(
+                settings = settings,
+                onSettingsChanged = onSettingsChanged
+            )
         }
     }
 }
@@ -197,7 +202,7 @@ private fun VoiceBehaviorTogglesSection(
 }
 
 @Composable
-private fun OfflineVoiceModelSection(isOnlineFlavor: Boolean) {
+private fun OfflineVoiceModelSection() {
     val context = LocalContext.current
     val modelState by VoiceWorkspaceCoordinator.uiState.collectAsState()
     var pendingImportMode by remember { mutableStateOf<PendingVoiceImportMode?>(null) }
@@ -247,7 +252,6 @@ private fun OfflineVoiceModelSection(isOnlineFlavor: Boolean) {
 
     OfflineVoiceModelStatusAndActions(
         modelState = modelState,
-        isOnlineFlavor = isOnlineFlavor,
         onImportFiles = { pendingImportMode = PendingVoiceImportMode.FILES_OR_ZIP },
         onImportFolder = { pendingImportMode = PendingVoiceImportMode.FOLDER },
         onRemoveClick = { showRemoveConfirm = true }
@@ -257,7 +261,6 @@ private fun OfflineVoiceModelSection(isOnlineFlavor: Boolean) {
 @Composable
 private fun OfflineVoiceModelStatusAndActions(
     modelState: VoiceWorkspaceUiState,
-    isOnlineFlavor: Boolean,
     onImportFiles: () -> Unit,
     onImportFolder: () -> Unit,
     onRemoveClick: () -> Unit
@@ -308,11 +311,11 @@ private fun OfflineVoiceModelStatusAndActions(
         }
     }
 
-    OfflineVoiceModelBusyAndFeedback(modelState = modelState, isOnlineFlavor = isOnlineFlavor)
+    OfflineVoiceModelBusyAndFeedback(modelState = modelState)
 }
 
 @Composable
-private fun OfflineVoiceModelBusyAndFeedback(modelState: VoiceWorkspaceUiState, isOnlineFlavor: Boolean) {
+private fun OfflineVoiceModelBusyAndFeedback(modelState: VoiceWorkspaceUiState) {
     modelState.busyOp?.let { busyOp ->
         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         val busyLabel = when (busyOp) {
@@ -332,13 +335,6 @@ private fun OfflineVoiceModelBusyAndFeedback(modelState: VoiceWorkspaceUiState, 
             text = formatVoiceFeedback(feedback),
             style = MaterialTheme.typography.bodySmall,
             color = color
-        )
-    }
-
-    if (isOnlineFlavor) {
-        Text(
-            text = stringResource(R.string.voice_engine_status_placeholder_online),
-            style = MaterialTheme.typography.bodySmall
         )
     }
 }

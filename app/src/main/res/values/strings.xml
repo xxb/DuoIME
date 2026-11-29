@@ -237,5 +237,4 @@
     <string name="voice_model_err_forbidden_type">Disallowed executable or binary file type rejected.</string>
     <string name="voice_model_err_io">Could not read the selected files.</string>
     <string name="voice_model_err_validation_failed">ONNX Runtime check failed — ensure this is a sherpa-onnx SenseVoice-Small or Paraformer-zh model matching tokens.txt.</string>
-    <string name="voice_engine_status_placeholder_online">Online voice engines: OpenAI-compatible STT, LLM polish, and one-tap HTTPS model download will be enabled in the next update.</string>
 </resources>

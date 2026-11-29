@@ -240,6 +240,7 @@ dependencies {
     implementation(project(":engine-rime"))
     implementation(project(":engine-handwriting"))
     implementation(project(":engine-voice-offline"))
+    add("onlineImplementation", project(":engine-voice-online"))
     implementation(project(":keyboard-ui"))
 
     implementation(libs.androidx.core.ktx)

@@ -237,5 +237,4 @@
     <string name="voice_model_err_forbidden_type">包含禁止的可执行或二进制文件类型，已拦截。</string>
     <string name="voice_model_err_io">无法读取所选文件。</string>
     <string name="voice_model_err_validation_failed">ONNX Runtime 校验未通过 — 请确认文件为匹配的 sherpa-onnx SenseVoice-Small 或 Paraformer-zh 模型与 tokens.txt。</string>
-    <string name="voice_engine_status_placeholder_online">在线语音引擎：OpenAI 兼容语音识别、AI 润色与一键 HTTPS 模型下载将在下一阶段开放。</string>
 </resources>

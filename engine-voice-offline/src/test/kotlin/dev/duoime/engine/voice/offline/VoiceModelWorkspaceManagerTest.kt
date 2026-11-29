@@ -218,4 +218,20 @@ class VoiceModelWorkspaceManagerTest {
         assertEquals("Paraformer-zh", stillInstalled.displayName)
         assertEquals(256L, stillInstalled.modelSizeBytes)
     }
+
+    @Test
+    fun stageLocalModelFilesMovesVerifiedFilesIntoStageDirCleanly() {
+        val dlDir = tempFolder.newFolder("dl_verified")
+        val modelFile = File(dlDir, "model.int8.onnx").apply { writeBytes(fakeOnnxBytes(512)) }
+        val tokensFile = File(dlDir, "tokens.txt").apply { writeText(fakeTokensText(32)) }
+        val stageDir = File(tempFolder.root, "stage_local")
+
+        val res = VoiceModelWorkspaceManager.stageLocalModelFiles(modelFile, tokensFile, stageDir)
+        assertTrue("Expected staging success, got $res", res is VoiceModelStagingResult.Success)
+        val ok = res as VoiceModelStagingResult.Success
+        assertEquals(512L, ok.modelSizeBytes)
+        assertEquals(32, ok.vocabSize)
+        assertTrue(ok.modelFile.isFile)
+        assertTrue(ok.tokensFile.isFile)
+    }
 }

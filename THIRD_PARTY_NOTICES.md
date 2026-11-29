@@ -182,10 +182,23 @@ with zero network permissions, zero storage permissions, and zero bundled voice 
 
 ---
 
-## Planned Permissive Dependencies (M4-3)
+## Online Voice Recognition, LLM Polish & Verified Model Download (M4-3, `online` flavor only)
+
+DuoIME's optional `:engine-voice-online` pure-JVM module is compiled **exclusively** into `:app`'s
+opt-in `online` flavor (`onlineImplementation`) and introduces **zero new third-party dependencies**:
+
+- **HTTP Transport**: Pure JDK `java.net.HttpURLConnection` + `kotlinx-coroutines-core` + `kotlinx-serialization-json` (zero OkHttp, zero Retrofit, zero telemetry SDKs).
+- **Secret Storage**: Platform `AndroidKeyStore` AES-256-GCM (Android API 26+) writing encrypted payloads to `noBackupFilesDir/duoime/voice/secrets.enc` with owner-only `0600` permissions (zero external crypto libraries).
+- **Optional User-Initiated HTTPS Offline Model Downloads (Never Bundled or Committed)**:
+  - **SenseVoice-Small (int8)** (`csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17`, pinned commit `2365baeacb507f821a0c8120fcee3d484dba7a07`, `model.int8.onnx` SHA-256 `c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51`, `tokens.txt` SHA-256 `f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc`): governed by the non-OSI `FunASR Model Open Source License Agreement v1.1`; gated behind an explicit upfront license consent dialog before any network transfer.
+  - **Paraformer-zh (int8)** (`csukuangfj/sherpa-onnx-paraformer-zh-2023-09-14`, pinned commit `def027084691107096b5ebba69785756d63de6c5`, `model.int8.onnx` SHA-256 `f36a0433bcf096bd6d6f11b80a3ac8bed110bdca632fe0d731df8d1a84475945`, `tokens.txt` SHA-256 `59aba8873a2ed1e122c25fee421e25f283b63290efbde85c1f01a853d83cb6e6`): Apache License, Version 2.0.
+
+---
+
+## Excluded Copyleft & Non-Permissive Upstream Packs
 
 Copyleft Rime upstream packages (`rime-prelude`, `rime-essay`, `rime-luna-pinyin` under LGPL-3.0;
-`rime-ice` / `rime-frost` under GPL-3.0) and non-permissive voice weights (such as `SenseVoice`) are
+`rime-ice` / `rime-frost` under GPL-3.0) and non-OSI voice weights (such as `SenseVoice-Small`) are
 never committed to this repository or bundled in default binaries; optional user dictionaries and
-offline voice models remain strictly user-initiated local SAF imports (or opt-in downloads in the
-`online` flavor) with upfront license notices.
+offline voice models remain strictly user-initiated local SAF imports (or opt-in HTTPS downloads in
+the `online` flavor) with upfront license notices.

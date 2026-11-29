@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 DuoIME Contributors
+package dev.duoime.app.voice
+
+import android.content.Context
+import androidx.compose.runtime.Immutable
+import dev.duoime.app.settings.VoiceWorkspaceCoordinator
+import dev.duoime.engine.voice.offline.VoiceModelImportFailureReason
+import dev.duoime.engine.voice.offline.VoiceModelImportResult
+import dev.duoime.engine.voice.offline.VoiceModelInstaller
+import dev.duoime.engine.voice.online.VoiceDownloadFailureReason
+import dev.duoime.engine.voice.online.VoiceDownloadResult
+import dev.duoime.engine.voice.online.VoiceDownloadableModelId
+import dev.duoime.engine.voice.online.VoiceModelHttpsDownloader
+import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+internal enum class VoiceDownloadPhase {
+    IDLE,
+    DOWNLOADING,
+    INSTALLING
+}
+
+@Immutable
+internal sealed interface VoiceDownloadUiFeedback {
+    data class Installed(val displayName: String) : VoiceDownloadUiFeedback
+
+    data object Cancelled : VoiceDownloadUiFeedback
+
+    data class DownloadFailed(val reason: VoiceDownloadFailureReason) : VoiceDownloadUiFeedback
+
+    data class InstallFailed(val reason: VoiceModelImportFailureReason) : VoiceDownloadUiFeedback
+}
+
+@Immutable
+internal data class VoiceDownloadUiState(
+    val activeModelId: VoiceDownloadableModelId? = null,
+    val phase: VoiceDownloadPhase = VoiceDownloadPhase.IDLE,
+    val bytesDownloaded: Long = 0L,
+    val totalBytes: Long = 0L,
+    val fraction: Float = 0f,
+    val feedback: VoiceDownloadUiFeedback? = null
+) {
+    val isBusy: Boolean
+        get() = phase != VoiceDownloadPhase.IDLE
+}
+
+/**
+ * Coordinates one-tap HTTPS offline ASR model downloads (`online` flavor only), verifying pinned
+ * SHA-256 checksums before handing files to [VoiceWorkspaceCoordinator.installDownloadedFiles] for
+ * ORT smoke-probe validation and atomic swap.
+ */
+internal object VoiceOnlineDownloadCoordinator {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val _uiState = MutableStateFlow(VoiceDownloadUiState())
+    val uiState: StateFlow<VoiceDownloadUiState> = _uiState.asStateFlow()
+
+    private val lock = Any()
+    private var activeJob: Job? = null
+
+    fun startDownload(context: Context, modelId: VoiceDownloadableModelId) {
+        val appContext = context.applicationContext
+        val entry = VoiceModelHttpsDownloader.catalogEntry(modelId)
+        synchronized(lock) {
+            if (activeJob?.isActive == true || VoiceWorkspaceCoordinator.uiState.value.isBusy) return
+            _uiState.value = VoiceDownloadUiState(
+                activeModelId = modelId,
+                phase = VoiceDownloadPhase.DOWNLOADING,
+                bytesDownloaded = 0L,
+                totalBytes = entry.totalExpectedBytes,
+                fraction = 0f,
+                feedback = null
+            )
+            activeJob = scope.launch {
+                runDownloadAndInstall(appContext, modelId)
+            }
+        }
+    }
+
+    fun cancelDownload() {
+        synchronized(lock) {
+            activeJob?.cancel()
+            activeJob = null
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun runDownloadAndInstall(appContext: Context, modelId: VoiceDownloadableModelId) {
+        val entry = VoiceModelHttpsDownloader.catalogEntry(modelId)
+        val workspaceParent = VoiceModelInstaller.userModelDir(appContext).parentFile
+        if (workspaceParent == null) {
+            finishState(VoiceDownloadUiFeedback.DownloadFailed(VoiceDownloadFailureReason.IO_ERROR))
+            return
+        }
+        workspaceParent.mkdirs()
+        pruneStaleDownloadDirs(workspaceParent)
+        val downloadDir = File(workspaceParent, ".voice_dl_${System.nanoTime()}")
+        try {
+            val result = VoiceModelHttpsDownloader.downloadModelFiles(
+                entry = entry,
+                destDir = downloadDir,
+                onProgress = { progress ->
+                    _uiState.value = _uiState.value.copy(
+                        bytesDownloaded = progress.bytesDownloaded,
+                        totalBytes = progress.totalBytes,
+                        fraction = progress.fraction
+                    )
+                },
+                ioDispatcher = Dispatchers.IO
+            )
+            handleDownloadOutcome(appContext, entry.displayName, result)
+        } catch (_: CancellationException) {
+            finishState(VoiceDownloadUiFeedback.Cancelled)
+        } catch (_: Throwable) {
+            finishState(VoiceDownloadUiFeedback.DownloadFailed(VoiceDownloadFailureReason.IO_ERROR))
+        } finally {
+            withContext(NonCancellable + Dispatchers.IO) {
+                if (downloadDir.exists()) {
+                    runCatching { downloadDir.deleteRecursively() }
+                }
+            }
+            synchronized(lock) {
+                activeJob = null
+            }
+        }
+    }
+
+    private suspend fun handleDownloadOutcome(appContext: Context, displayName: String, result: VoiceDownloadResult) {
+        when (result) {
+            VoiceDownloadResult.Cancelled -> finishState(VoiceDownloadUiFeedback.Cancelled)
+            is VoiceDownloadResult.Failure -> finishState(VoiceDownloadUiFeedback.DownloadFailed(result.reason))
+            is VoiceDownloadResult.Success -> {
+                _uiState.value = _uiState.value.copy(
+                    phase = VoiceDownloadPhase.INSTALLING,
+                    fraction = 1f
+                )
+                val installed = VoiceWorkspaceCoordinator.installDownloadedFiles(
+                    context = appContext,
+                    modelFile = result.modelFile,
+                    tokensFile = result.tokensFile
+                )
+                val feedback = when (installed) {
+                    is VoiceModelImportResult.Success -> VoiceDownloadUiFeedback.Installed(displayName)
+                    is VoiceModelImportResult.Failure -> VoiceDownloadUiFeedback.InstallFailed(installed.reason)
+                }
+                finishState(feedback)
+            }
+        }
+    }
+
+    private fun finishState(feedback: VoiceDownloadUiFeedback) {
+        _uiState.value = VoiceDownloadUiState(
+            activeModelId = null,
+            phase = VoiceDownloadPhase.IDLE,
+            feedback = feedback
+        )
+    }
+
+    private fun pruneStaleDownloadDirs(parent: File) {
+        val children = parent.listFiles() ?: return
+        for (child in children) {
+            if (child.isDirectory && child.name.startsWith(".voice_dl_")) {
+                runCatching { child.deleteRecursively() }
+            }
+        }
+    }
+}

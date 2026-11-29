@@ -477,8 +477,19 @@ def verify_library_aar(archive_path: str, label: str, forbid_native: bool) -> tu
                         sys.exit(f"ERROR: Forbidden Material class in {label} classes.jar: {cls}")
                     if "ai/onnxruntime/TelemetryInitializer" in cls:
                         sys.exit(f"ERROR: Banned TelemetryInitializer class in {label} classes.jar: {cls}")
+                    if "dev/duoime/engine/voice/online/" in cls:
+                        sys.exit(f"ERROR: Forbidden online voice class in {label} classes.jar: {cls}")
     return found_so, name_set
 
+
+offline_forbidden_dex_markers = (
+    b"dev/duoime/engine/voice/online",
+    b"AndroidKeystoreSecretStore",
+    b"VoiceOnlineDownloadCoordinator",
+    b"duoime_voice_secrets_v1",
+    b"audio/transcriptions",
+    b"chat/completions",
+)
 
 for flavor, apk_path in flavor_apks:
     label = f"APK[{flavor}]"
@@ -494,6 +505,14 @@ for flavor, apk_path in flavor_apks:
                 sys.exit(f"ERROR: {label} must never bundle offline voice model weights: {name}")
             if flavor == "offline" and "network_security_config" in name:
                 sys.exit(f"ERROR: [offline] APK must not bundle {name}")
+            if flavor == "offline" and name.endswith(".dex"):
+                dex_bytes = zf.read(info)
+                for marker in offline_forbidden_dex_markers:
+                    if marker in dex_bytes:
+                        sys.exit(
+                            f"ERROR: [offline] APK DEX {name} leaked online-only marker: "
+                            f"{marker.decode('ascii', errors='replace')}"
+                        )
             if name.startswith("lib/") and name.endswith(".so"):
                 verify_elf_16kb(zf.read(info), f"{label}:{name}")
                 verify_apk_so_zip_alignment(raw_apk, info, label)

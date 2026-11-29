@@ -187,6 +187,54 @@ public object VoiceModelWorkspaceManager {
     }
 
     /**
+     * Moves a verified local pair ([modelFile] + [tokensFile], e.g. from the HTTPS downloader)
+     * into [stageDir] with O(1) same-filesystem moves and validates them prior to atomic commit.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    public fun stageLocalModelFiles(modelFile: File, tokensFile: File, stageDir: File): VoiceModelStagingResult {
+        val initError = prepareEmptyStageDir(stageDir)
+        if (initError != null) return initError
+        if (!modelFile.isFile) {
+            return VoiceModelStagingResult.Failure(
+                VoiceModelImportFailureReason.MISSING_MODEL,
+                "Downloaded model file is missing"
+            )
+        }
+        if (!tokensFile.isFile) {
+            return VoiceModelStagingResult.Failure(
+                VoiceModelImportFailureReason.MISSING_TOKENS,
+                "Downloaded tokens.txt file is missing"
+            )
+        }
+        val modelLen = modelFile.length()
+        val tokensLen = tokensFile.length()
+        if (modelLen > MAX_ONNX_FILE_BYTES || tokensLen > MAX_TOKENS_FILE_BYTES) {
+            return VoiceModelStagingResult.Failure(
+                VoiceModelImportFailureReason.FILE_TOO_LARGE,
+                "Downloaded file exceeds size limit"
+            )
+        }
+        if (modelLen + tokensLen > MAX_TOTAL_IMPORT_BYTES) {
+            return VoiceModelStagingResult.Failure(
+                VoiceModelImportFailureReason.TOTAL_SIZE_TOO_LARGE,
+                "Downloaded files exceed total size limit"
+            )
+        }
+        val stagedModel = File(stageDir, VoiceOfflineEngineMetadata.MODEL_FILE_NAME)
+        val stagedTokens = File(stageDir, VoiceOfflineEngineMetadata.TOKENS_FILE_NAME)
+        return try {
+            movePath(modelFile, stagedModel)
+            movePath(tokensFile, stagedTokens)
+            validateNormalizedStage(stageDir, stagedModel, stagedTokens)
+        } catch (err: Throwable) {
+            VoiceModelStagingResult.Failure(
+                VoiceModelImportFailureReason.IO_ERROR,
+                err.message ?: err::class.simpleName.orEmpty()
+            )
+        }
+    }
+
+    /**
      * Validates [staged] in isolation via [validator] BEFORE acquiring [workspaceLock] or touching
      * [userModelDir], persists `manifest.json` inside [staged] prior to swapping, then holds
      * [workspaceLock] solely for the fast atomic `backup -> swap -> deleteBackup` transition.

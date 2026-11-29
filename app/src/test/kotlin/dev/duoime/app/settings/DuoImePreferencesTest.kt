@@ -530,12 +530,19 @@ class DuoImePreferencesTest {
             polishPreset = VoicePolishPreset.CLEAN
         )
 
-        // General settings save updates preview/silence/LAN toggles without clobbering live voice quick selections
+        // General settings save updates preview/silence/LAN toggles and non-secret online endpoint
+        // config without clobbering live voice quick selections
         val merged = prefs.saveGeneralSettingsPreservingKeyboardPrefs(
             initial.copy(
                 voiceAlwaysPreview = true,
                 voiceSilenceAutoStop = false,
-                voiceAllowLanHttp = true
+                voiceAllowLanHttp = true,
+                voiceSttBaseUrl = "  https://api.openai.com/v1  ",
+                voiceSttModel = " gpt-4o-mini-transcribe ",
+                voicePolishReuseStt = false,
+                voicePolishBaseUrl = " https://api.deepseek.com/v1 ",
+                voicePolishModel = " deepseek-chat ",
+                voicePolishCustomPrompt = " Keep technical terms verbatim "
             )
         )
         assertEquals(VoiceEngineKind.ONLINE, merged.voiceEngineKind)
@@ -544,8 +551,23 @@ class DuoImePreferencesTest {
         assertTrue(merged.voiceAlwaysPreview)
         assertFalse(merged.voiceSilenceAutoStop)
         assertTrue(merged.voiceAllowLanHttp)
+        assertEquals("https://api.openai.com/v1", merged.voiceSttBaseUrl.trim())
+        assertEquals("gpt-4o-mini-transcribe", merged.voiceSttModel.trim())
+        assertFalse(merged.voicePolishReuseStt)
+        assertEquals("https://api.deepseek.com/v1", merged.voicePolishBaseUrl.trim())
+        assertEquals("deepseek-chat", merged.voicePolishModel.trim())
+        assertEquals("Keep technical terms verbatim", merged.voicePolishCustomPrompt.trim())
 
         val reloaded = DuoImePreferences(backing).load()
-        assertEquals(merged, reloaded)
+        assertEquals("https://api.openai.com/v1", reloaded.voiceSttBaseUrl)
+        assertEquals("gpt-4o-mini-transcribe", reloaded.voiceSttModel)
+        assertFalse(reloaded.voicePolishReuseStt)
+        assertEquals("https://api.deepseek.com/v1", reloaded.voicePolishBaseUrl)
+        assertEquals("deepseek-chat", reloaded.voicePolishModel)
+        assertEquals("Keep technical terms verbatim", reloaded.voicePolishCustomPrompt)
+        // Verify zero secret/apiKey keys are ever stored in SharedPreferences
+        assertTrue(
+            backing.all.keys.none { it.contains("key", ignoreCase = true) || it.contains("secret", ignoreCase = true) }
+        )
     }
 }

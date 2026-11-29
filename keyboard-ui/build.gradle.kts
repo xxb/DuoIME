@@ -6,6 +6,7 @@ plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+    `maven-publish`
     alias(libs.plugins.ktlint)
     alias(libs.plugins.detekt)
 }
@@ -38,6 +39,12 @@ android {
         abortOnError = true
         checkDependencies = true
     }
+
+    publishing {
+        singleVariant("release") {
+            withSourcesJar()
+        }
+    }
 }
 
 composeCompiler {
@@ -60,4 +67,15 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+}
+
+afterEvaluate {
+    publishing {
+        publications {
+            create<MavenPublication>("release") {
+                artifactId = "keyboard-ui"
+                from(components["release"])
+            }
+        }
+    }
 }
