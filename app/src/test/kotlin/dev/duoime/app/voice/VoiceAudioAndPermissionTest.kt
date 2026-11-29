@@ -6,6 +6,7 @@ import dev.duoime.app.BuildConfig
 import dev.duoime.app.ime.ImeConnectionBridge
 import dev.duoime.app.ime.InputConnectionSink
 import dev.duoime.app.ime.SelectionState
+import dev.duoime.core.engine.TrailingDeleteResult
 import dev.duoime.core.voice.VoiceEngineKind
 import dev.duoime.core.voice.VoiceErrorCode
 import dev.duoime.core.voice.VoicePolishPreset
@@ -165,6 +166,7 @@ class VoiceAudioAndPermissionTest {
     @Test
     fun inputConnectionSinkDeleteTrailingTextIsAtomicAndSafeAgainstMismatch() {
         var textBefore: CharSequence? = "你好👨‍👩‍👧‍👦"
+        var deleteOk = true
         val surroundingDeletes = mutableListOf<Pair<Int, Int>>()
         val bridge = object : ImeConnectionBridge {
             override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean = true
@@ -176,28 +178,36 @@ class VoiceAudioAndPermissionTest {
             override fun getTextBeforeCursor(length: Int): CharSequence? = textBefore?.takeLast(length)
             override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
                 surroundingDeletes += beforeLength to afterLength
-                return true
+                return deleteOk
             }
         }
-        val sink = InputConnectionSink(connectionProvider = { bridge })
+        var activeBridge: ImeConnectionBridge? = bridge
+        val sink = InputConnectionSink(connectionProvider = { activeBridge })
         sink.onStartInput(0, 0)
 
         // Matching trailing ZWJ text -> single atomic deleteSurroundingText(utf16Length, 0)
         val zwj = "你好👨‍👩‍👧‍👦"
-        assertTrue(sink.deleteTrailingText(zwj))
+        assertEquals(TrailingDeleteResult.DELETED, sink.deleteTrailingText(zwj))
         assertEquals(listOf(zwj.length to 0), surroundingDeletes)
 
-        // Editor returned different text -> abort safely (returns true to suppress blind KEYCODE_DEL) with 0 deletes
+        // Mismatch, dead IC (getTextBeforeCursor == null), rejected deleteSurroundingText, or null IC -> ABORTED (never blind KEYCODE_DEL!)
         surroundingDeletes.clear()
         textBefore = "unrelated"
-        assertTrue(sink.deleteTrailingText(zwj))
+        assertEquals(TrailingDeleteResult.ABORTED, sink.deleteTrailingText(zwj))
         assertTrue(surroundingDeletes.isEmpty())
 
-        // Unsupported editor (getTextBeforeCursor == null) -> returns false so controller falls back to deleteBackward
         textBefore = null
-        assertFalse(sink.deleteTrailingText(zwj))
+        assertEquals(TrailingDeleteResult.ABORTED, sink.deleteTrailingText(zwj))
+
+        textBefore = zwj
+        deleteOk = false
+        assertEquals(TrailingDeleteResult.ABORTED, sink.deleteTrailingText(zwj))
+
+        activeBridge = null
+        assertEquals(TrailingDeleteResult.ABORTED, sink.deleteTrailingText(zwj))
 
         // Selection update distinguishes predicted commit echo from external move
+        activeBridge = bridge
         sink.onStartInput(0, 0)
         sink.commitText("你好")
         val echo = sink.evaluateSelectionUpdate(false, 2, 2, SelectionState.NO_COMPOSING, SelectionState.NO_COMPOSING)

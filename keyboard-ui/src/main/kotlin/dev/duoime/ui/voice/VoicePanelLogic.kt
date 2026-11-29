@@ -189,3 +189,15 @@ internal class VoiceMicGestureMachine(
         wasAlreadyRecordingOnDown = false
     }
 }
+
+/**
+ * Resolves the tap-to-toggle accessibility click action (TalkBack / Switch Access) for `VoiceMicPad`.
+ */
+fun resolveVoiceMicAccessibilityAction(phase: VoicePhase, enabled: Boolean): VoiceUiAction? {
+    if (!enabled) return null
+    return when (phase) {
+        VoicePhase.IDLE, VoicePhase.ERROR -> VoiceUiAction.StartRecording
+        VoicePhase.RECORDING -> VoiceUiAction.StopRecording
+        VoicePhase.TRANSCRIBING, VoicePhase.POLISHING, VoicePhase.PREVIEW -> null
+    }
+}

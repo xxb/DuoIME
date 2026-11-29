@@ -49,6 +49,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -904,11 +906,7 @@ private fun VoiceMicPad(
 ) {
     val colors = LocalDuoColors.current
     val dimensions = LocalDuoDimensions.current
-    val isPermissionError = state.phase == VoicePhase.ERROR && (
-        state.errorCode == VoiceErrorCode.NO_PERMISSION ||
-            state.errorCode == VoiceErrorCode.PERMISSION_PERMANENTLY_DENIED
-        )
-    val enabled = !state.isLockedOut && state.phase != VoicePhase.TRANSCRIBING && !isPermissionError
+    val enabled = isVoiceMicPadEnabled(state)
     val isRecording = state.phase == VoicePhase.RECORDING
     val label = stringResource(if (isRecording) R.string.duo_voice_stop else R.string.duo_voice_speak)
     val currentPhase = rememberUpdatedState(state.phase)
@@ -956,6 +954,11 @@ private fun VoiceMicPad(
             .semantics {
                 role = Role.Button
                 contentDescription = label
+                if (enabled) {
+                    onClick(label = label, action = pointerController::performAccessibilityClick)
+                } else {
+                    disabled()
+                }
             }
             .pointerInput(pointerController) {
                 try {
@@ -1053,6 +1056,22 @@ private class VoiceMicPointerController(
         pttJob = null
         gestureMachine.reset()
     }
+
+    fun performAccessibilityClick(): Boolean {
+        val action = resolveVoiceMicAccessibilityAction(phaseProvider(), enabledProvider()) ?: return false
+        val keyName = if (action == VoiceUiAction.StopRecording) "voice_stop" else "voice_mic"
+        onKeyPressDown(FeedbackKey(KeyAction.Custom(keyName), labelProvider(), FeedbackZone.ACTION))
+        onVoiceAction(action)
+        return true
+    }
+}
+
+private fun isVoiceMicPadEnabled(state: VoicePanelState): Boolean {
+    val isPermissionError = state.phase == VoicePhase.ERROR && (
+        state.errorCode == VoiceErrorCode.NO_PERMISSION ||
+            state.errorCode == VoiceErrorCode.PERMISSION_PERMANENTLY_DENIED
+        )
+    return !state.isLockedOut && state.phase != VoicePhase.TRANSCRIBING && !isPermissionError
 }
 
 private suspend fun AwaitPointerEventScope.runVoiceMicPointerLoop(controller: VoiceMicPointerController) {

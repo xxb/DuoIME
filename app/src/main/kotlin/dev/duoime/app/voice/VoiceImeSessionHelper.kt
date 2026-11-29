@@ -691,14 +691,25 @@ internal class VoiceImeSessionHelper(
             abortActiveSession(clearUndo = true)
             return
         }
+        val commitTurnId = ++activeTurnId
         previewCache.clear()
+        lastAutoInsertSessionToken = NO_EDITOR_SESSION
+        _state.value = _state.value.resetAfterCommit(lastAutoInsertedText = null)
         controller.commitVoiceText(
             text = text,
             keepPanelOpen = true,
-            canExecute = { canOperateOnSession(capturedSession) }
+            canExecute = { canOperateOnSession(capturedSession) },
+            onResult = { committed ->
+                if (commitTurnId != activeTurnId) return@commitVoiceText
+                if (committed && recordForUndo && canOperateOnSession(capturedSession)) {
+                    lastAutoInsertSessionToken = capturedSession
+                    _state.value = _state.value.copy(lastAutoInsertedText = text)
+                } else if (!committed) {
+                    lastAutoInsertSessionToken = NO_EDITOR_SESSION
+                    _state.value = _state.value.copy(lastAutoInsertedText = null)
+                }
+            }
         )
-        lastAutoInsertSessionToken = if (recordForUndo) capturedSession else NO_EDITOR_SESSION
-        _state.value = _state.value.resetAfterCommit(if (recordForUndo) text else null)
     }
 
     private fun performUndoLastInsert() {

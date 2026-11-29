@@ -92,4 +92,19 @@ class DuoVoicePanelLogicTest {
         assertEquals(VoicePolishPreset.CUSTOM, nextVoicePolishPreset(VoicePolishPreset.TRANSLATE_EN_ZH))
         assertEquals(VoicePolishPreset.OFF, nextVoicePolishPreset(VoicePolishPreset.CUSTOM))
     }
+
+    @Test
+    fun micAccessibilityClickActionMapsEnabledPhasesCleanly() {
+        assertEquals(VoiceUiAction.StartRecording, resolveVoiceMicAccessibilityAction(VoicePhase.IDLE, enabled = true))
+        assertEquals(VoiceUiAction.StartRecording, resolveVoiceMicAccessibilityAction(VoicePhase.ERROR, enabled = true))
+        assertEquals(
+            VoiceUiAction.StopRecording,
+            resolveVoiceMicAccessibilityAction(VoicePhase.RECORDING, enabled = true)
+        )
+        assertNull(resolveVoiceMicAccessibilityAction(VoicePhase.TRANSCRIBING, enabled = true))
+        assertNull(resolveVoiceMicAccessibilityAction(VoicePhase.POLISHING, enabled = true))
+        assertNull(resolveVoiceMicAccessibilityAction(VoicePhase.PREVIEW, enabled = true))
+        assertNull(resolveVoiceMicAccessibilityAction(VoicePhase.IDLE, enabled = false))
+        assertNull(resolveVoiceMicAccessibilityAction(VoicePhase.RECORDING, enabled = false))
+    }
 }

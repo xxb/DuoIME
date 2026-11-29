@@ -12,6 +12,7 @@ import android.view.inputmethod.InputConnection
 import androidx.core.view.inputmethod.InputConnectionCompat
 import androidx.core.view.inputmethod.InputContentInfoCompat
 import dev.duoime.core.engine.InputSink
+import dev.duoime.core.engine.TrailingDeleteResult
 import dev.duoime.core.layout.KeyCodes
 import dev.duoime.core.model.SinkCapabilities
 import dev.duoime.embed.SelectionUpdateOutcome
@@ -230,19 +231,18 @@ class InputConnectionSink(
         }
     }
 
-    override fun deleteTrailingText(expectedText: String): Boolean {
-        if (expectedText.isEmpty()) return true
-        val ic = connectionProvider() ?: return false
-        val before = ic.getTextBeforeCursor(expectedText.length)?.toString() ?: return false
+    override fun deleteTrailingText(expectedText: String): TrailingDeleteResult {
+        if (expectedText.isEmpty()) return TrailingDeleteResult.DELETED
+        val ic = connectionProvider() ?: return TrailingDeleteResult.ABORTED
+        val before = ic.getTextBeforeCursor(expectedText.length)?.toString()
+            ?: return TrailingDeleteResult.ABORTED
         if (before != expectedText) {
-            // Editor explicitly reported different trailing text; abort safely instead of blind KEYCODE_DEL.
-            return true
+            return TrailingDeleteResult.ABORTED
         }
         val deleted = ic.deleteSurroundingText(expectedText.length, 0)
-        if (deleted) {
-            selectionTracker.recordUnpredictableEdit()
-        }
-        return deleted
+        if (!deleted) return TrailingDeleteResult.ABORTED
+        selectionTracker.recordUnpredictableEdit()
+        return TrailingDeleteResult.DELETED
     }
 
     override fun sendKey(keyCode: Int, metaState: Int) {

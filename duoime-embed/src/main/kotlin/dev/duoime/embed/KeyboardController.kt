@@ -181,15 +181,19 @@ class KeyboardController(
     /**
      * Commits finalized voice transcript [text] through the single FIFO actor, flushing any
      * active inline composition first. [canExecute] is evaluated on `sinkDispatcher` right before
-     * mutating the [InputSink] to eliminate cross-dispatcher session TOCTOU races.
+     * every [InputSink] write, and [onResult] reports on `sinkDispatcher` whether the commit ran.
      */
-    fun commitVoiceText(text: String, keepPanelOpen: Boolean = true, canExecute: () -> Boolean = { true }) =
-        sendEvent(ControllerEvent.CommitVoiceText(text, keepPanelOpen, canExecute))
+    fun commitVoiceText(
+        text: String,
+        keepPanelOpen: Boolean = true,
+        canExecute: () -> Boolean = { true },
+        onResult: (Boolean) -> Unit = {}
+    ) = sendEvent(ControllerEvent.CommitVoiceText(text, keepPanelOpen, canExecute, onResult))
 
     /**
      * Undoes a recent auto-inserted voice utterance on the single FIFO actor by flushing active
      * composing text and deleting [expectedText] atomically via [InputSink.deleteTrailingText]
-     * (falling back to code-point [InputSink.deleteBackward] when unsupported).
+     * (falling back to grapheme-cluster [InputSink.deleteBackward] only when unsupported).
      */
     fun undoVoiceText(expectedText: String, canExecute: () -> Boolean = { true }) =
         sendEvent(ControllerEvent.UndoVoiceText(expectedText, canExecute))

@@ -620,6 +620,17 @@ class VoiceImeSessionHelperTest {
         assertEquals(VoicePhase.ERROR, h.helper.state.value.phase)
         assertEquals(VoiceErrorCode.TOO_SHORT, h.helper.state.value.errorCode)
 
+        // Detached sink does NOT arm "Inserted + Undo" when commitVoiceText fails at sink time
+        h.controller.detachSink(h.sink)
+        h.helper.onUiAction(VoiceUiAction.StartRecording)
+        advanceUntilIdle()
+        h.audio.completeWithSpeech()
+        advanceUntilIdle()
+        assertNull(
+            "Must NOT arm Undo when sink was detached and commit did not succeed",
+            h.helper.state.value.lastAutoInsertedText
+        )
+
         h.helper.onDestroy()
         h.controller.close()
     }

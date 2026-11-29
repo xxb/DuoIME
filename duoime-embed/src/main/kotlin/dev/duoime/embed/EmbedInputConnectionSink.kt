@@ -14,6 +14,7 @@ import androidx.compose.runtime.Immutable
 import androidx.core.view.inputmethod.InputConnectionCompat
 import androidx.core.view.inputmethod.InputContentInfoCompat
 import dev.duoime.core.engine.InputSink
+import dev.duoime.core.engine.TrailingDeleteResult
 import dev.duoime.core.layout.KeyCodes
 import dev.duoime.core.model.SinkCapabilities
 
@@ -45,6 +46,10 @@ interface EmbedConnectionBridge {
     fun commitContent(uri: String, mime: String, label: String?): Boolean = false
 
     fun readSelectionSnapshot(): EmbedSelectionSnapshot? = null
+
+    fun getTextBeforeCursor(length: Int): CharSequence? = null
+
+    fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean = false
 }
 
 /**
@@ -110,6 +115,12 @@ class AndroidEmbedConnectionBridge @JvmOverloads constructor(
             selEnd = offset + selEnd
         )
     }
+
+    override fun getTextBeforeCursor(length: Int): CharSequence? =
+        if (length <= 0) "" else ic.getTextBeforeCursor(length, 0)
+
+    override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean =
+        ic.deleteSurroundingText(beforeLength, afterLength)
 
     companion object {
         const val PAYLOAD_KEY: String = "payload"
@@ -308,6 +319,18 @@ class EmbedInputConnectionSink(
             }
             ic.sendDownUpKeyEvent(KeyCodes.KEYCODE_DEL, 0)
         }
+    }
+
+    override fun deleteTrailingText(expectedText: String): TrailingDeleteResult {
+        if (expectedText.isEmpty()) return TrailingDeleteResult.DELETED
+        val ic = connectionProvider() ?: return TrailingDeleteResult.ABORTED
+        val before = ic.getTextBeforeCursor(expectedText.length)?.toString()
+            ?: return TrailingDeleteResult.ABORTED
+        if (before != expectedText) return TrailingDeleteResult.ABORTED
+        val deleted = ic.deleteSurroundingText(expectedText.length, 0)
+        if (!deleted) return TrailingDeleteResult.ABORTED
+        rebaselineAfterCompositionEnd(ic)
+        return TrailingDeleteResult.DELETED
     }
 
     override fun sendKey(keyCode: Int, metaState: Int) {

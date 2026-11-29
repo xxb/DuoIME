@@ -169,7 +169,8 @@ internal sealed interface ControllerEvent {
     data class CommitVoiceText(
         val text: String,
         val keepPanelOpen: Boolean = true,
-        val canExecute: () -> Boolean = { true }
+        val canExecute: () -> Boolean = { true },
+        val onResult: (Boolean) -> Unit = {}
     ) : ControllerEvent
 
     data class UndoVoiceText(
@@ -862,27 +863,72 @@ internal class EngineSinkDispatcher(
         }
     }
 
-    suspend fun flushComposition(engine: InputEngine) {
-        if (!engine.state.value.isComposing) return
+    suspend fun flushComposition(engine: InputEngine, canExecute: () -> Boolean = { true }): Boolean {
+        if (!engine.state.value.isComposing) return true
         val spaceResult = engine.onKey(EngineKeyEvent(KeyCodes.KEYSYM_SPACE))
         if (spaceResult is KeyProcessResult.CommitText) {
-            applyEngineResult(spaceResult, engine.state.value)
+            if (!applyGuardedEngineResult(spaceResult, engine.state.value, canExecute)) {
+                if (engine.state.value.isComposing) engine.reset()
+                return false
+            }
         }
         val after = engine.state.value
-        if (after.isComposing) {
-            val rawComposing = after.composingText
-            engine.reset()
-            withSink { sink ->
-                if (rawComposing.isNotEmpty()) {
-                    sink.commitText(rawComposing)
-                }
-                if (sink.capabilities.composing) {
-                    sink.setComposing(null)
-                }
-            }
-        } else if (spaceResult !is KeyProcessResult.CommitText) {
-            syncComposingOnly(after)
+        return when {
+            after.isComposing -> flushRemainingRawComposing(engine, after.composingText, canExecute)
+            spaceResult !is KeyProcessResult.CommitText -> syncGuardedComposingOnly(after, canExecute)
+            else -> true
         }
+    }
+
+    private suspend fun applyGuardedEngineResult(
+        result: KeyProcessResult.CommitText,
+        snapshot: EngineSnapshot,
+        canExecute: () -> Boolean
+    ): Boolean {
+        var allowed = true
+        withSink { sink ->
+            if (!canExecute()) {
+                allowed = false
+                return@withSink
+            }
+            sink.commitText(result.text)
+            if (sink.capabilities.composing) {
+                sink.setComposing(snapshot.composingText.takeIf { snapshot.isComposing })
+            }
+        }
+        return allowed
+    }
+
+    private suspend fun flushRemainingRawComposing(
+        engine: InputEngine,
+        rawComposing: String,
+        canExecute: () -> Boolean
+    ): Boolean {
+        engine.reset()
+        var allowed = true
+        withSink { sink ->
+            if (!canExecute()) {
+                allowed = false
+                return@withSink
+            }
+            if (rawComposing.isNotEmpty()) sink.commitText(rawComposing)
+            if (sink.capabilities.composing) sink.setComposing(null)
+        }
+        return allowed
+    }
+
+    private suspend fun syncGuardedComposingOnly(snapshot: EngineSnapshot, canExecute: () -> Boolean): Boolean {
+        var allowed = true
+        withSink { sink ->
+            if (!canExecute()) {
+                allowed = false
+                return@withSink
+            }
+            if (sink.capabilities.composing) {
+                sink.setComposing(snapshot.composingText.takeIf { snapshot.isComposing })
+            }
+        }
+        return allowed
     }
 
     suspend fun commitRawComposingLatin(engine: InputEngine) {

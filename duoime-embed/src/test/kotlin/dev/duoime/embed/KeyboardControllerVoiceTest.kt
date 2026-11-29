@@ -3,6 +3,7 @@
 package dev.duoime.embed
 
 import dev.duoime.core.engine.InputSink
+import dev.duoime.core.engine.TrailingDeleteResult
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyboardPanel
 import dev.duoime.core.model.QuickPin
@@ -22,7 +23,7 @@ import org.junit.Test
 class KeyboardControllerVoiceTest {
 
     private class OrderedVoiceSink(
-        var supportsAtomicTrailingDelete: Boolean = false
+        var trailingDeleteResult: TrailingDeleteResult = TrailingDeleteResult.UNSUPPORTED
     ) : InputSink {
         override val capabilities: SinkCapabilities = SinkCapabilities.STANDARD_IME
         val ops = mutableListOf<String>()
@@ -39,10 +40,11 @@ class KeyboardControllerVoiceTest {
             ops += "delete:$count"
         }
 
-        override fun deleteTrailingText(expectedText: String): Boolean {
-            if (!supportsAtomicTrailingDelete) return false
-            ops += "deleteTrailing:$expectedText"
-            return true
+        override fun deleteTrailingText(expectedText: String): TrailingDeleteResult {
+            if (trailingDeleteResult == TrailingDeleteResult.DELETED) {
+                ops += "deleteTrailing:$expectedText"
+            }
+            return trailingDeleteResult
         }
 
         override fun sendKey(keyCode: Int, metaState: Int) = Unit
@@ -103,26 +105,111 @@ class KeyboardControllerVoiceTest {
 
         // Atomic deleteTrailingText suppresses fallback KEYCODE_DEL deleteBackward
         sink.ops.clear()
-        sink.supportsAtomicTrailingDelete = true
+        sink.trailingDeleteResult = TrailingDeleteResult.DELETED
         controller.undoVoiceText("你好世界")
         advanceUntilIdle()
         assertEquals(listOf("deleteTrailing:你好世界"), sink.ops)
 
-        // canExecute = false blocks both commitVoiceText and undoVoiceText atomically inside withSink
+        // ABORTED deleteTrailingText suppresses blind deleteBackward fallback completely
         sink.ops.clear()
-        var allowWrite = false
-        controller.commitVoiceText("blocked", canExecute = { allowWrite })
-        controller.undoVoiceText("blocked", canExecute = { allowWrite })
+        sink.trailingDeleteResult = TrailingDeleteResult.ABORTED
+        controller.undoVoiceText("你好世界")
         advanceUntilIdle()
-        assertTrue("Expected zero sink mutations when canExecute returns false, got ${sink.ops}", sink.ops.isEmpty())
+        assertTrue("Expected zero fallback deletes on ABORTED, got ${sink.ops}", sink.ops.isEmpty())
 
-        // Explicit keepPanelOpen = false closes voice panel after commit
-        allowWrite = true
-        controller.commitVoiceText("再见", keepPanelOpen = false, canExecute = { allowWrite })
+        // UNSUPPORTED fallback uses grapheme clusters (not raw code points!) for ZWJ emoji & combining accents
+        sink.ops.clear()
+        sink.trailingDeleteResult = TrailingDeleteResult.UNSUPPORTED
+        assertEquals(1, countGraphemeClusters("👨‍👩‍👧‍👦"))
+        assertEquals(1, countGraphemeClusters("e\u0301"))
+        controller.undoVoiceText("hi👨‍👩‍👧‍👦e\u0301")
         advanceUntilIdle()
+        assertEquals(listOf("delete:4"), sink.ops)
+
+        // canExecute turning false mid-flush blocks BOTH composing flush writes AND voice commit + reports onResult(false)
+        controller.closePanel()
+        advanceUntilIdle()
+        controller.dispatchKeyAction(KeyAction.Engine('n'.code))
+        controller.dispatchKeyAction(KeyAction.Engine('i'.code))
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.isComposing)
+        sink.ops.clear()
+        var guardChecks = 0
+        var commitResult: Boolean? = null
+        controller.commitVoiceText(
+            text = "blocked-mid-flush",
+            // Passes initial pre-check, fails at flush sink write!
+            canExecute = { ++guardChecks == 1 },
+            onResult = { commitResult = it }
+        )
+        advanceUntilIdle()
+        assertEquals(false, commitResult)
+        assertTrue(
+            "Expected zero leaked flush/voice writes when canExecute flips mid-flush, got ${sink.ops}",
+            sink.ops.isEmpty()
+        )
+
+        // Detached (null) sink reports onResult(false) and never claims committed
+        controller.detachSink(sink)
+        commitResult = null
+        controller.commitVoiceText("no-sink", onResult = { commitResult = it })
+        advanceUntilIdle()
+        assertEquals(false, commitResult)
+
+        // Re-attach sink -> onResult(true) + explicit keepPanelOpen = false closes voice panel after commit
+        controller.attachSink(sink)
+        controller.openPanel(KeyboardPanel.VOICE)
+        advanceUntilIdle()
+        commitResult = null
+        controller.commitVoiceText("再见", keepPanelOpen = false, onResult = { commitResult = it })
+        advanceUntilIdle()
+        assertEquals(true, commitResult)
         assertEquals(KeyboardPanel.PRIMARY, controller.uiState.value.derived.panel)
 
         controller.close()
+    }
+
+    @Test
+    fun embedInputConnectionSinkDeleteTrailingTextIsAtomicAndSafe() {
+        var textBefore: CharSequence? = "你好👨‍👩‍👧‍👦"
+        var deleteResult = true
+        val surroundingDeletes = mutableListOf<Pair<Int, Int>>()
+        var keyEvents = 0
+        val bridge = object : EmbedConnectionBridge {
+            override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean = true
+            override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean = true
+            override fun finishComposingText(): Boolean = true
+            override fun sendDownUpKeyEvent(keyCode: Int, metaState: Int): Boolean {
+                keyEvents++
+                return true
+            }
+            override fun performEditorAction(editorAction: Int): Boolean = true
+            override fun performPrivateCommand(action: String, payload: String): Boolean = true
+            override fun getTextBeforeCursor(length: Int): CharSequence? = textBefore?.takeLast(length)
+            override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+                surroundingDeletes += beforeLength to afterLength
+                return deleteResult
+            }
+        }
+        var activeBridge: EmbedConnectionBridge? = bridge
+        val sink = EmbedInputConnectionSink(connectionProvider = { activeBridge })
+
+        val zwj = "你好👨‍👩‍👧‍👦"
+        assertEquals(TrailingDeleteResult.DELETED, sink.deleteTrailingText(zwj))
+        assertEquals(listOf(zwj.length to 0), surroundingDeletes)
+
+        // Mismatch, null getTextBeforeCursor, false deleteSurroundingText, or null IC all ABORT safely
+        surroundingDeletes.clear()
+        textBefore = "different"
+        assertEquals(TrailingDeleteResult.ABORTED, sink.deleteTrailingText(zwj))
+        textBefore = null
+        assertEquals(TrailingDeleteResult.ABORTED, sink.deleteTrailingText(zwj))
+        textBefore = zwj
+        deleteResult = false
+        assertEquals(TrailingDeleteResult.ABORTED, sink.deleteTrailingText(zwj))
+        activeBridge = null
+        assertEquals(TrailingDeleteResult.ABORTED, sink.deleteTrailingText(zwj))
+        assertEquals(0, keyEvents)
     }
 
     @Test

@@ -5,6 +5,7 @@ package dev.duoime.embed
 import dev.duoime.core.engine.EngineOptions
 import dev.duoime.core.engine.InputEngine
 import dev.duoime.core.engine.InputSink
+import dev.duoime.core.engine.TrailingDeleteResult
 import dev.duoime.core.handwriting.HandwritingResult
 import dev.duoime.core.model.ChineseScheme
 import dev.duoime.core.model.ChineseVariant
@@ -29,6 +30,8 @@ import dev.duoime.core.model.deriveKeyboardState
 import dev.duoime.core.model.toInputConstraints
 import dev.duoime.core.policy.DisplayPlacementPolicy
 import dev.duoime.ui.sketch.SketchBoardState
+import java.text.BreakIterator
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -240,12 +243,15 @@ internal class KeyboardControllerActor(
     private suspend fun handleVoiceEvent(engine: InputEngine, event: ControllerEvent) {
         when (event) {
             is ControllerEvent.CommitVoiceText -> if (event.text.isNotEmpty()) {
-                handleDirectText(engine, event.text, keepPanelOpen = event.keepPanelOpen, canExecute = event.canExecute)
+                val opts = DirectTextOptions(event.keepPanelOpen, event.canExecute, requireSink = true, event.onResult)
+                handleDirectText(engine, event.text, opts)
+            } else {
+                withContext(config.sinkDispatcher) { event.onResult(false) }
             }
-            is ControllerEvent.UndoVoiceText -> if (event.expectedText.isNotEmpty()) {
-                if (performGuardedVoiceUndo(engine, sinkDispatcher, config.sinkDispatcher, activeSinkRef::get, event)) {
-                    publishState(engine)
-                }
+            is ControllerEvent.UndoVoiceText -> if (event.expectedText.isNotEmpty() &&
+                performGuardedVoiceUndo(engine, sinkDispatcher, config.sinkDispatcher, activeSinkRef::get, event)
+            ) {
+                publishState(engine)
             }
             else -> Unit
         }
@@ -397,34 +403,26 @@ internal class KeyboardControllerActor(
         publishState(engine)
     }
 
-    private suspend fun handleRunWithEngine(engine: InputEngine, event: ControllerEvent.RunWithEngine): InputEngine {
-        var active = engine
-        try {
-            val outcome = runEngineActionSafely(engine, event) ?: return active
-            candidateWindow.reset()
-            if (engine.isClosed) {
-                clearSinkComposingSafely(sinkDispatcher)
-                active = applyInitialBootSafely(
+    private suspend fun handleRunWithEngine(engine: InputEngine, event: ControllerEvent.RunWithEngine): InputEngine =
+        executeActorRunWithEngine(
+            engine = engine,
+            event = event,
+            sinkDispatcher = sinkDispatcher,
+            onResetCandidates = { candidateWindow.reset() },
+            onClosedFallback = {
+                applyInitialBootSafely(
                     bootstrapClosedEngineFallback(
                         activeSchemaIds,
                         activeChineseSchemeSchemaIds,
                         currentFallbackEngineFactory
                     )
                 )
-            } else {
-                val afterSnap = engine.state.value
-                syncSinkComposingSafely(sinkDispatcher, afterSnap)
-                lastSelectedSchemaId = afterSnap.schemaId.ifEmpty { null }
+            },
+            onActivePublished = { schemaId ->
+                lastSelectedSchemaId = schemaId
                 publishState(engine)
             }
-            completeRunWithEngine(event, outcome)
-            return active
-        } finally {
-            if (!event.result.isCompleted) {
-                event.result.cancel(CancellationException("KeyboardController closed during engine action"))
-            }
-        }
-    }
+        )
 
     private suspend fun handleNavCommand(engine: InputEngine, command: NavCommand) {
         val previousPrefs = prefs
@@ -500,7 +498,7 @@ internal class KeyboardControllerActor(
             return
         }
         resolveDirectTextAction(action)?.let { (text, keepPanelOpen) ->
-            handleDirectText(engine, text, keepPanelOpen = keepPanelOpen)
+            handleDirectText(engine, text, DirectTextOptions(keepPanelOpen = keepPanelOpen))
             return
         }
         val hwOutcome = handwriting.handleKeyAction(
@@ -533,7 +531,10 @@ internal class KeyboardControllerActor(
     private suspend fun handlePasteLatestClipboard(engine: InputEngine) {
         val direct = resolveDirectPasteCandidate(hostCallbacks, clipboardEntries, config.sinkDispatcher)
         if (direct != null) {
-            handleDirectText(engine, direct, keepPanelOpen = false)
+            handleDirectText(
+                engine,
+                direct
+            )
         } else {
             handleNavCommand(engine, NavCommand.OpenPanel(KeyboardPanel.CLIPBOARD, null))
         }
@@ -553,20 +554,24 @@ internal class KeyboardControllerActor(
     private suspend fun handleDirectText(
         engine: InputEngine,
         text: String,
-        keepPanelOpen: Boolean = false,
-        canExecute: () -> Boolean = { true }
+        options: DirectTextOptions = DirectTextOptions()
     ) {
-        if (!withContext(config.sinkDispatcher) { canExecute() }) return
         val beforeDerived = currentDerived()
         val wasInHandwriting = handwriting.isActiveInHandwriting(beforeDerived)
+        val committed = commitDirectTextGuarded(
+            engine,
+            sinkDispatcher,
+            config.sinkDispatcher,
+            activeSinkRef::get,
+            text,
+            options
+        )
+        if (!committed) return
         if (wasInHandwriting || handwriting.hasCandidates) {
             handwriting.clearCandidates(bumpRevision = true)
             collapseExpanded()
         }
-        val committed =
-            commitDirectTextGuarded(engine, sinkDispatcher, config.sinkDispatcher, activeSinkRef::get, text, canExecute)
-        if (!committed) return
-        session = resolvePostDirectTextSession(beforeDerived, prefs, session, effectiveConstraints(), keepPanelOpen)
+        session = resolvePostDirectTextSession(beforeDerived, prefs, session, effectiveConstraints(), options.keepPanelOpen)
         val afterDerived = currentDerived()
         if (wasInHandwriting) withContext(config.sinkDispatcher) { sketchBoardState.clearHandwritingStrokesSilent() }
         syncSketchBoardTransition(sketchBoardState, beforeDerived, afterDerived, config.sinkDispatcher)
@@ -575,13 +580,9 @@ internal class KeyboardControllerActor(
 
     private suspend fun handleSelectCandidate(engine: InputEngine, indexOnPage: Int) {
         if (handwriting.isShowingCandidates(currentDerived())) {
-            val committed = handwriting.commitCandidate(
-                indexOnPage,
-                sketchBoardState,
-                { block -> withSink(block) },
-                ::collapseExpanded
-            )
-            if (committed) publishState(engine)
+            if (handwriting.commitCandidate(indexOnPage, sketchBoardState, { withSink(it) }, ::collapseExpanded)) {
+                publishState(engine)
+            }
             return
         }
         val result = engine.selectCandidate(indexOnPage)
@@ -689,6 +690,13 @@ internal class KeyboardControllerActor(
     }
 }
 
+private data class DirectTextOptions(
+    val keepPanelOpen: Boolean = false,
+    val canExecute: () -> Boolean = { true },
+    val requireSink: Boolean = false,
+    val onResult: (Boolean) -> Unit = {}
+)
+
 @Suppress("LongParameterList")
 private suspend fun commitDirectTextGuarded(
     engine: InputEngine,
@@ -696,16 +704,26 @@ private suspend fun commitDirectTextGuarded(
     coroutineDispatcher: CoroutineDispatcher,
     sinkProvider: () -> InputSink?,
     text: String,
-    canExecute: () -> Boolean
+    options: DirectTextOptions
 ): Boolean {
-    sinkDispatcher.flushComposition(engine)
-    val sink = sinkProvider()
+    val allowedBefore = withContext(coroutineDispatcher) {
+        val ok = options.canExecute() && (!options.requireSink || sinkProvider() != null)
+        if (!ok) options.onResult(false)
+        ok
+    }
+    if (!allowedBefore) return false
+    if (!sinkDispatcher.flushComposition(engine, options.canExecute)) {
+        withContext(coroutineDispatcher) { options.onResult(false) }
+        return false
+    }
     var committed = false
     withContext(coroutineDispatcher) {
-        if (canExecute()) {
+        val sink = sinkProvider()
+        if (options.canExecute() && (!options.requireSink || sink != null)) {
             sink?.commitText(text)
             committed = true
         }
+        options.onResult(committed)
     }
     return committed
 }
@@ -717,18 +735,66 @@ private suspend fun performGuardedVoiceUndo(
     sinkProvider: () -> InputSink?,
     event: ControllerEvent.UndoVoiceText
 ): Boolean {
-    if (!withContext(coroutineDispatcher) { event.canExecute() }) return false
-    sinkDispatcher.flushComposition(engine)
-    val sink = sinkProvider() ?: return false
-    val codePoints = Character.codePointCount(event.expectedText, 0, event.expectedText.length)
+    if (!withContext(coroutineDispatcher) { event.canExecute() && sinkProvider() != null }) return false
+    if (!sinkDispatcher.flushComposition(engine, event.canExecute)) return false
+    val graphemeCount = countGraphemeClusters(event.expectedText)
     var undone = false
     withContext(coroutineDispatcher) {
-        if (event.canExecute()) {
-            if (!sink.deleteTrailingText(event.expectedText) && codePoints > 0) {
-                sink.deleteBackward(codePoints)
+        val sink = sinkProvider()
+        if (sink != null && event.canExecute()) {
+            when (sink.deleteTrailingText(event.expectedText)) {
+                TrailingDeleteResult.DELETED -> undone = true
+                TrailingDeleteResult.ABORTED -> undone = false
+                TrailingDeleteResult.UNSUPPORTED -> if (graphemeCount > 0) {
+                    sink.deleteBackward(graphemeCount)
+                    undone = true
+                }
             }
-            undone = true
         }
     }
     return undone
+}
+
+internal fun countGraphemeClusters(text: String): Int {
+    if (text.isEmpty()) return 0
+    val iterator = BreakIterator.getCharacterInstance(Locale.ROOT)
+    iterator.setText(text)
+    var count = 0
+    var boundary = iterator.first()
+    while (boundary != BreakIterator.DONE) {
+        val next = iterator.next()
+        if (next != BreakIterator.DONE) count++
+        boundary = next
+    }
+    return count
+}
+
+@Suppress("LongParameterList")
+private suspend fun executeActorRunWithEngine(
+    engine: InputEngine,
+    event: ControllerEvent.RunWithEngine,
+    sinkDispatcher: EngineSinkDispatcher,
+    onResetCandidates: () -> Unit,
+    onClosedFallback: suspend () -> InputEngine,
+    onActivePublished: (String?) -> Unit
+): InputEngine {
+    var active = engine
+    try {
+        val outcome = runEngineActionSafely(engine, event) ?: return active
+        onResetCandidates()
+        if (engine.isClosed) {
+            clearSinkComposingSafely(sinkDispatcher)
+            active = onClosedFallback()
+        } else {
+            val afterSnap = engine.state.value
+            syncSinkComposingSafely(sinkDispatcher, afterSnap)
+            onActivePublished(afterSnap.schemaId.ifEmpty { null })
+        }
+        completeRunWithEngine(event, outcome)
+        return active
+    } finally {
+        if (!event.result.isCompleted) {
+            event.result.cancel(CancellationException("KeyboardController closed during engine action"))
+        }
+    }
 }

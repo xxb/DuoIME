@@ -5,6 +5,24 @@ package dev.duoime.core.engine
 import dev.duoime.core.model.SinkCapabilities
 
 /**
+ * Outcome of an atomic [InputSink.deleteTrailingText] attempt.
+ */
+enum class TrailingDeleteResult {
+    /** Atomically verified and deleted the expected trailing text. */
+    DELETED,
+
+    /**
+     * Sink handles trailing deletion natively but safely refused (disconnected/dead connection,
+     * trailing text mismatch, or host rejected deletion). Callers must NOT fall back to blind
+     * [InputSink.deleteBackward] loops.
+     */
+    ABORTED,
+
+    /** Sink does not implement atomic trailing deletion; callers may fall back to [InputSink.deleteBackward]. */
+    UNSUPPORTED
+}
+
+/**
  * Output boundary for committing text, key events, images, and host commands.
  * Backed by `InputConnection` in `:app` and by host-supplied callbacks in `:duoime-embed`.
  */
@@ -18,12 +36,10 @@ interface InputSink {
     fun deleteBackward(count: Int = 1)
 
     /**
-     * Atomically deletes [expectedText] immediately before the cursor when supported by the host
-     * sink. Returns `true` if handled atomically (including when the host confirmed the text
-     * before the cursor no longer matches [expectedText] so unsafe blind backspace is skipped),
-     * or `false` when unsupported and the caller may fall back to [deleteBackward].
+     * Atomically verifies and deletes [expectedText] immediately before the cursor when supported
+     * by the host sink.
      */
-    fun deleteTrailingText(expectedText: String): Boolean = false
+    fun deleteTrailingText(expectedText: String): TrailingDeleteResult = TrailingDeleteResult.UNSUPPORTED
 
     fun sendKey(keyCode: Int, metaState: Int = 0)
 
