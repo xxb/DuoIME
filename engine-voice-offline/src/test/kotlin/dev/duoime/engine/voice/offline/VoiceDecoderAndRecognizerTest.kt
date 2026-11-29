@@ -47,6 +47,15 @@ class VoiceDecoderAndRecognizerTest {
         val sequential = VoiceTokens.fromLines(listOf("<blank>", "a", "b"))
         assertEquals(3, sequential.size)
         assertEquals("b", sequential.tokenAt(2))
+
+        // Unbounded huge token ID must be rejected cleanly before allocating Array(maxId + 1)
+        var rejectedHugeId = false
+        try {
+            VoiceTokens.fromLines(listOf("a 500000000"))
+        } catch (_: IllegalArgumentException) {
+            rejectedHugeId = true
+        }
+        assertTrue("Expected huge token ID 500000000 to be rejected", rejectedHugeId)
     }
 
     @Test
@@ -302,14 +311,22 @@ class VoiceDecoderAndRecognizerTest {
             assertTrue("Expected idle auto-unload to close session", idleClosedLatch.await(2, TimeUnit.SECONDS))
             assertEquals(1, closeCount.get())
 
-            // 5. Next recognize re-opens lazily and unloadSession() closes immediately
+            // 5. Next recognize re-opens lazily and awaitSessionUnload() closes deterministically
             val ok2 = recognizer.recognize(VoiceRecognitionRequest(ShortArray(3200) { 1200 }))
             assertTrue(ok2.isSuccess)
             assertEquals(2, openCount.get())
-            recognizer.unloadSession()
+            assertTrue(recognizer.awaitSessionUnload(2_000L))
             assertEquals(2, closeCount.get())
         } finally {
             recognizer.close()
         }
+    }
+
+    @Test
+    fun recognizerStreamingFloatBufferRejectsOverflowAndShortBuffers() {
+        val tokens = VoiceTokens.fromLines((0 until 12).map { "tok$it $it" })
+        val smallBuf = java.nio.FloatBuffer.allocate(16)
+        assertEquals("", VoiceTokenDecoder.decodeSenseVoiceCtc(smallBuf, Int.MAX_VALUE, 12, tokens))
+        assertEquals("", VoiceTokenDecoder.decodeParaformerNat(smallBuf, Int.MAX_VALUE, 12, 5, tokens))
     }
 }

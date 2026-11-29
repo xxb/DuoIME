@@ -98,6 +98,19 @@ public object VoiceUtteranceChunker {
     private const val ENERGY_STEP_SAMPLES: Int = 320 // 20 ms at 16 kHz
 
     /**
+     * Returns zero-copy `[start, endExclusive)` ranges for [pcm16Samples]: 1 range when `<= 30s`,
+     * or 2 ranges split at the minimum-RMS 200 ms energy valley within `[25s, 30s]` when `> 30s`.
+     */
+    public fun splitRangesForInference(pcm16Samples: ShortArray): List<IntRange> {
+        if (pcm16Samples.isEmpty()) return emptyList()
+        if (pcm16Samples.size <= SINGLE_PASS_MAX_SAMPLES) {
+            return listOf(0 until pcm16Samples.size)
+        }
+        val splitPoint = findLowestEnergySplitSample(pcm16Samples)
+        return listOf(0 until splitPoint, splitPoint until pcm16Samples.size)
+    }
+
+    /**
      * Splits [pcm16Samples] into 1 chunk (when `<= 30s`) or 2 chunks (when `> 30s`) at the
      * minimum-RMS 200 ms energy valley within `[25s, 30s]`.
      */

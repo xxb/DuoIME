@@ -71,13 +71,21 @@ public class KaldiFbankExtractor(
     )
 
     /**
-     * Extracts `[numFrames, numMelBins]` log-Mel features from 16 kHz mono PCM16 [pcm16Samples].
+     * Extracts `[numFrames, numMelBins]` log-Mel features from 16 kHz mono PCM16 [pcm16Samples]
+     * over `[offset, offset + length)` without copying the caller's audio buffer.
      *
      * When [normalizeSamples] is `false` (default for SenseVoice & Paraformer `normalize_samples=0`),
      * PCM shorts are cast directly to `Float` in `[-32768f, 32767f]`.
      */
-    public fun extract(pcm16Samples: ShortArray, normalizeSamples: Boolean = false): FbankFeatures {
-        val frameCount = computeFrameCount(pcm16Samples.size)
+    public fun extract(
+        pcm16Samples: ShortArray,
+        normalizeSamples: Boolean = false,
+        offset: Int = 0,
+        length: Int = pcm16Samples.size - offset
+    ): FbankFeatures {
+        val safeOffset = offset.coerceIn(0, pcm16Samples.size)
+        val safeLength = length.coerceIn(0, pcm16Samples.size - safeOffset)
+        val frameCount = computeFrameCount(safeLength)
         if (frameCount == 0) {
             return FbankFeatures(FloatArray(0), 0, numMelBins)
         }
@@ -86,7 +94,7 @@ public class KaldiFbankExtractor(
         val scale = if (normalizeSamples) PCM16_INV_SCALE else 1.0f
 
         for (frameIdx in 0 until frameCount) {
-            val start = frameIdx * frameShift
+            val start = safeOffset + frameIdx * frameShift
             loadAndWindowFrame(pcm16Samples, start, scale, scratch)
             fft.computePowerSpectrum(scratch.real, scratch.imag, scratch.power)
             computeLogMelBins(scratch.power, output, frameIdx * numMelBins)

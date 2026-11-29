@@ -678,7 +678,7 @@ class VoiceImeSessionHelperTest {
         assertEquals(VoicePhase.ERROR, h.helper.state.value.phase)
         assertEquals(VoiceErrorCode.NO_MODEL, h.helper.state.value.errorCode)
 
-        h.helper.unloadOfflineSession()
+        assertTrue(h.helper.prepareForOfflineModelMutation())
         assertEquals(1, h.platform.unloadCalls)
 
         h.platform.reloadStatus = VoiceRecognizerStatus.READY

@@ -187,22 +187,59 @@ public object VoiceModelWorkspaceManager {
     }
 
     /**
-     * Atomically swaps [staged] into [userModelDir], invokes [validator] (which validates the ORT
-     * session + smoke probe and builds [VoiceModelManifest]), persists `manifest.json`, and rolls
-     * back to the previous [userModelDir] on failure.
+     * Validates [staged] in isolation via [validator] BEFORE acquiring [workspaceLock] or touching
+     * [userModelDir], persists `manifest.json` inside [staged] prior to swapping, then holds
+     * [workspaceLock] solely for the fast atomic `backup -> swap -> deleteBackup` transition.
      */
     @Suppress("TooGenericExceptionCaught")
     public fun commitStagedModel(
         userModelDir: File,
         staged: VoiceModelStagingResult.Success,
         validator: (modelFile: File, tokensFile: File) -> VoiceModelValidationResult
-    ): VoiceModelImportResult = withLock {
+    ): VoiceModelImportResult {
         val parent = userModelDir.parentFile
-            ?: return@withLock VoiceModelImportResult.Failure(
+            ?: return VoiceModelImportResult.Failure(
                 VoiceModelImportFailureReason.IO_ERROR,
                 "Invalid voice model directory",
                 rolledBack = false
             )
+        return try {
+            val validation = try {
+                validator(staged.modelFile, staged.tokensFile)
+            } catch (err: Throwable) {
+                VoiceModelValidationResult.Invalid(err.message ?: err::class.simpleName.orEmpty())
+            }
+            if (validation is VoiceModelValidationResult.Invalid) {
+                val preservedExisting = withLock { userModelDir.exists() }
+                return VoiceModelImportResult.Failure(
+                    reason = VoiceModelImportFailureReason.VALIDATION_FAILED,
+                    detail = validation.detail,
+                    rolledBack = preservedExisting
+                )
+            }
+            val manifest = (validation as VoiceModelValidationResult.Valid).manifest
+            writeManifestAtomic(staged.stagedDir, manifest)
+            swapValidatedStageLocked(parent, userModelDir, staged.stagedDir, manifest)
+        } catch (err: Throwable) {
+            VoiceModelImportResult.Failure(
+                reason = VoiceModelImportFailureReason.IO_ERROR,
+                detail = err.message ?: err::class.simpleName.orEmpty(),
+                rolledBack = withLock { userModelDir.exists() }
+            )
+        } finally {
+            if (staged.stagedDir.exists()) {
+                staged.stagedDir.deleteRecursively()
+            }
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun swapValidatedStageLocked(
+        parent: File,
+        userModelDir: File,
+        stagedDir: File,
+        manifest: VoiceModelManifest
+    ): VoiceModelImportResult = withLock {
         parent.mkdirs()
         val backupDir = File(parent, ".voice_backup_${System.nanoTime()}")
         val hadPrevious = userModelDir.exists()
@@ -210,25 +247,7 @@ public object VoiceModelWorkspaceManager {
             if (hadPrevious) {
                 movePath(userModelDir, backupDir)
             }
-            movePath(staged.stagedDir, userModelDir)
-
-            val activeModel = File(userModelDir, VoiceOfflineEngineMetadata.MODEL_FILE_NAME)
-            val activeTokens = File(userModelDir, VoiceOfflineEngineMetadata.TOKENS_FILE_NAME)
-            val validation = try {
-                validator(activeModel, activeTokens)
-            } catch (err: Throwable) {
-                VoiceModelValidationResult.Invalid(err.message ?: err::class.simpleName.orEmpty())
-            }
-            if (validation is VoiceModelValidationResult.Invalid) {
-                val rolledBack = rollbackUserDir(userModelDir, backupDir, hadPrevious)
-                return@withLock VoiceModelImportResult.Failure(
-                    reason = VoiceModelImportFailureReason.VALIDATION_FAILED,
-                    detail = validation.detail,
-                    rolledBack = rolledBack
-                )
-            }
-            val manifest = (validation as VoiceModelValidationResult.Valid).manifest
-            writeManifestAtomic(userModelDir, manifest)
+            movePath(stagedDir, userModelDir)
             if (backupDir.exists()) {
                 backupDir.deleteRecursively()
             }
@@ -240,10 +259,6 @@ public object VoiceModelWorkspaceManager {
                 detail = err.message ?: err::class.simpleName.orEmpty(),
                 rolledBack = rolledBack
             )
-        } finally {
-            if (staged.stagedDir.exists()) {
-                staged.stagedDir.deleteRecursively()
-            }
         }
     }
 

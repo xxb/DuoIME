@@ -35,6 +35,7 @@ import dev.duoime.core.voice.VoiceTranscriptPostProcessor
 import dev.duoime.core.voice.VoiceUiAction
 import dev.duoime.core.voice.resolveVoiceLockoutReason
 import dev.duoime.embed.KeyboardController
+import dev.duoime.engine.voice.offline.OnnxVoiceRecognizer
 import dev.duoime.engine.voice.offline.VoiceModelInstaller
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
@@ -89,6 +90,11 @@ internal interface VoiceSessionPlatform {
     fun textPolisher(settings: DuoImeSettings): VoiceTextPolisher?
 
     fun unloadOfflineSessionIfLoaded()
+
+    fun awaitOfflineSessionUnload(timeoutMs: Long = OnnxVoiceRecognizer.DEFAULT_UNLOAD_AWAIT_MS): Boolean {
+        unloadOfflineSessionIfLoaded()
+        return true
+    }
 
     fun reloadOfflineModel(): VoiceRecognizerStatus = VoiceRecognizerStatus.READY
 
@@ -169,6 +175,16 @@ internal class AndroidVoiceSessionPlatform(
     override fun unloadOfflineSessionIfLoaded() {
         if (offlineRecognizerLazy.isInitialized()) {
             runCatching { offlineRecognizerLazy.value.unloadSession() }
+        }
+    }
+
+    override fun awaitOfflineSessionUnload(timeoutMs: Long): Boolean {
+        if (!offlineRecognizerLazy.isInitialized()) return true
+        val recognizer = offlineRecognizerLazy.value
+        return if (recognizer is OnnxVoiceRecognizer) {
+            runCatching { recognizer.awaitSessionUnload(timeoutMs) }.getOrDefault(false)
+        } else {
+            runCatching { recognizer.unloadSession() }.isSuccess
         }
     }
 
@@ -332,8 +348,16 @@ internal class VoiceImeSessionHelper(
         unloadIdleRecognizerSession()
     }
 
-    fun unloadOfflineSession() {
-        runCatching { platform.unloadOfflineSessionIfLoaded() }
+    suspend fun prepareForOfflineModelMutation(timeoutMs: Long = OnnxVoiceRecognizer.DEFAULT_UNLOAD_AWAIT_MS): Boolean {
+        withContext(mainDispatcher) {
+            val cur = _state.value
+            val busyOffline = cur.engineKind == VoiceEngineKind.OFFLINE &&
+                (cur.phase == VoicePhase.RECORDING || cur.phase == VoicePhase.TRANSCRIBING)
+            if (busyOffline) {
+                abortActiveSession(clearUndo = false)
+            }
+        }
+        return runCatching { platform.awaitOfflineSessionUnload(timeoutMs) }.getOrDefault(false)
     }
 
     fun onOfflineModelChanged() {

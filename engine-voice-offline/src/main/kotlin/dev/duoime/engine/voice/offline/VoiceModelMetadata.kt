@@ -160,17 +160,30 @@ public class VoiceTokens(
 
     public companion object {
         public const val MIN_TOKEN_COUNT: Int = 10
+        public const val MAX_VOCAB_SIZE: Int = 250_000
 
         public fun fromFile(file: File): VoiceTokens = file.inputStream().use(::fromStream)
 
         public fun fromStream(inputStream: InputStream): VoiceTokens {
             val lines = inputStream.bufferedReader(Charsets.UTF_8).useLines { seq ->
-                seq.map { it.trimEnd('\r') }.filter { it.isNotEmpty() }.toList()
+                val collected = ArrayList<String>()
+                for (raw in seq) {
+                    val trimmed = raw.trimEnd('\r')
+                    if (trimmed.isEmpty()) continue
+                    require(collected.size < MAX_VOCAB_SIZE) {
+                        "tokens.txt exceeds maximum supported vocabulary size ($MAX_VOCAB_SIZE)"
+                    }
+                    collected.add(trimmed)
+                }
+                collected
             }
             return fromLines(lines)
         }
 
         public fun fromLines(lines: List<String>): VoiceTokens {
+            require(lines.size <= MAX_VOCAB_SIZE) {
+                "tokens.txt exceeds maximum supported vocabulary size ($MAX_VOCAB_SIZE)"
+            }
             val parsed = LinkedHashMap<Int, String>(lines.size)
             var maxId = -1
             for ((idx, line) in lines.withIndex()) {
@@ -180,6 +193,9 @@ public class VoiceTokens(
                     line.substring(0, spaceIdx) to explicitId
                 } else {
                     line to idx
+                }
+                require(id in 0 until MAX_VOCAB_SIZE) {
+                    "Token ID $id exceeds maximum supported vocabulary size ($MAX_VOCAB_SIZE)"
                 }
                 parsed[id] = token
                 if (id > maxId) maxId = id

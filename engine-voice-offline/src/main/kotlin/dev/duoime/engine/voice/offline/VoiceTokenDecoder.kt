@@ -3,6 +3,7 @@
 package dev.duoime.engine.voice.offline
 
 import dev.duoime.core.voice.VoiceTranscriptPostProcessor
+import java.nio.FloatBuffer
 
 /**
  * Pure-JVM CTC greedy decoder (SenseVoice-Small) and NAT argmax decoder (Paraformer-zh).
@@ -31,11 +32,33 @@ public object VoiceTokenDecoder {
         tokens: VoiceTokens,
         blankId: Int = 0
     ): String {
-        if (timeSteps <= 0 || vocabSize <= 0 || logits.size < timeSteps * vocabSize) return ""
+        if (timeSteps <= 0 || vocabSize <= 0) return ""
+        if (logits.size.toLong() < timeSteps.toLong() * vocabSize.toLong()) return ""
+        return decodeSenseVoiceCtc(FloatBuffer.wrap(logits), timeSteps, vocabSize, tokens, blankId)
+    }
+
+    /**
+     * Streaming row-by-row overload reading `[timeSteps, vocabSize]` directly from [logitsBuffer]
+     * using a single reusable `FloatArray(vocabSize)` (~100 KiB) instead of copying the full tensor
+     * (~50 MiB on 30 s utterances) onto the JVM heap.
+     */
+    public fun decodeSenseVoiceCtc(
+        logitsBuffer: FloatBuffer,
+        timeSteps: Int,
+        vocabSize: Int,
+        tokens: VoiceTokens,
+        blankId: Int = 0
+    ): String {
+        if (timeSteps <= 0 || vocabSize <= 0) return ""
+        val fb = logitsBuffer.duplicate()
+        val required = timeSteps.toLong() * vocabSize.toLong()
+        if (fb.remaining().toLong() < required) return ""
+        val row = FloatArray(vocabSize)
         val collapsed = ArrayList<Int>(timeSteps)
         var prevId = -1
         for (t in 0 until timeSteps) {
-            val bestId = argmaxRow(logits, t * vocabSize, vocabSize)
+            fb.get(row)
+            val bestId = argmaxRow(row, 0, vocabSize)
             if (bestId != prevId && bestId != blankId) {
                 collapsed.add(bestId)
             }
@@ -70,10 +93,34 @@ public object VoiceTokenDecoder {
         eosId: Int = VoiceOnnxMetadata.DEFAULT_PARAFORMER_EOS_ID
     ): String {
         val count = tokenNum.coerceIn(0, timeSteps)
-        if (count <= 0 || vocabSize <= 0 || logits.size < count * vocabSize) return ""
+        if (count <= 0 || vocabSize <= 0) return ""
+        if (logits.size.toLong() < count.toLong() * vocabSize.toLong()) return ""
+        return decodeParaformerNat(FloatBuffer.wrap(logits), timeSteps, vocabSize, tokenNum, tokens, eosId)
+    }
+
+    /**
+     * Streaming row-by-row overload reading Paraformer NAT logits directly from [logitsBuffer]
+     * with a single reusable `FloatArray(vocabSize)`.
+     */
+    @Suppress("LongParameterList")
+    public fun decodeParaformerNat(
+        logitsBuffer: FloatBuffer,
+        timeSteps: Int,
+        vocabSize: Int,
+        tokenNum: Int,
+        tokens: VoiceTokens,
+        eosId: Int = VoiceOnnxMetadata.DEFAULT_PARAFORMER_EOS_ID
+    ): String {
+        val count = tokenNum.coerceIn(0, timeSteps)
+        if (count <= 0 || vocabSize <= 0) return ""
+        val fb = logitsBuffer.duplicate()
+        val required = count.toLong() * vocabSize.toLong()
+        if (fb.remaining().toLong() < required) return ""
+        val row = FloatArray(vocabSize)
         val emitted = ArrayList<Int>(count)
         for (u in 0 until count) {
-            val bestId = argmaxRow(logits, u * vocabSize, vocabSize)
+            fb.get(row)
+            val bestId = argmaxRow(row, 0, vocabSize)
             if (bestId == eosId || tokens.tokenAt(bestId) == "</s>") break
             emitted.add(bestId)
         }

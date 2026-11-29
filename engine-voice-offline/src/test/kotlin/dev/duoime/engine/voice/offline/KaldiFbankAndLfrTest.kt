@@ -172,6 +172,7 @@ class KaldiFbankAndLfrTest {
         val sr = 16_000
         val shortAudio = ShortArray(28 * sr) { 1000 }
         assertEquals(1, VoiceUtteranceChunker.splitForInference(shortAudio).size)
+        assertEquals(1, VoiceUtteranceChunker.splitRangesForInference(shortAudio).size)
 
         // 45s audio with loud speech everywhere EXCEPT a quiet 400ms valley centered at 27.5s
         val longAudio = ShortArray(45 * sr) { i ->
@@ -179,10 +180,23 @@ class KaldiFbankAndLfrTest {
             if (sec in 27.3..27.7) 10 else 8000
         }
         val chunks = VoiceUtteranceChunker.splitForInference(longAudio)
+        val ranges = VoiceUtteranceChunker.splitRangesForInference(longAudio)
         assertEquals(2, chunks.size)
+        assertEquals(2, ranges.size)
         val splitSec = chunks[0].size.toDouble() / sr
         assertTrue("Expected split inside valley [27.2s, 27.8s], got ${splitSec}s", splitSec in 27.2..27.8)
         assertEquals(longAudio.size, chunks[0].size + chunks[1].size)
+        assertEquals(0 until chunks[0].size, ranges[0])
+        assertEquals(chunks[0].size until longAudio.size, ranges[1])
+
+        // Zero-copy slice extraction matches copied slice bit-for-bit
+        val pcm = buildGoldenSignal1Sec()
+        val sliceOffset = 3_200
+        val sliceLength = 4_800
+        val fromCopy = extractor.extract(pcm.copyOfRange(sliceOffset, sliceOffset + sliceLength))
+        val fromRange = extractor.extract(pcm, offset = sliceOffset, length = sliceLength)
+        assertEquals(fromCopy.frameCount, fromRange.frameCount)
+        assertTrue(fromCopy.data.contentEquals(fromRange.data))
     }
 
     @Test

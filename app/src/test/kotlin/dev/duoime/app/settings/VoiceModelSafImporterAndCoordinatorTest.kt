@@ -121,13 +121,26 @@ class VoiceModelSafImporterAndCoordinatorTest {
         val singleZipBytes = zipBytes(
             listOf("model.onnx" to fakeOnnx(256), "tokens.txt" to fakeTokens(14))
         )
+        // Trickle 1-byte-at-a-time InputStream verifies partial-read safe ZIP magic sniffing
+        val trickleStream = object : InputStream() {
+            private var pos = 0
+            override fun read(): Int = if (pos < singleZipBytes.size) singleZipBytes[pos++].toInt() and 0xFF else -1
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (pos >= singleZipBytes.size) return -1
+                b[off] = singleZipBytes[pos++]
+                return 1
+            }
+        }
         val singleZip = VoiceModelSafImporter.stagePickedDocuments(
             documents = listOf(
-                VoicePickedDocument("bundle.zip", singleZipBytes.size.toLong()) { ByteArrayInputStream(singleZipBytes) }
+                VoicePickedDocument("bundle.zip", singleZipBytes.size.toLong()) { trickleStream }
             ),
             stageDir = tempFolder.newFolder("single_zip")
         )
-        assertTrue(singleZip is VoiceModelStagingResult.Success)
+        assertTrue(
+            "Expected trickle-stream ZIP import to succeed, got $singleZip",
+            singleZip is VoiceModelStagingResult.Success
+        )
     }
 
     @Test
@@ -169,6 +182,30 @@ class VoiceModelSafImporterAndCoordinatorTest {
             VoiceModelImportFailureReason.UNSAFE_PATH,
             (unsafe as VoiceModelStagingResult.Failure).reason
         )
+
+        // Subdirectory count cap (> MAX_TREE_DIRS empty dirs) must fail cleanly
+        val manyDirsSource = object : SafTreeNodeSource {
+            override fun listChildren(parentDocumentId: String): List<SafDocumentNode> =
+                if (parentDocumentId == "root") {
+                    (0..VoiceModelSafImporter.MAX_TREE_DIRS).map { idx ->
+                        SafDocumentNode("dir_$idx", "d$idx", isDirectory = true)
+                    }
+                } else {
+                    emptyList()
+                }
+
+            override fun openStream(documentId: String): InputStream? = null
+        }
+        val tooManyDirs = VoiceModelSafImporter.stageTreeNodes(
+            "root",
+            manyDirsSource,
+            tempFolder.newFolder("tree_many_dirs")
+        )
+        assertTrue(tooManyDirs is VoiceModelStagingResult.Failure)
+        assertEquals(
+            VoiceModelImportFailureReason.TOO_MANY_FILES,
+            (tooManyDirs as VoiceModelStagingResult.Failure).reason
+        )
     }
 
     @Test
@@ -189,6 +226,7 @@ class VoiceModelSafImporterAndCoordinatorTest {
             )
         )
 
+        var allowMutation = true
         val host = object : VoiceWorkspaceHost {
             override fun userModelDir(): File = userDir
 
@@ -199,8 +237,9 @@ class VoiceModelSafImporterAndCoordinatorTest {
                 return nextValidation
             }
 
-            override fun unloadLiveOfflineSession() {
+            override suspend fun prepareForModelMutation(): Boolean {
                 events += "unload"
+                return allowMutation
             }
 
             override fun notifyLiveOfflineModelChanged() {
@@ -249,7 +288,14 @@ class VoiceModelSafImporterAndCoordinatorTest {
         val failFeedback = engine.uiState.value.feedback as VoiceWorkspaceFeedback.Failed
         assertTrue(failFeedback.rolledBack)
 
-        // 4. Remove unloads live session BEFORE deleting and notifies reload
+        // 4. Busy unload timeout blocks removeModel cleanly without deleting files
+        events.clear()
+        allowMutation = false
+        assertFalse(engine.removeModel(host))
+        assertTrue(engine.uiState.value.isInstalled)
+        allowMutation = true
+
+        // 5. Remove unloads live session BEFORE deleting and notifies reload
         events.clear()
         assertTrue(engine.removeModel(host))
         assertEquals(listOf("unload", "reload"), events)

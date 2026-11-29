@@ -133,16 +133,23 @@ class VoiceModelWorkspaceManagerTest {
         assertEquals(VoiceModelLicenseId.APACHE_2_0, installed.licenseId)
         assertNotNull(installed.manifest)
 
-        // Second commit fails validation -> MUST roll back cleanly to firstManifest!
+        // Second commit validates staged files directly BEFORE touching userDir -> leaves firstManifest untouched
         val secondStage = VoiceModelWorkspaceManager.stageModelAndTokensStreams(
             modelStream = ByteArrayInputStream(fakeOnnxBytes(512)),
             tokensStream = ByteArrayInputStream(fakeTokensText(24).toByteArray()),
             stageDir = tempFolder.newFolder("stage_2")
         ) as VoiceModelStagingResult.Success
 
-        val failedCommit = VoiceModelWorkspaceManager.commitStagedModel(userDir, secondStage) { _, _ ->
+        var validatedPath: File? = null
+        val failedCommit = VoiceModelWorkspaceManager.commitStagedModel(userDir, secondStage) { modelFile, _ ->
+            validatedPath = modelFile
             VoiceModelValidationResult.Invalid("smoke probe failed")
         }
+        assertNotNull(validatedPath)
+        assertFalse(
+            "Validation must run on isolated staged file before swapping into userDir",
+            validatedPath!!.parentFile == userDir
+        )
         assertTrue(failedCommit is VoiceModelImportResult.Failure)
         assertTrue((failedCommit as VoiceModelImportResult.Failure).rolledBack)
 

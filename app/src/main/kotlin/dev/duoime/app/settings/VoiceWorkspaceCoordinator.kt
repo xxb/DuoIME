@@ -21,6 +21,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -74,7 +75,7 @@ internal interface VoiceWorkspaceHost {
 
     fun validateModel(modelFile: File, tokensFile: File): VoiceModelValidationResult
 
-    fun unloadLiveOfflineSession()
+    suspend fun prepareForModelMutation(): Boolean
 
     fun notifyLiveOfflineModelChanged()
 }
@@ -113,8 +114,11 @@ internal class VoiceWorkspaceCoordinatorEngine(
                     "Invalid voice workspace directory",
                     rolledBack = false
                 )
-            parent.mkdirs()
-            val createdStage = File(parent, ".voice_stage_${System.nanoTime()}")
+            val createdStage = withContext(ioDispatcher) {
+                parent.mkdirs()
+                pruneStaleWorkspaceTempDirs(parent)
+                File(parent, ".voice_stage_${System.nanoTime()}")
+            }
             stageDir = createdStage
 
             val staged = withContext(ioDispatcher) { stageToDir(createdStage) }
@@ -122,9 +126,16 @@ internal class VoiceWorkspaceCoordinatorEngine(
                 return@withLock finishFailure(staged.reason, staged.detail, rolledBack = false)
             }
 
-            // Unload any live ~550 MiB ORT session BEFORE swapping files and running the smoke probe
-            // so we avoid peak dual-session RSS and release open model file handles first.
-            withContext(ioDispatcher) { host.unloadLiveOfflineSession() }
+            // Abort any active offline turn and await live ~550 MiB ORT session teardown BEFORE
+            // running the smoke probe / swapping files to avoid dual-session RSS and file races.
+            val unloaded = withContext(ioDispatcher) { host.prepareForModelMutation() }
+            if (!unloaded) {
+                return@withLock finishFailure(
+                    VoiceModelImportFailureReason.IO_ERROR,
+                    "Offline voice engine is busy; try again once recognition finishes",
+                    rolledBack = false
+                )
+            }
 
             val commitResult = withContext(ioDispatcher) {
                 VoiceModelWorkspaceManager.commitStagedModel(
@@ -148,7 +159,7 @@ internal class VoiceWorkspaceCoordinatorEngine(
             )
         } finally {
             stageDir?.let { dir ->
-                withContext(ioDispatcher) {
+                withContext(NonCancellable + ioDispatcher) {
                     if (dir.exists()) dir.deleteRecursively()
                 }
             }
@@ -159,7 +170,15 @@ internal class VoiceWorkspaceCoordinatorEngine(
     suspend fun removeModel(host: VoiceWorkspaceHost): Boolean = operationMutex.withLock {
         _uiState.value = _uiState.value.copy(busyOp = VoiceWorkspaceBusyOp.REMOVING, feedback = null)
         try {
-            withContext(ioDispatcher) { host.unloadLiveOfflineSession() }
+            val unloaded = withContext(ioDispatcher) { host.prepareForModelMutation() }
+            if (!unloaded) {
+                finishFailure(
+                    reason = VoiceModelImportFailureReason.IO_ERROR,
+                    detail = "Offline voice engine is busy; try again once recognition finishes",
+                    rolledBack = false
+                )
+                return@withLock false
+            }
             val removed = withContext(ioDispatcher) {
                 VoiceModelWorkspaceManager.removeUserModel(host.userModelDir())
             }
@@ -297,12 +316,21 @@ internal object VoiceWorkspaceCoordinator {
         override fun validateModel(modelFile: File, tokensFile: File): VoiceModelValidationResult =
             OnnxVoiceRecognizer.validateModelFiles(modelFile, tokensFile)
 
-        override fun unloadLiveOfflineSession() {
-            activeHelperRef.get()?.unloadOfflineSession()
-        }
+        override suspend fun prepareForModelMutation(): Boolean =
+            activeHelperRef.get()?.prepareForOfflineModelMutation() ?: true
 
         override fun notifyLiveOfflineModelChanged() {
             activeHelperRef.get()?.onOfflineModelChanged()
+        }
+    }
+}
+
+private fun pruneStaleWorkspaceTempDirs(parent: File) {
+    val children = parent.listFiles() ?: return
+    for (child in children) {
+        val name = child.name
+        if (child.isDirectory && (name.startsWith(".voice_stage_") || name.startsWith(".voice_backup_"))) {
+            runCatching { child.deleteRecursively() }
         }
     }
 }

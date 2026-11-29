@@ -33,6 +33,7 @@ internal data class VoicePickedDocument(
  */
 internal object VoiceModelSafImporter {
     internal const val MAX_TREE_DEPTH: Int = 8
+    internal const val MAX_TREE_DIRS: Int = 128
     internal val IMPORT_MIME_TYPES: Array<String> = arrayOf(
         "application/zip",
         "application/x-zip-compressed",
@@ -207,7 +208,7 @@ internal object VoiceModelSafImporter {
     ): VoiceModelStagingResult {
         val pushback = PushbackInputStream(BufferedInputStream(raw), 4)
         val header = ByteArray(4)
-        val read = pushback.read(header)
+        val read = readFullyUpTo(pushback, header)
         if (read <= 0) {
             return VoiceModelStagingResult.Failure(
                 VoiceModelImportFailureReason.EMPTY_ARCHIVE,
@@ -227,6 +228,16 @@ internal object VoiceModelSafImporter {
             missingReason,
             "Select a .zip archive or select both model.onnx and tokens.txt together"
         )
+    }
+
+    private fun readFullyUpTo(input: InputStream, dest: ByteArray): Int {
+        var total = 0
+        while (total < dest.size) {
+            val n = input.read(dest, total, dest.size - total)
+            if (n < 0) break
+            total += n
+        }
+        return total
     }
 
     private class VoiceTreeWalkState(
@@ -279,6 +290,12 @@ internal object VoiceModelSafImporter {
                 return VoiceModelStagingResult.Failure(
                     VoiceModelImportFailureReason.UNSAFE_PATH,
                     "Folder nesting exceeds maximum depth ($MAX_TREE_DEPTH): $relPath"
+                )
+            }
+            if (state.visitedDirs.size >= MAX_TREE_DIRS) {
+                return VoiceModelStagingResult.Failure(
+                    VoiceModelImportFailureReason.TOO_MANY_FILES,
+                    "Folder exceeds maximum of $MAX_TREE_DIRS subdirectories"
                 )
             }
             if (state.visitedDirs.add(child.documentId)) {
