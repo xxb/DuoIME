@@ -2,6 +2,9 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.core.model
 
+import dev.duoime.core.sketch.SketchExportTarget
+import dev.duoime.core.sketch.SketchMode
+
 /**
  * Semantic actions emitted by keyboard views and toolbars to the input controller.
  */
@@ -81,4 +84,14 @@ sealed interface KeyAction {
     data object SwitchIme : KeyAction
 
     data object Dismiss : KeyAction
+
+    data class SetSketchMode(val mode: SketchMode) : KeyAction
+
+    data class ToggleSketchExpand(val expanded: Boolean? = null) : KeyAction
+
+    data class RequestSketchExport(val target: SketchExportTarget) : KeyAction
+
+    data object PasteSketchBackground : KeyAction
+
+    data object PickSketchBackground : KeyAction
 }

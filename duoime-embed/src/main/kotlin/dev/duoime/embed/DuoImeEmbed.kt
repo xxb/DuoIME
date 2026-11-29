@@ -217,13 +217,16 @@ private fun DuoImeKeyboardContent(
         isIncognito = derived.effectiveIncognito,
         canToggleIncognito = derived.canToggleIncognito,
         clipboardState = state.clipboardState,
-        canUseClipboard = hostChrome.canUseClipboard
+        canUseClipboard = hostChrome.canUseClipboard,
+        sketchMode = derived.sketchMode,
+        sketchExpanded = derived.sketchExpanded
     )
 
     DuoTheme(preset = chromePolicy.themePreset) {
         DuoKeyboardSurface(
             state = surfaceState,
             callbacks = callbacks,
+            sketchBoardState = controller.sketchBoardState,
             modifier = modifier
         )
     }

@@ -5,6 +5,7 @@ package dev.duoime.ui.bar
 import dev.duoime.core.model.ChineseScheme
 import dev.duoime.core.model.ChineseVariant
 import dev.duoime.core.model.KeyAction
+import dev.duoime.core.model.KeyboardPanel
 import dev.duoime.core.model.LangKeyPlacement
 import dev.duoime.core.model.QuickPin
 import dev.duoime.core.model.ToolbarMode
@@ -82,7 +83,14 @@ class HeightPresetTierTest {
         assertFalse(KeyAction.SwapScreen in toolbarActions)
         assertTrue(toolbarActions.any { it is KeyAction.SetHeightFraction })
         assertTrue(KeyAction.ToggleNumberRow in toolbarActions)
+        assertTrue(KeyAction.OpenPanel(KeyboardPanel.SKETCH) in toolbarActions)
         assertTrue(KeyAction.SwitchIme in toolbarActions)
+
+        // When SKETCH is pinned on FULL toolbar, drawer omits redundant Sketch tile
+        val pinnedSketchActions = DuoQuickDrawerMeta.visibleActions(
+            toolbarDrawer.copy(toolbarPins = listOf(QuickPin.SKETCH, QuickPin.SWAP_SCREEN))
+        )
+        assertFalse(KeyAction.OpenPanel(KeyboardPanel.SKETCH) in pinnedSketchActions)
 
         // When SWAP_SCREEN is NOT pinned (or toolbarMode != FULL), drawer surfaces SwapScreen
         val unpinnedSwapActions = DuoQuickDrawerMeta.visibleActions(

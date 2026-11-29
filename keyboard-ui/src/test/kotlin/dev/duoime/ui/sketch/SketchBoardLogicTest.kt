@@ -1,0 +1,351 @@
+/*
+ * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 ShellDeck Contributors
+ * Adapted for DuoIME
+ */
+package dev.duoime.ui.sketch
+
+import android.media.ExifInterface
+import androidx.compose.ui.graphics.Color
+import dev.duoime.core.layout.BuiltInLayouts
+import dev.duoime.core.model.EngineSnapshot
+import dev.duoime.core.model.KeyAction
+import dev.duoime.core.model.KeyboardPanel
+import dev.duoime.core.model.ToolbarMode
+import dev.duoime.core.sketch.SketchColorId
+import dev.duoime.core.sketch.SketchExportTarget
+import dev.duoime.core.sketch.SketchMode
+import dev.duoime.core.sketch.SketchPoint
+import dev.duoime.core.sketch.SketchShapeKind
+import dev.duoime.core.sketch.SketchStatusCode
+import dev.duoime.core.sketch.SketchStroke
+import dev.duoime.core.sketch.SketchTool
+import dev.duoime.ui.DuoKeyboardSurfaceState
+import dev.duoime.ui.HeaderSlotMode
+import dev.duoime.ui.resolveHeaderSlotMode
+import dev.duoime.ui.showsExpandedCandidates
+import dev.duoime.ui.theme.DuoThemePreset
+import kotlin.math.abs
+import kotlin.math.hypot
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SketchBoardLogicTest {
+
+    @Test
+    fun computeBitmapInSampleSizeAndScaledDimensionsCapWithinMaxDim() {
+        assertEquals(1, computeBitmapInSampleSize(1600, 1200, maxDimPx = 1600))
+        assertEquals(1, computeBitmapInSampleSize(800, 600, maxDimPx = 1600))
+        assertEquals(2, computeBitmapInSampleSize(3200, 1800, maxDimPx = 1600))
+        assertEquals(4, computeBitmapInSampleSize(4800, 3600, maxDimPx = 1600))
+        assertEquals(1, computeBitmapInSampleSize(0, 0, maxDimPx = 1600))
+
+        val (w, h) = computeScaledDimensions(3200, 1600, maxDimPx = 1600)
+        assertEquals(1600, w)
+        assertEquals(800, h)
+
+        val (ew, eh) = computeExportCanvasDimensions(3000, 2000, fallbackAspect = 1.6f, maxDimPx = 1280)
+        assertEquals(1280, maxOf(ew, eh))
+        assertEquals(853, eh)
+
+        val (pew, peh) = computeExportCanvasDimensions(1000, 2000, fallbackAspect = 1.6f, maxDimPx = 1280)
+        assertEquals(1280, peh)
+        assertEquals(640, pew)
+    }
+
+    @Test
+    fun sketchContentRectCentersImageAndRoundTripsNormalizedPoints() {
+        val viewportW = 300f
+        val viewportH = 200f
+        val rect = computeSketchContentRect(
+            viewportW = viewportW,
+            viewportH = viewportH,
+            imageWidth = 1000,
+            imageHeight = 2000,
+            padFraction = 0.04f
+        )
+        assertEquals(92f, rect.width, 0.01f)
+        assertEquals(184f, rect.height, 0.01f)
+        assertEquals(104f, rect.left, 0.01f)
+        assertEquals(8f, rect.top, 0.01f)
+
+        val norm = viewportToNormalizedPoint(
+            px = rect.left + rect.width * 0.25f,
+            py = rect.top + rect.height * 0.75f,
+            contentRect = rect,
+            viewportW = viewportW,
+            viewportH = viewportH
+        )
+        assertEquals(0.25f, norm.x, 0.001f)
+        assertEquals(0.75f, norm.y, 0.001f)
+
+        val expandedRect = computeSketchContentRect(
+            viewportW = 1200f,
+            viewportH = 800f,
+            imageWidth = 1000,
+            imageHeight = 2000,
+            padFraction = 0.04f
+        )
+        val (expandedX, expandedY) = normalizedToViewportPoint(norm, expandedRect)
+        assertEquals(expandedRect.left + expandedRect.width * 0.25f, expandedX, 0.05f)
+        assertEquals(expandedRect.top + expandedRect.height * 0.75f, expandedY, 0.05f)
+    }
+
+    @Test
+    fun blankCanvasAspectLocksOnFirstStrokeAndPreservesCircleAcrossViewports() {
+        val fullDockRect = computeSketchContentRect(300f, 150f, null, null)
+        assertEquals(0f, fullDockRect.left, 0.01f)
+        assertEquals(0f, fullDockRect.top, 0.01f)
+        assertEquals(300f, fullDockRect.width, 0.01f)
+        assertEquals(150f, fullDockRect.height, 0.01f)
+
+        val boardState = SketchBoardState().apply { mode = SketchMode.WHITEBOARD }
+        assertNull(boardState.blankCanvasAspect)
+
+        boardState.lockBlankCanvasAspectIfUnset(300f / 150f)
+        assertEquals(2.0f, boardState.blankCanvasAspect ?: -1f, 0.001f)
+        val dockRect = resolveLiveSketchContentRect(300f, 150f, null, null, boardState.blankCanvasAspect)
+
+        val circleViewportPts = listOf(130f to 75f, 150f to 55f, 170f to 75f, 150f to 95f)
+        boardState.beginStroke(
+            viewportToNormalizedPoint(
+                circleViewportPts.first().first,
+                circleViewportPts.first().second,
+                dockRect,
+                300f,
+                150f
+            )
+        )
+        for ((px, py) in circleViewportPts.drop(1)) {
+            boardState.moveStroke(viewportToNormalizedPoint(px, py, dockRect, 300f, 150f))
+        }
+        boardState.finishStroke()
+        assertEquals(1, boardState.strokes.size)
+
+        val expandedRect = resolveLiveSketchContentRect(900f, 300f, null, null, boardState.blankCanvasAspect)
+        assertEquals(150f, expandedRect.left, 0.01f)
+        assertEquals(600f, expandedRect.width, 0.01f)
+        assertEquals(300f, expandedRect.height, 0.01f)
+
+        val expandedPts = boardState.strokes.first().points.map { normalizedToViewportPoint(it, expandedRect) }
+        assertEquals(80f, expandedPts.maxOf { it.first } - expandedPts.minOf { it.first }, 0.05f)
+        assertEquals(80f, expandedPts.maxOf { it.second } - expandedPts.minOf { it.second }, 0.05f)
+
+        boardState.lockBlankCanvasAspectIfUnset(900f / 300f)
+        assertEquals(2.0f, boardState.resolveExportAspect(), 0.001f)
+        boardState.beginStroke(viewportToNormalizedPoint(60f, 150f, expandedRect, 900f, 300f))
+        boardState.moveStroke(viewportToNormalizedPoint(120f, 150f, expandedRect, 900f, 300f))
+        boardState.finishStroke()
+        assertEquals(2, boardState.strokes.size)
+        assertTrue(boardState.strokes.last().points.first().x < 0f)
+
+        val exportLayout = computeSketchExportLayout(
+            strokes = boardState.strokes,
+            bgWidth = null,
+            bgHeight = null,
+            fallbackAspect = boardState.resolveExportAspect(),
+            maxDimPx = 1280
+        )
+        assertEquals(2.0f, exportLayout.contentRect.width / exportLayout.contentRect.height, 0.01f)
+
+        boardState.undo()
+        assertEquals(2.0f, boardState.blankCanvasAspect ?: -1f, 0.001f)
+        boardState.undo()
+        assertTrue(boardState.strokes.isEmpty())
+        assertNull(boardState.blankCanvasAspect)
+
+        // Aborted 1-point arrow tap must not lock aspect
+        boardState.activeTool = SketchTool.ARROW
+        boardState.lockBlankCanvasAspectIfUnset(3.0f)
+        boardState.beginStroke(SketchPoint(0.5f, 0.5f))
+        boardState.finishStroke()
+        assertTrue(boardState.strokes.isEmpty())
+        assertNull(boardState.blankCanvasAspect)
+
+        // clearBoard unlocks blankCanvasAspect
+        boardState.activeTool = SketchTool.PEN
+        boardState.lockBlankCanvasAspectIfUnset(1.5f)
+        boardState.beginStroke(SketchPoint(0.2f, 0.2f))
+        boardState.finishStroke()
+        assertEquals(1.5f, boardState.blankCanvasAspect ?: -1f, 0.001f)
+        boardState.clearBoard()
+        assertTrue(boardState.strokes.isEmpty())
+        assertNull(boardState.blankCanvasAspect)
+        assertEquals(SketchStatusCode.BOARD_CLEARED, boardState.statusCode)
+    }
+
+    @Test
+    fun arrowHeadGeometryProducesSymmetricWingsAndRejectsZeroLength() {
+        assertNull(computeArrowHeadGeometry(10f, 10f, 10f, 10f))
+        assertNull(computeArrowHeadGeometry(Float.NaN, 0f, 20f, 20f))
+
+        val geom = computeArrowHeadGeometry(0f, 100f, 100f, 100f, headLengthPx = 24f)
+        assertNotNull(geom)
+        geom!!
+        assertTrue(geom.wing1X < 100f && geom.wing2X < 100f)
+        assertEquals(geom.wing1X, geom.wing2X, 0.01f)
+        assertEquals(100f, (geom.wing1Y + geom.wing2Y) * 0.5f, 0.01f)
+        assertTrue(abs(geom.wing1Y - 100f) > 1f)
+        assertEquals(24f, hypot(100f - geom.wing1X, 100f - geom.wing1Y), 0.1f)
+    }
+
+    @Test
+    fun computeSketchExportLayoutPreservesLetterboxMarginStrokesWithoutCropping() {
+        val strokes = listOf(
+            SketchStroke(
+                id = 1L,
+                tool = SketchTool.ARROW,
+                colorId = SketchColorId.ACCENT_RED,
+                points = listOf(SketchPoint(-1.35f, 0.25f), SketchPoint(0.20f, 0.50f))
+            ),
+            SketchStroke(
+                id = 2L,
+                tool = SketchTool.PEN,
+                colorId = SketchColorId.ACCENT_CYAN,
+                points = listOf(SketchPoint(2.10f, -0.25f), SketchPoint(1.80f, 1.22f))
+            )
+        )
+        val layout = computeSketchExportLayout(strokes, bgWidth = 1000, bgHeight = 2000, maxDimPx = 1280)
+        assertTrue(maxOf(layout.widthPx, layout.heightPx) <= 1280)
+        assertEquals(0.5f, layout.contentRect.width / layout.contentRect.height, 0.01f)
+        assertTrue(layout.contentRect.left > 0f && layout.contentRect.top > 0f)
+        for (stroke in strokes) {
+            for (pt in stroke.points) {
+                val (px, py) = normalizedToViewportPoint(pt, layout.contentRect)
+                assertTrue(px in 0f..layout.widthPx.toFloat())
+                assertTrue(py in 0f..layout.heightPx.toFloat())
+            }
+        }
+
+        val tallLayout = computeSketchExportLayout(emptyList(), bgWidth = 100, bgHeight = 1600, maxDimPx = 1280)
+        assertEquals(1280, tallLayout.heightPx)
+        assertEquals(0.0625f, tallLayout.contentRect.width / tallLayout.contentRect.height, 0.001f)
+
+        val panoLayout = computeSketchExportLayout(emptyList(), bgWidth = 3200, bgHeight = 100, maxDimPx = 1280)
+        assertEquals(1280, panoLayout.widthPx)
+        assertEquals(32.0f, panoLayout.contentRect.width / panoLayout.contentRect.height, 0.1f)
+    }
+
+    @Test
+    fun resolveExifTransformSpecHandlesAllOrientations() {
+        assertTrue(resolveExifTransformSpec(ExifInterface.ORIENTATION_UNDEFINED).isIdentity)
+        assertTrue(resolveExifTransformSpec(ExifInterface.ORIENTATION_NORMAL).isIdentity)
+        assertTrue(resolveExifTransformSpec(ExifInterface.ORIENTATION_FLIP_HORIZONTAL).flipHorizontal)
+        assertEquals(180f, resolveExifTransformSpec(ExifInterface.ORIENTATION_ROTATE_180).rotationDegrees, 0.01f)
+        assertTrue(resolveExifTransformSpec(ExifInterface.ORIENTATION_FLIP_VERTICAL).flipVertical)
+        val transpose = resolveExifTransformSpec(ExifInterface.ORIENTATION_TRANSPOSE)
+        assertEquals(270f, transpose.rotationDegrees, 0.01f)
+        assertTrue(transpose.flipHorizontal)
+        assertEquals(90f, resolveExifTransformSpec(ExifInterface.ORIENTATION_ROTATE_90).rotationDegrees, 0.01f)
+        val transverse = resolveExifTransformSpec(ExifInterface.ORIENTATION_TRANSVERSE)
+        assertEquals(90f, transverse.rotationDegrees, 0.01f)
+        assertTrue(transverse.flipHorizontal)
+        assertEquals(270f, resolveExifTransformSpec(ExifInterface.ORIENTATION_ROTATE_270).rotationDegrees, 0.01f)
+    }
+
+    @Test
+    fun handwritingStrictlyDisablesHoldToSnapWhileWhiteboardEnablesSnapAndTwoStepUndo() {
+        val board = SketchBoardState()
+        assertEquals(SketchMode.HANDWRITING, board.mode)
+        // Whiteboard tool/color preferences are preserved while HANDWRITING forces PEN + INK_PRIMARY
+        board.activeTool = SketchTool.ARROW
+        board.activeColor = SketchColorId.ACCENT_RED
+        assertEquals(SketchTool.PEN, board.effectiveTool)
+        assertEquals(SketchColorId.INK_PRIMARY, board.effectiveColorId)
+
+        val horizLinePts = (0..10).map { i -> SketchPoint(0.15f + 0.65f * (i / 10f), 0.50f + 0.01f * (i / 10f)) }
+        board.beginStroke(horizLinePts.first())
+        for (pt in horizLinePts.drop(1)) {
+            board.moveStroke(pt)
+        }
+        val anchor = GestureHoldAnchor(horizLinePts.first())
+        assertFalse("HANDWRITING must never schedule hold-to-snap", anchor.canScheduleSnap(board))
+        assertNull("HANDWRITING must never snap stroke", board.tryHoldSnapActiveStroke(1.6f))
+        board.finishStroke()
+        assertEquals(1, board.strokes.size)
+        assertNull(board.strokes.first().shapeKind)
+        assertEquals(SketchColorId.INK_PRIMARY, board.strokes.first().colorId)
+
+        // Switching to WHITEBOARD restores user's chosen tool/color and enables PEN hold-to-snap
+        board.mode = SketchMode.WHITEBOARD
+        assertEquals(SketchTool.ARROW, board.effectiveTool)
+        assertEquals(SketchColorId.ACCENT_RED, board.effectiveColorId)
+        board.activeTool = SketchTool.PEN
+        board.beginStroke(horizLinePts.first())
+        for (pt in horizLinePts.drop(1)) {
+            board.moveStroke(pt)
+        }
+        assertTrue("WHITEBOARD PEN must allow hold-to-snap", anchor.canScheduleSnap(board))
+        assertEquals(SketchShapeKind.LINE, board.tryHoldSnapActiveStroke(1.6f))
+        assertEquals(SketchStatusCode.SNAPPED_LINE, board.statusCode)
+        board.finishStroke()
+        assertEquals(2, board.strokes.size)
+        assertEquals(SketchShapeKind.LINE, board.strokes.last().shapeKind)
+
+        // First undo reverts snapped line back to raw freehand stroke; second undo removes stroke
+        board.undo()
+        assertEquals(2, board.strokes.size)
+        assertNull(board.strokes.last().shapeKind)
+        board.undo()
+        assertEquals(1, board.strokes.size)
+    }
+
+    @Test
+    fun themeTokensSurfaceHeaderSuppressionAndCapabilityGatedExportCallbacksBehaveCleanly() {
+        val dark = DuoThemePreset.DARK.toSketchPalette()
+        val light = DuoThemePreset.LIGHT.toSketchPalette()
+        val eink = DuoThemePreset.EINK.toSketchPalette()
+        assertEquals(Color(0xFF0A0C10), dark.canvasBackground)
+        assertEquals(Color(0xFFF3F6FB), dark.colorFor(SketchColorId.INK_PRIMARY))
+        assertEquals(Color(0xFFFFFFFF), light.canvasBackground)
+        assertEquals(Color(0xFF111827), light.colorFor(SketchColorId.INK_PRIMARY))
+        assertEquals(Color(0xFFFFFFFF), eink.canvasBackground)
+        assertEquals(Color(0xFF000000), eink.colorFor(SketchColorId.INK_PRIMARY))
+        assertTrue(eink.isEink)
+        assertFalse(dark.isEink)
+
+        // Zero dead/no-op export buttons when callbacks == NONE (M3-1)
+        val m31WhiteboardActions = DuoSketchPanelMeta.visibleActions(SketchMode.WHITEBOARD, DuoSketchCallbacks.NONE)
+        assertFalse(m31WhiteboardActions.any { it is KeyAction.RequestSketchExport })
+        assertFalse(KeyAction.PasteSketchBackground in m31WhiteboardActions)
+        assertFalse(KeyAction.PickSketchBackground in m31WhiteboardActions)
+
+        // Capability-gated callbacks expose matching actions cleanly when supplied
+        val fullCallbacks = DuoSketchCallbacks(
+            onRequestExport = {},
+            onPasteBackground = {},
+            onPickBackground = {},
+            canCommitImage = true
+        )
+        val m33WhiteboardActions = DuoSketchPanelMeta.visibleActions(SketchMode.WHITEBOARD, fullCallbacks)
+        assertTrue(KeyAction.RequestSketchExport(SketchExportTarget.COMMIT_CONTENT) in m33WhiteboardActions)
+        assertTrue(KeyAction.RequestSketchExport(SketchExportTarget.CLIPBOARD_PNG) in m33WhiteboardActions)
+        assertTrue(KeyAction.RequestSketchExport(SketchExportTarget.SAVE_GALLERY) in m33WhiteboardActions)
+        assertTrue(KeyAction.PasteSketchBackground in m33WhiteboardActions)
+        assertTrue(KeyAction.PickSketchBackground in m33WhiteboardActions)
+
+        // Header slot suppresses CandidateBar in WHITEBOARD while allowing it in HANDWRITING
+        val composingSnap = EngineSnapshot(isComposing = true, preedit = "ni")
+        val hwSurface = DuoKeyboardSurfaceState(
+            snapshot = composingSnap,
+            layout = BuiltInLayouts.qwerty(),
+            isReady = true,
+            heightFraction = 0.75f,
+            isOverlayMode = false,
+            activePanel = KeyboardPanel.SKETCH,
+            sketchMode = SketchMode.HANDWRITING,
+            candidatesExpanded = true,
+            toolbarMode = ToolbarMode.FULL
+        )
+        assertEquals(HeaderSlotMode.CANDIDATES, hwSurface.resolveHeaderSlotMode())
+        assertTrue(hwSurface.showsExpandedCandidates())
+
+        val wbSurface = hwSurface.copy(sketchMode = SketchMode.WHITEBOARD)
+        assertEquals(HeaderSlotMode.TOOLBAR, wbSurface.resolveHeaderSlotMode())
+        assertFalse(wbSurface.showsExpandedCandidates())
+    }
+}

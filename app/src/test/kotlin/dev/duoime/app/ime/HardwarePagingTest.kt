@@ -4,6 +4,7 @@ package dev.duoime.app.ime
 
 import android.view.KeyEvent
 import dev.duoime.core.model.KeyboardPanel
+import dev.duoime.core.sketch.SketchMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -67,7 +68,25 @@ class HardwarePagingTest {
             assertNull(
                 resolveHardwareCandidatePageDirection(key, isComposing = true, activePanel = KeyboardPanel.CLIPBOARD)
             )
+            // SKETCH + WHITEBOARD suppresses CandidateBar -> pass through (null); HANDWRITING keeps paging
+            assertNull(
+                resolveHardwareCandidatePageDirection(
+                    key,
+                    isComposing = true,
+                    activePanel = KeyboardPanel.SKETCH,
+                    sketchMode = SketchMode.WHITEBOARD
+                )
+            )
         }
+        assertEquals(
+            true,
+            resolveHardwareCandidatePageDirection(
+                KeyEvent.KEYCODE_BUTTON_R1,
+                isComposing = true,
+                activePanel = KeyboardPanel.SKETCH,
+                sketchMode = SketchMode.HANDWRITING
+            )
+        )
     }
 
     @Test
@@ -172,15 +191,79 @@ class HardwarePagingTest {
     }
 
     @Test
-    fun backKeyCollapsesExpandedCandidatesBeforeDismissingOverlay() {
+    fun backKeyEnforcesCandidatesDrawerPanelOverlayPriorityAndForcedPanelBase() {
+        // 1. Expanded candidates outranks drawer, panel, and overlay
         assertEquals(
             BackKeyAction.COLLAPSE_CANDIDATES,
-            resolveBackKeyAction(KeyEvent.KEYCODE_BACK, candidatesExpanded = true, overlayShowing = true)
+            resolveBackKeyAction(
+                KeyEvent.KEYCODE_BACK,
+                candidatesExpanded = true,
+                overlayShowing = true,
+                drawerOpen = true,
+                activePanel = KeyboardPanel.SKETCH
+            )
         )
         assertEquals(
             BackKeyAction.COLLAPSE_CANDIDATES,
             resolveBackKeyAction(KeyEvent.KEYCODE_BACK, candidatesExpanded = true, overlayShowing = false)
         )
+        // 2. Quick drawer outranks secondary panel and overlay
+        assertEquals(
+            BackKeyAction.CLOSE_DRAWER,
+            resolveBackKeyAction(
+                KeyEvent.KEYCODE_BACK,
+                candidatesExpanded = false,
+                overlayShowing = true,
+                drawerOpen = true,
+                activePanel = KeyboardPanel.SKETCH
+            )
+        )
+        // 3. Secondary panel (SKETCH / SYMBOL / CLIPBOARD) closes back to base before dismissing overlay
+        assertEquals(
+            BackKeyAction.CLOSE_PANEL,
+            resolveBackKeyAction(
+                KeyEvent.KEYCODE_BACK,
+                candidatesExpanded = false,
+                overlayShowing = true,
+                drawerOpen = false,
+                activePanel = KeyboardPanel.SKETCH
+            )
+        )
+        assertEquals(
+            BackKeyAction.CLOSE_PANEL,
+            resolveBackKeyAction(
+                KeyEvent.KEYCODE_BACK,
+                candidatesExpanded = false,
+                overlayShowing = false,
+                drawerOpen = false,
+                activePanel = KeyboardPanel.SKETCH,
+                forcedPanel = KeyboardPanel.NUMBER
+            )
+        )
+        // When already on forced base panel (NUMBER), Back falls through to overlay/pass-through cleanly
+        assertEquals(
+            BackKeyAction.DISMISS_OVERLAY,
+            resolveBackKeyAction(
+                KeyEvent.KEYCODE_BACK,
+                candidatesExpanded = false,
+                overlayShowing = true,
+                drawerOpen = false,
+                activePanel = KeyboardPanel.NUMBER,
+                forcedPanel = KeyboardPanel.NUMBER
+            )
+        )
+        assertEquals(
+            BackKeyAction.PASS_THROUGH,
+            resolveBackKeyAction(
+                KeyEvent.KEYCODE_BACK,
+                candidatesExpanded = false,
+                overlayShowing = false,
+                drawerOpen = false,
+                activePanel = KeyboardPanel.NUMBER,
+                forcedPanel = KeyboardPanel.NUMBER
+            )
+        )
+        // 4. Primary panel with overlay showing -> dismiss overlay; otherwise pass through
         assertEquals(
             BackKeyAction.DISMISS_OVERLAY,
             resolveBackKeyAction(KeyEvent.KEYCODE_BACK, candidatesExpanded = false, overlayShowing = true)

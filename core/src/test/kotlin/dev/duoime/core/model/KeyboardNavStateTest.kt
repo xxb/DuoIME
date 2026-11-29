@@ -4,6 +4,7 @@ package dev.duoime.core.model
 
 import dev.duoime.core.engine.EngineSchemas
 import dev.duoime.core.protocol.ExtensionConfig
+import dev.duoime.core.sketch.SketchMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -506,6 +507,97 @@ class KeyboardNavStateTest {
         assertFalse(
             KeyboardNavReducer.enterEditor(prefs, expanded.session, forcedNum, null, restarting = true)
                 .session.candidatesExpanded
+        )
+    }
+
+    @Test
+    fun sketchPanelDefaultsToHandwritingRemembersLastModeManagesTemporaryExpandAndForcedPanel() {
+        val text = InputConstraints(kind = FieldKind.TEXT)
+        val initialPrefs = KeyboardPrefs()
+        assertEquals(SketchMode.HANDWRITING, initialPrefs.preferredSketchMode)
+
+        // Opening SKETCH defaults to HANDWRITING and allows candidate expand
+        val opened = KeyboardNavReducer.openPanel(
+            initialPrefs,
+            SessionState(drawerOpen = true),
+            text,
+            KeyboardPanel.SKETCH
+        )
+        assertEquals(KeyboardPanel.SKETCH, opened.session.panel)
+        assertFalse(opened.session.drawerOpen)
+        assertFalse(opened.session.sketchExpanded)
+        val openDerived = deriveKeyboardState(opened.prefs, opened.session, text)
+        assertEquals(SketchMode.HANDWRITING, openDerived.sketchMode)
+        assertFalse(openDerived.sketchExpanded)
+
+        val candExpanded = KeyboardNavReducer.toggleCandidateExpand(opened.prefs, opened.session, text)
+        assertTrue(candExpanded.session.candidatesExpanded)
+        assertTrue(deriveKeyboardState(candExpanded.prefs, candExpanded.session, text).candidatesExpanded)
+
+        // Switching to WHITEBOARD persists preferredSketchMode and collapses candidatesExpanded
+        val toWhiteboard = KeyboardNavReducer.setSketchMode(
+            candExpanded.prefs,
+            candExpanded.session,
+            SketchMode.WHITEBOARD
+        )
+        assertEquals(SketchMode.WHITEBOARD, toWhiteboard.prefs.preferredSketchMode)
+        assertEquals(SketchMode.WHITEBOARD, toWhiteboard.session.sketchMode)
+        assertFalse(toWhiteboard.session.candidatesExpanded)
+        assertFalse(
+            KeyboardNavReducer.toggleCandidateExpand(toWhiteboard.prefs, toWhiteboard.session, text)
+                .session.candidatesExpanded
+        )
+
+        // Temporary expand toggles only while SKETCH is open and resets on close, drawer open, or fresh enter
+        val expanded = KeyboardNavReducer.toggleSketchExpand(toWhiteboard.prefs, toWhiteboard.session, text)
+        assertTrue(expanded.session.sketchExpanded)
+        assertTrue(deriveKeyboardState(expanded.prefs, expanded.session, text).sketchExpanded)
+
+        assertFalse(
+            KeyboardNavReducer.toggleDrawer(expanded.prefs, expanded.session).session.sketchExpanded
+        )
+        val closed = KeyboardNavReducer.closePanel(expanded.prefs, expanded.session, text)
+        assertEquals(KeyboardPanel.PRIMARY, closed.session.panel)
+        assertFalse(closed.session.sketchExpanded)
+        assertEquals(SketchMode.WHITEBOARD, closed.prefs.preferredSketchMode)
+
+        // Fresh editor resets transient session, next SKETCH open remembers WHITEBOARD from prefs
+        val fresh = KeyboardNavReducer.enterEditor(expanded.prefs, expanded.session, text, null, restarting = false)
+        assertEquals(KeyboardPanel.PRIMARY, fresh.session.panel)
+        assertFalse(fresh.session.sketchExpanded)
+        assertNull(fresh.session.sketchMode)
+        val reopened = KeyboardNavReducer.openPanel(fresh.prefs, fresh.session, text, KeyboardPanel.SKETCH)
+        assertEquals(SketchMode.WHITEBOARD, deriveKeyboardState(reopened.prefs, reopened.session, text).sketchMode)
+
+        // Allowed over forced NUMBER panel; toggling SKETCH off or closing returns to NUMBER
+        val forcedNum =
+            InputConstraints(kind = FieldKind.NUMBER, allowChinese = false, forcedPanel = KeyboardPanel.NUMBER)
+        val overNum = KeyboardNavReducer.openPanel(fresh.prefs, SessionState(), forcedNum, KeyboardPanel.SKETCH)
+        assertEquals(KeyboardPanel.SKETCH, deriveKeyboardState(overNum.prefs, overNum.session, forcedNum).panel)
+        val expandedOverNum = KeyboardNavReducer.toggleSketchExpand(overNum.prefs, overNum.session, forcedNum)
+        val restarted = KeyboardNavReducer.enterEditor(
+            expandedOverNum.prefs,
+            expandedOverNum.session,
+            forcedNum,
+            null,
+            restarting = true
+        )
+        assertEquals(KeyboardPanel.SKETCH, restarted.session.panel)
+        assertTrue(restarted.session.sketchExpanded)
+
+        val toggledOff = KeyboardNavReducer.openPanel(
+            restarted.prefs,
+            restarted.session,
+            forcedNum,
+            KeyboardPanel.SKETCH
+        )
+        assertEquals(KeyboardPanel.NUMBER, deriveKeyboardState(toggledOff.prefs, toggledOff.session, forcedNum).panel)
+        assertFalse(toggledOff.session.sketchExpanded)
+
+        // toggleSketchExpand is guarded off outside SKETCH
+        assertFalse(
+            KeyboardNavReducer.toggleSketchExpand(fresh.prefs, SessionState(), text, expanded = true)
+                .session.sketchExpanded
         )
     }
 }

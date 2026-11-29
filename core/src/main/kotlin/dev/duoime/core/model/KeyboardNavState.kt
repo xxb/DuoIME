@@ -3,6 +3,7 @@
 package dev.duoime.core.model
 
 import dev.duoime.core.engine.EngineSchemas
+import dev.duoime.core.sketch.SketchMode
 
 /**
  * Logical input language orthogonal to [ChineseScheme] and [KeyboardPanel].
@@ -28,7 +29,8 @@ enum class KeyboardPanel {
     PRIMARY,
     NUMBER,
     SYMBOL,
-    CLIPBOARD
+    CLIPBOARD,
+    SKETCH
 }
 
 /**
@@ -105,6 +107,7 @@ fun resolveEffectiveLangKeyPlacement(requested: LangKeyPlacement, toolbarMode: T
  * Quick-pin actions configurable in the toolbar/drawer.
  */
 enum class QuickPin {
+    SKETCH,
     SCHEME_SWITCH,
     CLIPBOARD,
     SWAP_SCREEN,
@@ -133,7 +136,8 @@ data class KeyboardPrefs(
     val variant: ChineseVariant = ChineseVariant.SIMPLIFIED,
     val includeNumberRow: Boolean = false,
     val incognito: Boolean = false,
-    val reverseFlickDirection: Boolean = false
+    val reverseFlickDirection: Boolean = false,
+    val preferredSketchMode: SketchMode = SketchMode.HANDWRITING
 )
 
 /**
@@ -147,7 +151,9 @@ data class SessionState(
     val shiftState: ShiftState = ShiftState.OFF,
     val languageOverride: Language? = null,
     val drawerOpen: Boolean = false,
-    val candidatesExpanded: Boolean = false
+    val candidatesExpanded: Boolean = false,
+    val sketchMode: SketchMode? = null,
+    val sketchExpanded: Boolean = false
 )
 
 /**
@@ -189,7 +195,9 @@ data class DerivedKeyboardState(
     val effectiveIncognito: Boolean = false,
     val canToggleIncognito: Boolean = true,
     val reverseFlickDirection: Boolean = false,
-    val candidatesExpanded: Boolean = false
+    val candidatesExpanded: Boolean = false,
+    val sketchMode: SketchMode = SketchMode.HANDWRITING,
+    val sketchExpanded: Boolean = false
 )
 
 /**
@@ -218,19 +226,16 @@ fun deriveKeyboardState(
     val canToggleLanguage = constraints.allowChinese
     val panel = resolveDerivedPanel(session.panel, constraints.forcedPanel)
     val panelLocked = if (panel == KeyboardPanel.PRIMARY) false else session.panelLocked
-    val activeMode = when (effectiveLanguage) {
-        Language.ENGLISH -> InputMode.ENGLISH
-        Language.CHINESE -> when (prefs.chineseScheme) {
-            ChineseScheme.PINYIN_T9 -> InputMode.PINYIN_T9
-            ChineseScheme.PINYIN_26, ChineseScheme.XIAOHE_SHUANGPIN -> InputMode.PINYIN_26
-        }
-    }
+    val activeMode = resolveActiveInputMode(effectiveLanguage, prefs.chineseScheme)
     val activeSchemaId = resolveActiveSchemaId(
         effectiveLanguage = effectiveLanguage,
         chineseScheme = prefs.chineseScheme,
         modeSchemaIds = modeSchemaIds,
         chineseSchemeSchemaIds = chineseSchemeSchemaIds
     )
+    val sketchMode = session.sketchMode ?: prefs.preferredSketchMode
+    val sketchExpanded = session.sketchExpanded && panel == KeyboardPanel.SKETCH && !session.drawerOpen
+    val canExpandCandidates = allowsCandidateExpansion(panel, sketchMode)
     return DerivedKeyboardState(
         effectiveLanguage = effectiveLanguage,
         effectiveChineseScheme = prefs.chineseScheme,
@@ -250,7 +255,9 @@ fun deriveKeyboardState(
         effectiveIncognito = prefs.incognito || constraints.noLearning,
         canToggleIncognito = !constraints.noLearning,
         reverseFlickDirection = prefs.reverseFlickDirection,
-        candidatesExpanded = session.candidatesExpanded && panel == KeyboardPanel.PRIMARY && !session.drawerOpen
+        candidatesExpanded = session.candidatesExpanded && canExpandCandidates && !session.drawerOpen,
+        sketchMode = sketchMode,
+        sketchExpanded = sketchExpanded
     )
 }
 
@@ -258,9 +265,23 @@ private val DEFAULT_CHINESE_SCHEME_SCHEMA_IDS: Map<ChineseScheme, String> = mapO
     ChineseScheme.XIAOHE_SHUANGPIN to EngineSchemas.DOUBLE_PINYIN_FLYPY
 )
 
+private fun resolveActiveInputMode(effectiveLanguage: Language, chineseScheme: ChineseScheme): InputMode =
+    when (effectiveLanguage) {
+        Language.ENGLISH -> InputMode.ENGLISH
+        Language.CHINESE -> when (chineseScheme) {
+            ChineseScheme.PINYIN_T9 -> InputMode.PINYIN_T9
+            ChineseScheme.PINYIN_26, ChineseScheme.XIAOHE_SHUANGPIN -> InputMode.PINYIN_26
+        }
+    }
+
+private fun allowsCandidateExpansion(panel: KeyboardPanel, sketchMode: SketchMode): Boolean =
+    panel == KeyboardPanel.PRIMARY || (panel == KeyboardPanel.SKETCH && sketchMode == SketchMode.HANDWRITING)
+
 private fun resolveDerivedPanel(sessionPanel: KeyboardPanel, forcedPanel: KeyboardPanel?): KeyboardPanel = when {
     forcedPanel == null -> sessionPanel
-    sessionPanel == KeyboardPanel.SYMBOL || sessionPanel == KeyboardPanel.CLIPBOARD -> sessionPanel
+    sessionPanel == KeyboardPanel.SYMBOL ||
+        sessionPanel == KeyboardPanel.CLIPBOARD ||
+        sessionPanel == KeyboardPanel.SKETCH -> sessionPanel
     else -> forcedPanel
 }
 
@@ -316,7 +337,8 @@ object KeyboardNavReducer {
             drawerOpen = false,
             shiftState = ShiftState.OFF,
             languageOverride = language,
-            candidatesExpanded = false
+            candidatesExpanded = false,
+            sketchExpanded = false
         )
         return KeyboardNavUpdate(nextPrefs, nextSession)
     }
@@ -340,7 +362,8 @@ object KeyboardNavReducer {
                 drawerOpen = false,
                 shiftState = ShiftState.OFF,
                 languageOverride = Language.CHINESE,
-                candidatesExpanded = false
+                candidatesExpanded = false,
+                sketchExpanded = false
             )
         } else {
             session.copy(drawerOpen = false, candidatesExpanded = false)
@@ -374,7 +397,8 @@ object KeyboardNavReducer {
                     panel = basePanel,
                     panelLocked = false,
                     drawerOpen = false,
-                    candidatesExpanded = false
+                    candidatesExpanded = false,
+                    sketchExpanded = false
                 )
             )
         }
@@ -390,7 +414,8 @@ object KeyboardNavReducer {
                 panelLocked = targetPanel == KeyboardPanel.NUMBER,
                 symbolTab = nextTab,
                 drawerOpen = false,
-                candidatesExpanded = false
+                candidatesExpanded = false,
+                sketchExpanded = false
             )
         )
     }
@@ -403,9 +428,33 @@ object KeyboardNavReducer {
                 panel = basePanel,
                 panelLocked = false,
                 drawerOpen = false,
-                candidatesExpanded = false
+                candidatesExpanded = false,
+                sketchExpanded = false
             )
         )
+    }
+
+    fun setSketchMode(prefs: KeyboardPrefs, session: SessionState, mode: SketchMode): KeyboardNavUpdate =
+        KeyboardNavUpdate(
+            prefs = prefs.copy(preferredSketchMode = mode),
+            session = session.copy(
+                sketchMode = mode,
+                candidatesExpanded = if (mode == SketchMode.WHITEBOARD) false else session.candidatesExpanded
+            )
+        )
+
+    fun toggleSketchExpand(
+        prefs: KeyboardPrefs,
+        session: SessionState,
+        constraints: InputConstraints,
+        expanded: Boolean? = null
+    ): KeyboardNavUpdate {
+        val derived = deriveKeyboardState(prefs, session, constraints)
+        if (derived.panel != KeyboardPanel.SKETCH || session.drawerOpen) {
+            return KeyboardNavUpdate(prefs, session.copy(sketchExpanded = false))
+        }
+        val nextExpanded = expanded ?: !session.sketchExpanded
+        return KeyboardNavUpdate(prefs, session.copy(sketchExpanded = nextExpanded))
     }
 
     fun togglePanelLock(prefs: KeyboardPrefs, session: SessionState, constraints: InputConstraints): KeyboardNavUpdate {
@@ -425,7 +474,8 @@ object KeyboardNavReducer {
             prefs,
             session.copy(
                 drawerOpen = nextDrawerOpen,
-                candidatesExpanded = if (nextDrawerOpen) false else session.candidatesExpanded
+                candidatesExpanded = if (nextDrawerOpen) false else session.candidatesExpanded,
+                sketchExpanded = if (nextDrawerOpen) false else session.sketchExpanded
             )
         )
     }
@@ -436,7 +486,7 @@ object KeyboardNavReducer {
         constraints: InputConstraints
     ): KeyboardNavUpdate {
         val derived = deriveKeyboardState(prefs, session, constraints)
-        if (derived.panel != KeyboardPanel.PRIMARY || session.drawerOpen) {
+        if (!allowsCandidateExpansion(derived.panel, derived.sketchMode) || session.drawerOpen) {
             return KeyboardNavUpdate(prefs, session.copy(candidatesExpanded = false))
         }
         return KeyboardNavUpdate(prefs, session.copy(candidatesExpanded = !session.candidatesExpanded))
@@ -485,11 +535,15 @@ object KeyboardNavReducer {
     ): KeyboardNavUpdate {
         if (restarting) {
             val clampedPanel = resolveDerivedPanel(session.panel, constraints.forcedPanel)
+            val effectiveSketchMode = session.sketchMode ?: prefs.preferredSketchMode
             val clampedSession = session.copy(
                 panel = clampedPanel,
                 panelLocked = if (clampedPanel == KeyboardPanel.PRIMARY) false else session.panelLocked,
                 languageOverride = if (!constraints.allowChinese) Language.ENGLISH else session.languageOverride,
-                candidatesExpanded = session.candidatesExpanded && clampedPanel == KeyboardPanel.PRIMARY && !session.drawerOpen
+                candidatesExpanded = session.candidatesExpanded &&
+                    allowsCandidateExpansion(clampedPanel, effectiveSketchMode) &&
+                    !session.drawerOpen,
+                sketchExpanded = session.sketchExpanded && clampedPanel == KeyboardPanel.SKETCH && !session.drawerOpen
             )
             return KeyboardNavUpdate(prefs, clampedSession)
         }
@@ -507,7 +561,9 @@ object KeyboardNavReducer {
                 shiftState = ShiftState.OFF,
                 languageOverride = languageOverride,
                 drawerOpen = false,
-                candidatesExpanded = false
+                candidatesExpanded = false,
+                sketchMode = null,
+                sketchExpanded = false
             )
         )
     }

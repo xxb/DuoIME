@@ -49,6 +49,7 @@ import dev.duoime.core.model.ChineseVariant
 import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
+import dev.duoime.core.model.KeyboardPanel
 import dev.duoime.core.model.LangKeyPlacement
 import dev.duoime.core.model.Language
 import dev.duoime.core.model.QuickPin
@@ -123,6 +124,9 @@ internal fun DuoQuickDrawerState.showsLanguageControls(): Boolean = langKeyPlace
 internal fun DuoQuickDrawerState.showsSwapScreenTile(): Boolean =
     canSwapScreen && !(toolbarMode == ToolbarMode.FULL && QuickPin.SWAP_SCREEN in toolbarPins)
 
+internal fun DuoQuickDrawerState.showsSketchTile(): Boolean =
+    !(toolbarMode == ToolbarMode.FULL && QuickPin.SKETCH in toolbarPins)
+
 /**
  * Pure-JVM action metadata for [DuoQuickDrawer] verified by zero-duplication invariant tests.
  */
@@ -149,6 +153,7 @@ object DuoQuickDrawerMeta {
         )
         add(KeyAction.ToggleNumberRow)
         add(KeyAction.ToggleReverseFlick)
+        if (state.showsSketchTile()) add(KeyAction.OpenPanel(KeyboardPanel.SKETCH))
         if (state.showsSwapScreenTile()) add(KeyAction.SwapScreen)
         if (state.canSwitchIme) add(KeyAction.SwitchIme)
     }
@@ -527,6 +532,7 @@ private fun DrawerUtilityRow(
     val swapLabel = stringResource(
         if (state.isOverlayMode) R.string.duo_drawer_swap_overlay else R.string.duo_drawer_swap_inline
     )
+    val sketchLabel = stringResource(R.string.duo_drawer_sketch)
     val switchImeLabel = stringResource(R.string.duo_drawer_switch_ime)
 
     Row(
@@ -553,6 +559,19 @@ private fun DrawerUtilityRow(
                 onAction(KeyAction.ToggleReverseFlick)
             }
         )
+        if (state.showsSketchTile()) {
+            val sketchAction = KeyAction.OpenPanel(KeyboardPanel.SKETCH)
+            DrawerActionTile(
+                label = sketchLabel,
+                selected = false,
+                enabled = true,
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    onKeyPressDown(FeedbackKey(sketchAction, sketchLabel, FeedbackZone.TOOLBAR))
+                    onAction(sketchAction)
+                }
+            )
+        }
         if (state.showsSwapScreenTile()) {
             DrawerActionTile(
                 label = swapLabel,

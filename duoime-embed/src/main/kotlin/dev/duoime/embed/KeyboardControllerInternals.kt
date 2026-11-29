@@ -37,6 +37,8 @@ import dev.duoime.core.model.allowsNewline
 import dev.duoime.core.model.resolveEffectiveLangKeyPlacement
 import dev.duoime.core.policy.DisplayPlacementPolicy
 import dev.duoime.core.protocol.ExtensionToolbarButton
+import dev.duoime.core.sketch.SketchMode
+import dev.duoime.ui.sketch.SketchBoardState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -77,6 +79,10 @@ internal sealed interface NavCommand {
     data class SetIncognito(val enabled: Boolean) : NavCommand
 
     data object ToggleIncognito : NavCommand
+
+    data class SetSketchMode(val mode: SketchMode) : NavCommand
+
+    data class ToggleSketchExpand(val expanded: Boolean? = null) : NavCommand
 }
 
 internal sealed interface ControllerEvent {
@@ -383,9 +389,15 @@ internal fun mapKeyActionToNavCommand(action: KeyAction, prefs: KeyboardPrefs): 
     is KeyAction.ClosePanel -> NavCommand.ClosePanel
     is KeyAction.TogglePanelLock -> NavCommand.TogglePanelLock
     is KeyAction.ToggleDrawer -> NavCommand.ToggleDrawer
+    else -> mapSecondaryNavKeyAction(action, prefs)
+}
+
+private fun mapSecondaryNavKeyAction(action: KeyAction, prefs: KeyboardPrefs): NavCommand? = when (action) {
     is KeyAction.ToggleCandidateExpand -> NavCommand.ToggleCandidateExpand
     is KeyAction.CollapseCandidates -> NavCommand.CollapseCandidates
     is KeyAction.SelectSymbolTab -> NavCommand.SelectSymbolTab(action.tab)
+    is KeyAction.SetSketchMode -> NavCommand.SetSketchMode(action.mode)
+    is KeyAction.ToggleSketchExpand -> NavCommand.ToggleSketchExpand(action.expanded)
     else -> mapPrefKeyActionToNavCommand(action, prefs)
 }
 
@@ -488,6 +500,15 @@ internal fun reduceNavTransitionCommand(
         )
     is NavCommand.ClosePanel ->
         NavTransitionOutcome(KeyboardNavReducer.closePanel(prefs, session, constraints), recordMemory = false)
+    else -> reduceSessionNavCommand(command, prefs, session, constraints)
+}
+
+private fun reduceSessionNavCommand(
+    command: NavCommand,
+    prefs: KeyboardPrefs,
+    session: SessionState,
+    constraints: InputConstraints
+): NavTransitionOutcome? = when (command) {
     is NavCommand.TogglePanelLock ->
         NavTransitionOutcome(KeyboardNavReducer.togglePanelLock(prefs, session, constraints), recordMemory = false)
     is NavCommand.ToggleDrawer ->
@@ -503,11 +524,58 @@ internal fun reduceNavTransitionCommand(
         NavTransitionOutcome(KeyboardNavReducer.selectSymbolTab(prefs, session, command.tab), recordMemory = false)
     is NavCommand.ToggleShift ->
         NavTransitionOutcome(KeyboardNavReducer.toggleShift(prefs, session), recordMemory = false)
-    is NavCommand.SetVariant,
-    is NavCommand.SetNumberRow,
-    is NavCommand.SetReverseFlick,
-    is NavCommand.SetIncognito,
-    is NavCommand.ToggleIncognito -> null
+    is NavCommand.SetSketchMode ->
+        NavTransitionOutcome(KeyboardNavReducer.setSketchMode(prefs, session, command.mode), recordMemory = false)
+    is NavCommand.ToggleSketchExpand ->
+        NavTransitionOutcome(
+            KeyboardNavReducer.toggleSketchExpand(prefs, session, constraints, command.expanded),
+            recordMemory = false
+        )
+    else -> null
+}
+
+internal fun resolveHostPolicyUpdatedSession(
+    session: SessionState,
+    prevTab: SymbolTabId,
+    editorContext: EditorContext,
+    effectiveConstraints: InputConstraints
+): SessionState = if (
+    session.panel != KeyboardPanel.SYMBOL &&
+    session.symbolTab == prevTab &&
+    editorContext.extension?.defaultSymbolTab == null
+) {
+    session.copy(symbolTab = effectiveConstraints.defaultSymbolTab)
+} else {
+    session
+}
+
+internal fun resolveEffectiveHeightFraction(persistedFraction: Float, derived: DerivedKeyboardState): Float =
+    if (derived.sketchExpanded) DisplayPlacementPolicy.MAX_HEIGHT_FRACTION else persistedFraction
+
+internal suspend fun syncSketchBoardTransition(
+    sketchBoardState: SketchBoardState,
+    before: DerivedKeyboardState,
+    after: DerivedKeyboardState,
+    sinkDispatcher: CoroutineDispatcher,
+    freshEditor: Boolean = false
+) {
+    val shouldClearAll = freshEditor
+    val shouldClearHandwriting = !freshEditor &&
+        before.panel == KeyboardPanel.SKETCH &&
+        after.panel != KeyboardPanel.SKETCH &&
+        before.sketchMode == SketchMode.HANDWRITING
+    val modeChanged = sketchBoardState.mode != after.sketchMode
+    if (!shouldClearAll && !shouldClearHandwriting && !modeChanged) return
+    withContext(sinkDispatcher) {
+        if (shouldClearAll) {
+            sketchBoardState.clearAllSilent()
+        } else if (shouldClearHandwriting) {
+            sketchBoardState.clearStrokesSilent()
+        }
+        if (sketchBoardState.mode != after.sketchMode) {
+            sketchBoardState.mode = after.sketchMode
+        }
+    }
 }
 
 internal fun selectEngineSchemaWithFallback(
@@ -704,7 +772,8 @@ internal fun resolveKeyboardLayout(
     prefs: KeyboardPrefs,
     isComposing: Boolean = false
 ): LayoutSpec = when (derived.panel) {
-    KeyboardPanel.SYMBOL, KeyboardPanel.CLIPBOARD -> BuiltInLayouts.symbolsV0(mode = derived.activeMode)
+    KeyboardPanel.SYMBOL, KeyboardPanel.CLIPBOARD, KeyboardPanel.SKETCH ->
+        BuiltInLayouts.symbolsV0(mode = derived.activeMode)
     KeyboardPanel.NUMBER -> BuiltInLayouts.numberPad(fieldKind = derived.fieldKind, mode = derived.activeMode)
     KeyboardPanel.PRIMARY -> when (derived.activeMode) {
         InputMode.PINYIN_26 -> BuiltInLayouts.qwerty(

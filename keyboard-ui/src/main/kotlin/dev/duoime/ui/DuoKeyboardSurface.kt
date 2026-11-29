@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
@@ -36,6 +37,7 @@ import dev.duoime.core.model.SymbolTabId
 import dev.duoime.core.model.ToolbarMode
 import dev.duoime.core.model.WindowCandidateItem
 import dev.duoime.core.protocol.ExtensionToolbarButton
+import dev.duoime.core.sketch.SketchMode
 import dev.duoime.ui.bar.CandidateBar
 import dev.duoime.ui.bar.CandidateBarCallbacks
 import dev.duoime.ui.bar.CandidateBarState
@@ -55,6 +57,10 @@ import dev.duoime.ui.panel.DuoQuickDrawer
 import dev.duoime.ui.panel.DuoQuickDrawerState
 import dev.duoime.ui.panel.DuoSymbolPanel
 import dev.duoime.ui.panel.DuoSymbolPanelState
+import dev.duoime.ui.sketch.DuoSketchCallbacks
+import dev.duoime.ui.sketch.DuoSketchPanel
+import dev.duoime.ui.sketch.DuoSketchPanelState
+import dev.duoime.ui.sketch.SketchBoardState
 import dev.duoime.ui.theme.DuoDefaultDimensions
 import dev.duoime.ui.theme.DuoDimensionTokens
 import dev.duoime.ui.theme.LocalDuoColors
@@ -97,7 +103,9 @@ data class DuoKeyboardSurfaceState(
     val isIncognito: Boolean = false,
     val canToggleIncognito: Boolean = true,
     val clipboardState: ClipboardState = ClipboardState(),
-    val canUseClipboard: Boolean = false
+    val canUseClipboard: Boolean = false,
+    val sketchMode: SketchMode = SketchMode.HANDWRITING,
+    val sketchExpanded: Boolean = false
 )
 
 /**
@@ -133,7 +141,8 @@ internal enum class HeaderSlotMode {
 }
 
 internal fun DuoKeyboardSurfaceState.resolveHeaderSlotMode(): HeaderSlotMode {
-    val hasCandidates = snapshot.isComposing || snapshot.candidates.isNotEmpty()
+    val suppressCandidates = activePanel == KeyboardPanel.SKETCH && sketchMode == SketchMode.WHITEBOARD
+    val hasCandidates = !suppressCandidates && (snapshot.isComposing || snapshot.candidates.isNotEmpty())
     return when (toolbarMode) {
         ToolbarMode.NONE -> HeaderSlotMode.NONE
         ToolbarMode.CANDIDATE_ONLY -> if (hasCandidates) HeaderSlotMode.CANDIDATES else HeaderSlotMode.NONE
@@ -166,7 +175,10 @@ fun DuoKeyboardSurfaceState.toToolbarState(): DuoToolbarState = DuoToolbarState(
 )
 
 internal fun DuoKeyboardSurfaceState.showsExpandedCandidates(): Boolean = !drawerOpen &&
-    activePanel == KeyboardPanel.PRIMARY &&
+    (
+        activePanel == KeyboardPanel.PRIMARY ||
+            (activePanel == KeyboardPanel.SKETCH && sketchMode == SketchMode.HANDWRITING)
+        ) &&
     candidatesExpanded &&
     (snapshot.isComposing || snapshot.candidates.isNotEmpty())
 
@@ -230,7 +242,13 @@ data class DuoKeyboardCallbacks(
  * Depends solely on `:core` models and pure Compose Foundation (zero Material 3).
  */
 @Composable
-fun DuoKeyboardSurface(state: DuoKeyboardSurfaceState, callbacks: DuoKeyboardCallbacks, modifier: Modifier = Modifier) {
+fun DuoKeyboardSurface(
+    state: DuoKeyboardSurfaceState,
+    callbacks: DuoKeyboardCallbacks,
+    modifier: Modifier = Modifier,
+    sketchBoardState: SketchBoardState? = null,
+    sketchCallbacks: DuoSketchCallbacks = DuoSketchCallbacks.NONE
+) {
     val colors = LocalDuoColors.current
     val baseDimensions = LocalDuoDimensions.current
     val toolbarState = state.toToolbarState()
@@ -296,6 +314,8 @@ fun DuoKeyboardSurface(state: DuoKeyboardSurfaceState, callbacks: DuoKeyboardCal
                 SurfaceBody(
                     state = state,
                     callbacks = callbacks,
+                    sketchBoardState = sketchBoardState,
+                    sketchCallbacks = sketchCallbacks,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
@@ -309,6 +329,8 @@ fun DuoKeyboardSurface(state: DuoKeyboardSurfaceState, callbacks: DuoKeyboardCal
 private fun SurfaceBody(
     state: DuoKeyboardSurfaceState,
     callbacks: DuoKeyboardCallbacks,
+    sketchBoardState: SketchBoardState?,
+    sketchCallbacks: DuoSketchCallbacks,
     modifier: Modifier = Modifier
 ) {
     val dimensions = LocalDuoDimensions.current
@@ -345,6 +367,23 @@ private fun SurfaceBody(
             callbacks = callbacks,
             modifier = modifier
         )
+        state.activePanel == KeyboardPanel.SKETCH -> {
+            val boardState = sketchBoardState ?: remember { SketchBoardState() }
+            LaunchedEffect(boardState, state.sketchMode) {
+                boardState.mode = state.sketchMode
+            }
+            DuoSketchPanel(
+                state = DuoSketchPanelState(
+                    mode = state.sketchMode,
+                    expanded = state.sketchExpanded
+                ),
+                boardState = boardState,
+                onAction = callbacks.onKeyAction,
+                callbacks = sketchCallbacks,
+                onKeyPressDown = callbacks.onKeyPressDown,
+                modifier = modifier
+            )
+        }
         hasLeftSlot(state.layout) -> T9GridWithLeftRail(
             state = state,
             callbacks = callbacks,

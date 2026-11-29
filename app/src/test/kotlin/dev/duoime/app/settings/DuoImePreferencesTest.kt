@@ -7,6 +7,7 @@ import dev.duoime.core.model.ChineseScheme
 import dev.duoime.core.model.ChineseVariant
 import dev.duoime.core.model.KeyboardPrefs
 import dev.duoime.core.model.Language
+import dev.duoime.core.sketch.SketchMode
 import dev.duoime.engine.rime.RimeEngineMetadata
 import dev.duoime.ui.theme.DuoThemePreset
 import org.junit.Assert.assertEquals
@@ -416,5 +417,30 @@ class DuoImePreferencesTest {
         val reEnabled = prefs.saveGeneralSettingsPreservingKeyboardPrefs(disabled.copy(clipboardEnabled = true))
         assertTrue(reEnabled.clipboardEnabled)
         assertTrue(DuoImePreferences(backing).load().clipboardEnabled)
+    }
+
+    @Test
+    fun preferredSketchModeDefaultsToHandwritingPersistsAndSurvivesGeneralSettingsSaves() {
+        val backing = InMemorySharedPreferences()
+        val prefs = DuoImePreferences(backing)
+        assertEquals(SketchMode.HANDWRITING, prefs.load().preferredSketchMode)
+        assertEquals(SketchMode.HANDWRITING, prefs.load().toKeyboardPrefs().preferredSketchMode)
+
+        val staleMainSnapshot = prefs.load()
+        prefs.updateKeyboardPrefs(KeyboardPrefs(preferredSketchMode = SketchMode.WHITEBOARD))
+        val afterUpdate = DuoImePreferences(backing).load()
+        assertEquals(SketchMode.WHITEBOARD, afterUpdate.preferredSketchMode)
+        assertEquals(SketchMode.WHITEBOARD, afterUpdate.toKeyboardPrefs().preferredSketchMode)
+
+        // General settings save from stale MainActivity must preserve live preferredSketchMode
+        val merged = prefs.saveGeneralSettingsPreservingKeyboardPrefs(
+            staleMainSnapshot.copy(themePreset = DuoThemePreset.EINK)
+        )
+        assertEquals(SketchMode.WHITEBOARD, merged.preferredSketchMode)
+        assertEquals(SketchMode.WHITEBOARD, DuoImePreferences(backing).load().preferredSketchMode)
+
+        // Unknown raw value falls back safely to HANDWRITING
+        backing.putRawString(DuoImePreferences.KEY_PREFERRED_SKETCH_MODE, "UNKNOWN_MODE")
+        assertEquals(SketchMode.HANDWRITING, DuoImePreferences(backing).load().preferredSketchMode)
     }
 }

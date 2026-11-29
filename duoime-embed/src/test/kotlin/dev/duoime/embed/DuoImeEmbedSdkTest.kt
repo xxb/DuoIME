@@ -135,7 +135,7 @@ class DuoImeEmbedSdkTest {
     fun chromePolicyAndHostChromeResolveCapabilitiesAndEinkPagedDefault() {
         assertEquals(listOf(QuickPin.SCHEME_SWITCH), ChromePolicy.EMBED_DEFAULT.pins)
         assertEquals(
-            listOf(QuickPin.SCHEME_SWITCH, QuickPin.CLIPBOARD, QuickPin.SWAP_SCREEN),
+            listOf(QuickPin.SKETCH, QuickPin.SCHEME_SWITCH, QuickPin.CLIPBOARD, QuickPin.SWAP_SCREEN),
             ChromePolicy.APP_DEFAULT.pins
         )
         assertEquals(LangKeyPlacement.TOOLBAR, ChromePolicy.EMBED_DEFAULT.langKeyPlacement)

@@ -312,3 +312,29 @@ internal fun ChevronUpIcon(tint: Color, modifier: Modifier = Modifier, iconSize:
         drawPath(path = chevron, color = tint, style = style)
     }
 }
+
+@Composable
+internal fun PenIcon(tint: Color, modifier: Modifier = Modifier, iconSize: Dp = DEFAULT_ICON_SIZE) {
+    Canvas(modifier = modifier.size(iconSize)) {
+        val stroke = ICON_STROKE_DP.toPx()
+        val w = size.width
+        val h = size.height
+        val style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val body = Path().apply {
+            moveTo(w * 0.16f, h * 0.84f)
+            lineTo(w * 0.24f, h * 0.58f)
+            lineTo(w * 0.66f, h * 0.16f)
+            lineTo(w * 0.84f, h * 0.34f)
+            lineTo(w * 0.42f, h * 0.76f)
+            close()
+        }
+        drawPath(path = body, color = tint, style = style)
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.56f, h * 0.26f),
+            end = Offset(w * 0.74f, h * 0.44f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round
+        )
+    }
+}

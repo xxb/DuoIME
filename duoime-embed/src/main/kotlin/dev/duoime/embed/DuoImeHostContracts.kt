@@ -34,7 +34,12 @@ data class ChromePolicy(
 
     companion object {
         val EMBED_DEFAULT_PINS: List<QuickPin> = listOf(QuickPin.SCHEME_SWITCH)
-        val APP_DEFAULT_PINS: List<QuickPin> = listOf(QuickPin.SCHEME_SWITCH, QuickPin.CLIPBOARD, QuickPin.SWAP_SCREEN)
+        val APP_DEFAULT_PINS: List<QuickPin> = listOf(
+            QuickPin.SKETCH,
+            QuickPin.SCHEME_SWITCH,
+            QuickPin.CLIPBOARD,
+            QuickPin.SWAP_SCREEN
+        )
 
         val EMBED_DEFAULT: ChromePolicy = ChromePolicy(pins = EMBED_DEFAULT_PINS)
         val APP_DEFAULT: ChromePolicy = ChromePolicy(pins = APP_DEFAULT_PINS)

@@ -31,6 +31,7 @@ import dev.duoime.core.model.toInputConstraints
 import dev.duoime.core.policy.DisplayPlacementPolicy
 import dev.duoime.core.protocol.ExtensionToolbarButton
 import dev.duoime.engine.lite.LiteInputEngine
+import dev.duoime.ui.sketch.SketchBoardState
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -86,6 +87,8 @@ class KeyboardController(
     private var editorContext: EditorContext = EditorContext()
     private var clipboardEntries: List<ClipboardEntry> = emptyList()
     private var clipboardRecordingEnabled: Boolean = true
+
+    val sketchBoardState: SketchBoardState = SketchBoardState().apply { mode = config.initialPrefs.preferredSketchMode }
 
     private val _uiState = MutableStateFlow(buildUiState(isEngineReady = false, snapshot = EngineSnapshot.EMPTY))
     val uiState: StateFlow<KeyboardUiState> = _uiState.asStateFlow()
@@ -409,15 +412,9 @@ class KeyboardController(
     }
 
     private fun handleHostStateChanged(engine: InputEngine, event: ControllerEvent.HostStateChanged) {
-        if (event.isOverlay != null) {
-            isOverlayMode = event.isOverlay
-        }
-        if (event.memoryKeyUpdate) {
-            languageMemoryKey = event.languageMemoryKey
-        }
-        event.heightFraction?.let { requested ->
-            resolveHeightFractionUpdate(heightFraction, requested)?.let { heightFraction = it }
-        }
+        event.isOverlay?.let { isOverlayMode = it }
+        if (event.memoryKeyUpdate) languageMemoryKey = event.languageMemoryKey
+        event.heightFraction?.let { resolveHeightFractionUpdate(heightFraction, it)?.let { h -> heightFraction = h } }
         publishState(engine)
     }
 
@@ -426,12 +423,7 @@ class KeyboardController(
         hostLangKeyPlacement = event.langKeyPlacement
         hostInitialSymbolTab = event.initialSymbolTab
         hostToolbarMode = event.toolbarMode
-        if (session.panel != KeyboardPanel.SYMBOL &&
-            session.symbolTab == prevTab &&
-            editorContext.extension?.defaultSymbolTab == null
-        ) {
-            session = session.copy(symbolTab = effectiveConstraints().defaultSymbolTab)
-        }
+        session = resolveHostPolicyUpdatedSession(session, prevTab, editorContext, effectiveConstraints())
         publishState(engine)
     }
 
@@ -470,6 +462,7 @@ class KeyboardController(
                 sinkDispatcher.syncComposingOnly(engine.state.value)
             }
         }
+        syncSketchBoardTransition(sketchBoardState, before, after, config.sinkDispatcher, freshEditor = !restarting)
         publishState(engine)
     }
 
@@ -492,6 +485,7 @@ class KeyboardController(
             false
         }
         syncSchemaWithComposingCleanup(engine, before, after)
+        syncSketchBoardTransition(sketchBoardState, before, after, config.sinkDispatcher)
         if (privacyChangedComposing) {
             sinkDispatcher.syncComposingOnly(engine.state.value)
         }
@@ -566,6 +560,7 @@ class KeyboardController(
         session = outcome.update.session
         val after = currentDerived()
         syncSchemaWithComposingCleanup(engine, before, after)
+        syncSketchBoardTransition(sketchBoardState, before, after, config.sinkDispatcher)
         if (outcome.recordMemory && !prefs.incognito && LanguageMemoryStore.isEligibleForMemory(effective, editorContext)) {
             languageMemory.put(resolveMemoryKey(editorContext), after.effectiveLanguage)
         }
@@ -652,6 +647,7 @@ class KeyboardController(
         sinkDispatcher.flushComposition(engine)
         withSink { it.commitText(text) }
         session = resolvePostDirectTextSession(beforeDerived, prefs, session, effectiveConstraints(), keepPanelOpen)
+        syncSketchBoardTransition(sketchBoardState, beforeDerived, currentDerived(), config.sinkDispatcher)
         publishState(engine)
     }
 
@@ -726,7 +722,7 @@ class KeyboardController(
             activeLayout = resolveKeyboardLayout(derived, prefs, isComposing = snapshot.isComposing),
             shifted = derived.shifted,
             includeNumberRow = derived.includeNumberRow,
-            heightFraction = heightFraction,
+            heightFraction = resolveEffectiveHeightFraction(heightFraction, derived),
             isOverlayMode = isOverlayMode,
             editorContext = editorContext,
             prefs = prefs,

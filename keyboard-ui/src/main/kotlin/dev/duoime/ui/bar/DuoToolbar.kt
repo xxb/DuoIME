@@ -54,6 +54,7 @@ import dev.duoime.ui.icon.DismissKeyboardIcon
 import dev.duoime.ui.icon.DrawerIcon
 import dev.duoime.ui.icon.HeightIcon
 import dev.duoime.ui.icon.NumberRowIcon
+import dev.duoime.ui.icon.PenIcon
 import dev.duoime.ui.icon.SwapScreenIcon
 import dev.duoime.ui.icon.SwitchImeIcon
 import dev.duoime.ui.theme.DuoColorTokens
@@ -67,6 +68,7 @@ import dev.duoime.ui.theme.disabledTextColor
  * Default priority pins rendered in [DuoToolbar] after host [ExtensionToolbarButton]s.
  */
 val DEFAULT_TOOLBAR_PINS: List<QuickPin> = listOf(
+    QuickPin.SKETCH,
     QuickPin.SCHEME_SWITCH,
     QuickPin.SWAP_SCREEN
 )
@@ -142,24 +144,35 @@ object DuoToolbarMeta {
 
     private fun MutableList<KeyAction>.appendPinActions(pin: QuickPin, state: DuoToolbarState) {
         when (pin) {
-            QuickPin.SCHEME_SWITCH -> if (state.canToggleLanguage) {
-                val scheme26 = if (state.activeChineseScheme == ChineseScheme.XIAOHE_SHUANGPIN) {
-                    ChineseScheme.XIAOHE_SHUANGPIN
-                } else {
-                    ChineseScheme.PINYIN_26
-                }
-                add(KeyAction.SelectChineseScheme(scheme26))
-                add(KeyAction.SelectChineseScheme(ChineseScheme.PINYIN_T9))
-            }
+            QuickPin.SKETCH -> add(KeyAction.OpenPanel(KeyboardPanel.SKETCH))
+            QuickPin.SCHEME_SWITCH -> appendSchemePinActions(state)
             QuickPin.CLIPBOARD -> if (state.canUseClipboard) {
                 add(KeyAction.PasteLatestClipboard)
                 add(KeyAction.OpenPanel(KeyboardPanel.CLIPBOARD))
             }
+            else -> appendUtilityPinAction(pin, state)
+        }
+    }
+
+    private fun MutableList<KeyAction>.appendSchemePinActions(state: DuoToolbarState) {
+        if (!state.canToggleLanguage) return
+        val scheme26 = if (state.activeChineseScheme == ChineseScheme.XIAOHE_SHUANGPIN) {
+            ChineseScheme.XIAOHE_SHUANGPIN
+        } else {
+            ChineseScheme.PINYIN_26
+        }
+        add(KeyAction.SelectChineseScheme(scheme26))
+        add(KeyAction.SelectChineseScheme(ChineseScheme.PINYIN_T9))
+    }
+
+    private fun MutableList<KeyAction>.appendUtilityPinAction(pin: QuickPin, state: DuoToolbarState) {
+        when (pin) {
             QuickPin.SWAP_SCREEN -> if (state.canSwapScreen) add(KeyAction.SwapScreen)
             QuickPin.VARIANT -> if (state.canToggleLanguage) add(KeyAction.SwitchVariant)
             QuickPin.NUMBER_ROW -> add(KeyAction.ToggleNumberRow)
             QuickPin.HEIGHT -> add(KeyAction.CycleHeight)
             QuickPin.SWITCH_IME -> if (state.canSwitchIme) add(KeyAction.SwitchIme)
+            QuickPin.SKETCH, QuickPin.SCHEME_SWITCH, QuickPin.CLIPBOARD -> Unit
         }
     }
 }
@@ -167,6 +180,7 @@ object DuoToolbarMeta {
 @Immutable
 private data class ToolbarIconDescriptions(
     val drawer: String,
+    val sketch: String,
     val swap: String,
     val swapOverlay: String,
     val dismiss: String,
@@ -197,6 +211,7 @@ fun DuoToolbar(
     val dimensions = LocalDuoDimensions.current
     val descriptions = ToolbarIconDescriptions(
         drawer = stringResource(R.string.duo_toolbar_drawer),
+        sketch = stringResource(R.string.duo_toolbar_sketch),
         swap = stringResource(R.string.duo_toolbar_swap_screen),
         swapOverlay = stringResource(R.string.duo_toolbar_swap_screen_overlay),
         dismiss = stringResource(R.string.duo_toolbar_dismiss),
@@ -306,6 +321,20 @@ private fun LazyListScope.toolbarPinItems(
 ) {
     for (pin in state.effectivePins()) {
         when (pin) {
+            QuickPin.SKETCH -> item(key = "pin_sketch") {
+                val action = KeyAction.OpenPanel(KeyboardPanel.SKETCH)
+                ToolbarIconChip(
+                    description = descriptions.sketch,
+                    selected = state.activePanel == KeyboardPanel.SKETCH,
+                    colors = colors,
+                    onClick = {
+                        onKeyPressDown(FeedbackKey(action, descriptions.sketch, FeedbackZone.TOOLBAR))
+                        onAction(action)
+                    }
+                ) { tint ->
+                    PenIcon(tint = tint)
+                }
+            }
             QuickPin.SCHEME_SWITCH -> item(key = "pin_scheme") {
                 SchemePillChip(
                     activeScheme = state.activeChineseScheme,
@@ -324,85 +353,100 @@ private fun LazyListScope.toolbarPinItems(
                     )
                 }
             }
-            QuickPin.SWAP_SCREEN -> if (state.canSwapScreen) {
-                item(key = "pin_swap") {
-                    val desc = if (state.isOverlayMode) descriptions.swapOverlay else descriptions.swap
-                    ToolbarIconChip(
-                        description = desc,
-                        selected = false,
-                        colors = colors,
-                        onClick = {
-                            onKeyPressDown(FeedbackKey(KeyAction.SwapScreen, desc, FeedbackZone.TOOLBAR))
-                            onAction(KeyAction.SwapScreen)
-                        }
-                    ) { tint ->
-                        SwapScreenIcon(tint = tint, showActiveDot = false)
-                    }
-                }
-            }
-            QuickPin.VARIANT -> item(key = "pin_variant") {
-                val label = if (state.variant == ChineseVariant.TRADITIONAL) {
-                    descriptions.variantTrad
-                } else {
-                    descriptions.variantSimp
-                }
-                ToolbarChip(
-                    label = label,
-                    selected = state.variant == ChineseVariant.TRADITIONAL,
-                    colors = colors,
-                    enabled = state.canToggleLanguage,
-                    onClick = {
-                        onKeyPressDown(FeedbackKey(KeyAction.SwitchVariant, label, FeedbackZone.TOOLBAR))
-                        onAction(KeyAction.SwitchVariant)
-                    }
-                )
-            }
-            QuickPin.NUMBER_ROW -> item(key = "pin_numrow") {
+            else -> toolbarUtilityPinItem(pin, state, descriptions, colors, onAction, onKeyPressDown)
+        }
+    }
+}
+
+@Suppress("LongParameterList")
+private fun LazyListScope.toolbarUtilityPinItem(
+    pin: QuickPin,
+    state: DuoToolbarState,
+    descriptions: ToolbarIconDescriptions,
+    colors: DuoColorTokens,
+    onAction: (KeyAction) -> Unit,
+    onKeyPressDown: (FeedbackKey) -> Unit
+) {
+    when (pin) {
+        QuickPin.SWAP_SCREEN -> if (state.canSwapScreen) {
+            item(key = "pin_swap") {
+                val desc = if (state.isOverlayMode) descriptions.swapOverlay else descriptions.swap
                 ToolbarIconChip(
-                    description = descriptions.numberRow,
-                    selected = state.includeNumberRow,
-                    colors = colors,
-                    onClick = {
-                        onKeyPressDown(
-                            FeedbackKey(KeyAction.ToggleNumberRow, descriptions.numberRow, FeedbackZone.TOOLBAR)
-                        )
-                        onAction(KeyAction.ToggleNumberRow)
-                    }
-                ) { tint ->
-                    NumberRowIcon(tint = tint)
-                }
-            }
-            QuickPin.HEIGHT -> item(key = "pin_height") {
-                ToolbarIconChip(
-                    description = descriptions.height,
+                    description = desc,
                     selected = false,
                     colors = colors,
                     onClick = {
-                        onKeyPressDown(FeedbackKey(KeyAction.CycleHeight, descriptions.height, FeedbackZone.TOOLBAR))
-                        onAction(KeyAction.CycleHeight)
+                        onKeyPressDown(FeedbackKey(KeyAction.SwapScreen, desc, FeedbackZone.TOOLBAR))
+                        onAction(KeyAction.SwapScreen)
                     }
                 ) { tint ->
-                    HeightIcon(tint = tint)
-                }
-            }
-            QuickPin.SWITCH_IME -> if (state.canSwitchIme) {
-                item(key = "pin_ime") {
-                    ToolbarIconChip(
-                        description = descriptions.switchIme,
-                        selected = false,
-                        colors = colors,
-                        onClick = {
-                            onKeyPressDown(
-                                FeedbackKey(KeyAction.SwitchIme, descriptions.switchIme, FeedbackZone.TOOLBAR)
-                            )
-                            onAction(KeyAction.SwitchIme)
-                        }
-                    ) { tint ->
-                        SwitchImeIcon(tint = tint)
-                    }
+                    SwapScreenIcon(tint = tint, showActiveDot = false)
                 }
             }
         }
+        QuickPin.VARIANT -> item(key = "pin_variant") {
+            val label = if (state.variant == ChineseVariant.TRADITIONAL) {
+                descriptions.variantTrad
+            } else {
+                descriptions.variantSimp
+            }
+            ToolbarChip(
+                label = label,
+                selected = state.variant == ChineseVariant.TRADITIONAL,
+                colors = colors,
+                enabled = state.canToggleLanguage,
+                onClick = {
+                    onKeyPressDown(FeedbackKey(KeyAction.SwitchVariant, label, FeedbackZone.TOOLBAR))
+                    onAction(KeyAction.SwitchVariant)
+                }
+            )
+        }
+        QuickPin.NUMBER_ROW -> item(key = "pin_numrow") {
+            ToolbarIconChip(
+                description = descriptions.numberRow,
+                selected = state.includeNumberRow,
+                colors = colors,
+                onClick = {
+                    onKeyPressDown(
+                        FeedbackKey(KeyAction.ToggleNumberRow, descriptions.numberRow, FeedbackZone.TOOLBAR)
+                    )
+                    onAction(KeyAction.ToggleNumberRow)
+                }
+            ) { tint ->
+                NumberRowIcon(tint = tint)
+            }
+        }
+        QuickPin.HEIGHT -> item(key = "pin_height") {
+            ToolbarIconChip(
+                description = descriptions.height,
+                selected = false,
+                colors = colors,
+                onClick = {
+                    onKeyPressDown(FeedbackKey(KeyAction.CycleHeight, descriptions.height, FeedbackZone.TOOLBAR))
+                    onAction(KeyAction.CycleHeight)
+                }
+            ) { tint ->
+                HeightIcon(tint = tint)
+            }
+        }
+        QuickPin.SWITCH_IME -> if (state.canSwitchIme) {
+            item(key = "pin_ime") {
+                ToolbarIconChip(
+                    description = descriptions.switchIme,
+                    selected = false,
+                    colors = colors,
+                    onClick = {
+                        onKeyPressDown(
+                            FeedbackKey(KeyAction.SwitchIme, descriptions.switchIme, FeedbackZone.TOOLBAR)
+                        )
+                        onAction(KeyAction.SwitchIme)
+                    }
+                ) { tint ->
+                    SwitchImeIcon(tint = tint)
+                }
+            }
+        }
+        QuickPin.SKETCH, QuickPin.SCHEME_SWITCH, QuickPin.CLIPBOARD -> Unit
     }
 }
 

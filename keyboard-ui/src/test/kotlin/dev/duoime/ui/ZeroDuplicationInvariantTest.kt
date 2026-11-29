@@ -23,6 +23,7 @@ import dev.duoime.core.model.allowsNewline
 import dev.duoime.core.model.deriveKeyboardState
 import dev.duoime.core.model.resolveEffectiveLangKeyPlacement
 import dev.duoime.core.model.toInputConstraints
+import dev.duoime.core.sketch.SketchMode
 import dev.duoime.ui.bar.CandidateBarMeta
 import dev.duoime.ui.bar.DEFAULT_TOOLBAR_PINS
 import dev.duoime.ui.bar.DuoToolbarMeta
@@ -30,6 +31,7 @@ import dev.duoime.ui.panel.DuoCandidatePanelMeta
 import dev.duoime.ui.panel.DuoClipboardPanelMeta
 import dev.duoime.ui.panel.DuoQuickDrawerMeta
 import dev.duoime.ui.panel.DuoSymbolPanelMeta
+import dev.duoime.ui.sketch.DuoSketchPanelMeta
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -49,6 +51,7 @@ class ZeroDuplicationInvariantTest {
         OPEN_SYMBOL,
         OPEN_NUMBER,
         OPEN_CLIPBOARD,
+        OPEN_SKETCH,
         PASTE_LATEST_CLIPBOARD,
         SWITCH_VARIANT,
         SCHEME_SWITCH,
@@ -95,19 +98,27 @@ class ZeroDuplicationInvariantTest {
         for (language in Language.entries) {
             for (scheme in ChineseScheme.entries) {
                 for (panel in KeyboardPanel.entries) {
-                    for (fieldKind in FieldKind.entries) {
-                        for (placement in LangKeyPlacement.entries) {
-                            for (isComposing in listOf(false, true)) {
-                                combinationsChecked += verifyBaseStateAcrossSurfaceConfigs(
-                                    language = language,
-                                    scheme = scheme,
-                                    panel = panel,
-                                    fieldKind = fieldKind,
-                                    placement = placement,
-                                    isComposing = isComposing,
-                                    pinConfigs = pinConfigs,
-                                    capabilityCombos = capabilityCombos
-                                )
+                    val sketchModes = if (panel == KeyboardPanel.SKETCH) {
+                        SketchMode.entries
+                    } else {
+                        listOf(SketchMode.HANDWRITING)
+                    }
+                    for (sketchMode in sketchModes) {
+                        for (fieldKind in FieldKind.entries) {
+                            for (placement in LangKeyPlacement.entries) {
+                                for (isComposing in listOf(false, true)) {
+                                    combinationsChecked += verifyBaseStateAcrossSurfaceConfigs(
+                                        language = language,
+                                        scheme = scheme,
+                                        panel = panel,
+                                        sketchMode = sketchMode,
+                                        fieldKind = fieldKind,
+                                        placement = placement,
+                                        isComposing = isComposing,
+                                        pinConfigs = pinConfigs,
+                                        capabilityCombos = capabilityCombos
+                                    )
+                                }
                             }
                         }
                     }
@@ -115,9 +126,10 @@ class ZeroDuplicationInvariantTest {
             }
         }
 
+        val panelModeCount = (KeyboardPanel.entries.size - 1) + SketchMode.entries.size
         val expected = Language.entries.size *
             ChineseScheme.entries.size *
-            KeyboardPanel.entries.size *
+            panelModeCount *
             FieldKind.entries.size *
             LangKeyPlacement.entries.size *
             2 * // isComposing
@@ -134,6 +146,7 @@ class ZeroDuplicationInvariantTest {
         language: Language,
         scheme: ChineseScheme,
         panel: KeyboardPanel,
+        sketchMode: SketchMode,
         fieldKind: FieldKind,
         placement: LangKeyPlacement,
         isComposing: Boolean,
@@ -143,12 +156,14 @@ class ZeroDuplicationInvariantTest {
         val prefs = KeyboardPrefs(
             language = language,
             chineseScheme = scheme,
-            variant = ChineseVariant.SIMPLIFIED
+            variant = ChineseVariant.SIMPLIFIED,
+            preferredSketchMode = sketchMode
         )
         val baseSession = SessionState(
             panel = panel,
             languageOverride = language,
-            drawerOpen = false
+            drawerOpen = false,
+            sketchMode = sketchMode
         )
         val constraints = EditorContext(
             isPassword = fieldKind == FieldKind.PASSWORD,
@@ -216,12 +231,14 @@ class ZeroDuplicationInvariantTest {
                                 langKeyPlacement = effectivePlacement,
                                 isIncognito = derived.effectiveIncognito,
                                 canToggleIncognito = derived.canToggleIncognito,
-                                canUseClipboard = caps.canUseClipboard
+                                canUseClipboard = caps.canUseClipboard,
+                                sketchMode = derived.sketchMode,
+                                sketchExpanded = derived.sketchExpanded
                             )
                             verifySingleSurfaceState(
                                 surfaceState = surfaceState,
                                 bodyGridActions = bodyGridActions,
-                                label = "$language/$scheme/$panel/$fieldKind/$placement/eff=$effectivePlacement/" +
+                                label = "$language/$scheme/$panel/$sketchMode/$fieldKind/$placement/eff=$effectivePlacement/" +
                                     "comp=$isComposing/drawer=$drawerOpen/exp=$candidatesExpanded/" +
                                     "tb=$toolbarMode/pins=$pins/$caps"
                             )
@@ -331,6 +348,16 @@ class ZeroDuplicationInvariantTest {
                 counts[NavBucket.SWAP_SCREEN.ordinal]
             )
         }
+        if (surfaceState.drawerOpen &&
+            surfaceState.toolbarMode == ToolbarMode.FULL &&
+            QuickPin.SKETCH in surfaceState.toolbarPins
+        ) {
+            assertEquals(
+                "Drawer must omit redundant Sketch tile when pinned in FULL toolbar in $label",
+                0,
+                counts[NavBucket.OPEN_SKETCH.ordinal]
+            )
+        }
         if (!surfaceState.canToggleLanguage) {
             assertEquals(
                 "Scheme switch must be gated off when !canToggleLanguage in $label",
@@ -394,7 +421,8 @@ class ZeroDuplicationInvariantTest {
             fieldKind = derived.fieldKind,
             mode = derived.activeMode
         )
-        KeyboardPanel.SYMBOL, KeyboardPanel.CLIPBOARD -> BuiltInLayouts.symbolsV0(derived.activeMode)
+        KeyboardPanel.SYMBOL, KeyboardPanel.CLIPBOARD, KeyboardPanel.SKETCH ->
+            BuiltInLayouts.symbolsV0(derived.activeMode)
         KeyboardPanel.PRIMARY -> when (derived.activeMode) {
             InputMode.PINYIN_T9 -> BuiltInLayouts.t9(
                 isComposing = isComposing,
@@ -429,6 +457,9 @@ class ZeroDuplicationInvariantTest {
         if (derived.panel == KeyboardPanel.CLIPBOARD) {
             return DuoClipboardPanelMeta.bottomBarActions()
         }
+        if (derived.panel == KeyboardPanel.SKETCH) {
+            return DuoSketchPanelMeta.visibleActions(derived.sketchMode)
+        }
         val primaryActions = layout.rows.flatMap { it.keys }.filter { !it.isSlot }.map { it.action }
         val secondaryActions = layout.rows.flatMap { it.keys }
             .filter { !it.isSlot }
@@ -453,6 +484,7 @@ class ZeroDuplicationInvariantTest {
                     KeyboardPanel.SYMBOL -> record(NavBucket.OPEN_SYMBOL)
                     KeyboardPanel.NUMBER -> record(NavBucket.OPEN_NUMBER)
                     KeyboardPanel.CLIPBOARD -> record(NavBucket.OPEN_CLIPBOARD)
+                    KeyboardPanel.SKETCH -> record(NavBucket.OPEN_SKETCH)
                     KeyboardPanel.PRIMARY -> Unit
                 }
                 KeyAction.PasteLatestClipboard -> record(NavBucket.PASTE_LATEST_CLIPBOARD)

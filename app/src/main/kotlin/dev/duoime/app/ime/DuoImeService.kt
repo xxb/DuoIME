@@ -84,8 +84,10 @@ import dev.duoime.core.model.KeyboardPanel
 import dev.duoime.core.model.KeyboardPrefs
 import dev.duoime.core.model.toInputConstraints
 import dev.duoime.core.policy.DisplayPlacementInput
+import dev.duoime.core.policy.DisplayPlacementPolicy
 import dev.duoime.core.policy.PlacementDecision
 import dev.duoime.core.policy.PlacementReason
+import dev.duoime.core.sketch.SketchMode
 import dev.duoime.embed.ChromePolicy
 import dev.duoime.embed.DuoImeKeyboard
 import dev.duoime.embed.HostChrome
@@ -357,8 +359,18 @@ class DuoImeService : InputMethodService() {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         val uiState = controller.uiState.value
-        when (resolveBackKeyAction(keyCode, uiState.derived.candidatesExpanded, isOverlayCurrentlyShowing())) {
+        val backAction = resolveBackKeyAction(
+            keyCode = keyCode,
+            candidatesExpanded = uiState.derived.candidatesExpanded,
+            overlayShowing = isOverlayCurrentlyShowing(),
+            drawerOpen = uiState.derived.drawerOpen,
+            activePanel = uiState.derived.panel,
+            forcedPanel = uiState.constraints.forcedPanel
+        )
+        when (backAction) {
             BackKeyAction.COLLAPSE_CANDIDATES -> return true.also { controller.collapseCandidates() }
+            BackKeyAction.CLOSE_DRAWER -> return true.also { controller.toggleDrawer() }
+            BackKeyAction.CLOSE_PANEL -> return true.also { controller.closePanel() }
             BackKeyAction.DISMISS_OVERLAY -> return true.also { handleDismissRequested() }
             BackKeyAction.PASS_THROUGH -> Unit
         }
@@ -367,7 +379,8 @@ class DuoImeService : InputMethodService() {
             isComposing = uiState.snapshot.isComposing,
             activePanel = uiState.derived.panel,
             hasPrevPage = uiState.snapshot.hasPrevPage,
-            hasNextPage = uiState.snapshot.hasNextPage
+            hasNextPage = uiState.snapshot.hasNextPage,
+            sketchMode = uiState.derived.sketchMode
         )
         if (pageForward != null) {
             controller.pageCandidates(pageForward)
@@ -652,7 +665,11 @@ class DuoImeService : InputMethodService() {
                 swapToSameScreen = settings.swapToSameScreen,
                 overlayHiddenByHost = sessionController.overlayHiddenByHost,
                 apiLevel = Build.VERSION.SDK_INT,
-                heightFraction = settings.heightFraction
+                heightFraction = if (controller.uiState.value.derived.sketchExpanded) {
+                    DisplayPlacementPolicy.MAX_HEIGHT_FRACTION
+                } else {
+                    settings.heightFraction
+                }
             ),
             themePreset = settings.themePreset
         )
@@ -837,19 +854,33 @@ internal fun resolveClipboardRecordingPolicy(
 }
 
 /**
- * Pure-JVM hardware `KEYCODE_BACK` action priority: collapses expanded candidate grid before
- * dismissing an active opposite-screen overlay.
+ * Pure-JVM hardware `KEYCODE_BACK` action priority: collapses expanded candidate grid, closes
+ * quick drawer, closes secondary panels (such as `SKETCH`, `SYMBOL`, or `CLIPBOARD`), and finally
+ * dismisses an active opposite-screen overlay.
  */
 internal enum class BackKeyAction {
     COLLAPSE_CANDIDATES,
+    CLOSE_DRAWER,
+    CLOSE_PANEL,
     DISMISS_OVERLAY,
     PASS_THROUGH
 }
 
-internal fun resolveBackKeyAction(keyCode: Int, candidatesExpanded: Boolean, overlayShowing: Boolean): BackKeyAction {
+@Suppress("LongParameterList")
+internal fun resolveBackKeyAction(
+    keyCode: Int,
+    candidatesExpanded: Boolean,
+    overlayShowing: Boolean,
+    drawerOpen: Boolean = false,
+    activePanel: KeyboardPanel = KeyboardPanel.PRIMARY,
+    forcedPanel: KeyboardPanel? = null
+): BackKeyAction {
     if (keyCode != KeyEvent.KEYCODE_BACK) return BackKeyAction.PASS_THROUGH
+    val basePanel = forcedPanel ?: KeyboardPanel.PRIMARY
     return when {
         candidatesExpanded -> BackKeyAction.COLLAPSE_CANDIDATES
+        drawerOpen -> BackKeyAction.CLOSE_DRAWER
+        activePanel != basePanel -> BackKeyAction.CLOSE_PANEL
         overlayShowing -> BackKeyAction.DISMISS_OVERLAY
         else -> BackKeyAction.PASS_THROUGH
     }
@@ -857,17 +888,22 @@ internal fun resolveBackKeyAction(keyCode: Int, candidatesExpanded: Boolean, ove
 
 /**
  * Pure-JVM hardware candidate paging resolver for handheld shoulder buttons (`L1`/`R1`) and
- * physical `PageUp`/`PageDown` keys: active ONLY while composing outside `KeyboardPanel.SYMBOL`
+ * physical `PageUp`/`PageDown` keys: active ONLY while composing with a visible candidate bar
  * and only when a page exists in the requested direction (`hasPrevPage` / `hasNextPage`).
  */
+@Suppress("LongParameterList")
 internal fun resolveHardwareCandidatePageDirection(
     keyCode: Int,
     isComposing: Boolean,
     activePanel: KeyboardPanel,
     hasPrevPage: Boolean = true,
-    hasNextPage: Boolean = true
+    hasNextPage: Boolean = true,
+    sketchMode: SketchMode = SketchMode.HANDWRITING
 ): Boolean? {
-    if (!isComposing || activePanel == KeyboardPanel.SYMBOL || activePanel == KeyboardPanel.CLIPBOARD) return null
+    val suppressedPanel = activePanel == KeyboardPanel.SYMBOL ||
+        activePanel == KeyboardPanel.CLIPBOARD ||
+        (activePanel == KeyboardPanel.SKETCH && sketchMode == SketchMode.WHITEBOARD)
+    if (!isComposing || suppressedPanel) return null
     return when (keyCode) {
         KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_PAGE_UP -> if (hasPrevPage) false else null
         KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_PAGE_DOWN -> if (hasNextPage) true else null

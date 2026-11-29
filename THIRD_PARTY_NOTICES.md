@@ -13,7 +13,7 @@ that DuoIME ports, adapts, or integrates under Option A (100% permissive reposit
 - Scope:
   - Pure-Kotlin IME core (`:engine-lite` in M1) ported with original MIT headers preserved.
   - Procedural keystroke sound DSP, polyphonic `AudioTrack` mixer, pitch/band router, and capability-tiered haptics engine (`keyboard-ui/src/main/kotlin/dev/duoime/ui/feedback/*`) ported and adapted to `:core` `FeedbackKey` with original MIT headers preserved.
-  - Whiteboard geometry/physics components (planned M3) ported with original MIT headers preserved.
+  - Unified handwriting & geometry whiteboard models, shape recognizer, eraser/lasso geometry, undo history, state holder, and Foundation canvas (`core/src/main/kotlin/dev/duoime/core/sketch/SketchModels.kt`, `keyboard-ui/src/main/kotlin/dev/duoime/ui/sketch/*`) ported and adapted for DuoIME in M3-1 with original MIT headers preserved.
 
 ### Bundled `:engine-lite` Permissive Dictionary Datasets
 

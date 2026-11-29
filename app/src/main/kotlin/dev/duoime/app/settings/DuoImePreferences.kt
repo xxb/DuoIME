@@ -10,6 +10,7 @@ import dev.duoime.core.model.KeyboardPrefs
 import dev.duoime.core.model.Language
 import dev.duoime.core.model.migrateLegacyInputMode
 import dev.duoime.core.policy.DisplayPlacementPolicy
+import dev.duoime.core.sketch.SketchMode
 import dev.duoime.engine.rime.RimeEngineMetadata
 import dev.duoime.ui.feedback.KeyFeedbackOptions
 import dev.duoime.ui.feedback.KeySoundStyle
@@ -48,6 +49,7 @@ data class DuoImeSettings(
     val preferredLanguage: Language = Language.CHINESE,
     val chineseScheme: ChineseScheme = ChineseScheme.PINYIN_26,
     val chineseVariant: ChineseVariant = ChineseVariant.SIMPLIFIED,
+    val preferredSketchMode: SketchMode = SketchMode.HANDWRITING,
     val alwaysIncognito: Boolean = false,
     val heightFraction: Float = DisplayPlacementPolicy.DEFAULT_HEIGHT_FRACTION,
     val swapToSameScreen: Boolean = false,
@@ -71,7 +73,8 @@ data class DuoImeSettings(
         variant = chineseVariant,
         includeNumberRow = includeNumberRow,
         incognito = alwaysIncognito,
-        reverseFlickDirection = reverseFlickDirection
+        reverseFlickDirection = reverseFlickDirection,
+        preferredSketchMode = preferredSketchMode
     )
 
     fun withKeyboardPrefs(keyboardPrefs: KeyboardPrefs): DuoImeSettings = copy(
@@ -80,7 +83,8 @@ data class DuoImeSettings(
         chineseVariant = keyboardPrefs.variant,
         includeNumberRow = keyboardPrefs.includeNumberRow,
         alwaysIncognito = keyboardPrefs.incognito,
-        reverseFlickDirection = keyboardPrefs.reverseFlickDirection
+        reverseFlickDirection = keyboardPrefs.reverseFlickDirection,
+        preferredSketchMode = keyboardPrefs.preferredSketchMode
     )
 
     fun toFeedbackOptions(): KeyFeedbackOptions = KeyFeedbackOptions(
@@ -133,7 +137,8 @@ class DuoImePreferences internal constructor(
             rawScheme = prefs.getString(KEY_CHINESE_SCHEME, null),
             rawVariant = prefs.getString(KEY_CHINESE_VARIANT, null),
             rawLegacyInputMode = prefs.getString(KEY_LEGACY_INPUT_MODE, null),
-            includeNumberRow = prefs.getBoolean(KEY_NUMBER_ROW, false)
+            includeNumberRow = prefs.getBoolean(KEY_NUMBER_ROW, false),
+            rawSketchMode = prefs.getString(KEY_PREFERRED_SKETCH_MODE, null)
         ).copy(
             incognito = alwaysIncognito,
             reverseFlickDirection = reverseFlickDirection
@@ -156,6 +161,7 @@ class DuoImePreferences internal constructor(
             preferredLanguage = keyboardPrefs.language,
             chineseScheme = keyboardPrefs.chineseScheme,
             chineseVariant = keyboardPrefs.variant,
+            preferredSketchMode = keyboardPrefs.preferredSketchMode,
             alwaysIncognito = keyboardPrefs.incognito,
             heightFraction = DisplayPlacementPolicy.clampHeightFraction(
                 prefs.getFloat(KEY_HEIGHT_FRACTION, DisplayPlacementPolicy.DEFAULT_HEIGHT_FRACTION)
@@ -195,6 +201,7 @@ class DuoImePreferences internal constructor(
             .putString(KEY_PREFERRED_LANGUAGE, settings.preferredLanguage.name)
             .putString(KEY_CHINESE_SCHEME, settings.chineseScheme.name)
             .putString(KEY_CHINESE_VARIANT, settings.chineseVariant.name)
+            .putString(KEY_PREFERRED_SKETCH_MODE, settings.preferredSketchMode.name)
             .remove(KEY_LEGACY_INPUT_MODE)
             .putBoolean(KEY_ALWAYS_INCOGNITO, settings.alwaysIncognito)
             .putFloat(KEY_HEIGHT_FRACTION, DisplayPlacementPolicy.clampHeightFraction(settings.heightFraction))
@@ -239,6 +246,7 @@ class DuoImePreferences internal constructor(
             preferredLanguage = live.preferredLanguage,
             chineseScheme = live.chineseScheme,
             chineseVariant = live.chineseVariant,
+            preferredSketchMode = live.preferredSketchMode,
             customRimeSchemaId = live.customRimeSchemaId
         )
         save(merged)
@@ -322,6 +330,7 @@ class DuoImePreferences internal constructor(
         internal const val KEY_PREFERRED_LANGUAGE = "preferred_language"
         internal const val KEY_CHINESE_SCHEME = "chinese_scheme"
         internal const val KEY_CHINESE_VARIANT = "chinese_variant"
+        internal const val KEY_PREFERRED_SKETCH_MODE = "preferred_sketch_mode"
         internal const val KEY_LEGACY_INPUT_MODE = "input_mode"
         private const val KEY_ALWAYS_INCOGNITO = "always_incognito"
         private const val KEY_HEIGHT_FRACTION = "height_fraction"
@@ -348,22 +357,26 @@ class DuoImePreferences internal constructor(
          * Resolves persisted orthogonal [KeyboardPrefs], falling back to [migrateLegacyInputMode]
          * when upgrading from a legacy `input_mode` preference key.
          */
+        @Suppress("LongParameterList")
         internal fun resolvePersistedKeyboardPrefs(
             rawLanguage: String?,
             rawScheme: String?,
             rawVariant: String?,
             rawLegacyInputMode: String?,
-            includeNumberRow: Boolean
+            includeNumberRow: Boolean,
+            rawSketchMode: String? = null
         ): KeyboardPrefs {
             val migrated = if (rawLegacyInputMode != null) migrateLegacyInputMode(rawLegacyInputMode) else null
             val language = parseEnumOrNull<Language>(rawLanguage) ?: migrated?.first ?: Language.CHINESE
             val scheme = parseEnumOrNull<ChineseScheme>(rawScheme) ?: migrated?.second ?: ChineseScheme.PINYIN_26
             val variant = parseEnumOrNull<ChineseVariant>(rawVariant) ?: ChineseVariant.SIMPLIFIED
+            val sketchMode = parseEnumOrNull<SketchMode>(rawSketchMode) ?: SketchMode.HANDWRITING
             return KeyboardPrefs(
                 language = language,
                 chineseScheme = scheme,
                 variant = variant,
-                includeNumberRow = includeNumberRow
+                includeNumberRow = includeNumberRow,
+                preferredSketchMode = sketchMode
             )
         }
 
