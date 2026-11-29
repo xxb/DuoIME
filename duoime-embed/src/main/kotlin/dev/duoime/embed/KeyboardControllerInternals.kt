@@ -562,8 +562,7 @@ internal suspend fun syncSketchBoardTransition(
     val shouldClearAll = freshEditor
     val shouldClearHandwriting = !freshEditor &&
         before.panel == KeyboardPanel.SKETCH &&
-        after.panel != KeyboardPanel.SKETCH &&
-        before.sketchMode == SketchMode.HANDWRITING
+        after.panel != KeyboardPanel.SKETCH
     val modeChanged = sketchBoardState.mode != after.sketchMode
     if (!shouldClearAll && !shouldClearHandwriting && !modeChanged) return
     withContext(sinkDispatcher) {

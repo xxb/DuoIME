@@ -249,15 +249,16 @@ class SketchBoardState {
     fun clearHandwritingStrokesSilent() {
         cancelLiveGesture()
         strokes.removeAll { it.originMode == SketchMode.HANDWRITING }
-        undoHistory.filterStrokes(
-            predicate = { it.originMode != SketchMode.HANDWRITING },
-            currentStrokes = strokes.toList()
-        )
-        canUndo = undoHistory.canUndo
-        clearStatus()
         if (strokes.isEmpty() && !hasBackgroundImage) {
             blankCanvasAspect = null
         }
+        undoHistory.filterStrokes(
+            predicate = { it.originMode != SketchMode.HANDWRITING },
+            currentStrokes = strokes.toList(),
+            currentBlankCanvasAspect = blankCanvasAspect
+        )
+        canUndo = undoHistory.canUndo
+        clearStatus()
     }
 
     /**

@@ -469,6 +469,8 @@ class DuoImeService : InputMethodService() {
         stopClipboardMonitoring()
         sessionController.onWindowHidden()
         feedbackController.onInputHidden()
+        flushComposingOn()
+        controller.reset()
         composeOwner.onPauseToCreated()
         super.onWindowHidden()
     }

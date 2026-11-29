@@ -55,17 +55,25 @@ class SketchUndoHistory(
      * deduplicates consecutive identical snapshots, and drops trailing snapshots already equal to
      * [currentStrokes] so subsequent Undo never resurrects removed strokes or performs a no-op.
      */
-    fun filterStrokes(predicate: (SketchStroke) -> Boolean, currentStrokes: List<SketchStroke>) {
+    fun filterStrokes(
+        predicate: (SketchStroke) -> Boolean,
+        currentStrokes: List<SketchStroke>,
+        currentBlankCanvasAspect: Float? = null
+    ) {
         val compacted = ArrayList<SketchUndoSnapshot>(snapshots.size)
         for (snap in snapshots) {
             val filtered = snap.strokes.filter(predicate)
             val aspect = if (filtered.isEmpty()) null else snap.blankCanvasAspect
             val next = SketchUndoSnapshot(strokes = filtered, blankCanvasAspect = aspect)
-            if (compacted.lastOrNull()?.strokes != next.strokes) {
+            if (compacted.lastOrNull() != next) {
                 compacted.add(next)
             }
         }
-        while (compacted.isNotEmpty() && compacted.last().strokes == currentStrokes) {
+        val currentSnapshot = SketchUndoSnapshot(
+            strokes = currentStrokes,
+            blankCanvasAspect = if (currentStrokes.isEmpty()) null else currentBlankCanvasAspect
+        )
+        while (compacted.isNotEmpty() && compacted.last() == currentSnapshot) {
             compacted.removeAt(compacted.lastIndex)
         }
         snapshots.clear()
