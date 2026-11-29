@@ -103,24 +103,56 @@ private const val LASSO_SUBDIVIDE_MAX_STEP = 0.04f
 fun recognizeGeometricShape(points: List<SketchPoint>, aspect: Float = DEFAULT_SKETCH_ASPECT): RecognizedSketchShape? =
     ShapeRecognizer.recognize(points, aspect)
 
+internal fun resolveEraserCursorRadiusPx(
+    contentWidthPx: Float,
+    contentHeightPx: Float,
+    radiusNorm: Float = DEFAULT_ERASER_RADIUS_NORM
+): Float = (minOf(contentWidthPx, contentHeightPx) * radiusNorm).coerceIn(8f, 36f)
+
+@Suppress("LongParameterList")
 fun findStrokeIndicesHitByEraser(
     strokes: List<SketchStroke>,
     p0: SketchPoint,
     p1: SketchPoint,
-    radiusNorm: Float = DEFAULT_ERASER_RADIUS_NORM
+    radiusNorm: Float = DEFAULT_ERASER_RADIUS_NORM,
+    contentWidthPx: Float = 0f,
+    contentHeightPx: Float = 0f
 ): Set<Int> {
     if (!isFinitePt(p0) || !isFinitePt(p1)) return emptySet()
-    val safeRadius = radiusNorm.coerceAtLeast(0.004f)
+    val hasViewport = contentWidthPx.isFinite() &&
+        contentHeightPx.isFinite() &&
+        contentWidthPx > 0f &&
+        contentHeightPx > 0f
+    val scaleX: Float
+    val scaleY: Float
+    val effectiveRadius: Float
+    if (hasViewport) {
+        val minDim = minOf(contentWidthPx, contentHeightPx)
+        scaleX = contentWidthPx / minDim
+        scaleY = contentHeightPx / minDim
+        effectiveRadius = resolveEraserCursorRadiusPx(contentWidthPx, contentHeightPx, radiusNorm) / minDim
+    } else {
+        scaleX = 1f
+        scaleY = 1f
+        effectiveRadius = radiusNorm.coerceAtLeast(0.004f)
+    }
+    val sp0 = SketchPoint(p0.x * scaleX, p0.y * scaleY)
+    val sp1 = SketchPoint(p1.x * scaleX, p1.y * scaleY)
     val hitIndices = LinkedHashSet<Int>()
     for (idx in strokes.indices) {
-        if (isStrokeHitBySegment(strokes[idx], p0, p1, safeRadius)) {
+        if (isStrokeHitBySegment(strokes[idx], sp0, sp1, effectiveRadius, scaleX, scaleY)) {
             hitIndices.add(idx)
         }
     }
     return hitIndices
 }
 
-fun findStrokeIndicesInsideLasso(strokes: List<SketchStroke>, lassoPoints: List<SketchPoint>): Set<Int> {
+fun findStrokeIndicesInsideLasso(
+    strokes: List<SketchStroke>,
+    lassoPoints: List<SketchPoint>,
+    contentWidthPx: Float = 0f,
+    contentHeightPx: Float = 0f
+): Set<Int> {
     val cleanLasso = lassoPoints.filter(::isFinitePt)
     if (cleanLasso.isEmpty()) return emptySet()
 
@@ -129,7 +161,14 @@ fun findStrokeIndicesInsideLasso(strokes: List<SketchStroke>, lassoPoints: List<
         val cx = cleanLasso.sumOf { it.x.toDouble() }.toFloat() / cleanLasso.size
         val cy = cleanLasso.sumOf { it.y.toDouble() }.toFloat() / cleanLasso.size
         val centroid = SketchPoint(cx, cy)
-        return findStrokeIndicesHitByEraser(strokes, centroid, centroid, DEFAULT_ERASER_RADIUS_NORM)
+        return findStrokeIndicesHitByEraser(
+            strokes = strokes,
+            p0 = centroid,
+            p1 = centroid,
+            radiusNorm = DEFAULT_ERASER_RADIUS_NORM,
+            contentWidthPx = contentWidthPx,
+            contentHeightPx = contentHeightPx
+        )
     }
 
     val hitIndices = LinkedHashSet<Int>()
@@ -236,8 +275,18 @@ private fun closedPolylineLength(points: List<SketchPoint>): Float {
 
 private fun isFinitePt(pt: SketchPoint): Boolean = pt.x.isFinite() && pt.y.isFinite()
 
-private fun isStrokeHitBySegment(stroke: SketchStroke, p0: SketchPoint, p1: SketchPoint, radius: Float): Boolean {
-    val pts = stroke.points.filter(::isFinitePt)
+@Suppress("LongParameterList")
+private fun isStrokeHitBySegment(
+    stroke: SketchStroke,
+    p0: SketchPoint,
+    p1: SketchPoint,
+    radius: Float,
+    scaleX: Float = 1f,
+    scaleY: Float = 1f
+): Boolean {
+    val pts = stroke.points.filter(::isFinitePt).map { pt ->
+        if (scaleX == 1f && scaleY == 1f) pt else SketchPoint(pt.x * scaleX, pt.y * scaleY)
+    }
     if (pts.isEmpty()) return false
     if (pts.size == 1) {
         return pointToSegmentDist(pts[0], p0, p1) <= radius

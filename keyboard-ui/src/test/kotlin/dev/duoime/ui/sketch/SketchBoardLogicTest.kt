@@ -348,4 +348,96 @@ class SketchBoardLogicTest {
         assertEquals(HeaderSlotMode.TOOLBAR, wbSurface.resolveHeaderSlotMode())
         assertFalse(wbSurface.showsExpandedCandidates())
     }
+
+    @Test
+    fun whiteboardToHandwritingClosePreservesWhiteboardStrokesAndScrubsUndoHistory() {
+        val board = SketchBoardState()
+        board.mode = SketchMode.WHITEBOARD
+        board.lockBlankCanvasAspectIfUnset(1.8f)
+        board.beginStroke(SketchPoint(0.1f, 0.2f))
+        board.moveStroke(SketchPoint(0.6f, 0.2f))
+        board.finishStroke()
+        assertEquals(1, board.strokes.size)
+        assertEquals(SketchMode.WHITEBOARD, board.strokes[0].originMode)
+
+        // Switch to HANDWRITING and draw 2 strokes
+        board.mode = SketchMode.HANDWRITING
+        board.beginStroke(SketchPoint(0.2f, 0.5f))
+        board.moveStroke(SketchPoint(0.5f, 0.6f))
+        board.finishStroke()
+        board.beginStroke(SketchPoint(0.3f, 0.7f))
+        board.moveStroke(SketchPoint(0.7f, 0.7f))
+        board.finishStroke()
+        assertEquals(3, board.strokes.size)
+        assertEquals(SketchMode.HANDWRITING, board.strokes[1].originMode)
+        assertEquals(SketchMode.HANDWRITING, board.strokes[2].originMode)
+
+        // Closing HANDWRITING clears ONLY HANDWRITING strokes while preserving WHITEBOARD art & aspect
+        board.clearHandwritingStrokesSilent()
+        assertEquals(1, board.strokes.size)
+        assertEquals(SketchMode.WHITEBOARD, board.strokes.single().originMode)
+        assertEquals(1.8f, board.blankCanvasAspect ?: -1f, 1e-4f)
+        assertTrue(board.canUndo)
+
+        // Undo in Whiteboard removes the WHITEBOARD stroke cleanly and never resurrects HANDWRITING strokes
+        board.undo()
+        assertTrue(board.strokes.isEmpty())
+        assertNull(board.blankCanvasAspect)
+        assertFalse(board.canUndo)
+    }
+
+    @Test
+    fun statusNonceIncrementsOnRepeatedIdenticalStatuses() {
+        val board = SketchBoardState()
+        val initial = board.statusNonce
+        board.showStatus(SketchStatusCode.SNAPPED_LINE)
+        val afterFirst = board.statusNonce
+        board.showStatus(SketchStatusCode.SNAPPED_LINE)
+        val afterSecond = board.statusNonce
+        assertEquals(SketchStatusCode.SNAPPED_LINE, board.statusCode)
+        assertTrue(afterFirst > initial)
+        assertTrue(afterSecond > afterFirst)
+    }
+
+    @Test
+    fun undoRestoresBlankCanvasAspectAfterClearBoardAndAfterErasingLastStroke() {
+        val board = SketchBoardState().apply { mode = SketchMode.WHITEBOARD }
+
+        // 1) clearBoard() -> expand -> undo() restores locked blankCanvasAspect
+        board.lockBlankCanvasAspectIfUnset(2.0f)
+        board.beginStroke(SketchPoint(0.2f, 0.5f))
+        board.moveStroke(SketchPoint(0.8f, 0.5f))
+        board.finishStroke()
+        assertEquals(2.0f, board.blankCanvasAspect ?: -1f, 1e-4f)
+
+        board.clearBoard()
+        assertTrue(board.strokes.isEmpty())
+        assertNull(board.blankCanvasAspect)
+        board.lastCanvasAspect = 0.95f
+
+        board.undo()
+        assertEquals(1, board.strokes.size)
+        assertEquals(
+            "Undo after clearBoard must restore original blankCanvasAspect",
+            2.0f,
+            board.blankCanvasAspect ?: -1f,
+            1e-4f
+        )
+
+        // 2) Erase last stroke -> undo() restores locked blankCanvasAspect
+        board.activeTool = SketchTool.ERASER
+        board.beginStroke(SketchPoint(0.5f, 0.5f), contentWidthPx = 400f, contentHeightPx = 200f)
+        board.finishStroke()
+        assertTrue(board.strokes.isEmpty())
+        assertNull(board.blankCanvasAspect)
+
+        board.undo()
+        assertEquals(1, board.strokes.size)
+        assertEquals(
+            "Undo after erasing last stroke must restore original blankCanvasAspect",
+            2.0f,
+            board.blankCanvasAspect ?: -1f,
+            1e-4f
+        )
+    }
 }

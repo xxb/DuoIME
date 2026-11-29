@@ -9,6 +9,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -56,6 +57,8 @@ class SketchBoardState {
         internal set
     var statusIsError by mutableStateOf(false)
         internal set
+    var statusNonce: Long by mutableLongStateOf(0L)
+        private set
     var eraserCursorNorm by mutableStateOf<SketchPoint?>(null)
         internal set
     var lassoPreviewPoints by mutableStateOf<List<SketchPoint>>(emptyList())
@@ -77,12 +80,14 @@ class SketchBoardState {
 
     private val undoHistory = SketchUndoHistory(DEFAULT_SKETCH_UNDO_LIMIT)
     private var nextStrokeId: Long = 1L
-    private var preEraseSnapshot: List<SketchStroke>? = null
+    private var preEraseSnapshot: SketchUndoSnapshot? = null
     private var erasedAnyInGesture: Boolean = false
     private var erasedCountInGesture: Int = 0
     private var preSnapRawStroke: SketchStroke? = null
     private var snapAnchorPoint: SketchPoint? = null
     private var snappedDuringGesture: Boolean = false
+    private var activeContentWidthPx: Float = 0f
+    private var activeContentHeightPx: Float = 0f
 
     internal fun lockBlankCanvasAspectIfUnset(aspect: Float) {
         if (!aspect.isFinite() || aspect <= 0f) return
@@ -94,8 +99,10 @@ class SketchBoardState {
 
     internal fun resolveExportAspect(): Float = blankCanvasAspect ?: lastCanvasAspect
 
-    fun beginStroke(normPoint: SketchPoint) {
+    fun beginStroke(normPoint: SketchPoint, contentWidthPx: Float = 0f, contentHeightPx: Float = 0f) {
         resetHoldSnapState()
+        activeContentWidthPx = contentWidthPx
+        activeContentHeightPx = contentHeightPx
         when (effectiveTool) {
             SketchTool.PEN,
             SketchTool.ARROW -> {
@@ -105,13 +112,14 @@ class SketchBoardState {
                     id = nextStrokeId++,
                     tool = effectiveTool,
                     colorId = effectiveColorId,
-                    points = listOf(normPoint)
+                    points = listOf(normPoint),
+                    originMode = mode
                 )
             }
             SketchTool.ERASER -> {
                 activeStroke = null
                 lassoPreviewPoints = emptyList()
-                preEraseSnapshot = strokes.toList()
+                preEraseSnapshot = SketchUndoSnapshot(strokes.toList(), blankCanvasAspect)
                 erasedAnyInGesture = false
                 erasedCountInGesture = 0
                 eraserCursorNorm = normPoint
@@ -125,7 +133,11 @@ class SketchBoardState {
         }
     }
 
-    fun moveStroke(normPoint: SketchPoint) {
+    fun moveStroke(normPoint: SketchPoint, contentWidthPx: Float = 0f, contentHeightPx: Float = 0f) {
+        if (contentWidthPx > 0f && contentHeightPx > 0f) {
+            activeContentWidthPx = contentWidthPx
+            activeContentHeightPx = contentHeightPx
+        }
         when (effectiveTool) {
             SketchTool.ERASER -> {
                 val prev = eraserCursorNorm ?: normPoint
@@ -184,6 +196,8 @@ class SketchBoardState {
             SketchTool.PEN,
             SketchTool.ARROW -> finishDrawGesture()
         }
+        activeContentWidthPx = 0f
+        activeContentHeightPx = 0f
         if (strokes.isEmpty() && !hasBackgroundImage) {
             blankCanvasAspect = null
         }
@@ -194,20 +208,25 @@ class SketchBoardState {
         val restored = undoHistory.popSnapshot()
         if (restored != null) {
             strokes.clear()
-            strokes.addAll(restored)
+            strokes.addAll(restored.strokes)
+            blankCanvasAspect = when {
+                hasBackgroundImage -> blankCanvasAspect
+                strokes.isEmpty() -> null
+                else -> restored.blankCanvasAspect
+            }
             canUndo = undoHistory.canUndo
         } else if (strokes.isNotEmpty()) {
             strokes.removeAt(strokes.lastIndex)
-        }
-        if (strokes.isEmpty() && !hasBackgroundImage) {
-            blankCanvasAspect = null
+            if (strokes.isEmpty() && !hasBackgroundImage) {
+                blankCanvasAspect = null
+            }
         }
     }
 
     fun clearBoard() {
         cancelLiveGesture()
         if (strokes.isNotEmpty()) {
-            pushUndoSnapshot(strokes.toList())
+            pushUndoSnapshot(strokes.toList(), blankCanvasAspect)
             strokes.clear()
             if (!hasBackgroundImage) {
                 blankCanvasAspect = null
@@ -223,8 +242,26 @@ class SketchBoardState {
     }
 
     /**
-     * Silently clears strokes, undo stack, live gesture state, and status banners (used when
-     * closing transient [SketchMode.HANDWRITING] sessions).
+     * Silently removes ONLY transient strokes created in [SketchMode.HANDWRITING], scrubbing them
+     * out of [SketchUndoHistory] as well while preserving all [SketchMode.WHITEBOARD] art and
+     * background images intact.
+     */
+    fun clearHandwritingStrokesSilent() {
+        cancelLiveGesture()
+        strokes.removeAll { it.originMode == SketchMode.HANDWRITING }
+        undoHistory.filterStrokes(
+            predicate = { it.originMode != SketchMode.HANDWRITING },
+            currentStrokes = strokes.toList()
+        )
+        canUndo = undoHistory.canUndo
+        clearStatus()
+        if (strokes.isEmpty() && !hasBackgroundImage) {
+            blankCanvasAspect = null
+        }
+    }
+
+    /**
+     * Silently clears strokes, undo stack, live gesture state, and status banners.
      */
     fun clearStrokesSilent() {
         cancelLiveGesture()
@@ -251,6 +288,7 @@ class SketchBoardState {
         statusCode = code
         statusArg = arg
         statusIsError = isError
+        statusNonce++
     }
 
     fun clearStatus() {
@@ -266,6 +304,8 @@ class SketchBoardState {
         preEraseSnapshot = null
         erasedAnyInGesture = false
         erasedCountInGesture = 0
+        activeContentWidthPx = 0f
+        activeContentHeightPx = 0f
         resetHoldSnapState()
     }
 
@@ -296,9 +336,9 @@ class SketchBoardState {
             !(finished.tool == SketchTool.ARROW && finished.points.size < 2)
         ) {
             val baseSnapshot = strokes.toList()
-            pushUndoSnapshot(baseSnapshot)
+            pushUndoSnapshot(baseSnapshot, if (baseSnapshot.isEmpty()) null else blankCanvasAspect)
             if (wasSnapped && rawPreSnap != null) {
-                pushUndoSnapshot(baseSnapshot + rawPreSnap)
+                pushUndoSnapshot(baseSnapshot + rawPreSnap, blankCanvasAspect)
             }
             strokes.add(finished)
         }
@@ -319,16 +359,28 @@ class SketchBoardState {
         val loop = lassoPreviewPoints
         lassoPreviewPoints = emptyList()
         if (loop.isEmpty()) return
-        val hits = findStrokeIndicesInsideLasso(strokes, loop)
+        val hits = findStrokeIndicesInsideLasso(
+            strokes = strokes,
+            lassoPoints = loop,
+            contentWidthPx = activeContentWidthPx,
+            contentHeightPx = activeContentHeightPx
+        )
         if (hits.isNotEmpty()) {
-            pushUndoSnapshot(strokes.toList())
+            pushUndoSnapshot(strokes.toList(), blankCanvasAspect)
             removeIndicesDescending(hits)
             showStatus(SketchStatusCode.ERASED_STROKES, arg = hits.size)
         }
     }
 
     private fun eraseSegmentImmediate(p0: SketchPoint, p1: SketchPoint) {
-        val hits = findStrokeIndicesHitByEraser(strokes, p0, p1, DEFAULT_ERASER_RADIUS_NORM)
+        val hits = findStrokeIndicesHitByEraser(
+            strokes = strokes,
+            p0 = p0,
+            p1 = p1,
+            radiusNorm = DEFAULT_ERASER_RADIUS_NORM,
+            contentWidthPx = activeContentWidthPx,
+            contentHeightPx = activeContentHeightPx
+        )
         if (hits.isEmpty()) return
         erasedAnyInGesture = true
         erasedCountInGesture += hits.size
@@ -343,7 +395,11 @@ class SketchBoardState {
         }
     }
 
-    private fun pushUndoSnapshot(snapshot: List<SketchStroke>) {
+    private fun pushUndoSnapshot(snapshotStrokes: List<SketchStroke>, snapshotAspect: Float?) {
+        pushUndoSnapshot(SketchUndoSnapshot(snapshotStrokes, snapshotAspect))
+    }
+
+    private fun pushUndoSnapshot(snapshot: SketchUndoSnapshot) {
         undoHistory.pushSnapshot(snapshot)
         canUndo = undoHistory.canUndo
     }

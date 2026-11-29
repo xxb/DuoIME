@@ -713,14 +713,18 @@ class SketchGeometryTest {
             shapeKind = SketchShapeKind.LINE
         )
 
-        history.pushSnapshot(emptyList())
-        history.pushSnapshot(listOf(stroke1))
+        history.pushSnapshot(emptyList(), null)
+        history.pushSnapshot(listOf(stroke1), 1.6f)
         var current = listOf(snapped1)
 
-        current = history.popSnapshot()!!
+        val popped1 = history.popSnapshot()!!
+        current = popped1.strokes
         assertEquals(listOf(stroke1), current)
-        current = history.popSnapshot()!!
+        assertEquals(1.6f, popped1.blankCanvasAspect ?: -1f, 1e-4f)
+        val popped2 = history.popSnapshot()!!
+        current = popped2.strokes
         assertTrue(current.isEmpty())
+        assertNull(popped2.blankCanvasAspect)
         assertFalse(history.canUndo)
 
         for (i in 1..35) {
@@ -732,11 +736,71 @@ class SketchGeometryTest {
                         colorId = SketchColorId.INK_PRIMARY,
                         points = listOf(SketchPoint(i * 0.01f, 0.5f))
                     )
-                )
+                ),
+                1.6f
             )
         }
         assertEquals(30, history.size)
         val latest = history.popSnapshot()!!
-        assertEquals(0.35f, latest.first().points.first().x, 1e-4f)
+        assertEquals(0.35f, latest.strokes.first().points.first().x, 1e-4f)
+    }
+
+    @Test
+    fun aspectAwareEraserMatchesCircularCursorOnNonSquareCanvas() {
+        // 800x200 content rect: visible circular cursor radius = max(8px, 200*0.032=6.4px) = 8px
+        val contentW = 800f
+        val contentH = 200f
+        assertEquals(8f, resolveEraserCursorRadiusPx(contentW, contentH), 1e-4f)
+
+        val center = SketchPoint(0.50f, 0.50f) // (400px, 100px)
+        val strokes = listOf(
+            // 0: 16px away horizontally (dxNorm = 16/800 = 0.02f) -> outside 8px cursor -> MUST MISS
+            SketchStroke(
+                id = 1L,
+                tool = SketchTool.PEN,
+                colorId = SketchColorId.INK_PRIMARY,
+                points = listOf(SketchPoint(0.52f, 0.20f), SketchPoint(0.52f, 0.80f))
+            ),
+            // 1: 6px away horizontally (dxNorm = 6/800 = 0.0075f) -> inside 8px cursor -> MUST HIT
+            SketchStroke(
+                id = 2L,
+                tool = SketchTool.PEN,
+                colorId = SketchColorId.ACCENT_CYAN,
+                points = listOf(SketchPoint(0.5075f, 0.20f), SketchPoint(0.5075f, 0.80f))
+            ),
+            // 2: 6px away vertically (dyNorm = 6/200 = 0.03f) -> inside 8px cursor -> MUST HIT
+            SketchStroke(
+                id = 3L,
+                tool = SketchTool.PEN,
+                colorId = SketchColorId.ACCENT_RED,
+                points = listOf(SketchPoint(0.20f, 0.53f), SketchPoint(0.80f, 0.53f))
+            ),
+            // 3: 16px away vertically (dyNorm = 16/200 = 0.08f) -> outside 8px cursor -> MUST MISS
+            SketchStroke(
+                id = 4L,
+                tool = SketchTool.PEN,
+                colorId = SketchColorId.ACCENT_AMBER,
+                points = listOf(SketchPoint(0.20f, 0.58f), SketchPoint(0.80f, 0.58f))
+            )
+        )
+
+        val hits = findStrokeIndicesHitByEraser(
+            strokes = strokes,
+            p0 = center,
+            p1 = center,
+            radiusNorm = DEFAULT_ERASER_RADIUS_NORM,
+            contentWidthPx = contentW,
+            contentHeightPx = contentH
+        )
+        assertEquals(setOf(1, 2), hits)
+
+        // Tiny-lasso tap fallback uses the same aspect-aware circular hit test
+        val lassoTapHits = findStrokeIndicesInsideLasso(
+            strokes = strokes,
+            lassoPoints = listOf(center, SketchPoint(0.5005f, 0.5005f)),
+            contentWidthPx = contentW,
+            contentHeightPx = contentH
+        )
+        assertEquals(setOf(1, 2), lassoTapHits)
     }
 }

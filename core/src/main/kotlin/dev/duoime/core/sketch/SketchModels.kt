@@ -62,7 +62,8 @@ data class SketchStroke(
     val colorId: SketchColorId = SketchColorId.INK_PRIMARY,
     val points: List<SketchPoint>,
     val strokeWidthFraction: Float = DEFAULT_STROKE_WIDTH_FRACTION,
-    val shapeKind: SketchShapeKind? = null
+    val shapeKind: SketchShapeKind? = null,
+    val originMode: SketchMode = SketchMode.WHITEBOARD
 ) {
     val isSnapped: Boolean get() = shapeKind != null
 

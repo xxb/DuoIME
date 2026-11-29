@@ -169,4 +169,61 @@ class KeyboardControllerSketchTest {
         assertEquals(KeyboardPanel.NUMBER, controller.uiState.value.derived.panel)
         controller.close()
     }
+
+    @Test
+    fun whiteboardToHandwritingCloseAndControllerResetPreserveWhiteboardWhileClearingHandwriting() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val controller = KeyboardController(
+            scope = this,
+            config = KeyboardControllerConfig(engineDispatcher = dispatcher, sinkDispatcher = dispatcher),
+            engineFactory = { LiteInputEngine.createDefault() }
+        )
+        advanceUntilIdle()
+
+        // Draw a WHITEBOARD stroke, switch to HANDWRITING, draw a HANDWRITING stroke, then close SKETCH
+        controller.dispatchKeyAction(KeyAction.OpenPanel(KeyboardPanel.SKETCH))
+        controller.dispatchKeyAction(KeyAction.SetSketchMode(SketchMode.WHITEBOARD))
+        advanceUntilIdle()
+        controller.sketchBoardState.beginStroke(SketchPoint(0.1f, 0.2f))
+        controller.sketchBoardState.moveStroke(SketchPoint(0.8f, 0.2f))
+        controller.sketchBoardState.finishStroke()
+        val whiteboardStrokeId = controller.sketchBoardState.strokes.single().id
+
+        controller.dispatchKeyAction(KeyAction.SetSketchMode(SketchMode.HANDWRITING))
+        advanceUntilIdle()
+        controller.sketchBoardState.beginStroke(SketchPoint(0.3f, 0.5f))
+        controller.sketchBoardState.moveStroke(SketchPoint(0.6f, 0.7f))
+        controller.sketchBoardState.finishStroke()
+        assertEquals(2, controller.sketchBoardState.strokes.size)
+
+        // Closing SKETCH from HANDWRITING removes ONLY the HANDWRITING stroke and preserves WHITEBOARD art
+        controller.dispatchKeyAction(KeyAction.ClosePanel)
+        advanceUntilIdle()
+        assertEquals(1, controller.sketchBoardState.strokes.size)
+        assertEquals(whiteboardStrokeId, controller.sketchBoardState.strokes.single().id)
+        assertEquals(SketchMode.WHITEBOARD, controller.sketchBoardState.strokes.single().originMode)
+
+        // Reopen in HANDWRITING, draw transient stroke, then trigger ControllerEvent.Reset (e.g. onFinishInput)
+        controller.dispatchKeyAction(KeyAction.OpenPanel(KeyboardPanel.SKETCH))
+        advanceUntilIdle()
+        controller.sketchBoardState.beginStroke(SketchPoint(0.2f, 0.6f))
+        controller.sketchBoardState.moveStroke(SketchPoint(0.7f, 0.8f))
+        controller.sketchBoardState.finishStroke()
+        assertEquals(2, controller.sketchBoardState.strokes.size)
+
+        controller.reset()
+        advanceUntilIdle()
+        assertEquals(
+            "ControllerEvent.Reset must clear HANDWRITING strokes while preserving WHITEBOARD art",
+            1,
+            controller.sketchBoardState.strokes.size
+        )
+        assertEquals(whiteboardStrokeId, controller.sketchBoardState.strokes.single().id)
+
+        // Fresh editor entry clears everything including WHITEBOARD strokes
+        controller.updateEditorContext(EditorContext(packageName = "dev.example.next"), restarting = false)
+        advanceUntilIdle()
+        assertTrue(controller.sketchBoardState.strokes.isEmpty())
+        controller.close()
+    }
 }

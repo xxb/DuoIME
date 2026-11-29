@@ -137,7 +137,12 @@ internal class GestureHoldAnchor(
     }
 }
 
-private fun resolveCanvasNormPoint(boardState: SketchBoardState, position: Offset, w: Float, h: Float): SketchPoint {
+private fun resolveCanvasPointAndRect(
+    boardState: SketchBoardState,
+    position: Offset,
+    w: Float,
+    h: Float
+): Pair<SketchPoint, SketchRect> {
     val rect = resolveLiveSketchContentRect(
         viewportW = w,
         viewportH = h,
@@ -145,7 +150,7 @@ private fun resolveCanvasNormPoint(boardState: SketchBoardState, position: Offse
         imageHeight = boardState.backgroundHeightPx.takeIf { it > 0 },
         lockedBlankAspect = boardState.blankCanvasAspect
     )
-    return viewportToNormalizedPoint(position.x, position.y, rect, w, h)
+    return viewportToNormalizedPoint(position.x, position.y, rect, w, h) to rect
 }
 
 private suspend fun AwaitPointerEventScope.trackSketchGesture(
@@ -162,8 +167,8 @@ private suspend fun AwaitPointerEventScope.trackSketchGesture(
     if (!boardState.hasBackgroundImage) {
         boardState.lockBlankCanvasAspectIfUnset(initW / initH)
     }
-    val downNorm = resolveCanvasNormPoint(boardState, down.position, initW, initH)
-    boardState.beginStroke(downNorm)
+    val (downNorm, initRect) = resolveCanvasPointAndRect(boardState, down.position, initW, initH)
+    boardState.beginStroke(downNorm, initRect.width, initRect.height)
 
     val hold = GestureHoldAnchor(downNorm)
     try {
@@ -177,13 +182,10 @@ private suspend fun AwaitPointerEventScope.trackSketchGesture(
                 attemptHoldSnap(boardState, hold, onSnapHaptic)
                 continue
             }
-            val change = event.changes.firstOrNull { it.id == down.id }
-                ?: event.changes.firstOrNull { it.pressed }
-            if (change != null) {
-                change.consume()
-                processGestureMove(boardState, change, hold, onSnapHaptic, canvasSizeProvider())
-            }
-            if (event.changes.none { it.pressed }) break
+            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            change.consume()
+            if (!change.pressed) break
+            processGestureMove(boardState, change, hold, onSnapHaptic, canvasSizeProvider())
         }
     } finally {
         boardState.finishStroke()
@@ -204,7 +206,7 @@ private fun processGestureMove(
     onSnapHaptic: () -> Unit,
     curSize: IntSize
 ) {
-    val curNorm = resolveCanvasNormPoint(
+    val (curNorm, curRect) = resolveCanvasPointAndRect(
         boardState = boardState,
         position = change.position,
         w = curSize.width.toFloat().coerceAtLeast(1f),
@@ -214,7 +216,7 @@ private fun processGestureMove(
     if (hold.canScheduleSnap(boardState) && hold.evaluateHoldElapsed()) {
         attemptHoldSnap(boardState, hold, onSnapHaptic)
     }
-    boardState.moveStroke(curNorm)
+    boardState.moveStroke(curNorm, curRect.width, curRect.height)
 }
 
 private fun DrawScope.drawDraftingGrid(gridColor: Color) {
@@ -268,7 +270,7 @@ private fun DrawScope.drawToolOverlay(
     val accent = palette.toolOverlayAccent
     boardState.eraserCursorNorm?.let { pt ->
         val (cx, cy) = normalizedToViewportPoint(pt, contentRect)
-        val radiusPx = (minOf(contentRect.width, contentRect.height) * DEFAULT_ERASER_RADIUS_NORM).coerceIn(8f, 36f)
+        val radiusPx = resolveEraserCursorRadiusPx(contentRect.width, contentRect.height)
         drawCircle(
             color = accent,
             radius = radiusPx,

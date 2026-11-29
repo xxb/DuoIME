@@ -392,6 +392,7 @@ class KeyboardController(
             is ControllerEvent.Reset -> {
                 engine.reset()
                 sinkDispatcher.syncComposingOnly(engine.state.value)
+                withContext(config.sinkDispatcher) { sketchBoardState.clearHandwritingStrokesSilent() }
                 publishState(engine)
             }
             is ControllerEvent.UpdateSchemaMappings -> handleUpdateSchemaMappings(engine, event)

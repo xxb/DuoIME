@@ -135,7 +135,7 @@ fun DuoSketchPanel(
     val themePreset = LocalDuoThemePreset.current
     val palette = themePreset.toSketchPalette()
 
-    LaunchedEffect(boardState.statusCode, boardState.statusArg) {
+    LaunchedEffect(boardState.statusCode, boardState.statusArg, boardState.statusNonce) {
         if (boardState.statusCode != null) {
             delay(STATUS_AUTO_HIDE_MS)
             boardState.clearStatus()

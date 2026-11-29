@@ -570,7 +570,7 @@ internal suspend fun syncSketchBoardTransition(
         if (shouldClearAll) {
             sketchBoardState.clearAllSilent()
         } else if (shouldClearHandwriting) {
-            sketchBoardState.clearStrokesSilent()
+            sketchBoardState.clearHandwritingStrokesSilent()
         }
         if (sketchBoardState.mode != after.sketchMode) {
             sketchBoardState.mode = after.sketchMode

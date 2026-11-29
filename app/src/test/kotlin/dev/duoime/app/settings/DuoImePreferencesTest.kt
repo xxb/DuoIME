@@ -443,4 +443,39 @@ class DuoImePreferencesTest {
         backing.putRawString(DuoImePreferences.KEY_PREFERRED_SKETCH_MODE, "UNKNOWN_MODE")
         assertEquals(SketchMode.HANDWRITING, DuoImePreferences(backing).load().preferredSketchMode)
     }
+
+    @Test
+    fun inlineKeyboardHeightExpandsTo78PercentWhenSketchExpandedWhileCappingNormalAt54Percent() {
+        val normalAtMax = DuoImePreferences.computeInlineKeyboardHeightPx(
+            windowHeightPx = 1000,
+            heightFraction = 0.95f,
+            density = 2.0f,
+            expanded = false
+        )
+        val expandedAtMax = DuoImePreferences.computeInlineKeyboardHeightPx(
+            windowHeightPx = 1000,
+            heightFraction = 0.95f,
+            density = 2.0f,
+            expanded = true
+        )
+        assertEquals(540, normalAtMax)
+        assertEquals(780, expandedAtMax)
+
+        // Tall screen confirms expanded=true reaches 78% while expanded=false stays at 54%
+        val tallNormal = DuoImePreferences.computeInlineKeyboardHeightPx(
+            windowHeightPx = 2400,
+            heightFraction = 0.95f,
+            density = 3.0f,
+            expanded = false
+        )
+        val tallExpanded = DuoImePreferences.computeInlineKeyboardHeightPx(
+            windowHeightPx = 2400,
+            heightFraction = 0.95f,
+            density = 3.0f,
+            expanded = true
+        )
+        assertEquals(1296, tallNormal)
+        assertEquals(1872, tallExpanded)
+        assertTrue(tallExpanded > tallNormal)
+    }
 }

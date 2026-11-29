@@ -393,6 +393,7 @@ class DuoImePreferences internal constructor(
          */
         const val INLINE_MIN_HEIGHT_SCALE: Float = 0.26f
         const val INLINE_MAX_HEIGHT_SCALE: Float = 0.54f
+        const val INLINE_SKETCH_EXPANDED_HEIGHT_SCALE: Float = 0.78f
         const val INLINE_HEIGHT_SCALE: Float = INLINE_MAX_HEIGHT_SCALE
 
         private fun inlineHeightScaleForFraction(fraction: Float): Float {
@@ -425,8 +426,17 @@ class DuoImePreferences internal constructor(
          * Computes a strictly monotonic inline keyboard height in pixels across `40%–95%` via
          * linear interpolation between `minInlinePx` (`min(150dp, 26% * h)`) and `maxInlinePx`
          * (`min(560dp, 54% * h)`).
+         *
+         * When [expanded] is `true` (temporary `[⛶]` sketch canvas expansion), inline height
+         * expands to `78%` ([INLINE_SKETCH_EXPANDED_HEIGHT_SCALE]) instead of the `95%`
+         * opposite-display overlay height so the host editor remains visible above the canvas.
          */
-        fun computeInlineKeyboardHeightPx(windowHeightPx: Int, heightFraction: Float, density: Float): Int {
+        fun computeInlineKeyboardHeightPx(
+            windowHeightPx: Int,
+            heightFraction: Float,
+            density: Float,
+            expanded: Boolean = false
+        ): Int {
             val safeDensity = density.coerceAtLeast(1f)
             val clampedFraction = DisplayPlacementPolicy.clampHeightFraction(heightFraction)
             val fallbackHeight = (280f * safeDensity).roundToInt()
@@ -436,6 +446,11 @@ class DuoImePreferences internal constructor(
                 (150f * safeDensity).roundToInt(),
                 (windowHeightPx * INLINE_MIN_HEIGHT_SCALE).roundToInt().coerceAtLeast(1)
             )
+            if (expanded) {
+                return (windowHeightPx * INLINE_SKETCH_EXPANDED_HEIGHT_SCALE)
+                    .roundToInt()
+                    .coerceAtLeast(minInlinePx)
+            }
             val maxInlinePx = minOf(
                 (560f * safeDensity).roundToInt(),
                 (windowHeightPx * INLINE_MAX_HEIGHT_SCALE).roundToInt().coerceAtLeast(1)
