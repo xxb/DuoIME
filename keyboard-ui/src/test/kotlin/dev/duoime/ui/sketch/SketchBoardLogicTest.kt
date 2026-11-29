@@ -6,7 +6,9 @@
 package dev.duoime.ui.sketch
 
 import android.media.ExifInterface
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.IntSize
 import dev.duoime.core.layout.BuiltInLayouts
 import dev.duoime.core.model.EngineSnapshot
 import dev.duoime.core.model.KeyAction
@@ -439,5 +441,57 @@ class SketchBoardLogicTest {
             board.blankCanvasAspect ?: -1f,
             1e-4f
         )
+    }
+
+    @Test
+    fun adaptiveSketchPanelLayoutMetricsGuaranteeDrawableCanvasAtCompactHeights() {
+        for (availableDp in listOf(80f, 109f, 130f, 150f, 209f, 210f, 320f)) {
+            for (isWhiteboard in listOf(false, true)) {
+                val metrics = resolveSketchPanelLayoutMetrics(
+                    availableHeightDp = availableDp,
+                    isWhiteboard = isWhiteboard,
+                    defaultVerticalPaddingDp = 6f
+                )
+                val chromeDp = metrics.totalChromeHeightDp(isWhiteboard)
+                val canvasDp = availableDp - chromeDp
+                assertTrue(
+                    "Canvas height must stay >= 35% of ${availableDp}dp (isWhiteboard=$isWhiteboard, " +
+                        "chrome=${chromeDp}dp, canvas=${canvasDp}dp)",
+                    canvasDp >= availableDp * 0.35f - 0.01f
+                )
+                assertTrue(metrics.headerRowHeightDp > 0f && metrics.bottomBarHeightDp > 0f)
+            }
+        }
+        // Standard height (>= 210dp) keeps comfortable default dimensions
+        val normal = resolveSketchPanelLayoutMetrics(240f, isWhiteboard = true, defaultVerticalPaddingDp = 6f)
+        assertEquals(34f, normal.headerRowHeightDp, 1e-4f)
+        assertEquals(34f, normal.toolRowHeightDp, 1e-4f)
+        assertEquals(44f, normal.bottomBarHeightDp, 1e-4f)
+    }
+
+    @Test
+    fun twoPointDownUpArrowReleasePreservesLiftedEndpoint() {
+        val board = SketchBoardState().apply {
+            mode = SketchMode.WHITEBOARD
+            activeTool = SketchTool.ARROW
+        }
+        val canvasSize = IntSize(400, 200)
+        board.lockBlankCanvasAspectIfUnset(2.0f)
+        val rect = resolveLiveSketchContentRect(400f, 200f, null, null, board.blankCanvasAspect)
+        val downNorm = viewportToNormalizedPoint(80f, 50f, rect, 400f, 200f)
+        board.beginStroke(downNorm, rect.width, rect.height)
+
+        // Immediate lift at (320, 150) without intermediate move events must still commit a 2-point arrow
+        processGestureRelease(board, Offset(320f, 150f), canvasSize)
+        board.finishStroke()
+
+        assertEquals(1, board.strokes.size)
+        val arrow = board.strokes.single()
+        assertEquals(SketchTool.ARROW, arrow.tool)
+        assertEquals(2, arrow.points.size)
+        assertEquals(0.20f, arrow.points[0].x, 0.001f)
+        assertEquals(0.25f, arrow.points[0].y, 0.001f)
+        assertEquals(0.80f, arrow.points[1].x, 0.001f)
+        assertEquals(0.75f, arrow.points[1].y, 0.001f)
     }
 }

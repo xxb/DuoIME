@@ -393,6 +393,7 @@ class DuoImePreferences internal constructor(
          */
         const val INLINE_MIN_HEIGHT_SCALE: Float = 0.26f
         const val INLINE_MAX_HEIGHT_SCALE: Float = 0.54f
+        const val INLINE_SKETCH_MIN_HEIGHT_DP: Float = 260f
         const val INLINE_SKETCH_EXPANDED_HEIGHT_SCALE: Float = 0.78f
         const val INLINE_HEIGHT_SCALE: Float = INLINE_MAX_HEIGHT_SCALE
 
@@ -430,12 +431,16 @@ class DuoImePreferences internal constructor(
          * When [expanded] is `true` (temporary `[⛶]` sketch canvas expansion), inline height
          * expands to `78%` ([INLINE_SKETCH_EXPANDED_HEIGHT_SCALE]) instead of the `95%`
          * opposite-display overlay height so the host editor remains visible above the canvas.
+         * When `!expanded && sketchActive`, raises the minimum height floor to
+         * `min(260dp, maxInlinePx)` ([INLINE_SKETCH_MIN_HEIGHT_DP]) so unexpanded inline sketching
+         * at `40%` height always retains comfortable drawing room without affecting regular typing.
          */
         fun computeInlineKeyboardHeightPx(
             windowHeightPx: Int,
             heightFraction: Float,
             density: Float,
-            expanded: Boolean = false
+            expanded: Boolean = false,
+            sketchActive: Boolean = false
         ): Int {
             val safeDensity = density.coerceAtLeast(1f)
             val clampedFraction = DisplayPlacementPolicy.clampHeightFraction(heightFraction)
@@ -458,7 +463,13 @@ class DuoImePreferences internal constructor(
             val span = (DisplayPlacementPolicy.MAX_HEIGHT_FRACTION - DisplayPlacementPolicy.MIN_HEIGHT_FRACTION)
                 .coerceAtLeast(0.01f)
             val t = ((clampedFraction - DisplayPlacementPolicy.MIN_HEIGHT_FRACTION) / span).coerceIn(0f, 1f)
-            return (minInlinePx + (maxInlinePx - minInlinePx) * t).roundToInt()
+            val baseHeightPx = (minInlinePx + (maxInlinePx - minInlinePx) * t).roundToInt()
+            return if (sketchActive) {
+                val sketchFloorPx = minOf((INLINE_SKETCH_MIN_HEIGHT_DP * safeDensity).roundToInt(), maxInlinePx)
+                maxOf(baseHeightPx, sketchFloorPx)
+            } else {
+                baseHeightPx
+            }
         }
     }
 }

@@ -477,5 +477,34 @@ class DuoImePreferencesTest {
         assertEquals(1296, tallNormal)
         assertEquals(1872, tallExpanded)
         assertTrue(tallExpanded > tallNormal)
+
+        // At 40% height, sketchActive=true lifts unexpanded inline floor to min(260dp, maxInlinePx)
+        // while sketchActive=false stays at 150dp
+        val minNormal = DuoImePreferences.computeInlineKeyboardHeightPx(
+            windowHeightPx = 2000,
+            heightFraction = 0.40f,
+            density = 2.0f,
+            expanded = false,
+            sketchActive = false
+        )
+        val minSketch = DuoImePreferences.computeInlineKeyboardHeightPx(
+            windowHeightPx = 2000,
+            heightFraction = 0.40f,
+            density = 2.0f,
+            expanded = false,
+            sketchActive = true
+        )
+        assertEquals(300, minNormal) // 150dp * 2.0
+        assertEquals(520, minSketch) // 260dp * 2.0
+
+        // On compact display (800px height -> maxInlinePx = 432px < 520px), sketch floor clamps to maxInlinePx
+        val compactSketch = DuoImePreferences.computeInlineKeyboardHeightPx(
+            windowHeightPx = 800,
+            heightFraction = 0.40f,
+            density = 2.0f,
+            expanded = false,
+            sketchActive = true
+        )
+        assertEquals(432, compactSketch)
     }
 }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -58,6 +59,63 @@ import dev.duoime.ui.theme.disabledTextColor
 import kotlinx.coroutines.delay
 
 private const val STATUS_AUTO_HIDE_MS = 2200L
+private const val COMPACT_PANEL_THRESHOLD_DP = 210f
+private const val MAX_CHROME_HEIGHT_RATIO = 0.65f
+
+/**
+ * Pure-JVM adaptive vertical chrome metrics for [DuoSketchPanel], guaranteeing strictly positive
+ * drawable canvas height (`>= 35%` of available height) even inside compact inline/embed surfaces.
+ */
+@Immutable
+data class SketchPanelLayoutMetrics(
+    val headerRowHeightDp: Float,
+    val toolRowHeightDp: Float,
+    val bottomBarHeightDp: Float,
+    val rowSpacingDp: Float,
+    val verticalPaddingDp: Float
+) {
+    fun totalChromeHeightDp(isWhiteboard: Boolean): Float = verticalPaddingDp * 2f +
+        headerRowHeightDp +
+        (if (isWhiteboard) rowSpacingDp + toolRowHeightDp else 0f) +
+        rowSpacingDp * 2f +
+        bottomBarHeightDp
+}
+
+internal fun resolveSketchPanelLayoutMetrics(
+    availableHeightDp: Float,
+    isWhiteboard: Boolean,
+    defaultVerticalPaddingDp: Float = 6f
+): SketchPanelLayoutMetrics {
+    if (!availableHeightDp.isFinite() || availableHeightDp <= 0f || availableHeightDp >= COMPACT_PANEL_THRESHOLD_DP) {
+        return SketchPanelLayoutMetrics(
+            headerRowHeightDp = 34f,
+            toolRowHeightDp = 34f,
+            bottomBarHeightDp = 44f,
+            rowSpacingDp = 4f,
+            verticalPaddingDp = defaultVerticalPaddingDp
+        )
+    }
+    val compact = SketchPanelLayoutMetrics(
+        headerRowHeightDp = 26f,
+        toolRowHeightDp = 26f,
+        bottomBarHeightDp = 30f,
+        rowSpacingDp = 2f,
+        verticalPaddingDp = 2f
+    )
+    val maxChromeDp = availableHeightDp * MAX_CHROME_HEIGHT_RATIO
+    val compactChromeDp = compact.totalChromeHeightDp(isWhiteboard)
+    if (compactChromeDp <= maxChromeDp || compactChromeDp <= 0f) {
+        return compact
+    }
+    val scale = (maxChromeDp / compactChromeDp).coerceIn(0.1f, 1f)
+    return SketchPanelLayoutMetrics(
+        headerRowHeightDp = compact.headerRowHeightDp * scale,
+        toolRowHeightDp = compact.toolRowHeightDp * scale,
+        bottomBarHeightDp = compact.bottomBarHeightDp * scale,
+        rowSpacingDp = compact.rowSpacingDp * scale,
+        verticalPaddingDp = compact.verticalPaddingDp * scale
+    )
+}
 
 /**
  * Immutable render state for [DuoSketchPanel].
@@ -142,76 +200,91 @@ fun DuoSketchPanel(
         }
     }
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(colors.keyboardBackground)
-            .padding(
-                horizontal = dimensions.gridHorizontalPadding,
-                vertical = dimensions.gridVerticalPadding
-            ),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        SketchHeaderBar(
-            state = state,
-            boardState = boardState,
-            palette = palette,
-            colors = colors,
-            onAction = onAction,
-            onKeyPressDown = onKeyPressDown
+        val availableHeightDp = if (constraints.hasBoundedHeight) maxHeight.value else COMPACT_PANEL_THRESHOLD_DP
+        val metrics = resolveSketchPanelLayoutMetrics(
+            availableHeightDp = availableHeightDp,
+            isWhiteboard = state.mode == SketchMode.WHITEBOARD,
+            defaultVerticalPaddingDp = dimensions.gridVerticalPadding.value
         )
 
-        val canvasCorner = RoundedCornerShape(dimensions.keyCornerRadius)
-        Box(
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .clip(canvasCorner)
-                .border(width = 1.dp, color = colors.keyBorder, shape = canvasCorner)
+                .fillMaxSize()
+                .padding(
+                    horizontal = dimensions.gridHorizontalPadding,
+                    vertical = metrics.verticalPaddingDp.dp
+                ),
+            verticalArrangement = Arrangement.spacedBy(metrics.rowSpacingDp.dp)
         ) {
-            SketchCanvas(
+            SketchHeaderBar(
+                state = state,
                 boardState = boardState,
-                onKeyPressDown = onKeyPressDown,
-                modifier = Modifier.fillMaxSize()
-            )
-
-            if (state.mode == SketchMode.HANDWRITING && !boardState.hasContent) {
-                SketchSubtleHint(
-                    text = stringResource(R.string.duo_sketch_handwriting_hint),
-                    colors = colors,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                )
-            }
-
-            val statusCode = boardState.statusCode
-            if (statusCode != null) {
-                SketchStatusBanner(
-                    text = resolveSketchStatusText(statusCode, boardState.statusArg),
-                    isError = boardState.statusIsError,
-                    colors = colors,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 6.dp, start = 10.dp, end = 10.dp)
-                )
-            }
-        }
-
-        if (state.mode == SketchMode.HANDWRITING) {
-            HandwritingBottomBar(
-                boardState = boardState,
+                palette = palette,
                 colors = colors,
+                metrics = metrics,
                 onAction = onAction,
                 onKeyPressDown = onKeyPressDown
             )
-        } else {
-            WhiteboardBottomBar(
-                callbacks = callbacks,
-                colors = colors,
-                onAction = onAction,
-                onKeyPressDown = onKeyPressDown
-            )
+
+            val canvasCorner = RoundedCornerShape(dimensions.keyCornerRadius)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .clip(canvasCorner)
+                    .border(width = 1.dp, color = colors.keyBorder, shape = canvasCorner)
+            ) {
+                SketchCanvas(
+                    boardState = boardState,
+                    onKeyPressDown = onKeyPressDown,
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                if (state.mode == SketchMode.HANDWRITING && !boardState.hasContent) {
+                    SketchSubtleHint(
+                        text = stringResource(R.string.duo_sketch_handwriting_hint),
+                        colors = colors,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+
+                val statusCode = boardState.statusCode
+                if (statusCode != null) {
+                    SketchStatusBanner(
+                        text = resolveSketchStatusText(statusCode, boardState.statusArg),
+                        isError = boardState.statusIsError,
+                        colors = colors,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 6.dp, start = 10.dp, end = 10.dp)
+                    )
+                }
+            }
+
+            if (state.mode == SketchMode.HANDWRITING) {
+                HandwritingBottomBar(
+                    boardState = boardState,
+                    colors = colors,
+                    metrics = metrics,
+                    onAction = onAction,
+                    onKeyPressDown = onKeyPressDown
+                )
+            } else {
+                WhiteboardBottomBar(
+                    callbacks = callbacks,
+                    colors = colors,
+                    metrics = metrics,
+                    onAction = onAction,
+                    onKeyPressDown = onKeyPressDown
+                )
+            }
         }
     }
 }
@@ -223,6 +296,7 @@ private fun SketchHeaderBar(
     boardState: SketchBoardState,
     palette: DuoSketchPalette,
     colors: DuoColorTokens,
+    metrics: SketchPanelLayoutMetrics,
     onAction: (KeyAction) -> Unit,
     onKeyPressDown: (FeedbackKey) -> Unit
 ) {
@@ -231,12 +305,14 @@ private fun SketchHeaderBar(
     val expandDesc = stringResource(
         if (state.expanded) R.string.duo_sketch_collapse_height else R.string.duo_sketch_expand_height
     )
+    val headerFontSp = minOf(LocalDuoDimensions.current.toolbarFontSp, metrics.headerRowHeightDp * 0.48f)
+        .coerceAtLeast(9f)
 
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(metrics.rowSpacingDp.dp)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(34.dp),
+                .height(metrics.headerRowHeightDp.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -245,6 +321,7 @@ private fun SketchHeaderBar(
                 wbLabel = wbLabel,
                 activeMode = state.mode,
                 colors = colors,
+                fontSizeSp = headerFontSp,
                 onSelect = { target ->
                     val action = KeyAction.SetSketchMode(target)
                     val label = if (target == SketchMode.HANDWRITING) hwLabel else wbLabel
@@ -258,6 +335,7 @@ private fun SketchHeaderBar(
                 selected = state.expanded,
                 enabled = true,
                 colors = colors,
+                fontSizeSp = headerFontSp,
                 contentDesc = expandDesc,
                 onClick = {
                     val action = KeyAction.ToggleSketchExpand()
@@ -272,6 +350,7 @@ private fun SketchHeaderBar(
                 boardState = boardState,
                 palette = palette,
                 colors = colors,
+                metrics = metrics,
                 onKeyPressDown = onKeyPressDown
             )
         }
@@ -285,6 +364,7 @@ private fun SketchModeSegment(
     wbLabel: String,
     activeMode: SketchMode,
     colors: DuoColorTokens,
+    fontSizeSp: Float,
     onSelect: (SketchMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -303,6 +383,7 @@ private fun SketchModeSegment(
             label = hwLabel,
             selected = activeMode == SketchMode.HANDWRITING,
             colors = colors,
+            fontSizeSp = fontSizeSp,
             onClick = { onSelect(SketchMode.HANDWRITING) },
             modifier = Modifier.weight(1f)
         )
@@ -310,17 +391,20 @@ private fun SketchModeSegment(
             label = wbLabel,
             selected = activeMode == SketchMode.WHITEBOARD,
             colors = colors,
+            fontSizeSp = fontSizeSp,
             onClick = { onSelect(SketchMode.WHITEBOARD) },
             modifier = Modifier.weight(1f)
         )
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun SketchSegmentHalf(
     label: String,
     selected: Boolean,
     colors: DuoColorTokens,
+    fontSizeSp: Float,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -346,7 +430,7 @@ private fun SketchSegmentHalf(
             overflow = TextOverflow.Ellipsis,
             style = TextStyle(
                 color = fg,
-                fontSize = LocalDuoDimensions.current.toolbarFontSp.sp,
+                fontSize = fontSizeSp.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
             )
         )
@@ -358,6 +442,7 @@ private fun WhiteboardToolStrip(
     boardState: SketchBoardState,
     palette: DuoSketchPalette,
     colors: DuoColorTokens,
+    metrics: SketchPanelLayoutMetrics,
     onKeyPressDown: (FeedbackKey) -> Unit
 ) {
     val penLabel = stringResource(R.string.duo_sketch_tool_pen)
@@ -366,11 +451,14 @@ private fun WhiteboardToolStrip(
     val lassoLabel = stringResource(R.string.duo_sketch_tool_lasso)
     val undoDesc = stringResource(R.string.duo_sketch_undo)
     val clearDesc = stringResource(R.string.duo_sketch_clear)
+    val toolFontSp = minOf(LocalDuoDimensions.current.toolbarFontSp, metrics.toolRowHeightDp * 0.48f)
+        .coerceAtLeast(9f)
+    val dotSizeDp = (metrics.toolRowHeightDp - 2f).coerceIn(14f, 28f)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(34.dp)
+            .height(metrics.toolRowHeightDp.dp)
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -387,6 +475,7 @@ private fun WhiteboardToolStrip(
                 selected = boardState.activeTool == tool,
                 enabled = true,
                 colors = colors,
+                fontSizeSp = toolFontSp,
                 onClick = {
                     onKeyPressDown(FeedbackKey(KeyAction.Custom("sketch_tool"), label, FeedbackZone.TOOLBAR))
                     boardState.activeTool = tool
@@ -400,6 +489,7 @@ private fun WhiteboardToolStrip(
                 selected = boardState.activeColor == colorId,
                 palette = palette,
                 colors = colors,
+                dotSizeDp = dotSizeDp,
                 onClick = {
                     onKeyPressDown(FeedbackKey(KeyAction.Custom("sketch_color"), colorId.name, FeedbackZone.TOOLBAR))
                     boardState.activeColor = colorId
@@ -413,6 +503,7 @@ private fun WhiteboardToolStrip(
             selected = false,
             enabled = canUndo,
             colors = colors,
+            fontSizeSp = toolFontSp,
             contentDesc = undoDesc,
             onClick = {
                 onKeyPressDown(FeedbackKey(KeyAction.Custom("sketch_undo"), undoDesc, FeedbackZone.ACTION))
@@ -424,6 +515,7 @@ private fun WhiteboardToolStrip(
             selected = false,
             enabled = boardState.hasContent,
             colors = colors,
+            fontSizeSp = toolFontSp,
             contentDesc = clearDesc,
             onClick = {
                 onKeyPressDown(FeedbackKey(KeyAction.Custom("sketch_clear"), clearDesc, FeedbackZone.ACTION))
@@ -433,12 +525,14 @@ private fun WhiteboardToolStrip(
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun SketchColorDot(
     colorId: SketchColorId,
     selected: Boolean,
     palette: DuoSketchPalette,
     colors: DuoColorTokens,
+    dotSizeDp: Float,
     onClick: () -> Unit
 ) {
     val indication = if (LocalDuoThemePreset.current == DuoThemePreset.EINK) null else LocalIndication.current
@@ -452,11 +546,12 @@ private fun SketchColorDot(
     )
     val ringColor = if (selected) colors.chipSelectedBackground else colors.keyBorder
     val borderWidth = if (selected) 2.dp else 1.dp
+    val innerPad = if (dotSizeDp < 22f) 2.dp else 4.dp
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(28.dp)
+            .size(dotSizeDp.dp)
             .clip(CircleShape)
             .border(width = borderWidth, color = ringColor, shape = CircleShape)
             .semantics {
@@ -468,7 +563,7 @@ private fun SketchColorDot(
                 indication = indication,
                 onClick = onClick
             )
-            .padding(4.dp)
+            .padding(innerPad)
     ) {
         Box(
             modifier = Modifier
@@ -483,6 +578,7 @@ private fun SketchColorDot(
 private fun HandwritingBottomBar(
     boardState: SketchBoardState,
     colors: DuoColorTokens,
+    metrics: SketchPanelLayoutMetrics,
     onAction: (KeyAction) -> Unit,
     onKeyPressDown: (FeedbackKey) -> Unit
 ) {
@@ -494,11 +590,12 @@ private fun HandwritingBottomBar(
     val spaceLabel = stringResource(R.string.duo_symbol_space)
     val enterLabel = stringResource(R.string.duo_key_newline)
     val canUndo = boardState.canUndo || boardState.strokes.isNotEmpty()
+    val bottomFontSp = minOf(dimensions.barButtonFontSp, metrics.bottomBarHeightDp * 0.45f).coerceAtLeast(9f)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(44.dp),
+            .height(metrics.bottomBarHeightDp.dp),
         horizontalArrangement = Arrangement.spacedBy(dimensions.keyHorizontalGap),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -507,6 +604,7 @@ private fun HandwritingBottomBar(
             enabled = true,
             highlighted = false,
             colors = colors,
+            fontSizeSp = bottomFontSp,
             modifier = Modifier.weight(1.1f),
             onClick = {
                 onKeyPressDown(FeedbackKey(KeyAction.ClosePanel, backLabel, FeedbackZone.ACTION))
@@ -518,6 +616,7 @@ private fun HandwritingBottomBar(
             enabled = canUndo,
             highlighted = false,
             colors = colors,
+            fontSizeSp = bottomFontSp,
             contentDesc = undoDesc,
             modifier = Modifier.weight(0.85f),
             onClick = {
@@ -530,6 +629,7 @@ private fun HandwritingBottomBar(
             enabled = boardState.hasContent,
             highlighted = false,
             colors = colors,
+            fontSizeSp = bottomFontSp,
             contentDesc = clearDesc,
             modifier = Modifier.weight(0.85f),
             onClick = {
@@ -542,6 +642,7 @@ private fun HandwritingBottomBar(
             enabled = true,
             highlighted = false,
             colors = colors,
+            fontSizeSp = bottomFontSp,
             contentDesc = backspaceDesc,
             modifier = Modifier.weight(0.95f),
             onClick = {
@@ -558,6 +659,7 @@ private fun HandwritingBottomBar(
             enabled = true,
             highlighted = false,
             colors = colors,
+            fontSizeSp = bottomFontSp,
             modifier = Modifier.weight(1.3f),
             onClick = {
                 onKeyPressDown(FeedbackKey(KeyAction.Space, spaceLabel, FeedbackZone.SPACE))
@@ -569,6 +671,7 @@ private fun HandwritingBottomBar(
             enabled = true,
             highlighted = true,
             colors = colors,
+            fontSizeSp = bottomFontSp,
             contentDesc = enterLabel,
             modifier = Modifier.weight(1.0f),
             onClick = {
@@ -583,6 +686,7 @@ private fun HandwritingBottomBar(
 private fun WhiteboardBottomBar(
     callbacks: DuoSketchCallbacks,
     colors: DuoColorTokens,
+    metrics: SketchPanelLayoutMetrics,
     onAction: (KeyAction) -> Unit,
     onKeyPressDown: (FeedbackKey) -> Unit
 ) {
@@ -593,11 +697,12 @@ private fun WhiteboardBottomBar(
     val copyLabel = stringResource(R.string.duo_sketch_export_copy)
     val saveLabel = stringResource(R.string.duo_sketch_export_save)
     val sendLabel = stringResource(R.string.duo_sketch_export_send)
+    val bottomFontSp = minOf(dimensions.barButtonFontSp, metrics.bottomBarHeightDp * 0.45f).coerceAtLeast(9f)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(44.dp),
+            .height(metrics.bottomBarHeightDp.dp),
         horizontalArrangement = Arrangement.spacedBy(dimensions.keyHorizontalGap),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -606,6 +711,7 @@ private fun WhiteboardBottomBar(
             enabled = true,
             highlighted = false,
             colors = colors,
+            fontSizeSp = bottomFontSp,
             modifier = Modifier.weight(1f),
             onClick = {
                 onKeyPressDown(FeedbackKey(KeyAction.ClosePanel, backLabel, FeedbackZone.ACTION))
@@ -618,6 +724,7 @@ private fun WhiteboardBottomBar(
                 enabled = true,
                 highlighted = false,
                 colors = colors,
+                fontSizeSp = bottomFontSp,
                 modifier = Modifier.weight(1f),
                 onClick = {
                     onKeyPressDown(FeedbackKey(KeyAction.PasteSketchBackground, pasteLabel, FeedbackZone.ACTION))
@@ -631,6 +738,7 @@ private fun WhiteboardBottomBar(
                 enabled = true,
                 highlighted = false,
                 colors = colors,
+                fontSizeSp = bottomFontSp,
                 modifier = Modifier.weight(1f),
                 onClick = {
                     onKeyPressDown(FeedbackKey(KeyAction.PickSketchBackground, pickLabel, FeedbackZone.ACTION))
@@ -644,6 +752,7 @@ private fun WhiteboardBottomBar(
                 enabled = true,
                 highlighted = false,
                 colors = colors,
+                fontSizeSp = bottomFontSp,
                 modifier = Modifier.weight(1f),
                 onClick = {
                     val action = KeyAction.RequestSketchExport(SketchExportTarget.CLIPBOARD_PNG)
@@ -656,6 +765,7 @@ private fun WhiteboardBottomBar(
                 enabled = true,
                 highlighted = false,
                 colors = colors,
+                fontSizeSp = bottomFontSp,
                 modifier = Modifier.weight(1f),
                 onClick = {
                     val action = KeyAction.RequestSketchExport(SketchExportTarget.SAVE_GALLERY)
@@ -669,6 +779,7 @@ private fun WhiteboardBottomBar(
                     enabled = true,
                     highlighted = true,
                     colors = colors,
+                    fontSizeSp = bottomFontSp,
                     modifier = Modifier.weight(1.1f),
                     onClick = {
                         val action = KeyAction.RequestSketchExport(SketchExportTarget.COMMIT_CONTENT)
@@ -688,6 +799,7 @@ private fun SketchChipButton(
     selected: Boolean,
     enabled: Boolean,
     colors: DuoColorTokens,
+    fontSizeSp: Float,
     onClick: () -> Unit,
     contentDesc: String? = null
 ) {
@@ -729,7 +841,7 @@ private fun SketchChipButton(
             maxLines = 1,
             style = TextStyle(
                 color = fg,
-                fontSize = LocalDuoDimensions.current.toolbarFontSp.sp,
+                fontSize = fontSizeSp.sp,
                 fontWeight = if (selected && enabled) FontWeight.SemiBold else FontWeight.Medium
             )
         )
@@ -743,6 +855,7 @@ private fun SketchBottomActionKey(
     enabled: Boolean,
     highlighted: Boolean,
     colors: DuoColorTokens,
+    fontSizeSp: Float,
     modifier: Modifier = Modifier,
     contentDesc: String? = null,
     onClick: () -> Unit
@@ -784,7 +897,7 @@ private fun SketchBottomActionKey(
             overflow = TextOverflow.Ellipsis,
             style = TextStyle(
                 color = fg,
-                fontSize = dimensions.barButtonFontSp.sp,
+                fontSize = fontSizeSp.sp,
                 fontWeight = if (highlighted && enabled) FontWeight.SemiBold else FontWeight.Medium
             )
         )

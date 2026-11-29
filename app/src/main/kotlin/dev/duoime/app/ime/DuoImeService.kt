@@ -331,7 +331,8 @@ class DuoImeService : InputMethodService() {
             windowHeightPx = displayHeightPx,
             heightFraction = keyboardState.heightFraction,
             density = physicalDensity,
-            expanded = keyboardState.derived.sketchExpanded
+            expanded = keyboardState.derived.sketchExpanded,
+            sketchActive = keyboardState.derived.panel == KeyboardPanel.SKETCH
         )
         val heightDp = with(systemDensity) { heightPx.toDp() }
         InlineImeSurfaceBody(

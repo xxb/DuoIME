@@ -184,8 +184,12 @@ private suspend fun AwaitPointerEventScope.trackSketchGesture(
             }
             val change = event.changes.firstOrNull { it.id == down.id } ?: break
             change.consume()
-            if (!change.pressed) break
-            processGestureMove(boardState, change, hold, onSnapHaptic, canvasSizeProvider())
+            if (change.pressed) {
+                processGestureMove(boardState, change, hold, onSnapHaptic, canvasSizeProvider())
+            } else {
+                processGestureRelease(boardState, change, canvasSizeProvider())
+                break
+            }
         }
     } finally {
         boardState.finishStroke()
@@ -197,6 +201,20 @@ private fun attemptHoldSnap(boardState: SketchBoardState, hold: GestureHoldAncho
     if (boardState.tryHoldSnapActiveStroke(boardState.resolveExportAspect()) != null) {
         onSnapHaptic()
     }
+}
+
+internal fun processGestureRelease(boardState: SketchBoardState, releasePosition: Offset, curSize: IntSize) {
+    val (curNorm, curRect) = resolveCanvasPointAndRect(
+        boardState = boardState,
+        position = releasePosition,
+        w = curSize.width.toFloat().coerceAtLeast(1f),
+        h = curSize.height.toFloat().coerceAtLeast(1f)
+    )
+    boardState.moveStroke(curNorm, curRect.width, curRect.height)
+}
+
+private fun processGestureRelease(boardState: SketchBoardState, change: PointerInputChange, curSize: IntSize) {
+    processGestureRelease(boardState, change.position, curSize)
 }
 
 private fun processGestureMove(
