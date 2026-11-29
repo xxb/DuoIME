@@ -9,8 +9,11 @@ import ai.onnxruntime.OrtException
 import ai.onnxruntime.OrtSession
 import ai.onnxruntime.TensorInfo
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.nio.IntBuffer
+import java.util.Collections
 
 /**
  * Pure-JVM + ORT contract verifier and `[1, 10, 560]` smoke-probe runner for SenseVoice-Small
@@ -19,6 +22,16 @@ import java.nio.IntBuffer
 internal object VoiceOnnxContractValidator {
     private const val RANK_3: Int = 3
     private const val RANK_1: Int = 1
+    private const val MAX_DIRECT_FLOAT_ELEMENTS: Long = (Int.MAX_VALUE.toLong() - 32L) / Float.SIZE_BYTES
+
+    internal fun allocateDirectFloatBuffer(elementCount: Long): FloatBuffer? {
+        if (elementCount <= 0L || elementCount > MAX_DIRECT_FLOAT_ELEMENTS) return null
+        val byteCount = (elementCount * Float.SIZE_BYTES).toInt()
+        return ByteBuffer.allocateDirect(byteCount).order(ByteOrder.nativeOrder()).asFloatBuffer()
+    }
+
+    internal fun resolveLogitsOutputName(outputNames: Set<String>): String =
+        if ("logits" in outputNames) "logits" else outputNames.firstOrNull() ?: "logits"
 
     internal data class TensorSpec(
         val type: OnnxJavaType?,
@@ -171,10 +184,15 @@ internal object VoiceOnnxContractValidator {
         vocabSize: Int
     ): String? {
         val frames = VoiceOfflineEngineMetadata.SMOKE_PROBE_FRAMES
+        val outSteps = frames + VoiceOfflineEngineMetadata.SENSE_VOICE_PREFIX_FRAMES
         val zeros = FloatArray(frames * metadata.featureDim)
         val xShape = longArrayOf(1L, frames.toLong(), metadata.featureDim.toLong())
         val scalarShape = longArrayOf(1L)
-        val tensors = ArrayList<OnnxTensor>(4)
+        val outShape = longArrayOf(1L, outSteps.toLong(), vocabSize.toLong())
+        val directOut = allocateDirectFloatBuffer(outSteps.toLong() * vocabSize.toLong())
+            ?: return "SenseVoice probe output shape [$outSteps, $vocabSize] exceeds direct buffer bounds"
+        val logitsName = resolveLogitsOutputName(session.outputNames)
+        val tensors = ArrayList<OnnxTensor>(5)
         return try {
             val xTensor = OnnxTensor.createTensor(env, FloatBuffer.wrap(zeros), xShape).also(tensors::add)
             val lenTensor = OnnxTensor.createTensor(env, IntBuffer.wrap(intArrayOf(frames)), scalarShape)
@@ -183,14 +201,15 @@ internal object VoiceOnnxContractValidator {
                 .also(tensors::add)
             val itnTensor = OnnxTensor.createTensor(env, IntBuffer.wrap(intArrayOf(metadata.withItnId)), scalarShape)
                 .also(tensors::add)
+            val pinnedLogits = OnnxTensor.createTensor(env, directOut, outShape).also(tensors::add)
             val inputs = linkedMapOf(
                 "x" to xTensor,
                 "x_length" to lenTensor,
                 "language" to langTensor,
                 "text_norm" to itnTensor
             )
-            session.run(inputs).use { result ->
-                val outTensor = (result.get("logits").orElse(result.get(0))) as? OnnxTensor
+            session.run(inputs, Collections.singletonMap(logitsName, pinnedLogits)).use { result ->
+                val outTensor = (result.get(logitsName).orElse(result.get(0))) as? OnnxTensor
                     ?: return "SenseVoice probe did not return a logits tensor"
                 validateSenseVoiceSmokeOutput(
                     outputType = outTensor.info.type,

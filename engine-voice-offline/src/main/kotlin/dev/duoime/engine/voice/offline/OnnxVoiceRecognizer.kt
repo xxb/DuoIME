@@ -18,6 +18,7 @@ import dev.duoime.core.voice.VoiceRecognizerStatus
 import java.io.File
 import java.nio.FloatBuffer
 import java.nio.IntBuffer
+import java.util.Collections
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledExecutorService
@@ -224,7 +225,16 @@ public class OnnxVoiceRecognizer internal constructor(
         request: VoiceRecognitionRequest
     ): String {
         val metadata = session.metadata
-        val ranges = VoiceUtteranceChunker.splitRangesForInference(request.pcm16Samples)
+        val maxChunkSamples = when (metadata.architecture) {
+            VoiceModelArchitecture.SENSE_VOICE_CTC -> VoiceUtteranceChunker.SINGLE_PASS_MAX_SAMPLES
+            // Paraformer's CIF token count U is dynamic and cannot be pre-sized via pinnedOutputs;
+            // 15 s valley chunking keeps its transient [1, U, 8404] buffer small (~1-2.5 MiB).
+            VoiceModelArchitecture.PARAFORMER -> VoiceUtteranceChunker.PARAFORMER_SINGLE_PASS_MAX_SAMPLES
+        }
+        val ranges = VoiceUtteranceChunker.splitRangesForInference(
+            pcm16Samples = request.pcm16Samples,
+            maxSinglePassSamples = maxChunkSamples
+        )
         val chunkTexts = ArrayList<String>(ranges.size)
         for (range in ranges) {
             currentCoroutineContext().ensureActive()
@@ -376,9 +386,16 @@ private class OrtVoiceInferenceSession(
             VoiceLanguageHint.CHINESE -> metadata.langZhId
             VoiceLanguageHint.ENGLISH -> metadata.langEnId
         }
+        val outSteps = lfr.frameCount + VoiceOfflineEngineMetadata.SENSE_VOICE_PREFIX_FRAMES
+        val vocabSize = metadata.vocabSize
+        val directLogits = VoiceOnnxContractValidator.allocateDirectFloatBuffer(
+            outSteps.toLong() * vocabSize.toLong()
+        ) ?: return ""
+        val logitsName = VoiceOnnxContractValidator.resolveLogitsOutputName(session.outputNames)
         val xShape = longArrayOf(1L, lfr.frameCount.toLong(), lfr.featureDim.toLong())
         val scalarShape = longArrayOf(1L)
-        val tensors = ArrayList<OnnxTensor>(4)
+        val outShape = longArrayOf(1L, outSteps.toLong(), vocabSize.toLong())
+        val tensors = ArrayList<OnnxTensor>(5)
         return try {
             val xTensor = OnnxTensor.createTensor(env, FloatBuffer.wrap(lfr.data), xShape).also(tensors::add)
             val lenTensor = OnnxTensor.createTensor(env, IntBuffer.wrap(intArrayOf(lfr.frameCount)), scalarShape)
@@ -387,37 +404,39 @@ private class OrtVoiceInferenceSession(
                 .also(tensors::add)
             val itnTensor = OnnxTensor.createTensor(env, IntBuffer.wrap(intArrayOf(metadata.withItnId)), scalarShape)
                 .also(tensors::add)
+            // Pin SenseVoice's deterministic [1, T+4, V] logits into an off-heap direct ByteBuffer so
+            // ORT writes in-place and decoding avoids OnnxTensor.getFloatBuffer()'s ~50 MiB heap copy.
+            val pinnedLogits = OnnxTensor.createTensor(env, directLogits, outShape).also(tensors::add)
             val inputs = linkedMapOf(
                 "x" to xTensor,
                 "x_length" to lenTensor,
                 "language" to langTensor,
                 "text_norm" to itnTensor
             )
-            session.run(inputs).use { result ->
-                val logitsTensor = (result.get("logits").orElse(result.get(0))) as? OnnxTensor
+            session.run(inputs, Collections.singletonMap(logitsName, pinnedLogits)).use { result ->
+                val outTensor = (result.get(logitsName).orElse(result.get(0))) as? OnnxTensor
                     ?: return ""
-                decodeSenseVoiceLogits(logitsTensor)
+                val shape = outTensor.info.shape
+                if (outTensor.info.type != OnnxJavaType.FLOAT ||
+                    shape.size != 3 ||
+                    shape[0] != 1L ||
+                    shape[1] != outSteps.toLong() ||
+                    shape[2] != vocabSize.toLong()
+                ) {
+                    return ""
+                }
+                directLogits.rewind()
+                VoiceTokenDecoder.decodeSenseVoiceCtc(
+                    logitsBuffer = directLogits,
+                    timeSteps = outSteps,
+                    vocabSize = vocabSize,
+                    tokens = tokens,
+                    blankId = metadata.blankId
+                )
             }
         } finally {
             tensors.forEach { tensor -> runCatching { tensor.close() } }
         }
-    }
-
-    private fun decodeSenseVoiceLogits(logitsTensor: OnnxTensor): String {
-        val shape = logitsTensor.info.shape
-        if (logitsTensor.info.type != OnnxJavaType.FLOAT || shape.size != 3 || shape[0] != 1L) return ""
-        val timeStepsLong = shape[1]
-        val vocabSizeLong = shape[2]
-        if (timeStepsLong !in 1L..Int.MAX_VALUE.toLong() || vocabSizeLong !in 1L..Int.MAX_VALUE.toLong()) return ""
-        val fb = logitsTensor.floatBuffer.duplicate()
-        fb.rewind()
-        return VoiceTokenDecoder.decodeSenseVoiceCtc(
-            logitsBuffer = fb,
-            timeSteps = timeStepsLong.toInt(),
-            vocabSize = vocabSizeLong.toInt(),
-            tokens = tokens,
-            blankId = metadata.blankId
-        )
     }
 
     private fun inferParaformer(lfr: LfrFeatures): String {
@@ -462,6 +481,8 @@ private class OrtVoiceInferenceSession(
         ) {
             return ""
         }
+        // Paraformer's CIF token count U is dynamic and unknown before session.run(), so pinnedOutputs
+        // cannot pre-size logits; 15 s valley chunking in runChunkedRecognition caps this buffer to ~1-2.5 MiB.
         val fb = logitsTensor.floatBuffer.duplicate()
         fb.rewind()
         return VoiceTokenDecoder.decodeParaformerNat(

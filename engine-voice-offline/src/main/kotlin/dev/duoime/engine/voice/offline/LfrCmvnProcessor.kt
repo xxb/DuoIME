@@ -92,22 +92,40 @@ public object LfrCmvnProcessor {
  */
 public object VoiceUtteranceChunker {
     public const val SINGLE_PASS_MAX_SAMPLES: Int = 30 * KaldiFbankExtractor.DEFAULT_SAMPLE_RATE_HZ
+    public const val PARAFORMER_SINGLE_PASS_MAX_SAMPLES: Int = 15 * KaldiFbankExtractor.DEFAULT_SAMPLE_RATE_HZ
     public const val SPLIT_SEARCH_START_SAMPLES: Int = 25 * KaldiFbankExtractor.DEFAULT_SAMPLE_RATE_HZ
     public const val SPLIT_SEARCH_END_SAMPLES: Int = 30 * KaldiFbankExtractor.DEFAULT_SAMPLE_RATE_HZ
+    private const val VALLEY_SEARCH_SPAN_SAMPLES: Int = 5 * KaldiFbankExtractor.DEFAULT_SAMPLE_RATE_HZ
     private const val ENERGY_WINDOW_SAMPLES: Int = 3_200 // 200 ms at 16 kHz
     private const val ENERGY_STEP_SAMPLES: Int = 320 // 20 ms at 16 kHz
 
     /**
-     * Returns zero-copy `[start, endExclusive)` ranges for [pcm16Samples]: 1 range when `<= 30s`,
-     * or 2 ranges split at the minimum-RMS 200 ms energy valley within `[25s, 30s]` when `> 30s`.
+     * Returns zero-copy `[start, endExclusive)` ranges for [pcm16Samples], splitting any segment
+     * exceeding [maxSinglePassSamples] at its minimum-RMS 200 ms energy valley within the trailing
+     * 5 s search window.
      */
-    public fun splitRangesForInference(pcm16Samples: ShortArray): List<IntRange> {
+    public fun splitRangesForInference(
+        pcm16Samples: ShortArray,
+        maxSinglePassSamples: Int = SINGLE_PASS_MAX_SAMPLES
+    ): List<IntRange> {
         if (pcm16Samples.isEmpty()) return emptyList()
-        if (pcm16Samples.size <= SINGLE_PASS_MAX_SAMPLES) {
+        val limit = maxSinglePassSamples.coerceAtLeast(ENERGY_WINDOW_SAMPLES * 2)
+        if (pcm16Samples.size <= limit) {
             return listOf(0 until pcm16Samples.size)
         }
-        val splitPoint = findLowestEnergySplitSample(pcm16Samples)
-        return listOf(0 until splitPoint, splitPoint until pcm16Samples.size)
+        val ranges = ArrayList<IntRange>(4)
+        var start = 0
+        while (pcm16Samples.size - start > limit) {
+            val windowEnd = start + limit
+            val windowStart = (windowEnd - VALLEY_SEARCH_SPAN_SAMPLES).coerceAtLeast(start + ENERGY_WINDOW_SAMPLES)
+            val splitPoint = findLowestEnergySplitSample(pcm16Samples, windowStart, windowEnd)
+            ranges.add(start until splitPoint)
+            start = splitPoint
+        }
+        if (start < pcm16Samples.size) {
+            ranges.add(start until pcm16Samples.size)
+        }
+        return ranges
     }
 
     /**
@@ -124,10 +142,14 @@ public object VoiceUtteranceChunker {
         return listOf(first, second)
     }
 
-    internal fun findLowestEnergySplitSample(pcm16Samples: ShortArray): Int {
+    internal fun findLowestEnergySplitSample(
+        pcm16Samples: ShortArray,
+        searchStartSample: Int = SPLIT_SEARCH_START_SAMPLES,
+        searchEndSample: Int = SPLIT_SEARCH_END_SAMPLES
+    ): Int {
         val halfWindow = ENERGY_WINDOW_SAMPLES / 2
-        val minCenter = SPLIT_SEARCH_START_SAMPLES.coerceIn(halfWindow, pcm16Samples.size - halfWindow)
-        val maxCenter = SPLIT_SEARCH_END_SAMPLES.coerceIn(minCenter, pcm16Samples.size - halfWindow)
+        val minCenter = searchStartSample.coerceIn(halfWindow, pcm16Samples.size - halfWindow)
+        val maxCenter = searchEndSample.coerceIn(minCenter, pcm16Samples.size - halfWindow)
 
         var bestCenter = maxCenter
         var bestRms = Double.POSITIVE_INFINITY

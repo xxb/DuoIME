@@ -333,6 +333,21 @@ class VoiceDecoderAndRecognizerTest {
         val smallBuf = java.nio.FloatBuffer.allocate(16)
         assertEquals("", VoiceTokenDecoder.decodeSenseVoiceCtc(smallBuf, Int.MAX_VALUE, 12, tokens))
         assertEquals("", VoiceTokenDecoder.decodeParaformerNat(smallBuf, Int.MAX_VALUE, 12, 5, tokens))
+
+        // Direct off-heap FloatBuffer helper enforces overflow bounds and supports zero-copy SenseVoice decoding
+        assertNull(VoiceOnnxContractValidator.allocateDirectFloatBuffer(0L))
+        assertNull(VoiceOnnxContractValidator.allocateDirectFloatBuffer(Int.MAX_VALUE.toLong()))
+        val directBuf = VoiceOnnxContractValidator.allocateDirectFloatBuffer(6L * 12L)
+        assertNotNull(directBuf)
+        assertTrue("Expected off-heap direct FloatBuffer", directBuf!!.isDirect)
+        val ids = intArrayOf(1, 2, 3, 4, 5, 6)
+        for ((t, id) in ids.withIndex()) {
+            for (v in 0 until 12) {
+                directBuf.put(t * 12 + v, if (v == id) 10f else -5f)
+            }
+        }
+        directBuf.rewind()
+        assertEquals("tok5tok6", VoiceTokenDecoder.decodeSenseVoiceCtc(directBuf, 6, 12, tokens))
     }
 
     @Test

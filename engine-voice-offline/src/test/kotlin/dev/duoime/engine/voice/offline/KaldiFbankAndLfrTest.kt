@@ -189,6 +189,24 @@ class KaldiFbankAndLfrTest {
         assertEquals(0 until chunks[0].size, ranges[0])
         assertEquals(chunks[0].size until longAudio.size, ranges[1])
 
+        // Paraformer 15 s chunking splits 45 s audio into <= 15 s contiguous valley-split ranges
+        val pfRanges = VoiceUtteranceChunker.splitRangesForInference(
+            pcm16Samples = longAudio,
+            maxSinglePassSamples = VoiceUtteranceChunker.PARAFORMER_SINGLE_PASS_MAX_SAMPLES
+        )
+        assertTrue("Expected >= 3 chunks for 45 s audio at 15 s cap, got ${pfRanges.size}", pfRanges.size >= 3)
+        var cursor = 0
+        for (range in pfRanges) {
+            assertEquals(cursor, range.first)
+            val len = range.last - range.first + 1
+            assertTrue(
+                "Each Paraformer chunk must be <= 15 s, got $len samples",
+                len <= VoiceUtteranceChunker.PARAFORMER_SINGLE_PASS_MAX_SAMPLES
+            )
+            cursor = range.last + 1
+        }
+        assertEquals(longAudio.size, cursor)
+
         // Zero-copy slice extraction matches copied slice bit-for-bit
         val pcm = buildGoldenSignal1Sec()
         val sliceOffset = 3_200
