@@ -537,10 +537,19 @@ internal class KeyboardControllerActor(
 
     private suspend fun handleDirectText(engine: InputEngine, text: String, keepPanelOpen: Boolean = false) {
         val beforeDerived = currentDerived()
+        val wasInHandwriting = handwriting.isActiveInHandwriting(beforeDerived)
+        if (wasInHandwriting || handwriting.hasCandidates) {
+            handwriting.clearCandidates(bumpRevision = true)
+            collapseExpanded()
+        }
         sinkDispatcher.flushComposition(engine)
         withSink { it.commitText(text) }
         session = resolvePostDirectTextSession(beforeDerived, prefs, session, effectiveConstraints(), keepPanelOpen)
-        syncSketchBoardTransition(sketchBoardState, beforeDerived, currentDerived(), config.sinkDispatcher)
+        val afterDerived = currentDerived()
+        if (wasInHandwriting) {
+            withContext(config.sinkDispatcher) { sketchBoardState.clearHandwritingStrokesSilent() }
+        }
+        syncSketchBoardTransition(sketchBoardState, beforeDerived, afterDerived, config.sinkDispatcher)
         publishState(engine)
     }
 

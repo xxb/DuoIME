@@ -494,4 +494,41 @@ class SketchBoardLogicTest {
         assertEquals(0.80f, arrow.points[1].x, 0.001f)
         assertEquals(0.75f, arrow.points[1].y, 0.001f)
     }
+
+    @Test
+    fun handwritingUndoBoundaryPreservesWhiteboardStrokesWhenMixed() {
+        val board = SketchBoardState()
+        board.mode = SketchMode.WHITEBOARD
+        board.beginStroke(SketchPoint(0.1f, 0.2f))
+        board.moveStroke(SketchPoint(0.8f, 0.2f))
+        board.finishStroke()
+        val whiteboardStrokeId = board.strokes.single().id
+
+        board.mode = SketchMode.HANDWRITING
+        assertFalse(
+            "Handwriting undo must stay disabled when only WHITEBOARD strokes exist",
+            board.hasHandwritingStrokes
+        )
+        assertFalse(
+            "undoLastHandwritingStroke must be a no-op when only WHITEBOARD strokes exist",
+            board.undoLastHandwritingStroke()
+        )
+        assertEquals(listOf(whiteboardStrokeId), board.strokes.map { it.id })
+
+        board.beginStroke(SketchPoint(0.3f, 0.5f))
+        board.moveStroke(SketchPoint(0.6f, 0.7f))
+        board.finishStroke()
+        assertTrue(board.hasHandwritingStrokes)
+        assertEquals(2, board.strokes.size)
+
+        assertTrue(board.undoLastHandwritingStroke())
+        assertFalse(board.hasHandwritingStrokes)
+        assertEquals(
+            "Undoing the sole HANDWRITING stroke must preserve existing WHITEBOARD stroke",
+            listOf(whiteboardStrokeId),
+            board.strokes.map { it.id }
+        )
+        assertFalse(board.undoLastHandwritingStroke())
+        assertEquals(listOf(whiteboardStrokeId), board.strokes.map { it.id })
+    }
 }

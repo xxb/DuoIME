@@ -594,7 +594,7 @@ private fun HandwritingBottomBar(
     val backspaceDesc = stringResource(R.string.duo_candidate_backspace)
     val spaceLabel = stringResource(R.string.duo_symbol_space)
     val enterLabel = stringResource(R.string.duo_key_newline)
-    val canUndo = boardState.hasHandwritingStrokes || boardState.canUndo
+    val canUndo = boardState.hasHandwritingStrokes
     val canClear = boardState.hasHandwritingStrokes || boardState.activeStroke != null
     val bottomFontSp = minOf(dimensions.barButtonFontSp, metrics.bottomBarHeightDp * 0.45f).coerceAtLeast(9f)
 
@@ -627,9 +627,7 @@ private fun HandwritingBottomBar(
             modifier = Modifier.weight(0.85f),
             onClick = {
                 onKeyPressDown(FeedbackKey(KeyAction.Custom("sketch_undo"), undoDesc, FeedbackZone.ACTION))
-                if (!boardState.undoLastHandwritingStroke()) {
-                    boardState.undo()
-                }
+                boardState.undoLastHandwritingStroke()
             }
         )
         SketchBottomActionKey(

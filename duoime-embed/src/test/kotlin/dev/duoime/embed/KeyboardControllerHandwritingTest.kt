@@ -343,4 +343,86 @@ class KeyboardControllerHandwritingTest {
         assertEquals(HandwritingStatus.READY, controller.uiState.value.handwritingStatus)
         controller.close()
     }
+
+    @Test
+    fun directTextCommitInHandwritingClearsCandidatesAndStrokesWhilePreservingWhiteboard() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val fakeRecognizer = FakeHandwritingRecognizer {
+            HandwritingResult(
+                candidates = listOf(HandwritingCandidate("測", 0.9f), HandwritingCandidate("側", 0.08f)),
+                status = HandwritingStatus.READY
+            )
+        }
+        val sink = RecordingSink()
+        val controller = KeyboardController(
+            scope = this,
+            config = KeyboardControllerConfig(
+                engineDispatcher = dispatcher,
+                sinkDispatcher = dispatcher,
+                handwritingRecognizerFactory = { fakeRecognizer },
+                handwritingDebounceMs = 500L
+            ),
+            engineFactory = { LiteInputEngine.createDefault() },
+            hostCallbacks = KeyboardHostCallbacks(readDirectPasteText = { "CLIP_TEXT" })
+        )
+        controller.attachSink(sink)
+        advanceUntilIdle()
+
+        // 1) Draw a WHITEBOARD stroke, switch to HANDWRITING, and recognize candidates
+        controller.dispatchKeyAction(KeyAction.OpenPanel(KeyboardPanel.SKETCH))
+        controller.dispatchKeyAction(KeyAction.SetSketchMode(SketchMode.WHITEBOARD))
+        advanceUntilIdle()
+        controller.sketchBoardState.beginStroke(SketchPoint(0.1f, 0.2f))
+        controller.sketchBoardState.moveStroke(SketchPoint(0.8f, 0.2f))
+        controller.sketchBoardState.finishStroke()
+        val whiteboardStrokeId = controller.sketchBoardState.strokes.single().id
+
+        controller.dispatchKeyAction(KeyAction.SetSketchMode(SketchMode.HANDWRITING))
+        advanceUntilIdle()
+        controller.sketchBoardState.beginStroke(SketchPoint(0.3f, 0.5f))
+        controller.sketchBoardState.finishStroke()
+        advanceTimeBy(500L)
+        advanceUntilIdle()
+        assertEquals(listOf("測", "側"), controller.uiState.value.snapshot.candidates.map { it.text })
+
+        // 2) Direct-text with keepPanelOpen=true (KeyAction.Newline) clears candidates & HANDWRITING strokes cleanly
+        controller.toggleCandidateExpand()
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.derived.candidatesExpanded)
+
+        controller.dispatchKeyAction(KeyAction.Newline)
+        advanceUntilIdle()
+        assertEquals(listOf("\n"), sink.committed)
+        assertEquals(KeyboardPanel.SKETCH, controller.uiState.value.derived.panel)
+        assertFalse(controller.uiState.value.derived.candidatesExpanded)
+        assertTrue(
+            "Direct-text commit keeping SKETCH open must clear stale handwriting candidates",
+            controller.uiState.value.snapshot.candidates.isEmpty()
+        )
+        assertEquals(listOf(whiteboardStrokeId), controller.sketchBoardState.strokes.map { it.id })
+
+        // 3) Draw again, recognize, then PasteLatestClipboard (closes SKETCH -> PRIMARY) and reopen SKETCH
+        controller.sketchBoardState.beginStroke(SketchPoint(0.4f, 0.6f))
+        controller.sketchBoardState.finishStroke()
+        advanceTimeBy(500L)
+        advanceUntilIdle()
+        assertEquals(listOf("測", "側"), controller.uiState.value.snapshot.candidates.map { it.text })
+
+        controller.dispatchKeyAction(KeyAction.PasteLatestClipboard)
+        advanceUntilIdle()
+        assertEquals(listOf("\n", "CLIP_TEXT"), sink.committed)
+        assertEquals(KeyboardPanel.PRIMARY, controller.uiState.value.derived.panel)
+        assertTrue(controller.uiState.value.snapshot.candidates.isEmpty())
+        assertEquals(listOf(whiteboardStrokeId), controller.sketchBoardState.strokes.map { it.id })
+
+        // Re-entering SKETCH must NOT resurrect stale handwriting candidates
+        controller.dispatchKeyAction(KeyAction.OpenPanel(KeyboardPanel.SKETCH))
+        advanceUntilIdle()
+        assertTrue(
+            "Re-entering SKETCH after PasteLatestClipboard must have zero stale candidates",
+            controller.uiState.value.snapshot.candidates.isEmpty()
+        )
+        assertEquals(listOf(whiteboardStrokeId), controller.sketchBoardState.strokes.map { it.id })
+        controller.close()
+    }
 }
