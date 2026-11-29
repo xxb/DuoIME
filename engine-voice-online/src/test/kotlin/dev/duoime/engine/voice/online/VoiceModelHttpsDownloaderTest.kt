@@ -8,8 +8,10 @@ import java.net.InetSocketAddress
 import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -140,7 +142,20 @@ class VoiceModelHttpsDownloaderTest {
     }
 
     @Test
-    fun cancellingMidDownloadDeletesStagingDirectoryCleanly() = runTest {
+    fun senseVoiceDownloadRequiresExplicitLicenseConsentBeforeNetworkIo() = runTest {
+        val dest = File(tempFolder.root, "consent_blocked")
+        val res = VoiceModelHttpsDownloader.downloadModelFiles(
+            entry = VoiceModelHttpsDownloader.SENSE_VOICE_SMALL,
+            destDir = dest,
+            licenseConsentAccepted = false
+        )
+        assertTrue("Expected CONSENT_REQUIRED failure, got $res", res is VoiceDownloadResult.Failure)
+        assertEquals(VoiceDownloadFailureReason.CONSENT_REQUIRED, (res as VoiceDownloadResult.Failure).reason)
+        assertFalse("Staging dir must not be created when consent is missing", dest.exists())
+    }
+
+    @Test
+    fun cancellingMidDownloadDeletesStagingDirectoryCleanly() = runBlocking {
         val tokensBytes = "tok0 0\n".toByteArray()
         val startedLatch = CountDownLatch(1)
         val releaseLatch = CountDownLatch(1)
@@ -155,7 +170,7 @@ class VoiceModelHttpsDownloaderTest {
                 ex.responseBody.write(ByteArray(4096) { 1 })
                 ex.responseBody.flush()
                 startedLatch.countDown()
-                releaseLatch.await(5, TimeUnit.SECONDS)
+                releaseLatch.await(15, TimeUnit.SECONDS)
             } catch (_: Exception) {
                 // Expected when client disconnects on cancellation
             } finally {
@@ -190,19 +205,22 @@ class VoiceModelHttpsDownloaderTest {
                 VoiceModelHttpsDownloader.downloadModelFilesInternal(
                     entry = entry,
                     destDir = stagingDir,
+                    licenseConsentAccepted = true,
                     onProgress = {},
                     ioDispatcher = Dispatchers.IO,
                     allowLocalHttpForTesting = true
                 )
             }
             assertTrue("Expected slow download to start", startedLatch.await(5, TimeUnit.SECONDS))
+            val cancelStartNs = System.nanoTime()
             job.cancel()
-            releaseLatch.countDown()
             try {
                 job.await()
-            } catch (_: kotlinx.coroutines.CancellationException) {
+            } catch (_: CancellationException) {
                 // Expected
             }
+            val elapsedMs = (System.nanoTime() - cancelStartNs) / 1_000_000L
+            assertTrue("Cancelled download must disconnect promptly (< 2500ms, got ${elapsedMs}ms)", elapsedMs < 2_500L)
             assertFalse("Staging dir must be deleted on cancellation", stagingDir.exists())
         } finally {
             releaseLatch.countDown()

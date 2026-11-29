@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
@@ -26,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -35,6 +37,8 @@ import dev.duoime.app.voice.VoiceDownloadPhase
 import dev.duoime.app.voice.VoiceDownloadUiFeedback
 import dev.duoime.app.voice.VoiceDownloadUiState
 import dev.duoime.app.voice.VoiceOnlineDownloadCoordinator
+import dev.duoime.app.voice.VoiceSecretReadResult
+import dev.duoime.core.voice.VoiceErrorCode
 import dev.duoime.core.voice.VoicePolishPreset
 import dev.duoime.engine.voice.online.OnlinePolishConfig
 import dev.duoime.engine.voice.online.OnlineSttConfig
@@ -116,7 +120,11 @@ private fun OnlineModelDownloadSection() {
         SenseVoiceDownloadConsentDialog(
             onConfirm = {
                 showSenseVoiceConsent = false
-                VoiceOnlineDownloadCoordinator.startDownload(context, VoiceDownloadableModelId.SENSE_VOICE_SMALL)
+                VoiceOnlineDownloadCoordinator.startDownload(
+                    context = context,
+                    modelId = VoiceDownloadableModelId.SENSE_VOICE_SMALL,
+                    licenseConsentAccepted = true
+                )
             },
             onDismiss = { showSenseVoiceConsent = false }
         )
@@ -311,15 +319,20 @@ private fun OnlineSttConfigSection(settings: DuoImeSettings, onSettingsChanged: 
                 scope.launch {
                     try {
                         testResult = withContext(Dispatchers.IO) {
-                            val key = secretStore.readSecrets().sttApiKey
-                            OpenAiCompatibleVoiceRecognizer.testConnection(
-                                OnlineSttConfig(
-                                    baseUrl = settings.voiceSttBaseUrl,
-                                    apiKey = key,
-                                    model = settings.voiceSttModel,
-                                    allowLocalHttp = settings.voiceAllowLanHttp
+                            when (val read = secretStore.readSecretsResult()) {
+                                VoiceSecretReadResult.TransientUnavailable -> VoiceConnectionTestResult.Failure(
+                                    VoiceErrorCode.RECOGNITION_FAILED,
+                                    "Android Keystore temporarily unavailable"
                                 )
-                            )
+                                is VoiceSecretReadResult.Loaded -> OpenAiCompatibleVoiceRecognizer.testConnection(
+                                    OnlineSttConfig(
+                                        baseUrl = settings.voiceSttBaseUrl,
+                                        apiKey = read.secrets.sttApiKey,
+                                        model = settings.voiceSttModel,
+                                        allowLocalHttp = settings.voiceAllowLanHttp
+                                    )
+                                )
+                            }
                         }
                     } finally {
                         testing = false
@@ -439,21 +452,28 @@ private fun OnlinePolishConfigSection(settings: DuoImeSettings, onSettingsChange
                 scope.launch {
                     try {
                         testResult = withContext(Dispatchers.IO) {
-                            val secrets = secretStore.readSecrets()
-                            val effectiveKey = if (settings.voicePolishReuseStt) {
-                                secrets.sttApiKey
-                            } else {
-                                secrets.polishApiKey
-                            }
-                            OpenAiCompatibleTextPolisher.testConnection(
-                                OnlinePolishConfig(
-                                    baseUrl = effectiveBaseUrl,
-                                    apiKey = effectiveKey,
-                                    model = settings.voicePolishModel,
-                                    customPrompt = settings.voicePolishCustomPrompt,
-                                    allowLocalHttp = settings.voiceAllowLanHttp
+                            when (val read = secretStore.readSecretsResult()) {
+                                VoiceSecretReadResult.TransientUnavailable -> VoiceConnectionTestResult.Failure(
+                                    VoiceErrorCode.RECOGNITION_FAILED,
+                                    "Android Keystore temporarily unavailable"
                                 )
-                            )
+                                is VoiceSecretReadResult.Loaded -> {
+                                    val effectiveKey = if (settings.voicePolishReuseStt) {
+                                        read.secrets.sttApiKey
+                                    } else {
+                                        read.secrets.polishApiKey
+                                    }
+                                    OpenAiCompatibleTextPolisher.testConnection(
+                                        OnlinePolishConfig(
+                                            baseUrl = effectiveBaseUrl,
+                                            apiKey = effectiveKey,
+                                            model = settings.voicePolishModel,
+                                            customPrompt = settings.voicePolishCustomPrompt,
+                                            allowLocalHttp = settings.voiceAllowLanHttp
+                                        )
+                                    )
+                                }
+                            }
                         }
                     } finally {
                         testing = false
@@ -590,6 +610,10 @@ private fun ManagedKeystoreApiKeyEditor(slot: KeystoreKeySlot, onKeyMutated: () 
             )
         },
         visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Password,
+            autoCorrectEnabled = false
+        ),
         singleLine = true,
         modifier = Modifier.fillMaxWidth()
     )
@@ -701,6 +725,7 @@ private fun formatDownloadFeedback(feedback: VoiceDownloadUiFeedback): String = 
 
 @Composable
 private fun formatDownloadFailureReason(reason: VoiceDownloadFailureReason): String = when (reason) {
+    VoiceDownloadFailureReason.CONSENT_REQUIRED -> stringResource(R.string.voice_online_dl_err_consent_required)
     VoiceDownloadFailureReason.UNSAFE_URL -> stringResource(R.string.voice_online_dl_err_unsafe_url)
     VoiceDownloadFailureReason.HTTP_ERROR -> stringResource(R.string.voice_online_dl_err_http)
     VoiceDownloadFailureReason.NETWORK_ERROR -> stringResource(R.string.voice_online_dl_err_network)

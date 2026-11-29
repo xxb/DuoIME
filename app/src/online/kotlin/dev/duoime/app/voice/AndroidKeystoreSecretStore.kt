@@ -38,6 +38,16 @@ internal data class VoiceOnlineSecrets(
 }
 
 /**
+ * Distinguishes a genuinely empty/loaded secret snapshot from a transient Keystore or storage
+ * fault so callers fail closed instead of downgrading to unauthenticated requests.
+ */
+internal sealed interface VoiceSecretReadResult {
+    data class Loaded(val secrets: VoiceOnlineSecrets) : VoiceSecretReadResult
+
+    data object TransientUnavailable : VoiceSecretReadResult
+}
+
+/**
  * Pure-JVM testable AEAD cipher seam for [AndroidKeystoreSecretStore].
  */
 internal interface VoiceSecretCipher {
@@ -147,17 +157,14 @@ internal class AndroidKeystoreSecretStore internal constructor(
     private val json = Json { ignoreUnknownKeys = true }
     private var cachedSecrets: VoiceOnlineSecrets? = null
 
-    private sealed interface ReadOutcome {
-        data class Loaded(val secrets: VoiceOnlineSecrets) : ReadOutcome
-
-        data object TransientError : ReadOutcome
+    fun readSecretsResult(): VoiceSecretReadResult = synchronized(lock) {
+        cachedSecrets?.let { return@synchronized VoiceSecretReadResult.Loaded(it) }
+        readSecretsUnlocked()
     }
 
-    fun readSecrets(): VoiceOnlineSecrets = synchronized(lock) {
-        cachedSecrets ?: when (val res = readSecretsUnlocked()) {
-            is ReadOutcome.Loaded -> res.secrets
-            ReadOutcome.TransientError -> VoiceOnlineSecrets()
-        }
+    fun readSecrets(): VoiceOnlineSecrets = when (val res = readSecretsResult()) {
+        is VoiceSecretReadResult.Loaded -> res.secrets
+        VoiceSecretReadResult.TransientUnavailable -> VoiceOnlineSecrets()
     }
 
     fun hasSttApiKey(): Boolean = readSecrets().hasSttApiKey
@@ -183,8 +190,8 @@ internal class AndroidKeystoreSecretStore internal constructor(
     @Suppress("TooGenericExceptionCaught")
     private fun updateSecrets(transform: (VoiceOnlineSecrets) -> VoiceOnlineSecrets): Boolean = synchronized(lock) {
         val current = cachedSecrets ?: when (val res = readSecretsUnlocked()) {
-            is ReadOutcome.Loaded -> res.secrets
-            ReadOutcome.TransientError -> return@synchronized false
+            is VoiceSecretReadResult.Loaded -> res.secrets
+            VoiceSecretReadResult.TransientUnavailable -> return@synchronized false
         }
         val updated = transform(current)
         if (!updated.hasSttApiKey && !updated.hasPolishApiKey) {
@@ -211,18 +218,18 @@ internal class AndroidKeystoreSecretStore internal constructor(
         }
     }
 
-    private fun readSecretsUnlocked(): ReadOutcome {
+    private fun readSecretsUnlocked(): VoiceSecretReadResult {
         if (!secretFile.isFile) {
             val empty = VoiceOnlineSecrets()
             cachedSecrets = empty
-            return ReadOutcome.Loaded(empty)
+            return VoiceSecretReadResult.Loaded(empty)
         }
         return try {
             val encoded = secretFile.readText(Charsets.UTF_8).trim()
             if (encoded.isEmpty()) {
                 val empty = VoiceOnlineSecrets()
                 cachedSecrets = empty
-                return ReadOutcome.Loaded(empty)
+                return VoiceSecretReadResult.Loaded(empty)
             }
             val plaintext = cipher.decrypt(Base64.getDecoder().decode(encoded))
             val parsed = try {
@@ -235,22 +242,22 @@ internal class AndroidKeystoreSecretStore internal constructor(
                 plaintext.fill(0)
             }
             cachedSecrets = parsed
-            ReadOutcome.Loaded(parsed)
+            VoiceSecretReadResult.Loaded(parsed)
         } catch (_: GeneralSecurityException) {
             recoverCorruptStoreLocked()
-            ReadOutcome.Loaded(VoiceOnlineSecrets())
+            VoiceSecretReadResult.Loaded(VoiceOnlineSecrets())
         } catch (_: IllegalArgumentException) {
             recoverCorruptStoreLocked()
-            ReadOutcome.Loaded(VoiceOnlineSecrets())
+            VoiceSecretReadResult.Loaded(VoiceOnlineSecrets())
         } catch (_: SerializationException) {
             recoverCorruptStoreLocked()
-            ReadOutcome.Loaded(VoiceOnlineSecrets())
+            VoiceSecretReadResult.Loaded(VoiceOnlineSecrets())
         } catch (_: IOException) {
             // Transient storage error: do NOT delete secrets.enc or reset key.
-            ReadOutcome.TransientError
+            VoiceSecretReadResult.TransientUnavailable
         } catch (_: ProviderException) {
             // Transient Keystore daemon error: do NOT delete secrets.enc or reset key.
-            ReadOutcome.TransientError
+            VoiceSecretReadResult.TransientUnavailable
         }
     }
 

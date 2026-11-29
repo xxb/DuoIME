@@ -2,7 +2,6 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.engine.voice.online
 
-import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.URI
 
@@ -195,22 +194,160 @@ public object VoiceEndpointPolicy {
         }
     }
 
+    /**
+     * Classifies an already-resolved [InetAddress] without performing any DNS lookups.
+     */
+    public fun isLocalInetAddress(address: InetAddress): Boolean {
+        val bytes = address.address ?: return false
+        return when (bytes.size) {
+            4 -> isLocalIpv4(IntArray(4) { idx -> bytes[idx].toInt() and 0xFF })
+            16 -> isLocalIpv6Bytes(bytes)
+            else -> false
+        }
+    }
+
+    /**
+     * Verifies on an I/O thread that every address resolved for a cleartext `http://` [rawHost]
+     * belongs strictly to local/private networks (blocking DNS rebinding or `.local` hosts that
+     * resolve to public IPs). Returns `null` if safe, or a [VoiceEndpointValidation.Invalid] error.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    public fun verifyResolvedLocalHttpHost(
+        rawHost: String,
+        resolver: (String) -> Array<InetAddress> = InetAddress::getAllByName
+    ): VoiceEndpointValidation.Invalid? {
+        val host = normalizeHost(rawHost)
+        if (host.isEmpty()) return VoiceEndpointValidation.Invalid("URL is missing a host")
+        // Pure IP literals were already validated strictly syntactically without DNS.
+        parseIpv4OctetsOrNull(host)?.let { octets ->
+            return if (isLocalIpv4(octets)) {
+                null
+            } else {
+                VoiceEndpointValidation.Invalid("Cleartext HTTP is blocked for public host '$host' (HTTPS required)")
+            }
+        }
+        if (host.contains(':')) {
+            return if (isLocalIpv6Literal(host)) {
+                null
+            } else {
+                VoiceEndpointValidation.Invalid("Cleartext HTTP is blocked for public host '$host' (HTTPS required)")
+            }
+        }
+        val resolved = try {
+            resolver(host)
+        } catch (_: Exception) {
+            return VoiceEndpointValidation.Invalid("Could not resolve local HTTP host '$host'")
+        }
+        if (resolved.isEmpty() || resolved.any { !isLocalInetAddress(it) }) {
+            return VoiceEndpointValidation.Invalid(
+                "Blocked cleartext HTTP: host '$host' resolved to a non-local address"
+            )
+        }
+        return null
+    }
+
     private fun isLocalIpv6Literal(host: String): Boolean {
         val withoutZone = host.substringBefore('%')
-        if (!IPV6_LITERAL_REGEX.matches(withoutZone)) return false
-        val addr = runCatching { InetAddress.getByName("[$withoutZone]") }.getOrNull() ?: return false
-        val bytes = addr.address
-        if (bytes.size == 4) {
-            // IPv4-mapped IPv6 address decoded by InetAddress to 4-byte IPv4 octets
-            val octets = IntArray(4) { idx -> bytes[idx].toInt() and 0xFF }
+        val bytes = parseIpv6BytesOrNull(withoutZone) ?: return false
+        return isLocalIpv6Bytes(bytes)
+    }
+
+    private fun isLocalIpv6Bytes(bytes: ByteArray): Boolean {
+        if (bytes.size != 16) return false
+        if (isIpv6Loopback(bytes)) return true
+        if (isIpv4MappedIpv6(bytes)) {
+            val octets = IntArray(4) { idx -> bytes[12 + idx].toInt() and 0xFF }
             return isLocalIpv4(octets)
         }
-        if (addr !is Inet6Address || bytes.size != 16) return false
-        if (addr.isLoopbackAddress) return true
         val b0 = bytes[0].toInt() and 0xFF
         val b1 = bytes[1].toInt() and 0xFF
         val isUla = (b0 and 0xFE) == 0xFC // Unique Local Address (RFC4193)
         val isLinkLocal = b0 == 0xFE && (b1 and 0xC0) == 0x80 // Link-Local Unicast (RFC4291)
         return isUla || isLinkLocal
+    }
+
+    private fun isIpv6Loopback(bytes: ByteArray): Boolean {
+        for (i in 0 until 15) {
+            if (bytes[i].toInt() != 0) return false
+        }
+        return (bytes[15].toInt() and 0xFF) == 1
+    }
+
+    private fun isIpv4MappedIpv6(bytes: ByteArray): Boolean {
+        for (i in 0 until 10) {
+            if (bytes[i].toInt() != 0) return false
+        }
+        return (bytes[10].toInt() and 0xFF) == 0xFF && (bytes[11].toInt() and 0xFF) == 0xFF
+    }
+
+    /**
+     * Pure-Kotlin RFC 4291 / RFC 5952 IPv6 literal parser (strictly zero DNS lookups).
+     */
+    private fun parseIpv6BytesOrNull(raw: String): ByteArray? {
+        if (raw.isEmpty() || !IPV6_LITERAL_REGEX.matches(raw)) return null
+        val doubleColonIndex = raw.indexOf("::")
+        return if (doubleColonIndex >= 0) {
+            parseCompressedIpv6(raw, doubleColonIndex)
+        } else {
+            parseFullIpv6(raw)
+        }
+    }
+
+    private fun parseFullIpv6(raw: String): ByteArray? {
+        if (raw.startsWith(':') || raw.endsWith(':')) return null
+        val words = parseIpv6SegmentGroup(raw, allowTrailingIpv4 = true) ?: return null
+        if (words.size != 8) return null
+        return assembleIpv6Bytes(words, zeroWords = 0, rightWords = emptyList())
+    }
+
+    private fun parseCompressedIpv6(raw: String, doubleColonIndex: Int): ByteArray? {
+        if (raw.indexOf("::", doubleColonIndex + 2) >= 0) return null
+        val leftRaw = raw.substring(0, doubleColonIndex)
+        val rightRaw = raw.substring(doubleColonIndex + 2)
+        if (hasLeadingOrTrailingColon(leftRaw) || hasLeadingOrTrailingColon(rightRaw)) return null
+        val leftWords = parseIpv6SegmentGroup(leftRaw, allowTrailingIpv4 = false) ?: return null
+        val rightWords = parseIpv6SegmentGroup(rightRaw, allowTrailingIpv4 = true) ?: return null
+        val missingWords = 8 - (leftWords.size + rightWords.size)
+        if (missingWords < 1) return null
+        return assembleIpv6Bytes(leftWords, missingWords, rightWords)
+    }
+
+    private fun hasLeadingOrTrailingColon(segment: String): Boolean = segment.startsWith(':') || segment.endsWith(':')
+
+    private fun parseIpv6SegmentGroup(group: String, allowTrailingIpv4: Boolean): List<Int>? {
+        if (group.isEmpty()) return emptyList()
+        val parts = group.split(':')
+        val words = ArrayList<Int>(parts.size + 1)
+        for (idx in parts.indices) {
+            val token = parts[idx]
+            if (token.isEmpty()) return null
+            if (token.contains('.')) {
+                if (!allowTrailingIpv4 || idx != parts.lastIndex) return null
+                val octets = parseIpv4OctetsOrNull(token) ?: return null
+                words.add((octets[0] shl 8) or octets[1])
+                words.add((octets[2] shl 8) or octets[3])
+            } else {
+                if (token.length > 4) return null
+                val word = token.toIntOrNull(16) ?: return null
+                if (word !in 0..0xFFFF) return null
+                words.add(word)
+            }
+        }
+        return words
+    }
+
+    private fun assembleIpv6Bytes(leftWords: List<Int>, zeroWords: Int, rightWords: List<Int>): ByteArray {
+        val out = ByteArray(16)
+        var pos = 0
+        for (w in leftWords) {
+            out[pos++] = (w ushr 8).toByte()
+            out[pos++] = (w and 0xFF).toByte()
+        }
+        pos += zeroWords * 2
+        for (w in rightWords) {
+            out[pos++] = (w ushr 8).toByte()
+            out[pos++] = (w and 0xFF).toByte()
+        }
+        return out
     }
 }

@@ -12,11 +12,15 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -70,6 +74,7 @@ public data class VoiceDownloadProgress(
  * Failure categories for [VoiceModelHttpsDownloader].
  */
 public enum class VoiceDownloadFailureReason {
+    CONSENT_REQUIRED,
     UNSAFE_URL,
     NETWORK_ERROR,
     HTTP_ERROR,
@@ -167,72 +172,93 @@ public object VoiceModelHttpsDownloader {
 
     /**
      * Downloads and SHA-256 verifies both files of [entry] strictly over HTTPS into [destDir].
+     * Entries requiring FunASR MODEL_LICENSE v1.1 consent fail closed unless
+     * [licenseConsentAccepted] is explicitly `true`.
      */
     public suspend fun downloadModelFiles(
         entry: VoiceDownloadCatalogEntry,
         destDir: File,
+        licenseConsentAccepted: Boolean = false,
         onProgress: (VoiceDownloadProgress) -> Unit = {},
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO
     ): VoiceDownloadResult = downloadModelFilesInternal(
         entry = entry,
         destDir = destDir,
+        licenseConsentAccepted = licenseConsentAccepted,
         onProgress = onProgress,
         ioDispatcher = ioDispatcher,
         allowLocalHttpForTesting = false
     )
 
-    @Suppress("TooGenericExceptionCaught")
+    @Suppress("TooGenericExceptionCaught", "LongParameterList")
     internal suspend fun downloadModelFilesInternal(
         entry: VoiceDownloadCatalogEntry,
         destDir: File,
+        licenseConsentAccepted: Boolean = false,
         onProgress: (VoiceDownloadProgress) -> Unit,
         ioDispatcher: CoroutineDispatcher,
         allowLocalHttpForTesting: Boolean
     ): VoiceDownloadResult = withContext(ioDispatcher) {
-        val activeConn = AtomicReference<HttpURLConnection?>(null)
-        val cancelledFlag = AtomicBoolean(false)
-        val cancelHandle = currentCoroutineContext().job.invokeOnCompletion { cause ->
-            if (cause != null) {
-                cancelledFlag.set(true)
-                runCatching { activeConn.get()?.disconnect() }
-            }
+        if (entry.requiresFunAsrLicenseConsent && !licenseConsentAccepted) {
+            return@withContext VoiceDownloadResult.Failure(
+                VoiceDownloadFailureReason.CONSENT_REQUIRED,
+                "License consent is required before downloading ${entry.displayName}"
+            )
         }
         var succeeded = false
         try {
-            val result =
-                downloadBothFiles(entry, destDir, onProgress, activeConn, cancelledFlag, allowLocalHttpForTesting)
+            val result = runDownloadWithCancelWatchdog(entry, destDir, onProgress, allowLocalHttpForTesting)
             succeeded = result is VoiceDownloadResult.Success
             result
         } catch (_: CancellationException) {
             VoiceDownloadResult.Cancelled
         } catch (_: SocketTimeoutException) {
-            VoiceDownloadResult.Failure(VoiceDownloadFailureReason.TIMEOUT, "Download timed out")
+            mapOrCancelled(VoiceDownloadFailureReason.TIMEOUT, "Download timed out")
         } catch (err: IOException) {
-            if (!currentCoroutineContext().job.isActive) {
-                VoiceDownloadResult.Cancelled
-            } else {
-                VoiceDownloadResult.Failure(
-                    VoiceDownloadFailureReason.NETWORK_ERROR,
-                    err.message ?: err::class.simpleName.orEmpty()
-                )
-            }
+            mapOrCancelled(VoiceDownloadFailureReason.NETWORK_ERROR, err.message ?: err::class.simpleName.orEmpty())
         } catch (err: Exception) {
-            if (!currentCoroutineContext().job.isActive) {
-                VoiceDownloadResult.Cancelled
-            } else {
-                VoiceDownloadResult.Failure(
-                    VoiceDownloadFailureReason.IO_ERROR,
-                    err.message ?: err::class.simpleName.orEmpty()
-                )
-            }
+            mapOrCancelled(VoiceDownloadFailureReason.IO_ERROR, err.message ?: err::class.simpleName.orEmpty())
         } finally {
-            cancelHandle.dispose()
-            runCatching { activeConn.getAndSet(null)?.disconnect() }
             if (!succeeded) {
                 withContext(NonCancellable + ioDispatcher) {
                     if (destDir.exists()) destDir.deleteRecursively()
                 }
             }
+        }
+    }
+
+    private suspend fun mapOrCancelled(reason: VoiceDownloadFailureReason, detail: String): VoiceDownloadResult =
+        if (!currentCoroutineContext().job.isActive) {
+            VoiceDownloadResult.Cancelled
+        } else {
+            VoiceDownloadResult.Failure(reason, detail)
+        }
+
+    private suspend fun runDownloadWithCancelWatchdog(
+        entry: VoiceDownloadCatalogEntry,
+        destDir: File,
+        onProgress: (VoiceDownloadProgress) -> Unit,
+        allowLocalHttpForTesting: Boolean
+    ): VoiceDownloadResult = coroutineScope {
+        val activeConn = AtomicReference<HttpURLConnection?>(null)
+        val cancelledFlag = AtomicBoolean(false)
+        val completedFlag = AtomicBoolean(false)
+        val cancelWatchdog = launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+            try {
+                awaitCancellation()
+            } finally {
+                if (!completedFlag.get()) {
+                    cancelledFlag.set(true)
+                    runCatching { activeConn.get()?.disconnect() }
+                }
+            }
+        }
+        try {
+            downloadBothFiles(entry, destDir, onProgress, activeConn, cancelledFlag, allowLocalHttpForTesting)
+        } finally {
+            completedFlag.set(true)
+            cancelWatchdog.cancel()
+            runCatching { activeConn.getAndSet(null)?.disconnect() }
         }
     }
 

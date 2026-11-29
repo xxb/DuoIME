@@ -10,7 +10,14 @@ import dev.duoime.core.voice.VoicePolishPreset
 import dev.duoime.core.voice.VoicePolishRequest
 import dev.duoime.core.voice.VoiceRecognitionRequest
 import java.net.InetSocketAddress
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -91,13 +98,20 @@ class OpenAiOnlineClientsTest {
     }
 
     @Test
-    fun crossOriginRedirectStripsAuthorizationHeader() = runTest {
-        val targetAuth = AtomicReference<String?>("UNSET")
+    fun crossOriginPostRedirectIsBlockedAndCrossOriginGetRedirectStripsAuth() = runTest {
+        val postTargetHits = AtomicInteger(0)
+        val getTargetAuth = AtomicReference<String?>("UNSET")
         val targetServer = startLoopbackServer { s ->
             s.createContext("/v1/audio/transcriptions") { ex ->
-                targetAuth.set(ex.requestHeaders.getFirst("Authorization"))
-                val resp = "plain transcript".toByteArray()
-                ex.responseHeaders.add("Content-Type", "text/plain")
+                postTargetHits.incrementAndGet()
+                val resp = "should never arrive".toByteArray()
+                ex.sendResponseHeaders(200, resp.size.toLong())
+                ex.responseBody.use { it.write(resp) }
+            }
+            s.createContext("/v1/models") { ex ->
+                getTargetAuth.set(ex.requestHeaders.getFirst("Authorization"))
+                val resp = """{"data":[]}""".toByteArray()
+                ex.responseHeaders.add("Content-Type", "application/json")
                 ex.sendResponseHeaders(200, resp.size.toLong())
                 ex.responseBody.use { it.write(resp) }
             }
@@ -110,20 +124,33 @@ class OpenAiOnlineClientsTest {
                 ex.sendResponseHeaders(307, -1)
                 ex.close()
             }
+            s.createContext("/v1/models") { ex ->
+                val dest = "http://127.0.0.1:${targetServer.address.port}/v1/models"
+                ex.responseHeaders.add("Location", dest)
+                ex.sendResponseHeaders(302, -1)
+                ex.close()
+            }
         }
         try {
-            val recognizer = OpenAiCompatibleVoiceRecognizer(
-                OnlineSttConfig(
-                    baseUrl = "http://127.0.0.1:${redirectServer.address.port}/v1",
-                    apiKey = "sk-super-secret",
-                    model = "whisper-1",
-                    allowLocalHttp = true
-                )
+            val cfg = OnlineSttConfig(
+                baseUrl = "http://127.0.0.1:${redirectServer.address.port}/v1",
+                apiKey = "sk-super-secret",
+                model = "whisper-1",
+                allowLocalHttp = true
             )
-            val res = recognizer.recognize(VoiceRecognitionRequest(ShortArray(400) { 500 }))
-            assertTrue(res.isSuccess)
-            assertEquals("plain transcript", res.rawText)
-            assertNull("Cross-port redirect MUST strip Authorization header", targetAuth.get())
+            // Cross-origin POST redirect MUST fail closed so audio is never leaked to another origin
+            val res = OpenAiCompatibleVoiceRecognizer(cfg).recognize(VoiceRecognitionRequest(ShortArray(400) { 500 }))
+            assertFalse("Cross-origin POST redirect must be blocked", res.isSuccess)
+            assertEquals(VoiceErrorCode.NETWORK_ERROR, res.errorCode)
+            assertEquals(0, postTargetHits.get())
+
+            // Cross-origin GET redirect succeeds while stripping Authorization header
+            val connRes = OpenAiCompatibleVoiceRecognizer.testConnection(cfg)
+            assertTrue(
+                "Expected cross-origin GET testConnection success, got $connRes",
+                connRes is VoiceConnectionTestResult.Success
+            )
+            assertNull("Cross-origin GET redirect MUST strip Authorization header", getTargetAuth.get())
         } finally {
             redirectServer.stop(0)
             targetServer.stop(0)
@@ -180,6 +207,18 @@ class OpenAiOnlineClientsTest {
             assertTrue(guarded.fellBackToRaw)
             assertNull(guarded.polishedText)
 
+            // Truncated completion (finish_reason = "length") must fall back cleanly to raw
+            nextResponse.set(200 to """{"choices":[{"finish_reason":"length","message":{"content":"partial out"}}]}""")
+            val truncated = polisher.polish(
+                VoicePolishRequest(
+                    rawText = "hello world full sentence",
+                    preset = VoicePolishPreset.CLEAN,
+                    targetVariant = ChineseVariant.SIMPLIFIED
+                )
+            )
+            assertTrue("finish_reason=length must fall back to raw", truncated.fellBackToRaw)
+            assertNull(truncated.polishedText)
+
             // Server 500 error -> falls back cleanly with secret redacted
             nextResponse.set(500 to """{"error":{"message":"upstream failure for sk-polish-key"}}""")
             val failed = polisher.polish(
@@ -193,6 +232,56 @@ class OpenAiOnlineClientsTest {
             assertEquals(VoiceErrorCode.NETWORK_ERROR, failed.errorCode)
             assertFalse(failed.errorDetail.orEmpty().contains("sk-polish-key"))
         } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun cancellingInFlightHttpRequestDisconnectsPromptlyBeforeReadTimeout() = runBlocking {
+        val arrivedLatch = CountDownLatch(1)
+        val releaseLatch = CountDownLatch(1)
+        val server = startLoopbackServer { s ->
+            s.createContext("/v1/audio/transcriptions") { ex ->
+                try {
+                    ex.requestBody.readBytes()
+                    arrivedLatch.countDown()
+                    releaseLatch.await(15, TimeUnit.SECONDS)
+                } catch (_: Exception) {
+                    // Expected when client disconnects
+                } finally {
+                    ex.close()
+                }
+            }
+        }
+        try {
+            val recognizer = OpenAiCompatibleVoiceRecognizer(
+                OnlineSttConfig(
+                    baseUrl = "http://127.0.0.1:${server.address.port}/v1",
+                    model = "whisper-1",
+                    allowLocalHttp = true,
+                    connectTimeoutMs = 5_000,
+                    readTimeoutMs = 10_000
+                ),
+                ioDispatcher = Dispatchers.IO
+            )
+            val job = async(Dispatchers.IO) {
+                recognizer.recognize(VoiceRecognitionRequest(ShortArray(400) { 123 }))
+            }
+            assertTrue("Expected request to reach server", arrivedLatch.await(5, TimeUnit.SECONDS))
+            val cancelStartNs = System.nanoTime()
+            job.cancel()
+            try {
+                job.await()
+            } catch (_: CancellationException) {
+                // Expected
+            }
+            val elapsedMs = (System.nanoTime() - cancelStartNs) / 1_000_000L
+            assertTrue(
+                "Cancelled HTTP request should unblock promptly (< 2500ms, got ${elapsedMs}ms)",
+                elapsedMs < 2_500L
+            )
+        } finally {
+            releaseLatch.countDown()
             server.stop(0)
         }
     }

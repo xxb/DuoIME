@@ -13,10 +13,13 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -84,33 +87,44 @@ internal object VoiceHttpTransport {
         val sanitizedRequest = if (trimmedKey == request.apiKey) request else request.copy(apiKey = trimmedKey)
         val activeConn = AtomicReference<HttpURLConnection?>(null)
         val cancelledFlag = AtomicBoolean(false)
-        val cancelHandle = currentCoroutineContext().job.invokeOnCompletion { cause ->
-            if (cause != null) {
-                cancelledFlag.set(true)
-                runCatching { activeConn.get()?.disconnect() }
+        val completedFlag = AtomicBoolean(false)
+        coroutineScope {
+            // Immediate cancellation watchdog: triggers disconnect() on a separate IO worker thread
+            // the instant the coroutine is cancelled, unblocking HttpURLConnection I/O immediately.
+            val cancelWatchdog = launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    awaitCancellation()
+                } finally {
+                    if (!completedFlag.get()) {
+                        cancelledFlag.set(true)
+                        runCatching { activeConn.get()?.disconnect() }
+                    }
+                }
             }
-        }
-        try {
-            executeWithRedirects(sanitizedRequest, activeConn, cancelledFlag)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: SocketTimeoutException) {
-            VoiceHttpOutcome.Failure(VoiceErrorCode.TIMEOUT, "Request timed out")
-        } catch (err: IOException) {
-            currentCoroutineContext().ensureActive()
-            VoiceHttpOutcome.Failure(
-                VoiceErrorCode.NETWORK_ERROR,
-                sanitizeErrorMessage(err.message ?: err::class.simpleName.orEmpty(), trimmedKey)
-            )
-        } catch (err: Exception) {
-            currentCoroutineContext().ensureActive()
-            VoiceHttpOutcome.Failure(
-                VoiceErrorCode.NETWORK_ERROR,
-                sanitizeErrorMessage(err.message ?: err::class.simpleName.orEmpty(), trimmedKey)
-            )
-        } finally {
-            cancelHandle.dispose()
-            runCatching { activeConn.getAndSet(null)?.disconnect() }
+            try {
+                executeWithRedirects(sanitizedRequest, activeConn, cancelledFlag)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: SocketTimeoutException) {
+                currentCoroutineContext().ensureActive()
+                VoiceHttpOutcome.Failure(VoiceErrorCode.TIMEOUT, "Request timed out")
+            } catch (err: IOException) {
+                currentCoroutineContext().ensureActive()
+                VoiceHttpOutcome.Failure(
+                    VoiceErrorCode.NETWORK_ERROR,
+                    sanitizeErrorMessage(err.message ?: err::class.simpleName.orEmpty(), trimmedKey)
+                )
+            } catch (err: Exception) {
+                currentCoroutineContext().ensureActive()
+                VoiceHttpOutcome.Failure(
+                    VoiceErrorCode.NETWORK_ERROR,
+                    sanitizeErrorMessage(err.message ?: err::class.simpleName.orEmpty(), trimmedKey)
+                )
+            } finally {
+                completedFlag.set(true)
+                cancelWatchdog.cancel()
+                runCatching { activeConn.getAndSet(null)?.disconnect() }
+            }
         }
     }
 
@@ -172,6 +186,12 @@ internal object VoiceHttpTransport {
                 return VoiceHttpOutcome.Failure(VoiceErrorCode.NETWORK_ERROR, "Redirect blocked: $reason")
             }
             if (!VoiceEndpointPolicy.sameOrigin(currentUri, next.uri)) {
+                if (request.method == "POST" || request.body != null) {
+                    return VoiceHttpOutcome.Failure(
+                        VoiceErrorCode.NETWORK_ERROR,
+                        "Blocked cross-origin redirect for POST request"
+                    )
+                }
                 sendAuth = false
             }
             currentUri = next.uri
@@ -186,7 +206,30 @@ internal object VoiceHttpTransport {
         activeConn: AtomicReference<HttpURLConnection?>,
         cancelledFlag: AtomicBoolean
     ): HopResult {
-        val conn = (uri.toURL().openConnection() as HttpURLConnection).apply {
+        if (uri.scheme.equals("http", ignoreCase = true)) {
+            val hostCheck = VoiceEndpointPolicy.verifyResolvedLocalHttpHost(uri.host.orEmpty())
+            if (hostCheck != null) {
+                return HopResult.Done(VoiceHttpOutcome.Failure(VoiceErrorCode.NETWORK_ERROR, hostCheck.reason))
+            }
+        }
+        val conn = openConfiguredConnection(request, uri, sendAuth)
+        activeConn.set(conn)
+        if (cancelledFlag.get()) {
+            runCatching { conn.disconnect() }
+            activeConn.compareAndSet(conn, null)
+            throw CancellationException("HTTP request cancelled before I/O")
+        }
+        return try {
+            writeRequestBodyIfPresent(conn, request.body)
+            readHopResponse(conn, request.maxResponseBytes)
+        } finally {
+            runCatching { conn.disconnect() }
+            activeConn.compareAndSet(conn, null)
+        }
+    }
+
+    private fun openConfiguredConnection(request: VoiceHttpRequest, uri: URI, sendAuth: Boolean): HttpURLConnection =
+        (uri.toURL().openConnection() as HttpURLConnection).apply {
             instanceFollowRedirects = false
             requestMethod = request.method
             connectTimeout = request.connectTimeoutMs
@@ -198,35 +241,27 @@ internal object VoiceHttpTransport {
             }
             request.contentType?.let { setRequestProperty("Content-Type", it) }
         }
-        activeConn.set(conn)
-        if (cancelledFlag.get()) {
-            runCatching { conn.disconnect() }
-            activeConn.compareAndSet(conn, null)
-            throw CancellationException("HTTP request cancelled before I/O")
+
+    private fun writeRequestBodyIfPresent(conn: HttpURLConnection, body: ByteArray?) {
+        if (body == null) return
+        conn.doOutput = true
+        conn.setFixedLengthStreamingMode(body.size)
+        conn.outputStream.use { out ->
+            out.write(body)
+            out.flush()
         }
-        return try {
-            val body = request.body
-            if (body != null) {
-                conn.doOutput = true
-                conn.setFixedLengthStreamingMode(body.size)
-                conn.outputStream.use { out ->
-                    out.write(body)
-                    out.flush()
-                }
-            }
-            val code = conn.responseCode
-            val location = conn.getHeaderField("Location")
-            if (code in REDIRECT_CODES && !location.isNullOrBlank()) {
-                drainQuietly(conn.errorStream ?: runCatching { conn.inputStream }.getOrNull())
-                HopResult.Redirect(code, location)
-            } else {
-                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-                val text = stream?.use { readBoundedUtf8(it, request.maxResponseBytes) }.orEmpty()
-                HopResult.Done(VoiceHttpOutcome.Response(code, conn.contentType, text))
-            }
-        } finally {
-            runCatching { conn.disconnect() }
-            activeConn.compareAndSet(conn, null)
+    }
+
+    private fun readHopResponse(conn: HttpURLConnection, maxResponseBytes: Int): HopResult {
+        val code = conn.responseCode
+        val location = conn.getHeaderField("Location")
+        return if (code in REDIRECT_CODES && !location.isNullOrBlank()) {
+            drainQuietly(conn.errorStream ?: runCatching { conn.inputStream }.getOrNull())
+            HopResult.Redirect(code, location)
+        } else {
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.use { readBoundedUtf8(it, maxResponseBytes) }.orEmpty()
+            HopResult.Done(VoiceHttpOutcome.Response(code, conn.contentType, text))
         }
     }
 

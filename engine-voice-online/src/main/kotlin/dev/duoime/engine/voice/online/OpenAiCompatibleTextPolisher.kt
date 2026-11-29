@@ -85,19 +85,23 @@ public class OpenAiCompatibleTextPolisher(
             maxTokens = maxTokens
         )
         val bodyBytes = payloadJson.toByteArray(Charsets.UTF_8)
-        val outcome = VoiceHttpTransport.execute(
-            request = VoiceHttpRequest(
-                uri = endpoint.uri,
-                method = "POST",
-                allowLocalHttp = config.allowLocalHttp,
-                apiKey = config.apiKey.trim(),
-                contentType = "application/json; charset=utf-8",
-                body = bodyBytes,
-                connectTimeoutMs = config.connectTimeoutMs,
-                readTimeoutMs = config.readTimeoutMs
-            ),
-            ioDispatcher = ioDispatcher
-        )
+        val outcome = try {
+            VoiceHttpTransport.execute(
+                request = VoiceHttpRequest(
+                    uri = endpoint.uri,
+                    method = "POST",
+                    allowLocalHttp = config.allowLocalHttp,
+                    apiKey = config.apiKey.trim(),
+                    contentType = "application/json; charset=utf-8",
+                    body = bodyBytes,
+                    connectTimeoutMs = config.connectTimeoutMs,
+                    readTimeoutMs = config.readTimeoutMs
+                ),
+                ioDispatcher = ioDispatcher
+            )
+        } finally {
+            bodyBytes.fill(0)
+        }
         return handlePolishOutcome(outcome, request)
     }
 
@@ -117,9 +121,12 @@ public class OpenAiCompatibleTextPolisher(
             }
             return fallback(code, VoiceHttpTransport.sanitizeErrorMessage(detail, config.apiKey.trim()))
         }
-        val rawContent = extractAssistantContent(resp.bodyText)
+        val extracted = extractAssistantChoice(resp.bodyText)
             ?: return fallback(VoiceErrorCode.RECOGNITION_FAILED, "Empty LLM polish response")
-        val cleaned = VoiceTranscriptPostProcessor.cleanRawTranscript(stripOuterFences(rawContent))
+        if (extracted.finishReason.equals("length", ignoreCase = true)) {
+            return fallback(VoiceErrorCode.RECOGNITION_FAILED, "LLM polish response truncated (finish_reason=length)")
+        }
+        val cleaned = VoiceTranscriptPostProcessor.cleanRawTranscript(stripOuterFences(extracted.content))
         if (cleaned.isEmpty()) {
             return fallback(VoiceErrorCode.RECOGNITION_FAILED, "Empty LLM polish response")
         }
@@ -196,12 +203,19 @@ public class OpenAiCompatibleTextPolisher(
             )
         }.toString()
 
-    private fun extractAssistantContent(body: String): String? {
+    private data class AssistantChoice(
+        val content: String,
+        val finishReason: String?
+    )
+
+    private fun extractAssistantChoice(body: String): AssistantChoice? {
         val root = runCatching { json.parseToJsonElement(body.trim()) }.getOrNull() as? JsonObject ?: return null
         val choices = root["choices"] as? JsonArray ?: return null
         val first = choices.firstOrNull() as? JsonObject ?: return null
+        val finishReason = (first["finish_reason"] as? JsonPrimitive)?.contentOrNull?.trim()
         val message = first["message"] as? JsonObject ?: return null
-        return (message["content"] as? JsonPrimitive)?.contentOrNull?.trim()
+        val content = (message["content"] as? JsonPrimitive)?.contentOrNull?.trim() ?: return null
+        return AssistantChoice(content = content, finishReason = finishReason)
     }
 
     private fun extractErrorMessage(body: String): String? {

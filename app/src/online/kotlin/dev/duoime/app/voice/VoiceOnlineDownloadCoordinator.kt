@@ -71,11 +71,19 @@ internal object VoiceOnlineDownloadCoordinator {
     private val lock = Any()
     private var activeJob: Job? = null
 
-    fun startDownload(context: Context, modelId: VoiceDownloadableModelId) {
+    fun startDownload(context: Context, modelId: VoiceDownloadableModelId, licenseConsentAccepted: Boolean = false) {
         val appContext = context.applicationContext
         val entry = VoiceModelHttpsDownloader.catalogEntry(modelId)
         synchronized(lock) {
             if (activeJob?.isActive == true || VoiceWorkspaceCoordinator.uiState.value.isBusy) return
+            if (entry.requiresFunAsrLicenseConsent && !licenseConsentAccepted) {
+                _uiState.value = VoiceDownloadUiState(
+                    activeModelId = null,
+                    phase = VoiceDownloadPhase.IDLE,
+                    feedback = VoiceDownloadUiFeedback.DownloadFailed(VoiceDownloadFailureReason.CONSENT_REQUIRED)
+                )
+                return
+            }
             val retiringJob = activeJob
             _uiState.value = VoiceDownloadUiState(
                 activeModelId = modelId,
@@ -87,7 +95,7 @@ internal object VoiceOnlineDownloadCoordinator {
             )
             activeJob = scope.launch {
                 val myJob = currentCoroutineContext().job
-                runDownloadAndInstall(appContext, modelId, myJob, retiringJob)
+                runDownloadAndInstall(appContext, modelId, licenseConsentAccepted, myJob, retiringJob)
             }
         }
     }
@@ -102,6 +110,7 @@ internal object VoiceOnlineDownloadCoordinator {
     private suspend fun runDownloadAndInstall(
         appContext: Context,
         modelId: VoiceDownloadableModelId,
+        licenseConsentAccepted: Boolean,
         myJob: Job,
         retiringJob: Job?
     ) {
@@ -120,6 +129,7 @@ internal object VoiceOnlineDownloadCoordinator {
             val result = VoiceModelHttpsDownloader.downloadModelFiles(
                 entry = entry,
                 destDir = stagedDir,
+                licenseConsentAccepted = licenseConsentAccepted,
                 onProgress = { progress ->
                     updateStateIfCurrent(myJob) { cur ->
                         cur.copy(

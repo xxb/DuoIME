@@ -15,6 +15,7 @@
     <string name="voice_online_dl_feedback_cancelled">已取消模型下載。</string>
     <string name="voice_online_dl_feedback_failed">下載失敗：%1$s</string>
     <string name="voice_online_dl_feedback_install_failed">已下載檔案未通過安裝驗證（%1$s）。</string>
+    <string name="voice_online_dl_err_consent_required">下載前請先確認接受模型授權聲明。</string>
     <string name="voice_online_dl_err_unsafe_url">已攔截非 HTTPS 下載網址。</string>
     <string name="voice_online_dl_err_http">遠端伺服器回傳 HTTP 錯誤。</string>
     <string name="voice_online_dl_err_network">網絡連線失敗。</string>

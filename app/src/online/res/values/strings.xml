@@ -15,6 +15,7 @@
     <string name="voice_online_dl_feedback_cancelled">Model download cancelled.</string>
     <string name="voice_online_dl_feedback_failed">Download failed: %1$s</string>
     <string name="voice_online_dl_feedback_install_failed">Downloaded file failed validation (%1$s).</string>
+    <string name="voice_online_dl_err_consent_required">Please accept the model license notice before downloading.</string>
     <string name="voice_online_dl_err_unsafe_url">Blocked non-HTTPS download URL.</string>
     <string name="voice_online_dl_err_http">Remote server returned an HTTP error.</string>
     <string name="voice_online_dl_err_network">Network connection failed.</string>

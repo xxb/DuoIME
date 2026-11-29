@@ -2,11 +2,14 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.engine.voice.online
 
+import java.net.InetAddress
 import java.net.URI
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -64,10 +67,23 @@ class VoiceEndpointPolicyAndWavTest {
             assertTrue("Expected blocked URL for $url, got $res", res is VoiceEndpointValidation.Invalid)
         }
 
-        // Degenerate local hostnames must be rejected directly
+        // Degenerate local hostnames and malformed/public IPv6 literals must be rejected directly
         assertFalse(VoiceEndpointPolicy.isLocalNetworkHost(".local"))
         assertFalse(VoiceEndpointPolicy.isLocalNetworkHost(".localhost"))
         assertFalse(VoiceEndpointPolicy.isLocalNetworkHost("foo..local"))
+        assertFalse(VoiceEndpointPolicy.isLocalNetworkHost("fe80::1::2"))
+        assertFalse(VoiceEndpointPolicy.isLocalNetworkHost(ipv6("", "", "ffff", ipv4(8, 8, 8, 8))))
+
+        // Resolved IP verification blocks .local hostname resolving to a public IP (DNS rebinding)
+        val publicAddr = InetAddress.getByAddress(byteArrayOf(8, 8, 8, 8))
+        val localAddr = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
+        val rfc1918Addr = InetAddress.getByAddress(byteArrayOf(192.toByte(), 168.toByte(), 1, 50))
+        assertNotNull(
+            VoiceEndpointPolicy.verifyResolvedLocalHttpHost("sneaky.local") { arrayOf(localAddr, publicAddr) }
+        )
+        assertNull(
+            VoiceEndpointPolicy.verifyResolvedLocalHttpHost("box.local") { arrayOf(localAddr, rfc1918Addr) }
+        )
 
         // HTTPS -> HTTP downgrade redirect MUST be rejected even when allowLocalHttp = true
         val downgrade = VoiceEndpointPolicy.resolveRedirectTarget(

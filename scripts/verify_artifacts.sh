@@ -161,12 +161,12 @@ verify_single_apk() {
         local signer_out
         signer_out="$("$apksigner_bin" verify --print-certs "$apk_path")"
         printf '%s\n' "$signer_out"
-        if ! printf '%s\n' "$signer_out" | grep -Fq "Signer #1 certificate DN:"; then
+        if ! grep -Fq "Signer #1 certificate DN:" <<< "$signer_out"; then
             echo "ERROR: [${flavor}] apksigner verify output missing Signer #1 certificate DN" >&2
             exit 1
         fi
         if [[ "$REQUIRE_RELEASE_SIGNED" == "1" ]]; then
-            if printf '%s\n' "$signer_out" | grep -Eiq 'CN=Android Debug|OU=Android,\s*O=Android'; then
+            if grep -Eiq 'CN=Android Debug|OU=Android,\s*O=Android' <<< "$signer_out"; then
                 echo "ERROR: [${flavor}] Release APK is signed with an Android Debug certificate!" >&2
                 exit 1
             fi
@@ -178,23 +178,23 @@ verify_single_apk() {
     perms_out="$("$AAPT2_BIN" dump permissions "$apk_path")"
     printf '%s\n' "$perms_out"
 
-    if ! printf '%s\n' "$perms_out" | grep -Fq "package: dev.duoime.app"; then
+    if ! grep -Fq "package: dev.duoime.app" <<< "$perms_out"; then
         echo "ERROR: [${flavor}] Expected package dev.duoime.app in aapt2 permissions output" >&2
         exit 1
     fi
 
-    if ! printf '%s\n' "$perms_out" | grep -Fq "android.permission.RECORD_AUDIO"; then
+    if ! grep -Fq "android.permission.RECORD_AUDIO" <<< "$perms_out"; then
         echo "ERROR: [${flavor}] Expected android.permission.RECORD_AUDIO in APK permissions" >&2
         exit 1
     fi
 
     if [[ "$flavor" == "offline" ]]; then
-        if printf '%s\n' "$perms_out" | grep -Fq "android.permission.INTERNET"; then
+        if grep -Fq "android.permission.INTERNET" <<< "$perms_out"; then
             echo "ERROR: [offline] Forbidden android.permission.INTERNET found in offline APK!" >&2
             exit 1
         fi
     elif [[ "$flavor" == "online" ]]; then
-        if ! printf '%s\n' "$perms_out" | grep -Fq "android.permission.INTERNET"; then
+        if ! grep -Fq "android.permission.INTERNET" <<< "$perms_out"; then
             echo "ERROR: [online] Expected android.permission.INTERNET in online APK!" >&2
             exit 1
         fi
@@ -209,7 +209,7 @@ verify_single_apk() {
         "android.permission.READ_CONTACTS" \
         "android.permission.ACCESS_FINE_LOCATION" \
         "android.permission.ACCESS_COARSE_LOCATION"; do
-        if printf '%s\n' "$perms_out" | grep -Fq "$forbidden_perm"; then
+        if grep -Fq "$forbidden_perm" <<< "$perms_out"; then
             echo "ERROR: [${flavor}] Forbidden permission found in APK: $forbidden_perm" >&2
             exit 1
         fi
@@ -221,42 +221,42 @@ verify_single_apk() {
     local resources_dump
     resources_dump="$("$AAPT2_BIN" dump resources "$apk_path")"
 
-    if ! printf '%s\n' "$manifest_tree" | grep -Eq 'allowBackup\(0x[0-9a-f]+\)=(false|\(type 0x12\)0x0)'; then
+    if ! grep -Eq 'allowBackup\(0x[0-9a-f]+\)=(false|\(type 0x12\)0x0)' <<< "$manifest_tree"; then
         echo "ERROR: [${flavor}] APK AndroidManifest must declare android:allowBackup=\"false\"" >&2
         exit 1
     fi
-    if printf '%s\n' "$manifest_tree" | grep -Eq 'directBootAware\(0x[0-9a-f]+\)=(true|\(type 0x12\)0xffffffff)'; then
+    if grep -Eq 'directBootAware\(0x[0-9a-f]+\)=(true|\(type 0x12\)0xffffffff)' <<< "$manifest_tree"; then
         echo "ERROR: [${flavor}] APK AndroidManifest must not enable android:directBootAware=\"true\"" >&2
         exit 1
     fi
-    if printf '%s\n' "$manifest_tree" | grep -Fq "TelemetryInitializer"; then
+    if grep -Fq "TelemetryInitializer" <<< "$manifest_tree"; then
         echo "ERROR: [${flavor}] APK AndroidManifest contains banned ai.onnxruntime.TelemetryInitializer provider" >&2
         exit 1
     fi
 
     if [[ "$flavor" == "offline" ]]; then
-        if printf '%s\n' "$manifest_tree" | grep -Fq "networkSecurityConfig"; then
+        if grep -Fq "networkSecurityConfig" <<< "$manifest_tree"; then
             echo "ERROR: [offline] offline APK AndroidManifest must NOT declare networkSecurityConfig" >&2
             exit 1
         fi
-        if printf '%s\n' "$resources_dump" | grep -Fq "xml/network_security_config"; then
+        if grep -Fq "xml/network_security_config" <<< "$resources_dump"; then
             echo "ERROR: [offline] offline APK must NOT package xml/network_security_config" >&2
             exit 1
         fi
     elif [[ "$flavor" == "online" ]]; then
-        if ! printf '%s\n' "$manifest_tree" | grep -Fq "networkSecurityConfig"; then
+        if ! grep -Fq "networkSecurityConfig" <<< "$manifest_tree"; then
             echo "ERROR: [online] online APK AndroidManifest must declare networkSecurityConfig" >&2
             exit 1
         fi
-        if ! printf '%s\n' "$manifest_tree" | grep -Fq "dataExtractionRules"; then
+        if ! grep -Fq "dataExtractionRules" <<< "$manifest_tree"; then
             echo "ERROR: [online] online APK AndroidManifest must declare dataExtractionRules" >&2
             exit 1
         fi
-        if ! printf '%s\n' "$resources_dump" | grep -Fq "xml/network_security_config"; then
+        if ! grep -Fq "xml/network_security_config" <<< "$resources_dump"; then
             echo "ERROR: [online] online APK must package xml/network_security_config" >&2
             exit 1
         fi
-        if ! printf '%s\n' "$resources_dump" | grep -Fq "xml/data_extraction_rules"; then
+        if ! grep -Fq "xml/data_extraction_rules" <<< "$resources_dump"; then
             echo "ERROR: [online] online APK must package xml/data_extraction_rules" >&2
             exit 1
         fi
