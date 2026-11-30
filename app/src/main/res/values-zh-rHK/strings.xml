@@ -198,6 +198,8 @@
     <string name="voice_btn_open_app_settings">應用程式設定</string>
     <string name="voice_pref_always_preview">插入前永遠預覽</string>
     <string name="voice_pref_always_preview_desc">關閉時（且未開啟 AI 潤飾）辨識後立即插入並提供一鍵復原；開啟後每次皆先預覽再確認插入。</string>
+    <string name="voice_pref_live_preview">離線邊說邊預覽</string>
+    <string name="voice_pref_live_preview_desc">僅離線模式生效：說話時在語音面板內捲動顯示臨時草稿，不修改目標輸入框；停止後仍進行整句最終辨識。</string>
     <string name="voice_pref_silence_auto_stop">靜音 2.5 秒自動停止</string>
     <string name="voice_pref_silence_auto_stop_desc">輕觸錄音模式下說完停頓 2.5 秒自動結束；按住說話模式不受影響。</string>
     <string name="voice_pref_allow_lan_http">允許區域網絡 HTTP（LAN / Tailscale）</string>

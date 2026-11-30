@@ -80,12 +80,20 @@ internal class VoiceSilenceDetector(
     private var speechDetected: Boolean = false
     private var trailingSilenceMs: Long = 0L
 
+    var totalSpeechMs: Long = 0L
+        private set
+
+    var silenceSinceSpeechMs: Long = 0L
+        private set
+
     val hasDetectedSpeech: Boolean
         get() = speechDetected
 
     fun onFrame(dbfs: Float, frameDurationMs: Long, autoStopEnabled: Boolean, isPushToTalk: Boolean): Boolean {
         if (frameDurationMs <= 0L) return false
         if (dbfs >= silenceThresholdDbfs) {
+            totalSpeechMs += frameDurationMs
+            silenceSinceSpeechMs = 0L
             consecutiveSpeechMs += frameDurationMs
             if (consecutiveSpeechMs >= minSpeechMs) {
                 speechDetected = true
@@ -94,6 +102,7 @@ internal class VoiceSilenceDetector(
             return false
         }
         consecutiveSpeechMs = 0L
+        silenceSinceSpeechMs = if (speechDetected) silenceSinceSpeechMs + frameDurationMs else 0L
         if (!speechDetected || !autoStopEnabled || isPushToTalk) {
             trailingSilenceMs = 0L
             return false
@@ -106,6 +115,8 @@ internal class VoiceSilenceDetector(
         consecutiveSpeechMs = 0L
         speechDetected = false
         trailingSilenceMs = 0L
+        totalSpeechMs = 0L
+        silenceSinceSpeechMs = 0L
     }
 }
 
@@ -118,7 +129,10 @@ internal enum class VoiceStopReason {
 internal data class VoiceCaptureProgress(
     val elapsedMs: Long,
     val dbfs: Float,
-    val normalizedLevel: Float
+    val normalizedLevel: Float,
+    val speechDetected: Boolean = false,
+    val activeSpeechMs: Long = 0L,
+    val trailingSilenceMs: Long = 0L
 )
 
 internal sealed interface VoiceCaptureResult {
@@ -160,13 +174,29 @@ internal class VoiceCaptureHandle {
     private val stopRequested = AtomicBoolean(false)
     private val cancelRequested = AtomicBoolean(false)
     private val recordLock = Any()
+    private val snapshotLock = Any()
     private var activeRecord: AudioRecord? = null
+    private var snapshotReader: ((Int) -> VoiceLiveAudioSnapshot?)? = null
 
     val isStopRequested: Boolean
         get() = stopRequested.get()
 
     val isCancelRequested: Boolean
         get() = cancelRequested.get()
+
+    fun attachSnapshotReader(reader: (Int) -> VoiceLiveAudioSnapshot?) {
+        synchronized(snapshotLock) { snapshotReader = reader }
+    }
+
+    fun detachSnapshotReader() {
+        synchronized(snapshotLock) { snapshotReader = null }
+    }
+
+    fun readAudioSnapshot(maxSamples: Int): VoiceLiveAudioSnapshot? {
+        if (cancelRequested.get() || stopRequested.get()) return null
+        val reader = synchronized(snapshotLock) { snapshotReader } ?: return null
+        return reader(maxSamples)
+    }
 
     fun attach(record: AudioRecord) {
         synchronized(recordLock) { activeRecord = record }
@@ -253,6 +283,9 @@ internal class AndroidVoiceAudioRecorder(
         val audioRecord = createAudioRecord() ?: return VoiceCaptureResult.Unavailable
         val pcmBuffer = ShortArray(VoiceAudioMetrics.MAX_SAMPLES)
         val chunk = ShortArray(VoiceAudioMetrics.CHUNK_SAMPLES)
+        val bufferLock = Any()
+        var publishedSamples = 0
+        var bufferLive = true
         val cancelHook = coroutineContext[Job]?.invokeOnCompletion { cause ->
             if (cause != null) handle.requestCancel()
         }
@@ -262,6 +295,18 @@ internal class AndroidVoiceAudioRecorder(
                 VoiceCaptureResult.Unavailable
             } else {
                 handle.attach(audioRecord)
+                handle.attachSnapshotReader { maxSamples ->
+                    synchronized(bufferLock) {
+                        if (!bufferLive || publishedSamples <= 0) return@attachSnapshotReader null
+                        val count = minOf(publishedSamples, maxSamples.coerceAtLeast(1))
+                        val start = publishedSamples - count
+                        VoiceLiveAudioSnapshot(
+                            pcm16 = pcmBuffer.copyOfRange(start, publishedSamples),
+                            totalSamplesCaptured = publishedSamples,
+                            truncatedHead = start > 0
+                        )
+                    }
+                }
                 readCaptureLoop(
                     audioRecord = audioRecord,
                     handle = handle,
@@ -270,6 +315,7 @@ internal class AndroidVoiceAudioRecorder(
                     isCoroutineActive = { isActive },
                     autoStopOnSilence = autoStopOnSilence,
                     isPushToTalk = isPushToTalk,
+                    onSamplesPublished = { total -> synchronized(bufferLock) { publishedSamples = total } },
                     onProgress = onProgress
                 )
             }
@@ -279,9 +325,13 @@ internal class AndroidVoiceAudioRecorder(
             if (handle.isCancelRequested) VoiceCaptureResult.Cancelled else VoiceCaptureResult.Unavailable
         } finally {
             cancelHook?.dispose()
+            handle.detachSnapshotReader()
             handle.detach(audioRecord)
             releaseAudioRecordSafely(audioRecord)
-            pcmBuffer.fill(0)
+            synchronized(bufferLock) {
+                bufferLive = false
+                pcmBuffer.fill(0)
+            }
             chunk.fill(0)
         }
     }
@@ -295,6 +345,7 @@ internal class AndroidVoiceAudioRecorder(
         isCoroutineActive: () -> Boolean,
         autoStopOnSilence: () -> Boolean,
         isPushToTalk: () -> Boolean,
+        onSamplesPublished: (Int) -> Unit,
         onProgress: (VoiceCaptureProgress) -> Unit
     ): VoiceCaptureResult {
         val silenceDetector = VoiceSilenceDetector()
@@ -312,13 +363,25 @@ internal class AndroidVoiceAudioRecorder(
 
             chunk.copyInto(pcmBuffer, destinationOffset = totalSamples, startIndex = 0, endIndex = read)
             totalSamples += read
-            val dbfs = emitAudioProgressFrame(chunk, read, totalSamples, onProgress)
+            onSamplesPublished(totalSamples)
+            val dbfs = VoiceAudioMetrics.computeRmsDbfs(chunk, 0, read)
+            val frameMs = VoiceAudioMetrics.samplesToDurationMs(read)
+            val shouldAutoStop = silenceDetector.onFrame(dbfs, frameMs, autoStopOnSilence(), isPushToTalk())
+            onProgress(
+                VoiceCaptureProgress(
+                    elapsedMs = VoiceAudioMetrics.samplesToDurationMs(totalSamples),
+                    dbfs = dbfs,
+                    normalizedLevel = VoiceAudioMetrics.dbfsToNormalizedLevel(dbfs),
+                    speechDetected = silenceDetector.hasDetectedSpeech,
+                    activeSpeechMs = silenceDetector.totalSpeechMs,
+                    trailingSilenceMs = silenceDetector.silenceSinceSpeechMs
+                )
+            )
             if (totalSamples >= pcmBuffer.size) {
                 stopReason = VoiceStopReason.MAX_DURATION_REACHED
                 break
             }
-            val frameMs = VoiceAudioMetrics.samplesToDurationMs(read)
-            if (silenceDetector.onFrame(dbfs, frameMs, autoStopOnSilence(), isPushToTalk())) {
+            if (shouldAutoStop) {
                 stopReason = VoiceStopReason.SILENCE_TIMEOUT
                 break
             }
@@ -333,23 +396,6 @@ internal class AndroidVoiceAudioRecorder(
         maxSamples: Int
     ): Boolean =
         isCoroutineActive() && !handle.isStopRequested && !handle.isCancelRequested && totalSamples < maxSamples
-
-    private fun emitAudioProgressFrame(
-        chunk: ShortArray,
-        read: Int,
-        totalSamples: Int,
-        onProgress: (VoiceCaptureProgress) -> Unit
-    ): Float {
-        val dbfs = VoiceAudioMetrics.computeRmsDbfs(chunk, 0, read)
-        onProgress(
-            VoiceCaptureProgress(
-                elapsedMs = VoiceAudioMetrics.samplesToDurationMs(totalSamples),
-                dbfs = dbfs,
-                normalizedLevel = VoiceAudioMetrics.dbfsToNormalizedLevel(dbfs)
-            )
-        )
-        return dbfs
-    }
 
     private fun buildCaptureResult(
         handle: VoiceCaptureHandle,

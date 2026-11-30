@@ -77,6 +77,55 @@ class VoiceAudioAndPermissionTest {
         repeat(80) {
             assertFalse(detector.onFrame(-55f, 50L, autoStopEnabled = false, isPushToTalk = false))
         }
+
+        // totalSpeechMs and silenceSinceSpeechMs track accurately regardless of auto-stop mode
+        detector.reset()
+        assertEquals(0L, detector.totalSpeechMs)
+        assertEquals(0L, detector.silenceSinceSpeechMs)
+        repeat(4) { detector.onFrame(-20f, 50L, autoStopEnabled = false, isPushToTalk = true) }
+        assertTrue(detector.hasDetectedSpeech)
+        assertEquals(200L, detector.totalSpeechMs)
+        assertEquals(0L, detector.silenceSinceSpeechMs)
+        repeat(6) {
+            assertFalse(detector.onFrame(-55f, 50L, autoStopEnabled = false, isPushToTalk = true))
+        }
+        assertEquals(300L, detector.silenceSinceSpeechMs)
+        detector.reset()
+        assertEquals(0L, detector.totalSpeechMs)
+        assertEquals(0L, detector.silenceSinceSpeechMs)
+    }
+
+    @Test
+    fun captureHandleSnapshotReaderRespectsAttachDetachStopAndCancel() {
+        val handle = VoiceCaptureHandle()
+        assertNull(handle.readAudioSnapshot(16_000))
+
+        handle.attachSnapshotReader { maxSamples ->
+            VoiceLiveAudioSnapshot(
+                pcm16 = ShortArray(minOf(maxSamples, 400)) { 7 },
+                totalSamplesCaptured = 400,
+                truncatedHead = maxSamples < 400
+            )
+        }
+        val active = handle.readAudioSnapshot(200)
+        assertEquals(200, active?.pcm16?.size)
+        assertTrue(active?.truncatedHead == true)
+
+        handle.detachSnapshotReader()
+        assertNull(handle.readAudioSnapshot(200))
+
+        handle.attachSnapshotReader { maxSamples ->
+            VoiceLiveAudioSnapshot(ShortArray(maxSamples), maxSamples, false)
+        }
+        handle.requestStop()
+        assertNull(handle.readAudioSnapshot(200))
+
+        val cancelledHandle = VoiceCaptureHandle()
+        cancelledHandle.attachSnapshotReader { maxSamples ->
+            VoiceLiveAudioSnapshot(ShortArray(maxSamples), maxSamples, false)
+        }
+        cancelledHandle.requestCancel()
+        assertNull(cancelledHandle.readAudioSnapshot(200))
     }
 
     @Test

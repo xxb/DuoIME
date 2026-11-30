@@ -198,6 +198,8 @@
     <string name="voice_btn_open_app_settings">应用设置</string>
     <string name="voice_pref_always_preview">插入前始终预览</string>
     <string name="voice_pref_always_preview_desc">关闭时（且未开启 AI 润色）识别后立即插入并提供一键撤销；开启后每次均先预览再确认插入。</string>
+    <string name="voice_pref_live_preview">离线边说边预览</string>
+    <string name="voice_pref_live_preview_desc">仅离线模式生效：说话时在语音面板内滚动显示临时草稿，不修改目标输入框；停止后仍进行整句最终识别。</string>
     <string name="voice_pref_silence_auto_stop">静音 2.5 秒自动停止</string>
     <string name="voice_pref_silence_auto_stop_desc">轻触录音模式下说完停顿 2.5 秒自动结束；长按松手模式不受影响。</string>
     <string name="voice_pref_allow_lan_http">允许局域网 HTTP（LAN / Tailscale）</string>

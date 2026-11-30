@@ -71,6 +71,7 @@ data class DuoImeSettings(
     val voiceLanguageHint: VoiceLanguageHint = VoiceLanguageHint.AUTO,
     val voicePolishPreset: VoicePolishPreset = VoicePolishPreset.OFF,
     val voiceAlwaysPreview: Boolean = false,
+    val voiceLivePreview: Boolean = true,
     val voiceSilenceAutoStop: Boolean = true,
     val voiceAllowLanHttp: Boolean = false,
     val voiceSttBaseUrl: String = "",
@@ -204,6 +205,7 @@ class DuoImePreferences internal constructor(
             voicePolishPreset = parseEnumOrNull<VoicePolishPreset>(prefs.getString(KEY_VOICE_POLISH_PRESET, null))
                 ?: VoicePolishPreset.OFF,
             voiceAlwaysPreview = prefs.getBoolean(KEY_VOICE_ALWAYS_PREVIEW, false),
+            voiceLivePreview = prefs.getBoolean(KEY_VOICE_LIVE_PREVIEW, true),
             voiceSilenceAutoStop = prefs.getBoolean(KEY_VOICE_SILENCE_AUTO_STOP, true),
             voiceAllowLanHttp = prefs.getBoolean(KEY_VOICE_ALLOW_LAN_HTTP, false),
             voiceSttBaseUrl = prefs.getString(KEY_VOICE_STT_BASE_URL, null)?.trim().orEmpty(),
@@ -250,6 +252,7 @@ class DuoImePreferences internal constructor(
             .putString(KEY_VOICE_LANGUAGE_HINT, settings.voiceLanguageHint.name)
             .putString(KEY_VOICE_POLISH_PRESET, settings.voicePolishPreset.name)
             .putBoolean(KEY_VOICE_ALWAYS_PREVIEW, settings.voiceAlwaysPreview)
+            .putBoolean(KEY_VOICE_LIVE_PREVIEW, settings.voiceLivePreview)
             .putBoolean(KEY_VOICE_SILENCE_AUTO_STOP, settings.voiceSilenceAutoStop)
             .putBoolean(KEY_VOICE_ALLOW_LAN_HTTP, settings.voiceAllowLanHttp)
             .putString(KEY_VOICE_STT_BASE_URL, settings.voiceSttBaseUrl.trim())
@@ -411,6 +414,7 @@ class DuoImePreferences internal constructor(
         internal const val KEY_VOICE_LANGUAGE_HINT = "voice_language_hint"
         internal const val KEY_VOICE_POLISH_PRESET = "voice_polish_preset"
         internal const val KEY_VOICE_ALWAYS_PREVIEW = "voice_always_preview"
+        internal const val KEY_VOICE_LIVE_PREVIEW = "voice_live_preview"
         internal const val KEY_VOICE_SILENCE_AUTO_STOP = "voice_silence_auto_stop"
         internal const val KEY_VOICE_ALLOW_LAN_HTTP = "voice_allow_lan_http"
         internal const val KEY_VOICE_STT_BASE_URL = "voice_stt_base_url"

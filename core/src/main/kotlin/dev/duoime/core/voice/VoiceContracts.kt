@@ -201,6 +201,7 @@ data class VoicePanelState(
     val maxDurationMs: Long = DEFAULT_MAX_DURATION_MS,
     val warningDurationMs: Long = DEFAULT_WARNING_DURATION_MS,
     val waveformLevels: List<Float> = emptyList(),
+    val interimText: String = "",
     val rawText: String = "",
     val polishedText: String? = null,
     val showingRaw: Boolean = false,

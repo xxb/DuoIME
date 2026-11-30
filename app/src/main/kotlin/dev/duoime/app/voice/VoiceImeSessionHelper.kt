@@ -38,6 +38,7 @@ import dev.duoime.core.voice.resolveVoiceLockoutReason
 import dev.duoime.embed.KeyboardController
 import dev.duoime.engine.voice.offline.OnnxVoiceRecognizer
 import dev.duoime.engine.voice.offline.VoiceModelInstaller
+import dev.duoime.ui.theme.DuoThemePreset
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
@@ -240,10 +241,74 @@ internal class VoiceImeSessionHelper(
     private val pushToTalkFlag = AtomicBoolean(false)
     private val mutationGate = VoiceOfflineMutationGate(platform, mainDispatcher)
     private val previewCache = VoicePreviewCache()
-    private val permissionTracker = VoicePermissionTracker()
+    private val permissionCoordinator = VoicePermissionCoordinator(
+        scope = scope,
+        mainDispatcher = mainDispatcher,
+        platform = platform,
+        host = object : VoicePermissionHostOps {
+            override fun isInputViewActive(): Boolean = callbacks.isInputViewActiveProvider()
+            override fun currentSession(): Long = callbacks.currentEditorSessionProvider()
+            override fun currentUiState(): dev.duoime.embed.KeyboardUiState = controller.uiState.value
+            override fun liveEditorContext(): EditorContext? = callbacks.editorContextProvider()
+            override fun currentLockout(uiState: dev.duoime.embed.KeyboardUiState): VoiceLockoutReason =
+                currentLockoutReason(uiState)
+            override suspend fun awaitActiveEngineReady() {
+                controller.withActiveEngine { Unit }
+            }
+            override fun openVoicePanel() {
+                controller.openPanel(KeyboardPanel.VOICE)
+            }
+            override fun startRecording() {
+                startRecordingIfAllowed()
+            }
+            override fun abortForLockout(lockout: VoiceLockoutReason) {
+                abortActiveSession(clearUndo = true, lockoutOverride = lockout)
+            }
+            override fun clearStalePermissionError() {
+                _state.value = _state.value.clearStalePermissionError()
+            }
+            override fun showPermissionError(code: VoiceErrorCode) {
+                _state.value = _state.value.withVoiceError(code)
+            }
+        }
+    )
+    private val livePreview: VoiceLivePreviewCoordinator = run {
+        val helperScope = scope
+        val helperMainDispatcher = mainDispatcher
+        VoiceLivePreviewCoordinator(
+            object : VoiceLivePreviewEnv {
+                override val scope: CoroutineScope get() = helperScope
+                override val mainDispatcher: CoroutineDispatcher get() = helperMainDispatcher
+                override val computeDispatcher: CoroutineDispatcher get() = callbacks.computeDispatcher
+                override fun monotonicClockMs(): Long = callbacks.monotonicClockMs()
+                override fun s2tTransform(text: String): String = callbacks.s2tTransform(text)
+                override fun isLivePreviewAllowed(turn: VoiceTurnSpec): Boolean =
+                    turn.engineKind == VoiceEngineKind.OFFLINE &&
+                        callbacks.settingsProvider().voiceLivePreview &&
+                        currentLockoutReason() == VoiceLockoutReason.NONE &&
+                        !isOfflineModelMutationInProgress() &&
+                        canOperateOnSession(turn.startSession)
+                override fun isSessionStillRecording(turnId: Long, startSession: Long): Boolean {
+                    return turnId == activeTurnId &&
+                        _state.value.phase == VoicePhase.RECORDING &&
+                        canOperateOnSession(startSession)
+                }
+                override fun isEinkTheme(): Boolean = callbacks.settingsProvider().themePreset == DuoThemePreset.EINK
+                override fun currentVariant(): ChineseVariant = controller.uiState.value.prefs.variant
+                override fun offlineRecognizer(): VoiceRecognizer = platform.offlineRecognizer()
+                override fun onInterimText(turnId: Long, formattedText: String) {
+                    if (turnId == activeTurnId &&
+                        _state.value.phase == VoicePhase.RECORDING &&
+                        _state.value.interimText != formattedText
+                    ) {
+                        _state.value = _state.value.copy(interimText = formattedText)
+                    }
+                }
+            }
+        )
+    }
     private var collectorJob: Job? = null
     private var permissionJob: Job? = null
-    private var permissionConsumeJob: Job? = null
     private var activeJob: Job? = null
     private var retiringJob: Job? = null
     private var activeCaptureHandle: VoiceCaptureHandle? = null
@@ -260,7 +325,7 @@ internal class VoiceImeSessionHelper(
         }
         permissionJob = scope.launch(mainDispatcher) {
             VoicePermissionBridge.signals.collect {
-                if (isSessionActive()) scheduleConsumePendingPermissionOutcome()
+                if (isSessionActive()) permissionCoordinator.scheduleConsume()
             }
         }
     }
@@ -268,11 +333,11 @@ internal class VoiceImeSessionHelper(
     fun onInputViewActive() {
         syncSettingsIntoState()
         if (platform.hasRecordAudioPermission()) {
-            permissionTracker.onGranted()
+            permissionCoordinator.onGranted()
             _state.value = _state.value.clearStalePermissionError()
         }
         if (VoicePermissionBridge.hasPending() && isSessionActive()) {
-            scheduleConsumePendingPermissionOutcome()
+            permissionCoordinator.scheduleConsume()
         }
     }
 
@@ -332,7 +397,7 @@ internal class VoiceImeSessionHelper(
             is VoiceUiAction.SelectLanguageHint -> selectLanguageHint(action.hint)
             is VoiceUiAction.SelectPolishPreset -> selectPolishPreset(action.preset)
             is VoiceUiAction.SetShowingRaw -> setShowingRaw(action.showRaw)
-            VoiceUiAction.RequestPermission -> launchPermissionIfUnlocked()
+            VoiceUiAction.RequestPermission -> permissionCoordinator.launchIfUnlocked()
             VoiceUiAction.OpenAppSettings -> platform.openAppPermissionSettings()
             VoiceUiAction.OpenVoiceSettings -> platform.openVoiceSettings()
             VoiceUiAction.ClosePanel -> {
@@ -346,6 +411,7 @@ internal class VoiceImeSessionHelper(
     fun abortActiveSession(clearUndo: Boolean, lockoutOverride: VoiceLockoutReason? = null) {
         activeTurnId++
         pushToTalkFlag.set(false)
+        livePreview.reset()
         activeCaptureHandle?.requestCancel()
         activeCaptureHandle = null
         activeJob?.let { job ->
@@ -399,9 +465,7 @@ internal class VoiceImeSessionHelper(
         collectorJob = null
         permissionJob?.cancel()
         permissionJob = null
-        permissionConsumeJob?.cancel()
-        permissionConsumeJob = null
-        permissionTracker.clearPendingTarget()
+        permissionCoordinator.clear()
         VoicePermissionBridge.clear()
         platform.closeResources()
     }
@@ -442,81 +506,16 @@ internal class VoiceImeSessionHelper(
             return
         }
         if (platform.hasRecordAudioPermission()) {
-            permissionTracker.onGranted()
+            permissionCoordinator.onGranted()
             startRecordingIfAllowed()
             return
         }
-        if (permissionTracker.permanentlyDenied) {
+        if (permissionCoordinator.permanentlyDenied) {
             _state.value = _state.value.withVoiceError(VoiceErrorCode.PERMISSION_PERMANENTLY_DENIED)
         } else if (!autoPromptedPermissionThisVisit) {
             autoPromptedPermissionThisVisit = true
             _state.value = _state.value.withVoiceError(VoiceErrorCode.NO_PERMISSION)
-            dispatchPermissionPrompt()
-        }
-    }
-
-    private fun dispatchPermissionPrompt() {
-        val ctx = callbacks.editorContextProvider() ?: controller.uiState.value.editorContext
-        permissionTracker.launchPrompt(ctx, platform)
-    }
-
-    private fun scheduleConsumePendingPermissionOutcome() {
-        val startSession = callbacks.currentEditorSessionProvider()
-        if (!callbacks.isInputViewActiveProvider() || startSession <= NO_EDITOR_SESSION) return
-        permissionConsumeJob?.cancel()
-        permissionConsumeJob = scope.launch(mainDispatcher) {
-            runCatching { controller.withActiveEngine { Unit } }
-            if (callbacks.isInputViewActiveProvider() && callbacks.currentEditorSessionProvider() == startSession) {
-                consumePendingPermissionOutcome()
-            }
-        }
-    }
-
-    private fun consumePendingPermissionOutcome() {
-        val outcome = VoicePermissionBridge.consumePending() ?: return
-        val uiState = controller.uiState.value
-        val lockout = currentLockoutReason(uiState)
-        val inVoicePanel = uiState.derived.panel == KeyboardPanel.VOICE && !uiState.derived.drawerOpen
-        val liveCtx = callbacks.editorContextProvider() ?: uiState.editorContext
-        val sameEditor = permissionTracker.consumeTargetMatches(liveCtx)
-
-        when (outcome) {
-            VoicePermissionOutcome.Granted -> applyPermissionGranted(inVoicePanel, sameEditor, lockout)
-            VoicePermissionOutcome.Denied -> applyPermissionDenied(false, inVoicePanel, lockout)
-            VoicePermissionOutcome.PermanentlyDenied -> applyPermissionDenied(true, inVoicePanel, lockout)
-        }
-    }
-
-    private fun applyPermissionGranted(inVoicePanel: Boolean, sameEditor: Boolean, lockout: VoiceLockoutReason) {
-        permissionTracker.onGranted()
-        when {
-            lockout == VoiceLockoutReason.NONE && inVoicePanel -> startRecordingIfAllowed()
-            lockout == VoiceLockoutReason.NONE && sameEditor -> {
-                _state.value = _state.value.clearStalePermissionError()
-                controller.openPanel(KeyboardPanel.VOICE)
-            }
-            else -> _state.value = _state.value.clearStalePermissionError()
-        }
-    }
-
-    private fun applyPermissionDenied(permanentlyDenied: Boolean, inVoicePanel: Boolean, lockout: VoiceLockoutReason) {
-        permissionTracker.onDenied(permanentlyDenied)
-        if (inVoicePanel && lockout == VoiceLockoutReason.NONE) {
-            _state.value = _state.value.withVoiceError(permissionTracker.currentErrorCode())
-        }
-    }
-
-    private fun launchPermissionIfUnlocked() {
-        val lockout = currentLockoutReason()
-        if (lockout != VoiceLockoutReason.NONE) {
-            abortActiveSession(clearUndo = true, lockoutOverride = lockout)
-            return
-        }
-        if (platform.hasRecordAudioPermission()) {
-            permissionTracker.onGranted()
-            startRecordingIfAllowed()
-        } else {
-            dispatchPermissionPrompt()
+            permissionCoordinator.launchPrompt()
         }
     }
 
@@ -529,7 +528,7 @@ internal class VoiceImeSessionHelper(
         val startSession = callbacks.currentEditorSessionProvider()
         if (!callbacks.isInputViewActiveProvider() || startSession <= NO_EDITOR_SESSION) return
         if (!platform.hasRecordAudioPermission()) {
-            _state.value = _state.value.withVoiceError(permissionTracker.currentErrorCode())
+            _state.value = _state.value.withVoiceError(permissionCoordinator.currentErrorCode())
             return
         }
         if (_state.value.phase == VoicePhase.RECORDING || _state.value.phase == VoicePhase.TRANSCRIBING) return
@@ -548,6 +547,7 @@ internal class VoiceImeSessionHelper(
 
         val turnId = ++activeTurnId
         pushToTalkFlag.set(false)
+        livePreview.reset()
         previewCache.clear()
         previewCache.previewSessionToken = startSession
 
@@ -574,7 +574,7 @@ internal class VoiceImeSessionHelper(
                 autoStopOnSilence = { callbacks.settingsProvider().voiceSilenceAutoStop },
                 isPushToTalk = { pushToTalkFlag.get() },
                 onProgress = { progress ->
-                    scope.launch(mainDispatcher) { applyRecordingProgress(turn.turnId, progress) }
+                    scope.launch(mainDispatcher) { applyRecordingProgress(turn, captureHandle, progress) }
                 }
             )
         } catch (cancelled: CancellationException) {
@@ -582,6 +582,7 @@ internal class VoiceImeSessionHelper(
         } catch (_: Throwable) {
             VoiceCaptureResult.Unavailable
         } finally {
+            livePreview.cancel()
             if (activeCaptureHandle === captureHandle) activeCaptureHandle = null
         }
 
@@ -601,10 +602,15 @@ internal class VoiceImeSessionHelper(
         }
     }
 
-    private fun applyRecordingProgress(turnId: Long, progress: VoiceCaptureProgress) {
-        if (turnId != activeTurnId || _state.value.phase != VoicePhase.RECORDING) return
+    private fun applyRecordingProgress(
+        turn: VoiceTurnSpec,
+        captureHandle: VoiceCaptureHandle,
+        progress: VoiceCaptureProgress
+    ) {
+        if (turn.turnId != activeTurnId || _state.value.phase != VoicePhase.RECORDING) return
         val updatedBars = (_state.value.waveformLevels + progress.normalizedLevel).takeLast(MAX_WAVEFORM_BARS)
         _state.value = _state.value.copy(elapsedMs = progress.elapsedMs, waveformLevels = updatedBars)
+        livePreview.onRecordingProgress(turn, captureHandle, progress)
     }
 
     @Suppress("TooGenericExceptionCaught")
@@ -805,6 +811,7 @@ internal class VoiceImeSessionHelper(
     private fun stopRecordingIfActive() {
         if (_state.value.phase != VoicePhase.RECORDING) return
         pushToTalkFlag.set(false)
+        livePreview.cancel()
         activeCaptureHandle?.requestStop()
     }
 
@@ -884,13 +891,111 @@ internal class VoiceImeSessionHelper(
     }
 }
 
-private data class VoiceTurnSpec(
+internal data class VoiceTurnSpec(
     val turnId: Long,
     val startSession: Long,
     val engineKind: VoiceEngineKind,
     val languageHint: VoiceLanguageHint,
     val polishPreset: VoicePolishPreset
 )
+
+private interface VoicePermissionHostOps {
+    fun isInputViewActive(): Boolean
+    fun currentSession(): Long
+    fun currentUiState(): dev.duoime.embed.KeyboardUiState
+    fun liveEditorContext(): EditorContext?
+    fun currentLockout(uiState: dev.duoime.embed.KeyboardUiState): VoiceLockoutReason
+    suspend fun awaitActiveEngineReady()
+    fun openVoicePanel()
+    fun startRecording()
+    fun abortForLockout(lockout: VoiceLockoutReason)
+    fun clearStalePermissionError()
+    fun showPermissionError(code: VoiceErrorCode)
+}
+
+private class VoicePermissionCoordinator(
+    private val scope: CoroutineScope,
+    private val mainDispatcher: CoroutineDispatcher,
+    private val platform: VoiceSessionPlatform,
+    private val host: VoicePermissionHostOps
+) {
+    private val tracker = VoicePermissionTracker()
+    private var consumeJob: Job? = null
+
+    val permanentlyDenied: Boolean
+        get() = tracker.permanentlyDenied
+
+    fun onGranted() = tracker.onGranted()
+
+    fun currentErrorCode(): VoiceErrorCode = tracker.currentErrorCode()
+
+    fun launchPrompt() {
+        val ctx = host.liveEditorContext() ?: host.currentUiState().editorContext
+        tracker.launchPrompt(ctx, platform)
+    }
+
+    fun launchIfUnlocked() {
+        val lockout = host.currentLockout(host.currentUiState())
+        if (lockout != VoiceLockoutReason.NONE) {
+            host.abortForLockout(lockout)
+            return
+        }
+        if (platform.hasRecordAudioPermission()) {
+            tracker.onGranted()
+            host.startRecording()
+        } else {
+            launchPrompt()
+        }
+    }
+
+    fun scheduleConsume() {
+        val startSession = host.currentSession()
+        if (!host.isInputViewActive() || startSession <= NO_EDITOR_SESSION) return
+        consumeJob?.cancel()
+        consumeJob = scope.launch(mainDispatcher) {
+            runCatching { host.awaitActiveEngineReady() }
+            if (host.isInputViewActive() && host.currentSession() == startSession) {
+                consumePendingOutcome()
+            }
+        }
+    }
+
+    fun clear() {
+        consumeJob?.cancel()
+        consumeJob = null
+        tracker.clearPendingTarget()
+    }
+
+    private fun consumePendingOutcome() {
+        val outcome = VoicePermissionBridge.consumePending() ?: return
+        val uiState = host.currentUiState()
+        val lockout = host.currentLockout(uiState)
+        val inVoicePanel = uiState.derived.panel == KeyboardPanel.VOICE && !uiState.derived.drawerOpen
+        val sameEditor = tracker.consumeTargetMatches(host.liveEditorContext() ?: uiState.editorContext)
+        when (outcome) {
+            VoicePermissionOutcome.Granted -> {
+                tracker.onGranted()
+                when {
+                    lockout == VoiceLockoutReason.NONE && inVoicePanel -> host.startRecording()
+                    lockout == VoiceLockoutReason.NONE && sameEditor -> {
+                        host.clearStalePermissionError()
+                        host.openVoicePanel()
+                    }
+                    else -> host.clearStalePermissionError()
+                }
+            }
+            VoicePermissionOutcome.Denied -> applyDenied(false, inVoicePanel, lockout)
+            VoicePermissionOutcome.PermanentlyDenied -> applyDenied(true, inVoicePanel, lockout)
+        }
+    }
+
+    private fun applyDenied(permanent: Boolean, inVoicePanel: Boolean, lockout: VoiceLockoutReason) {
+        tracker.onDenied(permanent)
+        if (inVoicePanel && lockout == VoiceLockoutReason.NONE) {
+            host.showPermissionError(tracker.currentErrorCode())
+        }
+    }
+}
 
 private class VoiceOfflineMutationGate(
     private val platform: VoiceSessionPlatform,
@@ -1000,6 +1105,7 @@ private fun VoicePanelState.clearStalePermissionError(): VoicePanelState =
 
 private fun VoicePanelState.enteringRawPreview(displayRaw: String): VoicePanelState = copy(
     phase = VoicePhase.PREVIEW,
+    interimText = "",
     rawText = displayRaw,
     polishedText = null,
     showingRaw = true,
@@ -1008,6 +1114,7 @@ private fun VoicePanelState.enteringRawPreview(displayRaw: String): VoicePanelSt
 
 private fun VoicePanelState.enteringPolishing(displayRaw: String): VoicePanelState = copy(
     phase = VoicePhase.POLISHING,
+    interimText = "",
     rawText = displayRaw,
     polishedText = null,
     showingRaw = false,
@@ -1104,7 +1211,7 @@ private class VoicePreviewCache {
 }
 
 @Suppress("TooGenericExceptionCaught")
-private suspend fun executeVoiceRecognition(
+internal suspend fun executeVoiceRecognition(
     recognizer: VoiceRecognizer,
     pcm16: ShortArray,
     languageHint: VoiceLanguageHint,
@@ -1175,6 +1282,7 @@ private fun buildInitialVoicePanelState(
 
 private fun VoicePanelState.withVoiceError(code: VoiceErrorCode, detail: String? = null): VoicePanelState = copy(
     phase = VoicePhase.ERROR,
+    interimText = "",
     errorCode = code,
     errorDetail = detail,
     recognitionLatencyMs = null,
@@ -1191,6 +1299,7 @@ private fun VoicePanelState.resetForAbort(clearUndo: Boolean, lockout: VoiceLock
         errorDetail = null,
         elapsedMs = 0L,
         waveformLevels = emptyList(),
+        interimText = "",
         rawText = "",
         polishedText = null,
         showingRaw = false,
@@ -1216,6 +1325,7 @@ private fun VoicePanelState.resetForRecording(
     errorDetail = null,
     elapsedMs = 0L,
     waveformLevels = emptyList(),
+    interimText = "",
     rawText = "",
     polishedText = null,
     showingRaw = false,
@@ -1232,6 +1342,7 @@ private fun VoicePanelState.resetAfterCommit(lastAutoInsertedText: String?): Voi
     errorDetail = null,
     elapsedMs = 0L,
     waveformLevels = emptyList(),
+    interimText = "",
     rawText = "",
     polishedText = null,
     showingRaw = false,
