@@ -3,6 +3,7 @@
 package dev.duoime.embed
 
 import androidx.compose.runtime.mutableStateOf
+import dev.duoime.core.engine.CursorTextWindow
 import dev.duoime.core.layout.KeyCodes
 import dev.duoime.core.model.CandidatePaging
 import dev.duoime.core.model.ChineseScheme
@@ -46,6 +47,17 @@ class DuoImeEmbedSdkTest {
     ) : EmbedConnectionBridge {
         val calls = mutableListOf<String>()
         var readSelectionCount: Int = 0
+        var cursorWindow: CursorTextWindow? = null
+
+        override fun getCursorTextWindow(maxAround: Int): CursorTextWindow? = cursorWindow
+
+        override fun setSelection(start: Int, end: Int): Boolean {
+            calls += "setSelection:$start:$end"
+            cursorWindow = cursorWindow?.let { w ->
+                w.copy(selectionStart = start - w.windowStartOffset, selectionEnd = end - w.windowStartOffset)
+            }
+            return true
+        }
 
         override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
             calls += "commit:$text:$newCursorPosition"
@@ -140,6 +152,14 @@ class DuoImeEmbedSdkTest {
         sink.setComposing("ls")
         sink.finishComposingOnDisconnect()
         assertTrue(bridge.calls.isEmpty())
+
+        // Standard editor uses setSelection for DPAD and swallows boundaries cleanly
+        bridge.calls.clear()
+        sink.updateCapabilities(SinkCapabilities.STANDARD_IME)
+        bridge.cursorWindow = CursorTextWindow("ab", windowStartOffset = 0, selectionStart = 1, selectionEnd = 1)
+        sink.sendKey(KeyCodes.KEYCODE_DPAD_LEFT, 0)
+        sink.sendKey(KeyCodes.KEYCODE_DPAD_LEFT, 0)
+        assertEquals(listOf("setSelection:0:0"), bridge.calls)
     }
 
     @Test

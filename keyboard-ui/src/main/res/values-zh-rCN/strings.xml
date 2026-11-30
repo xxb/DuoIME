@@ -190,7 +190,8 @@
     <string name="duo_voice_cta_open_settings">前往语音设置</string>
     <string name="duo_voice_latency_asr">识别耗时 %1$s</string>
     <string name="duo_voice_latency_asr_polish">识别 %1$s · 润色 %2$s</string>
-    <string name="duo_cursor_pad">方向键（四向滑动移动光标，点按或长按展开方向键）</string>
+    <string name="duo_cursor_pad">方向键（四向滑动移动光标，长按展开方向键）</string>
+    <string name="duo_cursor_close">关闭方向键</string>
     <string name="duo_cursor_up">上移光标</string>
     <string name="duo_cursor_down">下移光标</string>
     <string name="duo_cursor_left">左移光标</string>

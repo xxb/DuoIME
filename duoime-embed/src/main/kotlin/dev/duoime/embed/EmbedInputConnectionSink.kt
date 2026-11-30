@@ -4,6 +4,7 @@ package dev.duoime.embed
 
 import android.content.ClipDescription
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
@@ -13,6 +14,10 @@ import android.view.inputmethod.InputConnection
 import androidx.compose.runtime.Immutable
 import androidx.core.view.inputmethod.InputConnectionCompat
 import androidx.core.view.inputmethod.InputContentInfoCompat
+import dev.duoime.core.engine.CursorDispatchOutcome
+import dev.duoime.core.engine.CursorNavigation
+import dev.duoime.core.engine.CursorNavigationBridge
+import dev.duoime.core.engine.CursorTextWindow
 import dev.duoime.core.engine.InputSink
 import dev.duoime.core.engine.TrailingDeleteResult
 import dev.duoime.core.layout.KeyCodes
@@ -30,7 +35,7 @@ data class EmbedSelectionSnapshot(
 /**
  * Thin, pure-JVM-testable bridge over an Android [InputConnection] used by [EmbedInputConnectionSink].
  */
-interface EmbedConnectionBridge {
+interface EmbedConnectionBridge : CursorNavigationBridge {
     fun commitText(text: CharSequence, newCursorPosition: Int): Boolean
 
     fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean
@@ -47,9 +52,42 @@ interface EmbedConnectionBridge {
 
     fun readSelectionSnapshot(): EmbedSelectionSnapshot? = null
 
-    fun getTextBeforeCursor(length: Int): CharSequence? = null
+    override fun getTextBeforeCursor(length: Int): CharSequence? = null
 
     fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean = false
+}
+
+/**
+ * Reads the active text/selection window from [ic] via `getSurroundingText` (API 31+) with
+ * `getExtractedText` fallback so directional navigation stays inside the active field.
+ */
+@Suppress("TooGenericExceptionCaught")
+fun readInputConnectionCursorWindow(
+    ic: InputConnection,
+    maxAround: Int = CursorNavigation.SURROUNDING_WINDOW_CHARS
+): CursorTextWindow? {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val surrounding = runCatching { ic.getSurroundingText(maxAround, maxAround, 0) }.getOrNull()
+        if (surrounding != null) {
+            val offset = surrounding.offset
+            val selStart = surrounding.selectionStart
+            val selEnd = surrounding.selectionEnd
+            if (offset >= 0 && selStart >= 0 && selEnd >= 0) {
+                return CursorTextWindow(surrounding.text, offset, selStart, selEnd)
+            }
+        }
+    }
+    val extracted = runCatching { ic.getExtractedText(ExtractedTextRequest(), 0) }.getOrNull()
+    val extractedText = extracted?.text
+    if (extractedText != null && extracted.selectionStart >= 0 && extracted.selectionEnd >= 0) {
+        return CursorTextWindow(
+            text = extractedText,
+            windowStartOffset = extracted.startOffset.coerceAtLeast(0),
+            selectionStart = extracted.selectionStart,
+            selectionEnd = extracted.selectionEnd
+        )
+    }
+    return null
 }
 
 /**
@@ -116,8 +154,15 @@ class AndroidEmbedConnectionBridge @JvmOverloads constructor(
         )
     }
 
+    override fun getCursorTextWindow(maxAround: Int): CursorTextWindow? = readInputConnectionCursorWindow(ic, maxAround)
+
     override fun getTextBeforeCursor(length: Int): CharSequence? =
         if (length <= 0) "" else ic.getTextBeforeCursor(length, 0)
+
+    override fun getTextAfterCursor(length: Int): CharSequence? =
+        if (length <= 0) "" else ic.getTextAfterCursor(length, 0)
+
+    override fun setSelection(start: Int, end: Int): Boolean = ic.setSelection(start, end)
 
     override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean =
         ic.deleteSurroundingText(beforeLength, afterLength)
@@ -341,6 +386,16 @@ class EmbedInputConnectionSink(
 
     override fun sendKey(keyCode: Int, metaState: Int) {
         val ic = connectionProvider() ?: return
+        when (CursorNavigation.dispatchCursorMove(keyCode, metaState, capabilities.rawKeys, ic)) {
+            CursorDispatchOutcome.CONSUMED_NOOP -> return
+            CursorDispatchOutcome.MOVED -> {
+                synchronized(stateLock) {
+                    selectionTracker.recordUnpredictableEdit()
+                }
+                return
+            }
+            CursorDispatchOutcome.FALLBACK_KEY -> Unit
+        }
         synchronized(stateLock) {
             selectionTracker.recordUnpredictableEdit()
         }

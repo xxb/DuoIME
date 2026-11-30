@@ -45,16 +45,19 @@ class VoiceImeSessionHelperTest {
     private class RecordingSink : InputSink {
         override val capabilities: SinkCapabilities = SinkCapabilities.STANDARD_IME
         val commits = mutableListOf<String>()
+        val events = mutableListOf<String>()
         val deletes = mutableListOf<Int>()
         var acceptCommit: Boolean = true
 
         override fun commitText(text: CharSequence) {
             commits += text.toString()
+            events += "commit:$text"
         }
 
         override fun commitTextConfirmed(text: CharSequence): Boolean {
             if (!acceptCommit) return false
             commits += text.toString()
+            events += "commit:$text"
             return true
         }
 
@@ -64,9 +67,13 @@ class VoiceImeSessionHelperTest {
             deletes += count
         }
 
-        override fun sendKey(keyCode: Int, metaState: Int) = Unit
+        override fun sendKey(keyCode: Int, metaState: Int) {
+            events += "key:$keyCode:$metaState"
+        }
 
-        override fun performEditorAction(action: Int) = Unit
+        override fun performEditorAction(action: Int) {
+            events += "editorAction:$action"
+        }
     }
 
     private class FakeAudioCapture : VoiceAudioCapture {
@@ -1074,5 +1081,152 @@ class VoiceImeSessionHelperTest {
         hOnline.controller.close()
         h.helper.onDestroy()
         h.controller.close()
+    }
+
+    @Test
+    fun anytimeVoiceSubmitStopsRecordingCommitsAndDispatchesAction() = runTest {
+        val recGate = CompletableDeferred<VoiceRecognitionResult>()
+        val h = createHarness(
+            settings = DuoImeSettings(
+                voiceEngineKind = VoiceEngineKind.OFFLINE,
+                voiceAlwaysPreview = true
+            )
+        )
+        val sendCtx = EditorContext(
+            packageName = "dev.example.notes",
+            fieldKind = FieldKind.TEXT,
+            imeOptions = EditorContext.IME_ACTION_SEND
+        )
+        h.editorContext = sendCtx
+        h.controller.updateEditorContext(sendCtx)
+        h.platform.offline.handler = { recGate.await() }
+
+        // 1. Tap Send while RECORDING + double-tap during TRANSCRIBING -> stops capture, commits once, sends ONCE
+        h.controller.openPanel(KeyboardPanel.VOICE)
+        advanceUntilIdle()
+        val recHandle = h.audio.handles.last()
+        h.helper.onUiAction(VoiceUiAction.SubmitEnter)
+        assertTrue("SubmitEnter during RECORDING must request capture stop", recHandle.isStopRequested)
+
+        h.audio.completeWithSpeech()
+        advanceUntilIdle()
+        assertEquals(VoicePhase.TRANSCRIBING, h.helper.state.value.phase)
+        // Duplicate SubmitEnter while TRANSCRIBING must be idempotent
+        h.helper.onUiAction(VoiceUiAction.SubmitEnter)
+
+        recGate.complete(VoiceRecognitionResult(rawText = "明天见"))
+        advanceUntilIdle()
+        assertEquals(
+            "SubmitEnter during recording must bypass preview wait, commit text, then perform IME_ACTION_SEND once",
+            listOf("commit:明天见", "editorAction:${EditorContext.IME_ACTION_SEND}"),
+            h.sink.events
+        )
+        assertEquals(VoicePhase.IDLE, h.helper.state.value.phase)
+        assertNull(h.helper.state.value.lastAutoInsertedText)
+
+        // 2. Tap Send during RECORDING when no speech (< 200ms) -> resets cleanly to IDLE and sends directly
+        h.sink.events.clear()
+        h.helper.onUiAction(VoiceUiAction.StartRecording)
+        advanceUntilIdle()
+        h.helper.onUiAction(VoiceUiAction.SubmitEnter)
+        h.audio.nextCompletion?.complete(
+            VoiceCaptureResult.Completed(ShortArray(100), 80L, VoiceStopReason.USER_STOPPED)
+        )
+        advanceUntilIdle()
+        assertEquals(VoicePhase.IDLE, h.helper.state.value.phase)
+        assertNull(h.helper.state.value.errorCode)
+        assertEquals(listOf("editorAction:${EditorContext.IME_ACTION_SEND}"), h.sink.events)
+
+        // 3. Tap Newline during RECORDING -> commits text and appends "\n"
+        h.sink.events.clear()
+        h.platform.offline.handler = { VoiceRecognitionResult(rawText = "第一行") }
+        h.helper.onUiAction(VoiceUiAction.StartRecording)
+        advanceUntilIdle()
+        h.helper.onUiAction(VoiceUiAction.SubmitNewline)
+        h.audio.completeWithSpeech()
+        advanceUntilIdle()
+        assertEquals(listOf("commit:第一行", "commit:\n"), h.sink.events)
+
+        h.helper.onDestroy()
+        h.controller.close()
+    }
+
+    @Test
+    fun anytimeVoiceSubmitHandlesPreviewPolishingAndFailuresSafely() = runTest {
+        val h = createHarness(
+            settings = DuoImeSettings(
+                voiceEngineKind = VoiceEngineKind.OFFLINE,
+                voiceAlwaysPreview = true
+            )
+        )
+        val sendCtx = EditorContext(
+            packageName = "dev.example.notes",
+            fieldKind = FieldKind.TEXT,
+            imeOptions = EditorContext.IME_ACTION_SEND
+        )
+        h.editorContext = sendCtx
+        h.controller.updateEditorContext(sendCtx)
+
+        // 1. Tap Send while in PREVIEW commits active preview text + sends
+        h.platform.offline.handler = { VoiceRecognitionResult(rawText = "预览发送") }
+        h.controller.openPanel(KeyboardPanel.VOICE)
+        advanceUntilIdle()
+        h.audio.completeWithSpeech()
+        advanceUntilIdle()
+        assertEquals(VoicePhase.PREVIEW, h.helper.state.value.phase)
+        h.helper.onUiAction(VoiceUiAction.SubmitEnter)
+        advanceUntilIdle()
+        assertEquals(
+            listOf("commit:预览发送", "editorAction:${EditorContext.IME_ACTION_SEND}"),
+            h.sink.events
+        )
+
+        // 2. Hard recognition error clears queued SubmitEnter WITHOUT sending
+        h.sink.events.clear()
+        h.platform.offline.handler = {
+            VoiceRecognitionResult(rawText = "", errorCode = VoiceErrorCode.RECOGNITION_FAILED)
+        }
+        h.helper.onUiAction(VoiceUiAction.StartRecording)
+        advanceUntilIdle()
+        h.helper.onUiAction(VoiceUiAction.SubmitEnter)
+        h.audio.completeWithSpeech()
+        advanceUntilIdle()
+        assertEquals(VoicePhase.ERROR, h.helper.state.value.phase)
+        assertTrue("Hard recognition failure must NOT trigger Send", h.sink.events.isEmpty())
+
+        h.helper.onDestroy()
+        h.controller.close()
+
+        // 3. Tap Send while POLISHING waits for polish result then commits polished text + sends
+        val polishGate = CompletableDeferred<VoicePolishResult>()
+        val hPolish = createHarness(
+            settings = DuoImeSettings(
+                voiceEngineKind = VoiceEngineKind.ONLINE,
+                voicePolishPreset = VoicePolishPreset.CLEAN
+            ),
+            isOnlineFlavor = true,
+            onlineRecognizer = FakeVoiceRecognizer(VoiceEngineKind.ONLINE).apply {
+                handler = { VoiceRecognitionResult(rawText = "那个你好") }
+            },
+            polisher = FakePolisher { polishGate.await() }
+        )
+        hPolish.editorContext = sendCtx
+        hPolish.controller.updateEditorContext(sendCtx)
+        hPolish.controller.openPanel(KeyboardPanel.VOICE)
+        advanceUntilIdle()
+        hPolish.audio.completeWithSpeech()
+        advanceUntilIdle()
+        assertEquals(VoicePhase.POLISHING, hPolish.helper.state.value.phase)
+        hPolish.helper.onUiAction(VoiceUiAction.SubmitEnter)
+        polishGate.complete(VoicePolishResult(polishedText = "你好。", targetVariantApplied = true))
+        advanceUntilIdle()
+        assertEquals(
+            listOf("commit:你好。", "editorAction:${EditorContext.IME_ACTION_SEND}"),
+            hPolish.sink.events
+        )
+        assertEquals(VoicePhase.IDLE, hPolish.helper.state.value.phase)
+
+        hPolish.helper.onDestroy()
+        hPolish.controller.close()
     }
 }

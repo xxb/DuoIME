@@ -2,6 +2,7 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.app.ime
 
+import dev.duoime.core.engine.CursorTextWindow
 import dev.duoime.core.layout.KeyCodes
 import dev.duoime.core.model.SinkCapabilities
 import org.junit.Assert.assertEquals
@@ -13,6 +14,26 @@ class InputConnectionSinkTest {
 
     private class FakeBridge : ImeConnectionBridge {
         val log = mutableListOf<String>()
+        var window: CursorTextWindow? = null
+        var beforeCursor: CharSequence? = null
+        var afterCursor: CharSequence? = null
+        var acceptSetSelection: Boolean = true
+
+        override fun getCursorTextWindow(maxAround: Int): CursorTextWindow? = window
+
+        override fun getTextBeforeCursor(length: Int): CharSequence? = beforeCursor
+
+        override fun getTextAfterCursor(length: Int): CharSequence? = afterCursor
+
+        override fun setSelection(start: Int, end: Int): Boolean {
+            log.add("setSelection:$start:$end")
+            if (acceptSetSelection) {
+                window = window?.let { w ->
+                    w.copy(selectionStart = start - w.windowStartOffset, selectionEnd = end - w.windowStartOffset)
+                }
+            }
+            return acceptSetSelection
+        }
 
         override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
             log.add("commit:$text:$newCursorPosition")
@@ -248,5 +269,39 @@ class InputConnectionSinkTest {
                 candidatesEnd = -1
             )
         )
+    }
+
+    @Test
+    fun dpadInStandardEditorUsesSetSelectionAndSwallowsBoundariesWithoutLeakingKeyEvents() {
+        val bridge = FakeBridge().apply {
+            window = CursorTextWindow(text = "你好", windowStartOffset = 0, selectionStart = 1, selectionEnd = 1)
+        }
+        val sink = InputConnectionSink(connectionProvider = { bridge })
+
+        // Standard editor: LEFT moves 1 -> 0 via setSelection, second LEFT at 0 is swallowed cleanly
+        sink.sendKey(KeyCodes.KEYCODE_DPAD_LEFT)
+        sink.sendKey(KeyCodes.KEYCODE_DPAD_LEFT)
+        sink.sendKey(KeyCodes.KEYCODE_DPAD_UP)
+        assertEquals(listOf("setSelection:0:0"), bridge.log)
+
+        // Modified shortcut (Shift+Left) still sends raw key event
+        bridge.log.clear()
+        sink.sendKey(KeyCodes.KEYCODE_DPAD_LEFT, metaState = KeyCodes.MASK_SHIFT)
+        assertEquals(listOf("key:${KeyCodes.KEYCODE_DPAD_LEFT}:${KeyCodes.MASK_SHIFT}"), bridge.log)
+
+        // Terminal (rawKeys = true) still receives raw DPAD key events
+        bridge.log.clear()
+        sink.updateCapabilities(SinkCapabilities.TERMINAL)
+        sink.sendKey(KeyCodes.KEYCODE_DPAD_LEFT)
+        assertEquals(listOf("key:${KeyCodes.KEYCODE_DPAD_LEFT}:0"), bridge.log)
+
+        // Boundary fallback when window is null but getTextBeforeCursor(1) == "" swallows DPAD_LEFT
+        bridge.log.clear()
+        sink.updateCapabilities(SinkCapabilities.STANDARD_IME)
+        bridge.window = null
+        bridge.beforeCursor = ""
+        bridge.afterCursor = "abc"
+        sink.sendKey(KeyCodes.KEYCODE_DPAD_LEFT)
+        assertTrue("Boundary fallback must swallow DPAD_LEFT without sending raw KeyEvent", bridge.log.isEmpty())
     }
 }

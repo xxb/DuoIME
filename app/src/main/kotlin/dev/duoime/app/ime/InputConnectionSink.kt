@@ -11,16 +11,21 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import androidx.core.view.inputmethod.InputConnectionCompat
 import androidx.core.view.inputmethod.InputContentInfoCompat
+import dev.duoime.core.engine.CursorDispatchOutcome
+import dev.duoime.core.engine.CursorNavigation
+import dev.duoime.core.engine.CursorNavigationBridge
+import dev.duoime.core.engine.CursorTextWindow
 import dev.duoime.core.engine.InputSink
 import dev.duoime.core.engine.TrailingDeleteResult
 import dev.duoime.core.layout.KeyCodes
 import dev.duoime.core.model.SinkCapabilities
 import dev.duoime.embed.SelectionUpdateOutcome
+import dev.duoime.embed.readInputConnectionCursorWindow
 
 /**
  * Thin, JVM-testable bridge over Android's [InputConnection].
  */
-interface ImeConnectionBridge {
+interface ImeConnectionBridge : CursorNavigationBridge {
     fun commitText(text: CharSequence, newCursorPosition: Int): Boolean
 
     fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean
@@ -35,7 +40,7 @@ interface ImeConnectionBridge {
 
     fun commitContent(uri: String, mime: String, label: String?): Boolean = false
 
-    fun getTextBeforeCursor(length: Int): CharSequence? = null
+    override fun getTextBeforeCursor(length: Int): CharSequence? = null
 
     fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean = false
 }
@@ -99,8 +104,15 @@ class AndroidInputConnectionBridge @JvmOverloads constructor(
         }
     }
 
+    override fun getCursorTextWindow(maxAround: Int): CursorTextWindow? = readInputConnectionCursorWindow(ic, maxAround)
+
     override fun getTextBeforeCursor(length: Int): CharSequence? =
         if (length <= 0) "" else ic.getTextBeforeCursor(length, 0)
+
+    override fun getTextAfterCursor(length: Int): CharSequence? =
+        if (length <= 0) "" else ic.getTextAfterCursor(length, 0)
+
+    override fun setSelection(start: Int, end: Int): Boolean = ic.setSelection(start, end)
 
     override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean =
         ic.deleteSurroundingText(beforeLength, afterLength)
@@ -254,10 +266,18 @@ class InputConnectionSink(
 
     override fun sendKey(keyCode: Int, metaState: Int) {
         val ic = connectionProvider() ?: return
+        when (CursorNavigation.dispatchCursorMove(keyCode, metaState, capabilities.rawKeys, ic)) {
+            CursorDispatchOutcome.CONSUMED_NOOP -> return
+            CursorDispatchOutcome.MOVED -> {
+                selectionTracker.recordUnpredictableEdit()
+                return
+            }
+            CursorDispatchOutcome.FALLBACK_KEY -> Unit
+        }
         ic.sendDownUpKeyEvent(keyCode, metaState)
         if (keyCode == KeyCodes.KEYCODE_DEL ||
             keyCode == KeyCodes.KEYCODE_ENTER ||
-            keyCode in KeyCodes.KEYCODE_DPAD_UP..KeyCodes.KEYCODE_DPAD_RIGHT
+            CursorNavigation.isDpadKeyCode(keyCode)
         ) {
             selectionTracker.recordUnpredictableEdit()
         }

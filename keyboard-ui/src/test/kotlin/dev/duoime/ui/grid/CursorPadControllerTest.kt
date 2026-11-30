@@ -19,9 +19,9 @@ import org.junit.Test
 class CursorPadControllerTest {
 
     @Test
-    fun slideBeyondDeadzoneEmitsStepsRepeatsSteersLivePausesAtCenterAndDoesNotToggleOnRelease() = runTest {
+    fun incrementalTrackpadSlidesOneToOneReversesCleanlyResetsDriftAndZeroRepeat() = runTest {
         val steps = mutableListOf<CursorDirection>()
-        var toggleCount = 0
+        var shortTapCount = 0
         var expandCount = 0
         var dismissCount = 0
         var visualChanges = 0
@@ -30,128 +30,120 @@ class CursorPadControllerTest {
             scope = this,
             callbacks = CursorPadCallbacks(
                 onEmitStep = { steps += it },
-                onTogglePad = { toggleCount++ },
+                onShortTap = { shortTapCount++ },
                 onExpandPad = { expandCount++ },
                 onDismissPad = { dismissCount++ },
                 onVisualChanged = { visualChanges++ }
             )
         )
 
-        val density = 2f
+        val density = 2f // slop = 28px, stepH = 26px, stepV = 40px
         val downX = 200f
         val downY = 200f
         controller.onPointerDown(pointerId = 1L, keyIndex = 5, x = downX, y = downY)
         assertTrue(controller.isTracking(1L))
 
-        // Inside deadzone (< 10dp = 20px) stays NONE
-        assertFalse(controller.onPointerMove(1L, downX + 10f, downY - 8f, density))
+        // Inside 14dp (28px) slop stays quiet
+        assertFalse(controller.onPointerMove(1L, downX + 18f, downY - 14f, density))
         assertEquals(CursorDirection.NONE, controller.activeDirection)
         assertTrue(steps.isEmpty())
 
-        // Slide left past deadzone -> dismisses open pad, emits LEFT immediately, cancels long-press
-        assertTrue(controller.onPointerMove(1L, downX - 28f, downY, density))
+        // Cross 14dp left -> cancels hold, dismisses any open pad, emits 1 initial LEFT and anchors at x=168
+        assertTrue(controller.onPointerMove(1L, downX - 32f, downY, density))
         assertEquals(CursorDirection.LEFT, controller.activeDirection)
         assertEquals(listOf(CursorDirection.LEFT), steps)
         assertEquals(1, dismissCount)
 
-        // Advance past longPressDelayMs (320ms) and repeat cadence (260ms + 2 * 70ms) -> repeats LEFT, never expands
-        advanceTimeBy(410L)
+        // Holding stationary past 450ms NEVER expands and NEVER emits runaway auto-repeat steps
+        advanceTimeBy(700L)
         runCurrent()
         assertEquals(0, expandCount)
-        assertEquals(
-            listOf(CursorDirection.LEFT, CursorDirection.LEFT, CursorDirection.LEFT, CursorDirection.LEFT),
-            steps
-        )
+        assertEquals(listOf(CursorDirection.LEFT), steps)
 
-        // Steer upward past 1.25x axis hysteresis while held -> emits UP immediately & repeats UP
+        // Slide further left by 52px (2 * 26px) with slight 10px vertical drift -> 2 more LEFT steps, 0 vertical noise
         steps.clear()
-        assertTrue(controller.onPointerMove(1L, downX - 10f, downY - 40f, density))
-        assertEquals(CursorDirection.UP, controller.activeDirection)
-        assertEquals(listOf(CursorDirection.UP), steps)
-        advanceTimeBy(340L)
-        runCurrent()
-        assertEquals(listOf(CursorDirection.UP, CursorDirection.UP, CursorDirection.UP), steps)
+        assertTrue(controller.onPointerMove(1L, (downX - 32f) - 52f, downY + 10f, density))
+        assertEquals(CursorDirection.LEFT, controller.activeDirection)
+        assertEquals(listOf(CursorDirection.LEFT, CursorDirection.LEFT), steps)
 
-        // Return inside return-center deadzone past longPressDelayMs -> pauses repeat WITHOUT expanding popup
+        // Instant reversal: move right 26px from last anchor (still left of origin downX!) -> emits RIGHT immediately
         steps.clear()
-        assertTrue(controller.onPointerMove(1L, downX + 5f, downY - 6f, density))
-        assertEquals(CursorDirection.NONE, controller.activeDirection)
-        advanceTimeBy(400L)
-        runCurrent()
-        assertTrue(steps.isEmpty())
-        assertEquals(0, expandCount)
-
-        // Deflect DOWN and RIGHT smoothly -> emits DOWN then RIGHT
-        assertTrue(controller.onPointerMove(1L, downX, downY + 30f, density))
-        assertEquals(CursorDirection.DOWN, controller.activeDirection)
-        assertTrue(controller.onPointerMove(1L, downX + 45f, downY + 5f, density))
+        assertTrue(controller.onPointerMove(1L, (downX - 32f) - 26f, downY + 18f, density))
         assertEquals(CursorDirection.RIGHT, controller.activeDirection)
-        assertEquals(listOf(CursorDirection.DOWN, CursorDirection.RIGHT), steps)
+        assertEquals(listOf(CursorDirection.RIGHT), steps)
 
-        // Release after slide -> stops repeat and NEVER toggles Inverted-T popup
+        // Move vertically down 40px after RIGHT anchored Y -> emits DOWN & resets horizontal anchor to eliminate jitter
+        steps.clear()
+        assertTrue(controller.onPointerMove(1L, (downX - 32f) - 26f + 12f, downY + 58f, density))
+        assertEquals(CursorDirection.DOWN, controller.activeDirection)
+        assertEquals(listOf(CursorDirection.DOWN), steps)
+
+        // Release clears state and never calls shortTap or expand
         assertTrue(controller.onPointerUp(1L))
         assertFalse(controller.isTracking(1L))
         assertEquals(CursorDirection.NONE, controller.activeDirection)
-        assertEquals(0, toggleCount)
+        assertEquals(0, shortTapCount)
+        assertEquals(0, expandCount)
         assertEquals(0, visualChanges)
-        steps.clear()
-        advanceTimeBy(500L)
-        runCurrent()
-        assertTrue("No leaked repeat ticks after release", steps.isEmpty())
     }
 
     @Test
-    fun shortTapTogglesPadLongPressExpandsAndCancelStopsTimers() = runTest {
+    fun shortTapDoesNotExpandLongPressLocksSlideAndMicroFlickWorks() = runTest {
         val steps = mutableListOf<CursorDirection>()
-        var toggleCount = 0
+        var shortTapCount = 0
         var expandCount = 0
         var dismissCount = 0
+        var visualChanges = 0
 
         val controller = CursorPadGestureController(
             scope = this,
             callbacks = CursorPadCallbacks(
                 onEmitStep = { steps += it },
-                onTogglePad = { toggleCount++ },
+                onShortTap = { shortTapCount++ },
                 onExpandPad = { expandCount++ },
                 onDismissPad = { dismissCount++ },
-                onVisualChanged = {}
+                onVisualChanged = { visualChanges++ }
             )
         )
 
-        // 1) Short tap inside deadzone toggles pad once on release
+        // 1) Short tap (< 14dp, < 450ms) triggers onShortTap cleanly without expanding on its own
         controller.onPointerDown(10L, 5, 100f, 100f)
-        advanceTimeBy(120L)
+        advanceTimeBy(150L)
         runCurrent()
         assertEquals(0, expandCount)
-        assertTrue(controller.onPointerUp(10L, 104f, 102f, density = 2f))
-        assertEquals(1, toggleCount)
+        assertTrue(controller.onPointerUp(10L, 108f, 104f, density = 2f))
+        assertEquals(1, shortTapCount)
         assertEquals(0, expandCount)
 
-        // 2) Long press >= 320ms expands pad immediately; subsequent release keeps it expanded
+        // 2) Deliberate hold >= 450ms expands pad and locks out subsequent slide/lift jitter on the same gesture
         controller.onPointerDown(20L, 5, 100f, 100f)
-        advanceTimeBy(325L)
+        advanceTimeBy(440L)
+        runCurrent()
+        assertEquals(0, expandCount)
+        advanceTimeBy(15L)
         runCurrent()
         assertEquals(1, expandCount)
-        assertTrue(controller.onPointerUp(20L))
-        assertEquals("Release after long-press expansion must NOT re-toggle closed", 1, toggleCount)
+        assertEquals(1, visualChanges)
+        // Post-expansion finger wiggle (even > 14dp) must NOT emit steps or dismiss the opened pad
+        assertFalse(controller.onPointerMove(20L, 160f, 100f, density = 2f))
+        assertTrue(controller.onPointerUp(20L, 165f, 100f, density = 2f))
+        assertTrue(steps.isEmpty())
+        assertEquals(0, dismissCount)
+        assertEquals(1, shortTapCount)
 
-        // 3) Fast flick on UP frame emits 1 single step without toggling pad or leaking repeats
+        // 3) Fast micro-flick on UP frame emits 1 single step cleanly without triggering shortTap
         controller.onPointerDown(30L, 5, 100f, 100f)
         assertTrue(controller.onPointerUp(30L, 140f, 102f, density = 2f))
         assertEquals(listOf(CursorDirection.RIGHT), steps)
-        assertEquals(1, toggleCount)
-        advanceTimeBy(400L)
-        runCurrent()
-        assertEquals(1, steps.size)
+        assertEquals(1, shortTapCount)
+        assertEquals(1, dismissCount)
 
-        // 4) Pointer cancel clears hold timer before expansion and stops repeat jobs
+        // 4) Pointer cancel clears hold timer before expansion
         controller.onPointerDown(40L, 5, 100f, 100f)
         assertTrue(controller.onPointerCancel(40L))
-        advanceTimeBy(400L)
+        advanceTimeBy(500L)
         runCurrent()
         assertEquals(1, expandCount)
-        assertEquals(1, toggleCount)
-        assertEquals(1, dismissCount)
     }
 
     @Test

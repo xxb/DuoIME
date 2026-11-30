@@ -249,6 +249,10 @@ sealed interface VoiceUiAction {
 
     data object InsertRaw : VoiceUiAction
 
+    data object SubmitEnter : VoiceUiAction
+
+    data object SubmitNewline : VoiceUiAction
+
     data object Redo : VoiceUiAction
 
     data object UndoLastInsert : VoiceUiAction
