@@ -127,12 +127,17 @@ class VoiceImeSessionHelperTest {
     ) : VoiceRecognizer {
         override val status: VoiceRecognizerStatus = VoiceRecognizerStatus.READY
         var recognizeCalls: Int = 0
+        var warmUpCalls: Int = 0
         var unloadCalls: Int = 0
         var closeCalls: Int = 0
 
         override suspend fun recognize(request: VoiceRecognitionRequest): VoiceRecognitionResult {
             recognizeCalls++
             return handler(request)
+        }
+
+        override fun warmUpSession() {
+            warmUpCalls++
         }
 
         override fun reloadModel(): VoiceRecognizerStatus = status
@@ -939,6 +944,7 @@ class VoiceImeSessionHelperTest {
 
         h.controller.openPanel(KeyboardPanel.VOICE)
         advanceUntilIdle()
+        assertEquals(1, h.platform.offline.warmUpCalls)
         val handle = h.audio.handles.last()
         handle.attachSnapshotReader {
             ShortArray(6_400) { 42 }.also { capturedSnapshotPcm = it }
@@ -970,11 +976,13 @@ class VoiceImeSessionHelperTest {
         assertEquals("", h.helper.state.value.interimText)
         assertEquals(listOf("最终结果"), h.sink.commits)
 
-        // Setting toggle OFF suppresses live preview even in offline mode
+        // Setting toggle OFF suppresses live preview and avoids pre-warm even in offline mode
         h.settings = h.settings.copy(voiceLivePreview = false)
         h.platform.offline.recognizeCalls = 0
+        val warmUpsBeforeToggleOff = h.platform.offline.warmUpCalls
         h.helper.onUiAction(VoiceUiAction.Redo)
         advanceUntilIdle()
+        assertEquals(warmUpsBeforeToggleOff, h.platform.offline.warmUpCalls)
         h.audio.handles.last().attachSnapshotReader {
             VoiceLiveAudioSnapshot(ShortArray(6_400) { 5 }, 6_400, false)
         }
@@ -1050,7 +1058,9 @@ class VoiceImeSessionHelperTest {
         )
         advanceUntilIdle()
         assertEquals(0, onlineRec.recognizeCalls)
+        assertEquals(0, onlineRec.warmUpCalls)
         assertEquals(0, hOnline.platform.offline.recognizeCalls)
+        assertEquals(0, hOnline.platform.offline.warmUpCalls)
         assertEquals("", hOnline.helper.state.value.interimText)
 
         hOnline.helper.onDestroy()

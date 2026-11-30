@@ -58,14 +58,14 @@ internal interface VoiceInferenceSession : AutoCloseable {
  */
 public class OnnxVoiceRecognizer internal constructor(
     private val modelDirProvider: () -> File,
-    private val intraOpThreads: Int = VoiceOfflineEngineMetadata.DEFAULT_INTRA_OP_THREADS,
+    private val intraOpThreads: Int = VoiceOfflineEngineMetadata.resolveDefaultIntraOpThreads(),
     private val idleUnloadMs: Long = VoiceOfflineEngineMetadata.DEFAULT_IDLE_UNLOAD_MS,
     private val reloadAwaitMs: Long = DEFAULT_UNLOAD_AWAIT_MS,
     private val sessionOpener: ((File, File) -> VoiceInferenceSession)? = null
 ) : VoiceRecognizer {
     public constructor(
         context: Context,
-        intraOpThreads: Int = VoiceOfflineEngineMetadata.DEFAULT_INTRA_OP_THREADS,
+        intraOpThreads: Int = VoiceOfflineEngineMetadata.resolveDefaultIntraOpThreads(),
         idleUnloadMs: Long = VoiceOfflineEngineMetadata.DEFAULT_IDLE_UNLOAD_MS
     ) : this(
         modelDirProvider = { VoiceModelInstaller.userModelDir(context.applicationContext) },
@@ -110,6 +110,22 @@ public class OnnxVoiceRecognizer internal constructor(
         }
         return withContext(inferenceDispatcher) {
             recognizeOnWorker(request)
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    override fun warmUpSession() {
+        if (closed.get()) return
+        try {
+            executor.execute {
+                if (closed.get() || loadedSession != null) return@execute
+                cancelIdleUnloadLocked()
+                if (ensureSessionOnWorker() != null) {
+                    scheduleIdleUnloadLocked()
+                }
+            }
+        } catch (_: Throwable) {
+            // Executor already shut down or unavailable.
         }
     }
 

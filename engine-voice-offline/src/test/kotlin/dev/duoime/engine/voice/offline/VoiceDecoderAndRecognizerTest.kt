@@ -419,4 +419,60 @@ class VoiceDecoderAndRecognizerTest {
             recognizer.close()
         }
     }
+
+    @Test
+    fun threadScalingAndWarmUpSessionAreBoundedIdempotentAndIdleSafe() {
+        assertEquals(2, VoiceOfflineEngineMetadata.resolveDefaultIntraOpThreads(1))
+        assertEquals(2, VoiceOfflineEngineMetadata.resolveDefaultIntraOpThreads(2))
+        assertEquals(2, VoiceOfflineEngineMetadata.resolveDefaultIntraOpThreads(4))
+        assertEquals(3, VoiceOfflineEngineMetadata.resolveDefaultIntraOpThreads(6))
+        assertEquals(4, VoiceOfflineEngineMetadata.resolveDefaultIntraOpThreads(8))
+        assertEquals(4, VoiceOfflineEngineMetadata.resolveDefaultIntraOpThreads(16))
+
+        val modelDir = File(tempFolder.root, "voice/warmup").apply { mkdirs() }
+        File(modelDir, VoiceOfflineEngineMetadata.MODEL_FILE_NAME).writeBytes(ByteArray(64) { 0x05 })
+        File(modelDir, VoiceOfflineEngineMetadata.TOKENS_FILE_NAME).writeText("a 0\nb 1\n")
+
+        val openCount = AtomicInteger(0)
+        val closeCount = AtomicInteger(0)
+        val openedLatch = CountDownLatch(1)
+        val idleClosedLatch = CountDownLatch(1)
+        val fakeTokens = VoiceTokens.fromLines(listOf("a 0", "b 1"))
+        val fakeMeta = VoiceOnnxMetadata(
+            architecture = VoiceModelArchitecture.SENSE_VOICE_CTC,
+            modelType = "sense_voice_ctc",
+            vocabSize = fakeTokens.size
+        )
+        val recognizer = OnnxVoiceRecognizer(
+            modelDirProvider = { modelDir },
+            idleUnloadMs = 80L,
+            sessionOpener = { _, _ ->
+                openCount.incrementAndGet()
+                openedLatch.countDown()
+                object : VoiceInferenceSession {
+                    override val metadata: VoiceOnnxMetadata = fakeMeta
+                    override val tokens: VoiceTokens = fakeTokens
+                    override fun inferChunk(lfrFeatures: LfrFeatures, languageHint: VoiceLanguageHint): String = "ok"
+                    override fun close() {
+                        closeCount.incrementAndGet()
+                        idleClosedLatch.countDown()
+                    }
+                }
+            }
+        )
+
+        recognizer.warmUpSession()
+        assertTrue("warmUpSession must open session on worker", openedLatch.await(2, TimeUnit.SECONDS))
+        recognizer.warmUpSession()
+        assertTrue(
+            "warmUpSession should be idempotent and auto-unload when idle",
+            idleClosedLatch.await(2, TimeUnit.SECONDS)
+        )
+        assertEquals(1, openCount.get())
+        assertEquals(1, closeCount.get())
+
+        recognizer.close()
+        recognizer.warmUpSession()
+        assertEquals(1, openCount.get())
+    }
 }

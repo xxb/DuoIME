@@ -144,6 +144,8 @@ interface VoiceRecognizer : AutoCloseable {
 
     suspend fun recognize(request: VoiceRecognitionRequest): VoiceRecognitionResult
 
+    fun warmUpSession() {}
+
     fun reloadModel(): VoiceRecognizerStatus
 
     fun unloadSession()
