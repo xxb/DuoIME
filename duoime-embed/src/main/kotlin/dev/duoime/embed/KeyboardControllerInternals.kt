@@ -873,12 +873,10 @@ internal class EngineSinkDispatcher(
         snapshot: EngineSnapshot,
         canExecute: (() -> Boolean)? = null
     ): Boolean {
-        var allowed = true
+        var executed = false
         withSink { sink ->
-            if (canExecute != null && !canExecute()) {
-                allowed = false
-                return@withSink
-            }
+            if (canExecute != null && !canExecute()) return@withSink
+            executed = true
             if (result is KeyProcessResult.CommitText) {
                 sink.commitText(result.text)
             }
@@ -886,7 +884,7 @@ internal class EngineSinkDispatcher(
                 sink.setComposing(snapshot.composingText.takeIf { snapshot.isComposing })
             }
         }
-        return allowed
+        return executed
     }
 
     suspend fun flushComposition(engine: InputEngine, canExecute: () -> Boolean = { true }): Boolean {
@@ -961,7 +959,8 @@ internal class EngineSinkDispatcher(
         val snap = engine.state.value
         if (!snap.isComposing) return true
         if (canExecute != null && !checkSinkCanExecute(canExecute)) return false
-        val rawLatin = if (snap.mode != InputMode.PINYIN_T9) {
+        val mutatedEngine = snap.mode != InputMode.PINYIN_T9
+        val rawLatin = if (mutatedEngine) {
             val enterResult = engine.onKey(EngineKeyEvent(KeyCodes.KEYSYM_RETURN))
             if (enterResult is KeyProcessResult.CommitText) {
                 enterResult.text
@@ -971,7 +970,7 @@ internal class EngineSinkDispatcher(
         } else {
             snap.composingText.ifEmpty { snap.preedit }.replace("'", "")
         }
-        var allowed = canExecute == null
+        var allowed = false
         withSink { sink ->
             if (canExecute != null && !canExecute()) return@withSink
             allowed = true
@@ -982,7 +981,7 @@ internal class EngineSinkDispatcher(
                 sink.setComposing(null)
             }
         }
-        if (allowed && engine.state.value.isComposing) {
+        if ((allowed || canExecute == null || mutatedEngine) && engine.state.value.isComposing) {
             engine.reset()
         }
         return allowed
@@ -1045,16 +1044,7 @@ internal class EngineSinkDispatcher(
         }
         if (canExecute != null && !checkSinkCanExecute(canExecute)) return
         if (constraints.kind == FieldKind.TERMINAL) {
-            if (snapBefore.mode == InputMode.PINYIN_T9) {
-                commitRawComposingLatin(engine, canExecute)
-            } else {
-                val result = engine.onKey(EngineKeyEvent(KeyCodes.KEYSYM_RETURN))
-                if (result is KeyProcessResult.PassThrough) {
-                    commitRawComposingLatin(engine, canExecute)
-                } else {
-                    applyEngineResult(result, engine.state.value, canExecute)
-                }
-            }
+            dispatchTerminalComposingEnter(engine, snapBefore.mode, canExecute)
             return
         }
 
@@ -1063,7 +1053,32 @@ internal class EngineSinkDispatcher(
             is KeyProcessResult.PassThrough -> applyPassThrough(engine, wasComposing, canExecute = canExecute) { sink ->
                 dispatchEnterToSink(sink, constraints, editorContext)
             }
-            else -> applyEngineResult(result, engine.state.value, canExecute)
+            else -> if (!applyEngineResult(result, engine.state.value, canExecute) &&
+                canExecute != null &&
+                engine.state.value.isComposing
+            ) {
+                engine.reset()
+            }
+        }
+    }
+
+    private suspend fun dispatchTerminalComposingEnter(
+        engine: InputEngine,
+        mode: InputMode,
+        canExecute: (() -> Boolean)?
+    ) {
+        if (mode == InputMode.PINYIN_T9) {
+            commitRawComposingLatin(engine, canExecute)
+            return
+        }
+        val result = engine.onKey(EngineKeyEvent(KeyCodes.KEYSYM_RETURN))
+        val applied = if (result is KeyProcessResult.PassThrough) {
+            commitRawComposingLatin(engine, canExecute)
+        } else {
+            applyEngineResult(result, engine.state.value, canExecute)
+        }
+        if (!applied && canExecute != null && engine.state.value.isComposing) {
+            engine.reset()
         }
     }
 
