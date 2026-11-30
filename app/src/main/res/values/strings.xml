@@ -198,6 +198,8 @@
     <string name="voice_btn_open_app_settings">App Settings</string>
     <string name="voice_pref_always_preview">Always preview before inserting</string>
     <string name="voice_pref_always_preview_desc">OFF auto-inserts immediately with a 1-tap Undo pill when LLM polish is off; ON reviews every utterance before inserting.</string>
+    <string name="voice_pref_live_preview">Live preview while speaking (Offline)</string>
+    <string name="voice_pref_live_preview_desc">Offline mode only: shows rolling draft text inside the voice panel without touching the target text box. Final full-utterance recognition still runs when you stop.</string>
     <string name="voice_pref_silence_auto_stop">Auto-stop after 2.5s silence</string>
     <string name="voice_pref_silence_auto_stop_desc">Stops tap-to-toggle recording automatically after 2.5 seconds of trailing silence. Press-and-hold push-to-talk is unaffected.</string>
     <string name="voice_pref_allow_lan_http">Allow local-network HTTP (LAN / Tailscale)</string>

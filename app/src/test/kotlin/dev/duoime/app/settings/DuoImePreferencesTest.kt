@@ -520,6 +520,7 @@ class DuoImePreferencesTest {
         assertEquals(VoiceLanguageHint.AUTO, initial.voiceLanguageHint)
         assertEquals(VoicePolishPreset.OFF, initial.voicePolishPreset)
         assertFalse(initial.voiceAlwaysPreview)
+        assertTrue(initial.voiceLivePreview)
         assertTrue(initial.voiceSilenceAutoStop)
         assertFalse(initial.voiceAllowLanHttp)
 
@@ -535,6 +536,7 @@ class DuoImePreferencesTest {
         val merged = prefs.saveGeneralSettingsPreservingKeyboardPrefs(
             initial.copy(
                 voiceAlwaysPreview = true,
+                voiceLivePreview = false,
                 voiceSilenceAutoStop = false,
                 voiceAllowLanHttp = true,
                 voiceSttBaseUrl = "  https://api.openai.com/v1  ",
@@ -549,6 +551,7 @@ class DuoImePreferencesTest {
         assertEquals(VoiceLanguageHint.ENGLISH, merged.voiceLanguageHint)
         assertEquals(VoicePolishPreset.CLEAN, merged.voicePolishPreset)
         assertTrue(merged.voiceAlwaysPreview)
+        assertFalse(merged.voiceLivePreview)
         assertFalse(merged.voiceSilenceAutoStop)
         assertTrue(merged.voiceAllowLanHttp)
         assertEquals("https://api.openai.com/v1", merged.voiceSttBaseUrl.trim())
@@ -559,6 +562,7 @@ class DuoImePreferencesTest {
         assertEquals("Keep technical terms verbatim \nNext line ", merged.voicePolishCustomPrompt)
 
         val reloaded = DuoImePreferences(backing).load()
+        assertFalse(reloaded.voiceLivePreview)
         assertEquals("https://api.openai.com/v1", reloaded.voiceSttBaseUrl)
         assertEquals("gpt-4o-mini-transcribe", reloaded.voiceSttModel)
         assertFalse(reloaded.voicePolishReuseStt)

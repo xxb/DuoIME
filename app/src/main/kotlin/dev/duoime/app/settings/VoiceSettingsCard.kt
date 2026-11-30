@@ -179,6 +179,16 @@ private fun VoiceBehaviorTogglesSection(
     )
 
     SettingSwitchRow(
+        title = stringResource(R.string.voice_pref_live_preview),
+        checked = settings.voiceLivePreview,
+        onCheckedChange = { onSettingsChanged(settings.copy(voiceLivePreview = it)) }
+    )
+    Text(
+        text = stringResource(R.string.voice_pref_live_preview_desc),
+        style = MaterialTheme.typography.bodySmall
+    )
+
+    SettingSwitchRow(
         title = stringResource(R.string.voice_pref_silence_auto_stop),
         checked = settings.voiceSilenceAutoStop,
         onCheckedChange = { onSettingsChanged(settings.copy(voiceSilenceAutoStop = it)) }

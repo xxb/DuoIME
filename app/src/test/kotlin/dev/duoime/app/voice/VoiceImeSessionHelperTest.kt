@@ -72,6 +72,7 @@ class VoiceImeSessionHelperTest {
     private class FakeAudioCapture : VoiceAudioCapture {
         var nextCompletion: CompletableDeferred<VoiceCaptureResult>? = null
         var onRecordStarted: ((onProgress: (VoiceCaptureProgress) -> Unit) -> Unit)? = null
+        var progressSink: ((VoiceCaptureProgress) -> Unit)? = null
         var recordCalls: Int = 0
         var activeRecords: Int = 0
         var maxConcurrentRecords: Int = 0
@@ -88,6 +89,7 @@ class VoiceImeSessionHelperTest {
             handles += handle
             activeRecords++
             maxConcurrentRecords = maxOf(maxConcurrentRecords, activeRecords)
+            progressSink = onProgress
             try {
                 if (handle.isCancelRequested) return VoiceCaptureResult.Cancelled
                 if (handle.isStopRequested) {
@@ -98,6 +100,7 @@ class VoiceImeSessionHelperTest {
                 onRecordStarted?.invoke(onProgress)
                 return deferred.await()
             } finally {
+                progressSink = null
                 activeRecords--
             }
         }
@@ -910,5 +913,149 @@ class VoiceImeSessionHelperTest {
         assertNull(hFallback.helper.state.value.polishLatencyMs)
         hFallback.helper.onDestroy()
         hFallback.controller.close()
+    }
+
+    @Test
+    fun offlineLivePreviewStreamsRollingDraftSafelyAcrossModesAndCancellations() = runTest {
+        var clockMs = 1_000L
+        var capturedSnapshotPcm: ShortArray? = null
+        val finalGate = CompletableDeferred<VoiceRecognitionResult>()
+        var blockFinal = false
+
+        val h = createHarness(
+            settings = DuoImeSettings(voiceEngineKind = VoiceEngineKind.OFFLINE, voiceLivePreview = true),
+            monotonicClockMs = { clockMs }
+        )
+        h.controller.setVariant(ChineseVariant.TRADITIONAL)
+        h.platform.offline.handler = { req ->
+            if (blockFinal) {
+                finalGate.await()
+            } else {
+                clockMs += 150L
+                assertTrue(req.pcm16Samples.size >= 6_400 || req.pcm16Samples.size == 800)
+                VoiceRecognitionResult(rawText = "<|zh|>干扰测试")
+            }
+        }
+
+        h.controller.openPanel(KeyboardPanel.VOICE)
+        advanceUntilIdle()
+        val handle = h.audio.handles.last()
+        handle.attachSnapshotReader {
+            ShortArray(6_400) { 42 }.also { capturedSnapshotPcm = it }
+                .let { pcm -> VoiceLiveAudioSnapshot(pcm, totalSamplesCaptured = 300_000, truncatedHead = true) }
+        }
+
+        h.audio.progressSink?.invoke(
+            VoiceCaptureProgress(1_000L, -18f, 0.7f, speechDetected = true, activeSpeechMs = 400L)
+        )
+        advanceUntilIdle()
+
+        // Rolling draft updates interimText with S2T + truncated prefix without touching target editor
+        assertEquals(1, h.platform.offline.recognizeCalls)
+        assertEquals("… 干擾测试", h.helper.state.value.interimText)
+        assertTrue(h.sink.commits.isEmpty())
+        assertTrue(capturedSnapshotPcm!!.all { it == 0.toShort() })
+
+        // Transitioning into TRANSCRIBING keeps interimText intact until final result commits
+        blockFinal = true
+        handle.detachSnapshotReader()
+        h.audio.completeWithSpeech()
+        advanceUntilIdle()
+        assertEquals(VoicePhase.TRANSCRIBING, h.helper.state.value.phase)
+        assertEquals("… 干擾测试", h.helper.state.value.interimText)
+
+        finalGate.complete(VoiceRecognitionResult(rawText = "最终结果"))
+        advanceUntilIdle()
+        assertEquals(VoicePhase.IDLE, h.helper.state.value.phase)
+        assertEquals("", h.helper.state.value.interimText)
+        assertEquals(listOf("最终结果"), h.sink.commits)
+
+        // Setting toggle OFF suppresses live preview even in offline mode
+        h.settings = h.settings.copy(voiceLivePreview = false)
+        h.platform.offline.recognizeCalls = 0
+        h.helper.onUiAction(VoiceUiAction.Redo)
+        advanceUntilIdle()
+        h.audio.handles.last().attachSnapshotReader {
+            VoiceLiveAudioSnapshot(ShortArray(6_400) { 5 }, 6_400, false)
+        }
+        h.audio.progressSink?.invoke(
+            VoiceCaptureProgress(1_500L, -18f, 0.7f, speechDetected = true, activeSpeechMs = 500L)
+        )
+        advanceUntilIdle()
+        assertEquals(0, h.platform.offline.recognizeCalls)
+        assertEquals("", h.helper.state.value.interimText)
+        h.helper.onUiAction(VoiceUiAction.Cancel)
+        advanceUntilIdle()
+
+        // NO_MODEL during live preview disables preview silently without failing active recording
+        h.settings = h.settings.copy(voiceLivePreview = true)
+        h.platform.offline.handler = {
+            VoiceRecognitionResult(
+                rawText = "",
+                status = VoiceRecognizerStatus.MODEL_NOT_INSTALLED,
+                errorCode = VoiceErrorCode.NO_MODEL
+            )
+        }
+        h.helper.onUiAction(VoiceUiAction.StartRecording)
+        advanceUntilIdle()
+        h.audio.handles.last().attachSnapshotReader {
+            VoiceLiveAudioSnapshot(ShortArray(6_400) { 9 }, 6_400, false)
+        }
+        h.audio.progressSink?.invoke(
+            VoiceCaptureProgress(1_000L, -18f, 0.7f, speechDetected = true, activeSpeechMs = 400L)
+        )
+        advanceUntilIdle()
+        assertEquals(1, h.platform.offline.recognizeCalls)
+        assertEquals(VoicePhase.RECORDING, h.helper.state.value.phase)
+        assertEquals("", h.helper.state.value.interimText)
+        clockMs += 2_500L
+        h.audio.progressSink?.invoke(
+            VoiceCaptureProgress(3_500L, -18f, 0.7f, speechDetected = true, activeSpeechMs = 1_000L)
+        )
+        advanceUntilIdle()
+        assertEquals("NO_MODEL must mute further live previews for the turn", 1, h.platform.offline.recognizeCalls)
+
+        // Cancelling/redoing mid-pass drops stale in-flight draft cleanly
+        val previewGate = CompletableDeferred<VoiceRecognitionResult>()
+        h.platform.offline.handler = { previewGate.await() }
+        h.helper.onUiAction(VoiceUiAction.Redo)
+        advanceUntilIdle()
+        h.audio.handles.last().attachSnapshotReader {
+            VoiceLiveAudioSnapshot(ShortArray(6_400) { 11 }, 6_400, false)
+        }
+        h.audio.progressSink?.invoke(
+            VoiceCaptureProgress(1_200L, -18f, 0.7f, speechDetected = true, activeSpeechMs = 400L)
+        )
+        advanceUntilIdle()
+        h.helper.onUiAction(VoiceUiAction.Cancel)
+        previewGate.complete(VoiceRecognitionResult(rawText = "过期草稿"))
+        advanceUntilIdle()
+        assertEquals(VoicePhase.IDLE, h.helper.state.value.phase)
+        assertEquals("", h.helper.state.value.interimText)
+
+        // Online engine NEVER invokes live preview even when voiceLivePreview = true
+        val onlineRec = FakeVoiceRecognizer(VoiceEngineKind.ONLINE)
+        val hOnline = createHarness(
+            settings = DuoImeSettings(voiceEngineKind = VoiceEngineKind.ONLINE, voiceLivePreview = true),
+            isOnlineFlavor = true,
+            onlineRecognizer = onlineRec
+        )
+        hOnline.controller.openPanel(KeyboardPanel.VOICE)
+        advanceUntilIdle()
+        hOnline.audio.handles.last().attachSnapshotReader {
+            VoiceLiveAudioSnapshot(ShortArray(6_400) { 3 }, 6_400, false)
+        }
+        hOnline.audio.progressSink?.invoke(
+            VoiceCaptureProgress(1_500L, -18f, 0.7f, speechDetected = true, activeSpeechMs = 600L)
+        )
+        advanceUntilIdle()
+        assertEquals(0, onlineRec.recognizeCalls)
+        assertEquals(0, hOnline.platform.offline.recognizeCalls)
+        assertEquals("", hOnline.helper.state.value.interimText)
+
+        hOnline.helper.onDestroy()
+        hOnline.controller.close()
+        h.helper.onDestroy()
+        h.controller.close()
     }
 }

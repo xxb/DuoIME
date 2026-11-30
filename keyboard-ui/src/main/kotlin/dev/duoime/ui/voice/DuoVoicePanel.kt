@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -461,32 +462,110 @@ private fun VoiceRecordingContent(state: VoicePanelState, colors: DuoColorTokens
         else -> stringResource(R.string.duo_voice_recording_hint)
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceEvenly
-    ) {
-        VoiceWaveformCanvas(
-            display = renderedWaveform,
-            isEink = isEink,
-            colors = colors,
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .padding(vertical = 4.dp)
-        )
-        BasicText(
-            text = statusText,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = TextStyle(
-                color = if (state.isNearLimit) colors.warningText else colors.keySecondaryText,
-                fontSize = (LocalDuoDimensions.current.toolbarFontSp - 1f).coerceAtLeast(10f).sp,
-                fontWeight = if (state.isNearLimit) FontWeight.SemiBold else FontWeight.Medium,
+    if (state.interimText.isBlank()) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceEvenly
+        ) {
+            VoiceWaveformCanvas(
+                display = renderedWaveform,
+                isEink = isEink,
+                colors = colors,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(vertical = 4.dp)
+            )
+            VoiceRecordingStatusText(
+                statusText = statusText,
+                isNearLimit = state.isNearLimit,
+                colors = colors,
                 textAlign = TextAlign.Center
+            )
+        }
+    } else {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            VoiceLiveDraftTextBox(
+                text = state.interimText,
+                colors = colors,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                VoiceWaveformCanvas(
+                    display = renderedWaveform,
+                    isEink = isEink,
+                    colors = colors,
+                    modifier = Modifier
+                        .width(88.dp)
+                        .fillMaxHeight()
+                )
+                VoiceRecordingStatusText(
+                    statusText = statusText,
+                    isNearLimit = state.isNearLimit,
+                    colors = colors,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceLiveDraftTextBox(text: String, colors: DuoColorTokens, modifier: Modifier = Modifier) {
+    val dimensions = LocalDuoDimensions.current
+    val scrollState = rememberScrollState()
+    LaunchedEffect(text) {
+        scrollState.scrollTo(scrollState.maxValue)
+    }
+    Box(
+        modifier = modifier.verticalScroll(scrollState),
+        contentAlignment = Alignment.TopStart
+    ) {
+        BasicText(
+            text = text,
+            style = TextStyle(
+                color = colors.keyText,
+                fontSize = dimensions.barButtonFontSp.sp,
+                fontWeight = FontWeight.Normal,
+                lineHeight = (dimensions.barButtonFontSp + 5f).sp
             )
         )
     }
+}
+
+@Composable
+private fun VoiceRecordingStatusText(
+    statusText: String,
+    isNearLimit: Boolean,
+    colors: DuoColorTokens,
+    textAlign: TextAlign,
+    modifier: Modifier = Modifier
+) {
+    BasicText(
+        text = statusText,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        style = TextStyle(
+            color = if (isNearLimit) colors.warningText else colors.keySecondaryText,
+            fontSize = (LocalDuoDimensions.current.toolbarFontSp - 1f).coerceAtLeast(10f).sp,
+            fontWeight = if (isNearLimit) FontWeight.SemiBold else FontWeight.Medium,
+            textAlign = textAlign
+        ),
+        modifier = modifier
+    )
 }
 
 @Composable
@@ -528,29 +607,56 @@ private fun VoiceWaveformCanvas(
 @Composable
 private fun VoiceTranscribingContent(state: VoicePanelState, colors: DuoColorTokens) {
     val label = stringResource(R.string.duo_voice_transcribing)
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        BasicText(
-            text = label,
-            maxLines = 1,
-            style = TextStyle(
-                color = colors.keyText,
-                fontSize = LocalDuoDimensions.current.barButtonFontSp.sp,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center
+    if (state.interimText.isBlank()) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            BasicText(
+                text = label,
+                maxLines = 1,
+                style = TextStyle(
+                    color = colors.keyText,
+                    fontSize = LocalDuoDimensions.current.barButtonFontSp.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center
+                )
             )
-        )
-        BasicText(
-            text = formatClockMmSs(state.elapsedMs),
-            maxLines = 1,
-            style = TextStyle(
-                color = colors.keySecondaryText,
-                fontSize = LocalDuoDimensions.current.toolbarFontSp.sp,
-                fontWeight = FontWeight.Medium
+            BasicText(
+                text = formatClockMmSs(state.elapsedMs),
+                maxLines = 1,
+                style = TextStyle(
+                    color = colors.keySecondaryText,
+                    fontSize = LocalDuoDimensions.current.toolbarFontSp.sp,
+                    fontWeight = FontWeight.Medium
+                )
             )
-        )
+        }
+    } else {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            VoiceLiveDraftTextBox(
+                text = state.interimText,
+                colors = colors,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            )
+            BasicText(
+                text = "$label · ${formatClockMmSs(state.elapsedMs)}",
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = TextStyle(
+                    color = colors.keySecondaryText,
+                    fontSize = (LocalDuoDimensions.current.toolbarFontSp - 1f).coerceAtLeast(10f).sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.End
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 
