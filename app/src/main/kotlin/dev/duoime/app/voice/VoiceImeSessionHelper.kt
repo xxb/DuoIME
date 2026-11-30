@@ -767,9 +767,7 @@ internal class VoiceImeSessionHelper(
             onResult = { committed ->
                 if (commitTurnId != activeTurnId) return@commitVoiceText
                 if (committed && canOperateOnSession(capturedSession)) {
-                    if (postCommitAction != null) {
-                        controller.dispatchKeyAction(postCommitAction)
-                    } else if (recordForUndo) {
+                    if (postCommitAction == null && recordForUndo) {
                         lastAutoInsertSessionToken = capturedSession
                         _state.value = _state.value.copy(lastAutoInsertedText = text)
                     }
@@ -777,7 +775,8 @@ internal class VoiceImeSessionHelper(
                     lastAutoInsertSessionToken = NO_EDITOR_SESSION
                     _state.value = _state.value.copy(lastAutoInsertedText = null)
                 }
-            }
+            },
+            postCommitAction = postCommitAction
         )
     }
 

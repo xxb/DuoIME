@@ -278,11 +278,27 @@ class InputConnectionSinkTest {
         }
         val sink = InputConnectionSink(connectionProvider = { bridge })
 
-        // Standard editor: LEFT moves 1 -> 0 via setSelection, second LEFT at 0 is swallowed cleanly
+        // Standard editor: LEFT moves 1 -> 0 via setSelection, second LEFT & UP at 0 are swallowed cleanly
         sink.sendKey(KeyCodes.KEYCODE_DPAD_LEFT)
         sink.sendKey(KeyCodes.KEYCODE_DPAD_LEFT)
         sink.sendKey(KeyCodes.KEYCODE_DPAD_UP)
         assertEquals(listOf("setSelection:0:0"), bridge.log)
+
+        // Interior DPAD_DOWN falls back to host visual-line navigation; DPAD_DOWN at document end is swallowed
+        bridge.log.clear()
+        sink.sendKey(KeyCodes.KEYCODE_DPAD_DOWN)
+        assertEquals(listOf("key:${KeyCodes.KEYCODE_DPAD_DOWN}:0"), bridge.log)
+
+        bridge.log.clear()
+        bridge.window = CursorTextWindow(text = "你好", windowStartOffset = 0, selectionStart = 2, selectionEnd = 2)
+        sink.sendKey(KeyCodes.KEYCODE_DPAD_DOWN)
+        assertTrue("Document-end DPAD_DOWN must be swallowed cleanly", bridge.log.isEmpty())
+
+        // RTL text preserves host visual horizontal navigation even at logical boundary
+        bridge.log.clear()
+        bridge.window = CursorTextWindow(text = "مرحبا", windowStartOffset = 0, selectionStart = 0, selectionEnd = 0)
+        sink.sendKey(KeyCodes.KEYCODE_DPAD_LEFT)
+        assertEquals(listOf("key:${KeyCodes.KEYCODE_DPAD_LEFT}:0"), bridge.log)
 
         // Modified shortcut (Shift+Left) still sends raw key event
         bridge.log.clear()

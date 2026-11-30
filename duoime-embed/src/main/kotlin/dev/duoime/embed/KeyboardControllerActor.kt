@@ -242,12 +242,14 @@ internal class KeyboardControllerActor(
 
     private suspend fun handleVoiceEvent(engine: InputEngine, event: ControllerEvent) {
         when (event) {
-            is ControllerEvent.CommitVoiceText -> if (event.text.isNotEmpty()) {
-                val opts = DirectTextOptions(event.keepPanelOpen, event.canExecute, requireSink = true, event.onResult)
-                handleDirectText(engine, event.text, opts)
-            } else {
-                withContext(config.sinkDispatcher) { event.onResult(false) }
-            }
+            is ControllerEvent.CommitVoiceText -> performGuardedCommitVoiceText(
+                ctx = EngineActionContext(engine, sinkDispatcher, constraints, editorContext),
+                event = event,
+                coroutineDispatcher = config.sinkDispatcher,
+                commitDirectText = { text, opts -> handleDirectText(engine, text, opts) },
+                dispatchFallbackAction = { action -> handleKeyAction(engine, action) },
+                publishState = { publishState(engine) }
+            )
             is ControllerEvent.UndoVoiceText -> if (event.expectedText.isNotEmpty() &&
                 performGuardedVoiceUndo(engine, sinkDispatcher, config.sinkDispatcher, activeSinkRef::get, event)
             ) {
@@ -555,7 +557,7 @@ internal class KeyboardControllerActor(
         engine: InputEngine,
         text: String,
         options: DirectTextOptions = DirectTextOptions()
-    ) {
+    ): Boolean {
         val beforeDerived = currentDerived()
         val wasInHandwriting = handwriting.isActiveInHandwriting(beforeDerived)
         val committed = commitDirectTextGuarded(
@@ -566,7 +568,7 @@ internal class KeyboardControllerActor(
             text,
             options
         )
-        if (!committed) return
+        if (!committed) return false
         if (wasInHandwriting || handwriting.hasCandidates) {
             handwriting.clearCandidates(bumpRevision = true)
             collapseExpanded()
@@ -576,6 +578,7 @@ internal class KeyboardControllerActor(
         if (wasInHandwriting) withContext(config.sinkDispatcher) { sketchBoardState.clearHandwritingStrokesSilent() }
         syncSketchBoardTransition(sketchBoardState, beforeDerived, afterDerived, config.sinkDispatcher)
         publishState(engine)
+        return true
     }
 
     private suspend fun handleSelectCandidate(engine: InputEngine, indexOnPage: Int) {
@@ -693,8 +696,7 @@ internal class KeyboardControllerActor(
 private data class DirectTextOptions(
     val keepPanelOpen: Boolean = false,
     val canExecute: () -> Boolean = { true },
-    val requireSink: Boolean = false,
-    val onResult: (Boolean) -> Unit = {}
+    val requireSink: Boolean = false
 )
 
 @Suppress("LongParameterList", "TooGenericExceptionCaught")
@@ -707,13 +709,10 @@ private suspend fun commitDirectTextGuarded(
     options: DirectTextOptions
 ): Boolean {
     val allowedBefore = withContext(coroutineDispatcher) {
-        val ok = options.canExecute() && (!options.requireSink || sinkProvider() != null)
-        if (!ok) options.onResult(false)
-        ok
+        options.canExecute() && (!options.requireSink || sinkProvider() != null)
     }
     if (!allowedBefore) return false
     if (!sinkDispatcher.flushComposition(engine, options.canExecute)) {
-        withContext(coroutineDispatcher) { options.onResult(false) }
         return false
     }
     var committed = false
@@ -732,9 +731,54 @@ private suspend fun commitDirectTextGuarded(
                 else -> false
             }
         }
-        options.onResult(committed)
     }
     return committed
+}
+
+@Suppress("LongParameterList")
+private suspend fun performGuardedCommitVoiceText(
+    ctx: EngineActionContext,
+    event: ControllerEvent.CommitVoiceText,
+    coroutineDispatcher: CoroutineDispatcher,
+    commitDirectText: suspend (String, DirectTextOptions) -> Boolean,
+    dispatchFallbackAction: suspend (KeyAction) -> Unit,
+    publishState: () -> Unit
+) {
+    if (event.text.isEmpty()) {
+        withContext(coroutineDispatcher) { event.onResult(false) }
+        return
+    }
+    val committed = commitDirectText(
+        event.text,
+        DirectTextOptions(
+            keepPanelOpen = event.keepPanelOpen,
+            canExecute = event.canExecute,
+            requireSink = true
+        )
+    )
+    if (committed) {
+        when (val action = event.postCommitAction) {
+            null -> Unit
+            is KeyAction.Enter -> {
+                ctx.sinkDispatcher.dispatchEnter(ctx.engine, ctx.constraints, ctx.editorContext, event.canExecute)
+                publishState()
+            }
+            is KeyAction.Newline -> {
+                commitDirectText(
+                    "\n",
+                    DirectTextOptions(
+                        keepPanelOpen = true,
+                        canExecute = event.canExecute,
+                        requireSink = true
+                    )
+                )
+            }
+            else -> if (withContext(coroutineDispatcher) { event.canExecute() }) {
+                dispatchFallbackAction(action)
+            }
+        }
+    }
+    withContext(coroutineDispatcher) { event.onResult(committed) }
 }
 
 private suspend fun performGuardedVoiceUndo(

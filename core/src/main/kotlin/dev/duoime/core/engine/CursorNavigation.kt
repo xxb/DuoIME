@@ -67,6 +67,12 @@ interface CursorNavigationBridge {
 object CursorNavigation {
     const val SURROUNDING_WINDOW_CHARS: Int = 1024
     private const val GRAPHEME_SLICE_RADIUS: Int = 256
+    private const val BOUNDARY_PEEK_CHARS: Int = 16
+    private const val MIN_RTL_OR_BIDI_CODE_POINT: Int = 0x0590
+    private const val BIDI_EMBED_START: Int = 0x202A
+    private const val BIDI_EMBED_END: Int = 0x202E
+    private const val BIDI_ISOLATE_START: Int = 0x2066
+    private const val BIDI_ISOLATE_END: Int = 0x2069
 
     fun isDpadKeyCode(keyCode: Int): Boolean = keyCode in KeyCodes.KEYCODE_DPAD_UP..KeyCodes.KEYCODE_DPAD_RIGHT
 
@@ -94,8 +100,8 @@ object CursorNavigation {
         }
         val blockedAtBoundary = shouldConsumeBoundaryFallback(
             keyCode = keyCode,
-            textBeforeCursor = bridge.getTextBeforeCursor(1),
-            textAfterCursor = bridge.getTextAfterCursor(1)
+            textBeforeCursor = bridge.getTextBeforeCursor(BOUNDARY_PEEK_CHARS),
+            textAfterCursor = bridge.getTextAfterCursor(BOUNDARY_PEEK_CHARS)
         )
         return if (blockedAtBoundary) CursorDispatchOutcome.CONSUMED_NOOP else CursorDispatchOutcome.FALLBACK_KEY
     }
@@ -111,29 +117,66 @@ object CursorNavigation {
         val hasSelection = rawStart != rawEnd
 
         return when (keyCode) {
-            KeyCodes.KEYCODE_DPAD_LEFT -> resolveLeft(text, baseOffset, minSel, hasSelection)
-            KeyCodes.KEYCODE_DPAD_RIGHT -> resolveRight(text, baseOffset, maxSel, hasSelection)
-            KeyCodes.KEYCODE_DPAD_UP -> resolveUp(text, baseOffset, minSel)
-            KeyCodes.KEYCODE_DPAD_DOWN -> resolveDown(text, baseOffset, maxSel)
+            KeyCodes.KEYCODE_DPAD_LEFT ->
+                if (containsBidiOrRtl(text)) {
+                    CursorMoveDecision.FallbackKeyEvent
+                } else {
+                    resolveLeft(text, baseOffset, minSel, hasSelection)
+                }
+            KeyCodes.KEYCODE_DPAD_RIGHT ->
+                if (containsBidiOrRtl(text)) {
+                    CursorMoveDecision.FallbackKeyEvent
+                } else {
+                    resolveRight(text, baseOffset, maxSel, hasSelection)
+                }
+            KeyCodes.KEYCODE_DPAD_UP -> resolveUp(baseOffset, minSel, hasSelection)
+            KeyCodes.KEYCODE_DPAD_DOWN -> resolveDown(len, maxSel, hasSelection)
             else -> CursorMoveDecision.FallbackKeyEvent
         }
     }
 
     /**
      * Fallback guard when an editor returns `null` for full surrounding/extracted snapshots: if
-     * the 1-char peek before/after cursor is explicitly empty at the pressed boundary, consume
-     * the step instead of injecting a raw `DPAD` key that could blur the input box.
+     * the peek before/after cursor is explicitly empty at the pressed boundary, consume the step
+     * instead of injecting a raw `DPAD` key that could blur the input box.
      */
     fun shouldConsumeBoundaryFallback(
         keyCode: Int,
         textBeforeCursor: CharSequence?,
         textAfterCursor: CharSequence?
     ): Boolean = when (keyCode) {
-        KeyCodes.KEYCODE_DPAD_LEFT, KeyCodes.KEYCODE_DPAD_UP ->
-            textBeforeCursor != null && textBeforeCursor.isEmpty()
-        KeyCodes.KEYCODE_DPAD_RIGHT, KeyCodes.KEYCODE_DPAD_DOWN ->
-            textAfterCursor != null && textAfterCursor.isEmpty()
+        KeyCodes.KEYCODE_DPAD_LEFT -> isConfirmedEdgeWithoutBidi(textBeforeCursor, textAfterCursor)
+        KeyCodes.KEYCODE_DPAD_RIGHT -> isConfirmedEdgeWithoutBidi(textAfterCursor, textBeforeCursor)
+        KeyCodes.KEYCODE_DPAD_UP -> textBeforeCursor?.isEmpty() == true
+        KeyCodes.KEYCODE_DPAD_DOWN -> textAfterCursor?.isEmpty() == true
         else -> false
+    }
+
+    private fun isConfirmedEdgeWithoutBidi(edgeText: CharSequence?, oppositeText: CharSequence?): Boolean =
+        edgeText != null && edgeText.isEmpty() && (oppositeText == null || !containsBidiOrRtl(oppositeText))
+
+    internal fun containsBidiOrRtl(text: CharSequence): Boolean {
+        var index = 0
+        val length = text.length
+        while (index < length) {
+            val codePoint = Character.codePointAt(text, index)
+            if (isRtlOrBidiControl(codePoint)) return true
+            index += Character.charCount(codePoint)
+        }
+        return false
+    }
+
+    private fun isRtlOrBidiControl(codePoint: Int): Boolean {
+        if (codePoint < MIN_RTL_OR_BIDI_CODE_POINT) return false
+        if (codePoint in BIDI_EMBED_START..BIDI_EMBED_END || codePoint in BIDI_ISOLATE_START..BIDI_ISOLATE_END) {
+            return true
+        }
+        return when (Character.getDirectionality(codePoint)) {
+            Character.DIRECTIONALITY_RIGHT_TO_LEFT,
+            Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC,
+            Character.DIRECTIONALITY_ARABIC_NUMBER -> true
+            else -> false
+        }
     }
 
     private fun resolveLeft(
@@ -150,7 +193,7 @@ object CursorNavigation {
             return CursorMoveDecision.SetSelection(baseOffset + prev)
         }
         return if (baseOffset > 0) {
-            CursorMoveDecision.SetSelection(baseOffset - 1)
+            CursorMoveDecision.FallbackKeyEvent
         } else {
             CursorMoveDecision.ConsumeNoOp
         }
@@ -173,66 +216,19 @@ object CursorNavigation {
         }
     }
 
-    private fun resolveUp(text: CharSequence, baseOffset: Int, anchor: Int): CursorMoveDecision {
-        val curLineStart = findLineStart(text, anchor)
-        if (curLineStart > 0) {
-            val col = anchor - curLineStart
-            val prevLineEnd = curLineEndBeforeBreak(text, curLineStart)
-            val prevLineStart = findLineStart(text, prevLineEnd)
-            val candidate = (prevLineStart + col).coerceAtMost(prevLineEnd)
-            val snapped = snapToGraphemeBoundary(text, candidate, prevLineStart, prevLineEnd)
-            return CursorMoveDecision.SetSelection(baseOffset + snapped)
-        }
-        if (baseOffset > 0) {
-            return CursorMoveDecision.SetSelection(baseOffset)
-        }
-        return if (anchor > 0) {
-            CursorMoveDecision.SetSelection(0)
-        } else {
+    private fun resolveUp(baseOffset: Int, minSel: Int, hasSelection: Boolean): CursorMoveDecision =
+        if (!hasSelection && baseOffset == 0 && minSel == 0) {
             CursorMoveDecision.ConsumeNoOp
-        }
-    }
-
-    private fun resolveDown(text: CharSequence, baseOffset: Int, anchor: Int): CursorMoveDecision {
-        val len = text.length
-        val curLineStart = findLineStart(text, anchor)
-        val curLineEnd = findLineEnd(text, anchor)
-        if (curLineEnd < len && text[curLineEnd] == '\n') {
-            val col = anchor - curLineStart
-            val nextLineStart = curLineEnd + 1
-            val nextLineEnd = findLineEnd(text, nextLineStart)
-            val candidate = (nextLineStart + col).coerceAtMost(nextLineEnd)
-            val snapped = snapToGraphemeBoundary(text, candidate, nextLineStart, nextLineEnd)
-            return CursorMoveDecision.SetSelection(baseOffset + snapped)
-        }
-        return if (anchor < len) {
-            CursorMoveDecision.SetSelection(baseOffset + len)
         } else {
+            CursorMoveDecision.FallbackKeyEvent
+        }
+
+    private fun resolveDown(textLength: Int, maxSel: Int, hasSelection: Boolean): CursorMoveDecision =
+        if (!hasSelection && maxSel >= textLength) {
             CursorMoveDecision.ConsumeNoOp
+        } else {
+            CursorMoveDecision.FallbackKeyEvent
         }
-    }
-
-    private fun findLineStart(text: CharSequence, offset: Int): Int {
-        var idx = offset.coerceIn(0, text.length)
-        while (idx > 0 && text[idx - 1] != '\n') {
-            idx--
-        }
-        return idx
-    }
-
-    private fun findLineEnd(text: CharSequence, offset: Int): Int {
-        var idx = offset.coerceIn(0, text.length)
-        val len = text.length
-        while (idx < len && text[idx] != '\n') {
-            idx++
-        }
-        return idx
-    }
-
-    private fun curLineEndBeforeBreak(text: CharSequence, lineStart: Int): Int {
-        val beforeLf = (lineStart - 1).coerceAtLeast(0)
-        return if (beforeLf > 0 && text[beforeLf - 1] == '\r') beforeLf - 1 else beforeLf
-    }
 
     private fun previousGraphemeBoundary(text: CharSequence, offset: Int): Int {
         if (offset <= 0 || text.isEmpty()) return 0
@@ -258,26 +254,6 @@ object CursorNavigation {
             (offset + 1).coerceAtMost(len)
         } else {
             sliceStart + next
-        }
-    }
-
-    private fun snapToGraphemeBoundary(text: CharSequence, candidate: Int, minBound: Int, maxBound: Int): Int {
-        val clamped = candidate.coerceIn(minBound, maxBound)
-        if (clamped == minBound || clamped == maxBound || text.isEmpty()) return clamped
-        val (slice, sliceStart) = graphemeSliceAround(text, clamped)
-        val local = (clamped - sliceStart).coerceIn(0, slice.length)
-        val iterator = BreakIterator.getCharacterInstance().apply { setText(slice) }
-        if (iterator.isBoundary(local)) return clamped
-        val prev = iterator.preceding(local)
-        if (prev != BreakIterator.DONE) {
-            val absPrev = sliceStart + prev
-            if (absPrev >= minBound) return absPrev
-        }
-        val next = iterator.following(local)
-        return if (next != BreakIterator.DONE) {
-            (sliceStart + next).coerceAtMost(maxBound)
-        } else {
-            clamped
         }
     }
 
