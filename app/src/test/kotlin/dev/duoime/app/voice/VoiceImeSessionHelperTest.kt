@@ -1167,7 +1167,7 @@ class VoiceImeSessionHelperTest {
         h.editorContext = sendCtx
         h.controller.updateEditorContext(sendCtx)
 
-        // 1. Tap Send while in PREVIEW commits active preview text + sends
+        // 1. Tap Send while in PREVIEW commits active preview text + sends BEFORE any subsequent queued Newline
         h.platform.offline.handler = { VoiceRecognitionResult(rawText = "预览发送") }
         h.controller.openPanel(KeyboardPanel.VOICE)
         advanceUntilIdle()
@@ -1175,9 +1175,10 @@ class VoiceImeSessionHelperTest {
         advanceUntilIdle()
         assertEquals(VoicePhase.PREVIEW, h.helper.state.value.phase)
         h.helper.onUiAction(VoiceUiAction.SubmitEnter)
+        h.helper.onUiAction(VoiceUiAction.SubmitNewline)
         advanceUntilIdle()
         assertEquals(
-            listOf("commit:预览发送", "editorAction:${EditorContext.IME_ACTION_SEND}"),
+            listOf("commit:预览发送", "editorAction:${EditorContext.IME_ACTION_SEND}", "commit:\n"),
             h.sink.events
         )
 

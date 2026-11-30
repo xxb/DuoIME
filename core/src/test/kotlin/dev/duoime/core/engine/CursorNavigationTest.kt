@@ -70,38 +70,61 @@ class CursorNavigationTest {
     }
 
     @Test
-    fun upAndDownNavigateMultilinePreserveColumnSnapGraphemesAndClampEdges() {
-        val multi = "abcde\nxy\n123456"
-        // Line 0: 0..5 ("abcde"), Line 1: 6..8 ("xy"), Line 2: 9..15 ("123456")
-
-        // From col 4 on line 2 ('5', index 13) -> UP to line 1 clamps to end of "xy" (index 8)
+    fun upAndDownPreserveHostVisualLinesForInteriorAndSwallowConfirmedDocumentEdges() {
+        // Wrapped single-paragraph text (no '\n'): interior UP/DOWN must preserve host visual lines
+        val wrapped = "The quick brown fox jumps over the lazy dog."
         assertEquals(
-            CursorMoveDecision.SetSelection(8),
+            CursorMoveDecision.FallbackKeyEvent,
+            CursorNavigation.resolveMove(CursorTextWindow(wrapped, 0, 20, 20), KeyCodes.KEYCODE_DPAD_UP)
+        )
+        assertEquals(
+            CursorMoveDecision.FallbackKeyEvent,
+            CursorNavigation.resolveMove(CursorTextWindow(wrapped, 0, 20, 20), KeyCodes.KEYCODE_DPAD_DOWN)
+        )
+        assertEquals(
+            CursorMoveDecision.ConsumeNoOp,
+            CursorNavigation.resolveMove(CursorTextWindow(wrapped, 0, 0, 0), KeyCodes.KEYCODE_DPAD_UP)
+        )
+        assertEquals(
+            CursorMoveDecision.ConsumeNoOp,
+            CursorNavigation.resolveMove(
+                CursorTextWindow(wrapped, 0, wrapped.length, wrapped.length),
+                KeyCodes.KEYCODE_DPAD_DOWN
+            )
+        )
+
+        // Multiline text with '\n' also delegates interior moves and selections to host layout navigation
+        val multi = "abcde\nxy\n123456"
+        assertEquals(
+            CursorMoveDecision.FallbackKeyEvent,
             CursorNavigation.resolveMove(CursorTextWindow(multi, 0, 13, 13), KeyCodes.KEYCODE_DPAD_UP)
         )
-        // UP from line 1 col 2 (index 8) -> line 0 col 2 (index 2)
         assertEquals(
-            CursorMoveDecision.SetSelection(2),
-            CursorNavigation.resolveMove(CursorTextWindow(multi, 0, 8, 8), KeyCodes.KEYCODE_DPAD_UP)
-        )
-        // UP from first line middle (index 2) -> index 0; UP at 0 -> ConsumeNoOp
-        assertEquals(
-            CursorMoveDecision.SetSelection(0),
+            CursorMoveDecision.FallbackKeyEvent,
             CursorNavigation.resolveMove(CursorTextWindow(multi, 0, 2, 2), KeyCodes.KEYCODE_DPAD_UP)
+        )
+        assertEquals(
+            CursorMoveDecision.FallbackKeyEvent,
+            CursorNavigation.resolveMove(CursorTextWindow(multi, 0, 4, 4), KeyCodes.KEYCODE_DPAD_DOWN)
+        )
+        assertEquals(
+            CursorMoveDecision.FallbackKeyEvent,
+            CursorNavigation.resolveMove(CursorTextWindow(multi, 0, 11, 11), KeyCodes.KEYCODE_DPAD_DOWN)
+        )
+        assertEquals(
+            CursorMoveDecision.FallbackKeyEvent,
+            CursorNavigation.resolveMove(CursorTextWindow(multi, 0, 0, 4), KeyCodes.KEYCODE_DPAD_UP)
+        )
+        assertEquals(
+            CursorMoveDecision.FallbackKeyEvent,
+            CursorNavigation.resolveMove(
+                CursorTextWindow(multi, 0, multi.length - 4, multi.length),
+                KeyCodes.KEYCODE_DPAD_DOWN
+            )
         )
         assertEquals(
             CursorMoveDecision.ConsumeNoOp,
             CursorNavigation.resolveMove(CursorTextWindow(multi, 0, 0, 0), KeyCodes.KEYCODE_DPAD_UP)
-        )
-
-        // DOWN from line 0 col 4 (index 4) -> line 1 end (index 8); DOWN from last line middle -> end -> ConsumeNoOp
-        assertEquals(
-            CursorMoveDecision.SetSelection(8),
-            CursorNavigation.resolveMove(CursorTextWindow(multi, 0, 4, 4), KeyCodes.KEYCODE_DPAD_DOWN)
-        )
-        assertEquals(
-            CursorMoveDecision.SetSelection(multi.length),
-            CursorNavigation.resolveMove(CursorTextWindow(multi, 0, 11, 11), KeyCodes.KEYCODE_DPAD_DOWN)
         )
         assertEquals(
             CursorMoveDecision.ConsumeNoOp,
@@ -111,38 +134,119 @@ class CursorNavigationTest {
             )
         )
 
-        // Snapping inside surrogate/ZWJ cluster on target line never splits emoji
-        val emojiLines = "a😀z\n1234"
-        // '😀' is at indices 1..3; index 4 is '\n'. From line 1 col 2 (index 7, middle of emoji on line 0) -> snaps!
-        val upFromCol2 = CursorNavigation.resolveMove(CursorTextWindow(emojiLines, 0, 7, 7), KeyCodes.KEYCODE_DPAD_UP)
-        assertTrue(upFromCol2 is CursorMoveDecision.SetSelection)
-        val snappedOffset = (upFromCol2 as CursorMoveDecision.SetSelection).offset
-        assertTrue(
-            "Snapped offset $snappedOffset must not split surrogate pair",
-            snappedOffset == 1 || snappedOffset == 3
+        // Empty editor swallows all 4 directional keys at 0..0 cleanly
+        listOf(
+            KeyCodes.KEYCODE_DPAD_UP,
+            KeyCodes.KEYCODE_DPAD_DOWN,
+            KeyCodes.KEYCODE_DPAD_LEFT,
+            KeyCodes.KEYCODE_DPAD_RIGHT
+        ).forEach { key ->
+            assertEquals(
+                CursorMoveDecision.ConsumeNoOp,
+                CursorNavigation.resolveMove(CursorTextWindow("", 0, 0, 0), key)
+            )
+        }
+    }
+
+    @Test
+    fun bidirectionalAndRtlTextPreservesHostHorizontalNavigation() {
+        assertFalse(CursorNavigation.containsBidiOrRtl("Hello 你好 👨‍👩‍👧‍👦"))
+        assertTrue(CursorNavigation.containsBidiOrRtl("hello שלום"))
+        assertTrue(CursorNavigation.containsBidiOrRtl("مرحبا"))
+        assertTrue(CursorNavigation.containsBidiOrRtl("abc\u200Fdef"))
+        assertTrue(CursorNavigation.containsBidiOrRtl("abc\u202Edef"))
+        assertTrue(CursorNavigation.containsBidiOrRtl("abc\u2067def"))
+        assertTrue(CursorNavigation.containsBidiOrRtl("\uD802\uDC00"))
+
+        listOf("hello שלום", "مرحبا", "abc\u200Fdef", "abc\u2067def").forEach { sample ->
+            val len = sample.length
+            assertEquals(
+                CursorMoveDecision.FallbackKeyEvent,
+                CursorNavigation.resolveMove(CursorTextWindow(sample, 0, 0, 0), KeyCodes.KEYCODE_DPAD_LEFT)
+            )
+            assertEquals(
+                CursorMoveDecision.FallbackKeyEvent,
+                CursorNavigation.resolveMove(CursorTextWindow(sample, 0, len / 2, len / 2), KeyCodes.KEYCODE_DPAD_LEFT)
+            )
+            assertEquals(
+                CursorMoveDecision.FallbackKeyEvent,
+                CursorNavigation.resolveMove(
+                    CursorTextWindow(sample, 0, len / 2, len / 2),
+                    KeyCodes.KEYCODE_DPAD_RIGHT
+                )
+            )
+            assertEquals(
+                CursorMoveDecision.FallbackKeyEvent,
+                CursorNavigation.resolveMove(CursorTextWindow(sample, 0, len, len), KeyCodes.KEYCODE_DPAD_RIGHT)
+            )
+        }
+
+        val arabic = "مرحبا"
+        assertEquals(
+            CursorMoveDecision.ConsumeNoOp,
+            CursorNavigation.resolveMove(CursorTextWindow(arabic, 0, 0, 0), KeyCodes.KEYCODE_DPAD_UP)
+        )
+        assertEquals(
+            CursorMoveDecision.ConsumeNoOp,
+            CursorNavigation.resolveMove(
+                CursorTextWindow(arabic, 0, arabic.length, arabic.length),
+                KeyCodes.KEYCODE_DPAD_DOWN
+            )
+        )
+        assertEquals(
+            CursorMoveDecision.FallbackKeyEvent,
+            CursorNavigation.resolveMove(CursorTextWindow(arabic, 0, 2, 2), KeyCodes.KEYCODE_DPAD_UP)
+        )
+        assertEquals(
+            CursorMoveDecision.FallbackKeyEvent,
+            CursorNavigation.resolveMove(CursorTextWindow(arabic, 0, 2, 2), KeyCodes.KEYCODE_DPAD_DOWN)
         )
     }
 
     @Test
     fun windowStartOffsetAppliesToSelectionAndLeftEdgeWhenPaged() {
-        val window = CursorTextWindow(text = "world", windowStartOffset = 100, selectionStart = 0, selectionEnd = 0)
-        assertEquals(
-            CursorMoveDecision.SetSelection(99),
-            CursorNavigation.resolveMove(window, KeyCodes.KEYCODE_DPAD_LEFT)
+        val pagedInterior = CursorTextWindow(
+            text = "hello world",
+            windowStartOffset = 100,
+            selectionStart = 6,
+            selectionEnd = 6
         )
         assertEquals(
-            CursorMoveDecision.SetSelection(101),
-            CursorNavigation.resolveMove(window, KeyCodes.KEYCODE_DPAD_RIGHT)
+            CursorMoveDecision.SetSelection(105),
+            CursorNavigation.resolveMove(pagedInterior, KeyCodes.KEYCODE_DPAD_LEFT)
         )
         assertEquals(
-            CursorMoveDecision.SetSelection(100),
-            CursorNavigation.resolveMove(window, KeyCodes.KEYCODE_DPAD_UP)
+            CursorMoveDecision.SetSelection(107),
+            CursorNavigation.resolveMove(pagedInterior, KeyCodes.KEYCODE_DPAD_RIGHT)
+        )
+        assertEquals(
+            CursorMoveDecision.FallbackKeyEvent,
+            CursorNavigation.resolveMove(pagedInterior, KeyCodes.KEYCODE_DPAD_UP)
+        )
+        assertEquals(
+            CursorMoveDecision.FallbackKeyEvent,
+            CursorNavigation.resolveMove(pagedInterior, KeyCodes.KEYCODE_DPAD_DOWN)
+        )
+
+        val pagedLeftEdge = CursorTextWindow(
+            text = "world",
+            windowStartOffset = 100,
+            selectionStart = 0,
+            selectionEnd = 0
+        )
+        assertEquals(
+            CursorMoveDecision.FallbackKeyEvent,
+            CursorNavigation.resolveMove(pagedLeftEdge, KeyCodes.KEYCODE_DPAD_LEFT)
+        )
+        assertEquals(
+            CursorMoveDecision.FallbackKeyEvent,
+            CursorNavigation.resolveMove(pagedLeftEdge, KeyCodes.KEYCODE_DPAD_UP)
         )
 
         // Non-directional key always falls back
         assertEquals(
             CursorMoveDecision.FallbackKeyEvent,
-            CursorNavigation.resolveMove(window, KeyCodes.KEYCODE_ENTER)
+            CursorNavigation.resolveMove(pagedLeftEdge, KeyCodes.KEYCODE_ENTER)
         )
     }
 
@@ -152,10 +256,14 @@ class CursorNavigationTest {
         assertTrue(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_UP, "", null))
         assertFalse(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_LEFT, "a", ""))
         assertFalse(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_LEFT, null, ""))
+        assertFalse(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_LEFT, "", "שלום"))
+        assertTrue(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_UP, "", "שלום"))
 
         assertTrue(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_RIGHT, "abc", ""))
         assertTrue(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_DOWN, null, ""))
         assertFalse(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_RIGHT, "", "x"))
         assertFalse(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_RIGHT, "", null))
+        assertFalse(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_RIGHT, "مرحبا", ""))
+        assertTrue(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_DOWN, "مرحبا", ""))
     }
 }

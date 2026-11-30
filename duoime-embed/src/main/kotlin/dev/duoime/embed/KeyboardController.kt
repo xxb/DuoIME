@@ -180,15 +180,18 @@ class KeyboardController(
 
     /**
      * Commits finalized voice transcript [text] through the single FIFO actor, flushing any
-     * active inline composition first. [canExecute] is evaluated on `sinkDispatcher` right before
-     * every [InputSink] write, and [onResult] reports on `sinkDispatcher` whether the commit ran.
+     * active inline composition first, and optionally runs [postCommitAction] synchronously inside
+     * the same actor turn when the text commit succeeds. [canExecute] is evaluated on
+     * `sinkDispatcher` right before every [InputSink] write, and [onResult] reports on
+     * `sinkDispatcher` whether the commit ran.
      */
     fun commitVoiceText(
         text: String,
         keepPanelOpen: Boolean = true,
         canExecute: () -> Boolean = { true },
-        onResult: (Boolean) -> Unit = {}
-    ) = sendEvent(ControllerEvent.CommitVoiceText(text, keepPanelOpen, canExecute, onResult))
+        onResult: (Boolean) -> Unit = {},
+        postCommitAction: KeyAction? = null
+    ) = sendEvent(ControllerEvent.CommitVoiceText(text, keepPanelOpen, canExecute, onResult, postCommitAction))
 
     /**
      * Undoes a recent auto-inserted voice utterance on the single FIFO actor by flushing active

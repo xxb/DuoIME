@@ -170,7 +170,8 @@ internal sealed interface ControllerEvent {
         val text: String,
         val keepPanelOpen: Boolean = true,
         val canExecute: () -> Boolean = { true },
-        val onResult: (Boolean) -> Unit = {}
+        val onResult: (Boolean) -> Unit = {},
+        val postCommitAction: KeyAction? = null
     ) : ControllerEvent
 
     data class UndoVoiceText(
@@ -1003,7 +1004,12 @@ internal class EngineSinkDispatcher(
         }
     }
 
-    suspend fun dispatchEnter(engine: InputEngine, constraints: InputConstraints, editorContext: EditorContext) {
+    suspend fun dispatchEnter(
+        engine: InputEngine,
+        constraints: InputConstraints,
+        editorContext: EditorContext,
+        canExecute: () -> Boolean = { true }
+    ) {
         val snapBefore = engine.state.value
         val wasComposing = snapBefore.isComposing
         if (wasComposing && constraints.kind == FieldKind.TERMINAL) {
@@ -1022,7 +1028,7 @@ internal class EngineSinkDispatcher(
 
         val result = engine.onKey(EngineKeyEvent(KeyCodes.KEYSYM_RETURN))
         when (result) {
-            is KeyProcessResult.PassThrough -> applyPassThrough(engine, wasComposing) { sink ->
+            is KeyProcessResult.PassThrough -> applyPassThrough(engine, wasComposing, canExecute = canExecute) { sink ->
                 if (sink.capabilities.rawKeys || constraints.kind == FieldKind.TERMINAL) {
                     sink.sendKey(KeyCodes.KEYCODE_ENTER)
                 } else {
@@ -1040,6 +1046,7 @@ internal class EngineSinkDispatcher(
         engine: InputEngine,
         wasComposing: Boolean,
         isChord: Boolean = false,
+        canExecute: () -> Boolean = { true },
         defaultAction: (InputSink) -> Unit
     ) {
         val snap = engine.state.value
@@ -1047,6 +1054,7 @@ internal class EngineSinkDispatcher(
             val rawComposing = snap.composingText
             engine.reset()
             withSink { sink ->
+                if (!canExecute()) return@withSink
                 if (!isChord && rawComposing.isNotEmpty()) {
                     sink.commitText(rawComposing)
                 }
@@ -1057,6 +1065,7 @@ internal class EngineSinkDispatcher(
             }
         } else {
             withSink { sink ->
+                if (!canExecute()) return@withSink
                 if (wasComposing && sink.capabilities.composing) {
                     sink.setComposing(null)
                 }

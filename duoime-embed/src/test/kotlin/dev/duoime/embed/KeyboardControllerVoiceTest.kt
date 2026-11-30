@@ -358,4 +358,86 @@ class KeyboardControllerVoiceTest {
 
         controller.close()
     }
+
+    @Test
+    fun commitVoiceTextWithPostCommitActionRunsAtomicallyBeforeQueuedEventsAndHonorsGuard() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val sink = OrderedVoiceSink()
+        val controller = KeyboardController(
+            scope = this,
+            config = KeyboardControllerConfig(engineDispatcher = dispatcher, sinkDispatcher = dispatcher),
+            engineFactory = { LiteInputEngine.createDefault() }
+        )
+        controller.attachSink(sink)
+        controller.updateEditorContext(
+            EditorContext(
+                inputType = EditorContext.TYPE_CLASS_TEXT or EditorContext.TYPE_TEXT_FLAG_MULTI_LINE,
+                imeOptions = EditorContext.IME_ACTION_SEND
+            )
+        )
+        controller.openPanel(KeyboardPanel.VOICE)
+        advanceUntilIdle()
+
+        // 1. Backlogged commit + Enter followed immediately by Newline runs strictly commit -> Enter -> Newline
+        sink.ops.clear()
+        var firstResult: Boolean? = null
+        controller.commitVoiceText(
+            text = "第一条",
+            postCommitAction = KeyAction.Enter,
+            onResult = { firstResult = it }
+        )
+        controller.dispatchKeyAction(KeyAction.Newline)
+        advanceUntilIdle()
+        assertEquals(true, firstResult)
+        assertEquals(
+            listOf("commit:第一条", "editorAction:${EditorContext.IME_ACTION_SEND}", "commit:\n"),
+            sink.ops
+        )
+
+        // 2. Backlogged commit + Newline followed immediately by Enter runs strictly commit -> Newline -> Enter
+        sink.ops.clear()
+        var secondResult: Boolean? = null
+        controller.commitVoiceText(
+            text = "第一行",
+            postCommitAction = KeyAction.Newline,
+            onResult = { secondResult = it }
+        )
+        controller.dispatchKeyAction(KeyAction.Enter)
+        advanceUntilIdle()
+        assertEquals(true, secondResult)
+        assertEquals(
+            listOf("commit:第一行", "commit:\n", "editorAction:${EditorContext.IME_ACTION_SEND}"),
+            sink.ops
+        )
+
+        // 3. Rejected commit suppresses postCommitAction and reports onResult(false)
+        sink.ops.clear()
+        sink.commitAccepted = false
+        var thirdResult: Boolean? = null
+        controller.commitVoiceText(
+            text = "被拒绝",
+            postCommitAction = KeyAction.Enter,
+            onResult = { thirdResult = it }
+        )
+        advanceUntilIdle()
+        assertEquals(false, thirdResult)
+        assertTrue("Rejected commit must suppress postCommitAction: ${sink.ops}", sink.ops.isEmpty())
+
+        // 4. Guard flipping false right after text commit suppresses postCommitAction cleanly
+        sink.commitAccepted = true
+        sink.ops.clear()
+        var guardChecks = 0
+        var fourthResult: Boolean? = null
+        controller.commitVoiceText(
+            text = "刚提交",
+            canExecute = { ++guardChecks <= 2 },
+            postCommitAction = KeyAction.Enter,
+            onResult = { fourthResult = it }
+        )
+        advanceUntilIdle()
+        assertEquals(true, fourthResult)
+        assertEquals(listOf("commit:刚提交"), sink.ops)
+
+        controller.close()
+    }
 }
