@@ -90,8 +90,10 @@ data class CursorPadCallbacks(
  * Pure-JVM gesture coordinator for the bottom-row `cursor_pad` key inside [KeyGrid]:
  * - **4-way slide**: once pointer displacement exits the center deadzone, cancels long-press,
  *   collapses any open Inverted-T popup, emits the first DPAD cursor step immediately, and
- *   auto-repeats while deflected (pausing cleanly when pulled back inside the deadzone).
- * - **Long-press (`>= 320ms` inside deadzone)**: expands the floating Inverted-T pad while held.
+ *   auto-repeats while deflected. Returning to the center deadzone pauses repeat cleanly without
+ *   re-arming long-press expansion or toggling on release.
+ * - **Long-press (`>= 320ms` inside deadzone without sliding)**: expands the floating Inverted-T
+ *   pad while held and leaves it open on release.
  * - **Short tap**: toggles the floating Inverted-T pad open/closed on release.
  */
 class CursorPadGestureController(

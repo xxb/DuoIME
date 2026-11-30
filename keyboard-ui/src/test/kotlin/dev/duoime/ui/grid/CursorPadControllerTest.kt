@@ -72,13 +72,14 @@ class CursorPadControllerTest {
         runCurrent()
         assertEquals(listOf(CursorDirection.UP, CursorDirection.UP, CursorDirection.UP), steps)
 
-        // Return inside return-center deadzone (0.72 * 20px = 14.4px) -> pauses repeat cleanly
+        // Return inside return-center deadzone past longPressDelayMs -> pauses repeat WITHOUT expanding popup
         steps.clear()
         assertTrue(controller.onPointerMove(1L, downX + 5f, downY - 6f, density))
         assertEquals(CursorDirection.NONE, controller.activeDirection)
-        advanceTimeBy(300L)
+        advanceTimeBy(400L)
         runCurrent()
         assertTrue(steps.isEmpty())
+        assertEquals(0, expandCount)
 
         // Deflect DOWN and RIGHT smoothly -> emits DOWN then RIGHT
         assertTrue(controller.onPointerMove(1L, downX, downY + 30f, density))

@@ -624,12 +624,15 @@ class VoiceImeSessionHelperTest {
         assertEquals(1, h.audio.maxConcurrentRecords)
         assertTrue(h.audio.handles[0].isCancelRequested)
 
-        // Complete speech -> auto-insert arms Undo; external cursor move disarms Undo
+        // Complete speech -> auto-insert arms Undo & records ASR latency; external cursor move clears both
         h.audio.completeWithSpeech()
         advanceUntilIdle()
         assertEquals("干扰测试", h.helper.state.value.lastAutoInsertedText)
+        assertTrue((h.helper.state.value.recognitionLatencyMs ?: -1L) >= 0L)
         h.helper.onSelectionExternallyChanged()
         assertNull(h.helper.state.value.lastAutoInsertedText)
+        assertNull(h.helper.state.value.recognitionLatencyMs)
+        assertNull(h.helper.state.value.polishLatencyMs)
 
         // Quick Stop BEFORE coroutine dispatches into audioCapture.record() completes immediately (TOO_SHORT)
         h.helper.onUiAction(VoiceUiAction.StartRecording)
@@ -863,12 +866,17 @@ class VoiceImeSessionHelperTest {
         assertEquals(315L, hPolish.helper.state.value.recognitionLatencyMs)
         assertEquals(680L, hPolish.helper.state.value.polishLatencyMs)
 
-        // Committing preview preserves latency display in IDLE until next recording or close
+        // Committing preview preserves latency display in IDLE until external selection change, redo, or close
         hPolish.helper.onUiAction(VoiceUiAction.InsertActive)
         advanceUntilIdle()
         assertEquals(VoicePhase.IDLE, hPolish.helper.state.value.phase)
         assertEquals(315L, hPolish.helper.state.value.recognitionLatencyMs)
         assertEquals(680L, hPolish.helper.state.value.polishLatencyMs)
+
+        // External cursor move from post-preview IDLE also clears stale latency metrics
+        hPolish.helper.onSelectionExternallyChanged()
+        assertNull(hPolish.helper.state.value.recognitionLatencyMs)
+        assertNull(hPolish.helper.state.value.polishLatencyMs)
 
         hPolish.helper.onUiAction(VoiceUiAction.ClosePanel)
         advanceUntilIdle()

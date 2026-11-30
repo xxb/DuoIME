@@ -289,10 +289,7 @@ internal class VoiceImeSessionHelper(
     }
 
     fun onSelectionExternallyChanged() {
-        if (_state.value.lastAutoInsertedText != null) {
-            lastAutoInsertSessionToken = NO_EDITOR_SESSION
-            _state.value = _state.value.copy(lastAutoInsertedText = null)
-        }
+        clearUndoBannerAndMetrics()
     }
 
     fun onUiAction(action: VoiceUiAction) {
