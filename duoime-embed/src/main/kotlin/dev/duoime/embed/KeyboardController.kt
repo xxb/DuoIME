@@ -32,6 +32,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /**
+ * Editor submission actions supported by actor-fenced voice commits and guarded dispatch APIs.
+ */
+enum class GuardedEditorAction {
+    ENTER,
+    NEWLINE
+}
+
+/**
  * Hoisted, single-actor keyboard controller shared by `:app` (`InputMethodService`) and external
  * Compose embedders.
  *
@@ -84,11 +92,11 @@ class KeyboardController(
     fun dispatchKeyAction(action: KeyAction) = sendEvent(ControllerEvent.Action(action))
 
     /**
-     * Dispatches [action] through the single FIFO actor only while [canExecute] evaluates to `true`
-     * on `sinkDispatcher` right before engine mutation and sink writes.
+     * Dispatches a fenced [action] (`ENTER` or `NEWLINE`) through the single FIFO actor only while
+     * [canExecute] evaluates to `true` on `sinkDispatcher` right before engine mutation and sink writes.
      */
-    fun dispatchGuardedKeyAction(action: KeyAction, canExecute: () -> Boolean) =
-        sendEvent(ControllerEvent.Action(action, canExecute))
+    fun dispatchGuardedEditorAction(action: GuardedEditorAction, canExecute: () -> Boolean) =
+        sendEvent(ControllerEvent.GuardedAction(action, canExecute))
 
     fun toggleLanguage() = sendNav(NavCommand.ToggleLanguage)
 
@@ -197,7 +205,7 @@ class KeyboardController(
         keepPanelOpen: Boolean = true,
         canExecute: () -> Boolean = { true },
         onResult: (Boolean) -> Unit = {},
-        postCommitAction: KeyAction? = null
+        postCommitAction: GuardedEditorAction? = null
     ) = sendEvent(ControllerEvent.CommitVoiceText(text, keepPanelOpen, canExecute, onResult, postCommitAction))
 
     /**

@@ -88,10 +88,9 @@ internal sealed interface NavCommand {
 }
 
 internal sealed interface ControllerEvent {
-    data class Action(
-        val action: KeyAction,
-        val canExecute: (() -> Boolean)? = null
-    ) : ControllerEvent
+    data class Action(val action: KeyAction) : ControllerEvent
+
+    data class GuardedAction(val action: GuardedEditorAction, val canExecute: () -> Boolean) : ControllerEvent
 
     data class Nav(val command: NavCommand) : ControllerEvent
 
@@ -174,7 +173,7 @@ internal sealed interface ControllerEvent {
         val keepPanelOpen: Boolean = true,
         val canExecute: () -> Boolean = { true },
         val onResult: (Boolean) -> Unit = {},
-        val postCommitAction: KeyAction? = null
+        val postCommitAction: GuardedEditorAction? = null
     ) : ControllerEvent
 
     data class UndoVoiceText(
@@ -491,6 +490,7 @@ internal fun nextHeightPresetFraction(current: Float, presets: List<Float>): Flo
 
 internal fun isEngineInputEvent(event: ControllerEvent): Boolean = when (event) {
     is ControllerEvent.Action,
+    is ControllerEvent.GuardedAction,
     is ControllerEvent.SelectCandidate,
     is ControllerEvent.SelectWindowCandidate,
     is ControllerEvent.LoadMoreCandidates,
@@ -1103,10 +1103,8 @@ internal class EngineSinkDispatcher(
         val snap = engine.state.value
         if (snap.isComposing) {
             val rawComposing = snap.composingText
-            var allowed = canExecute == null
             withSink { sink ->
                 if (canExecute != null && !canExecute()) return@withSink
-                allowed = true
                 if (!isChord && rawComposing.isNotEmpty()) {
                     sink.commitText(rawComposing)
                 }
@@ -1115,7 +1113,7 @@ internal class EngineSinkDispatcher(
                 }
                 defaultAction(sink)
             }
-            if (allowed) engine.reset()
+            if (engine.state.value.isComposing) engine.reset()
         } else {
             withSink { sink ->
                 if (canExecute != null && !canExecute()) return@withSink

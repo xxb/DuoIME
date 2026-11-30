@@ -21,6 +21,7 @@ import dev.duoime.core.layout.KeyCodes
 import dev.duoime.core.model.SinkCapabilities
 import dev.duoime.embed.SelectionUpdateOutcome
 import dev.duoime.embed.readInputConnectionCursorWindow
+import dev.duoime.embed.readInputConnectionHasCollapsedSelection
 
 /**
  * Thin, JVM-testable bridge over Android's [InputConnection].
@@ -113,6 +114,8 @@ class AndroidInputConnectionBridge @JvmOverloads constructor(
         if (length <= 0) "" else ic.getTextAfterCursor(length, 0)
 
     override fun setSelection(start: Int, end: Int): Boolean = ic.setSelection(start, end)
+
+    override fun hasCollapsedSelection(): Boolean = readInputConnectionHasCollapsedSelection(ic)
 
     override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean =
         ic.deleteSurroundingText(beforeLength, afterLength)

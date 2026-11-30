@@ -385,7 +385,7 @@ class KeyboardControllerVoiceTest {
         var firstResult: Boolean? = null
         controller.commitVoiceText(
             text = "第一条",
-            postCommitAction = KeyAction.Enter,
+            postCommitAction = GuardedEditorAction.ENTER,
             onResult = { firstResult = it }
         )
         controller.dispatchKeyAction(KeyAction.Newline)
@@ -401,7 +401,7 @@ class KeyboardControllerVoiceTest {
         var secondResult: Boolean? = null
         controller.commitVoiceText(
             text = "第一行",
-            postCommitAction = KeyAction.Newline,
+            postCommitAction = GuardedEditorAction.NEWLINE,
             onResult = { secondResult = it }
         )
         controller.dispatchKeyAction(KeyAction.Enter)
@@ -418,7 +418,7 @@ class KeyboardControllerVoiceTest {
         var thirdResult: Boolean? = null
         controller.commitVoiceText(
             text = "被拒绝",
-            postCommitAction = KeyAction.Enter,
+            postCommitAction = GuardedEditorAction.ENTER,
             onResult = { thirdResult = it }
         )
         advanceUntilIdle()
@@ -433,7 +433,7 @@ class KeyboardControllerVoiceTest {
         controller.commitVoiceText(
             text = "刚提交",
             canExecute = { ++guardChecks <= 2 },
-            postCommitAction = KeyAction.Enter,
+            postCommitAction = GuardedEditorAction.ENTER,
             onResult = { fourthResult = it }
         )
         advanceUntilIdle()
@@ -444,7 +444,7 @@ class KeyboardControllerVoiceTest {
     }
 
     @Test
-    fun dispatchGuardedKeyActionFencesSinkAndPreservesComposingWhenGuardIsFalse() = runTest {
+    fun dispatchGuardedEditorActionFencesSinkAndPreservesComposingWhenGuardIsFalse() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val sink = OrderedVoiceSink()
         val controller = KeyboardController(
@@ -469,8 +469,8 @@ class KeyboardControllerVoiceTest {
 
         sink.ops.clear()
         var allow = true
-        controller.dispatchGuardedKeyAction(KeyAction.Enter) { allow }
-        controller.dispatchGuardedKeyAction(KeyAction.Newline) { allow }
+        controller.dispatchGuardedEditorAction(GuardedEditorAction.ENTER) { allow }
+        controller.dispatchGuardedEditorAction(GuardedEditorAction.NEWLINE) { allow }
         allow = false
         advanceUntilIdle()
         assertTrue("False guard must suppress Enter/Newline sink writes: ${sink.ops}", sink.ops.isEmpty())
@@ -484,8 +484,8 @@ class KeyboardControllerVoiceTest {
         advanceUntilIdle()
         sink.ops.clear()
         allow = true
-        controller.dispatchGuardedKeyAction(KeyAction.Enter) { allow }
-        controller.dispatchGuardedKeyAction(KeyAction.Newline) { allow }
+        controller.dispatchGuardedEditorAction(GuardedEditorAction.ENTER) { allow }
+        controller.dispatchGuardedEditorAction(GuardedEditorAction.NEWLINE) { allow }
         advanceUntilIdle()
         assertEquals(listOf("editorAction:${EditorContext.IME_ACTION_SEND}", "commit:\n"), sink.ops)
 
@@ -517,7 +517,7 @@ class KeyboardControllerVoiceTest {
         assertTrue(controller.uiState.value.snapshot.isComposing)
         sink.ops.clear()
         var stdChecks = 0
-        controller.dispatchGuardedKeyAction(KeyAction.Enter) { ++stdChecks <= 2 }
+        controller.dispatchGuardedEditorAction(GuardedEditorAction.ENTER) { ++stdChecks <= 2 }
         advanceUntilIdle()
         assertTrue("Guard flip before applyEngineResult must suppress commit: ${sink.ops}", sink.ops.isEmpty())
         assertFalse(
@@ -534,13 +534,13 @@ class KeyboardControllerVoiceTest {
         advanceUntilIdle()
         assertTrue(controller.uiState.value.snapshot.isComposing)
         sink.ops.clear()
-        controller.dispatchGuardedKeyAction(KeyAction.Enter) { false }
+        controller.dispatchGuardedEditorAction(GuardedEditorAction.ENTER) { false }
         advanceUntilIdle()
         assertTrue("Pre-check false in terminal must suppress sink writes: ${sink.ops}", sink.ops.isEmpty())
         assertTrue("Pre-check false in terminal must preserve composing", controller.uiState.value.snapshot.isComposing)
 
         var term26Checks = 0
-        controller.dispatchGuardedKeyAction(KeyAction.Enter) { ++term26Checks <= 2 }
+        controller.dispatchGuardedEditorAction(GuardedEditorAction.ENTER) { ++term26Checks <= 2 }
         advanceUntilIdle()
         assertTrue("Late guard flip in terminal PINYIN_26 must suppress commit: ${sink.ops}", sink.ops.isEmpty())
         assertFalse(
@@ -557,7 +557,7 @@ class KeyboardControllerVoiceTest {
         assertTrue(controller.uiState.value.snapshot.isComposing)
         sink.ops.clear()
         var termT9Checks = 0
-        controller.dispatchGuardedKeyAction(KeyAction.Enter) { ++termT9Checks <= 3 }
+        controller.dispatchGuardedEditorAction(GuardedEditorAction.ENTER) { ++termT9Checks <= 3 }
         advanceUntilIdle()
         assertTrue(
             "Late guard flip in terminal PINYIN_T9 must suppress raw Latin commit: ${sink.ops}",
