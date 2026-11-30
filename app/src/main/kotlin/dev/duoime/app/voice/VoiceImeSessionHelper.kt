@@ -684,6 +684,7 @@ internal class VoiceImeSessionHelper(
                 controller = controller,
                 callbacks = callbacks,
                 isTurnActive = { turn.turnId == activeTurnId && canOperateOnSession(turn.startSession) },
+                canOperateOnSession = ::canOperateOnSession,
                 onCommitAndSend = { text, session, action ->
                     commitTranscriptFenced(text, session, recordForUndo = false, postCommitAction = action)
                 }
@@ -709,14 +710,17 @@ internal class VoiceImeSessionHelper(
             fallbackError = fallbackError,
             elapsedMs = elapsedMs,
             canDispatch = canOperateOnSession(turn.startSession),
-            dispatch = controller::dispatchKeyAction
+            dispatch = { action -> controller.dispatchGuardedKeyAction(action) { canOperateOnSession(turn.startSession) } }
         )
     }
 
     private fun handlePostCommitSubmit(action: KeyAction) {
+        if (currentLockoutReason() != VoiceLockoutReason.NONE) return
+        val liveSession = callbacks.currentEditorSessionProvider()
         submitCoordinator.submit(
             action = action,
             cur = _state.value,
+            liveSession = liveSession,
             onStopRecording = ::stopRecordingIfActive,
             onPreparePreviewCommit = {
                 activeTurnId++
@@ -729,8 +733,10 @@ internal class VoiceImeSessionHelper(
             },
             onResetIdle = { _state.value = _state.value.resetAfterCommit(lastAutoInsertedText = null) },
             onClearUndoBanner = ::clearUndoBannerAndMetrics,
-            isSessionActive = ::isSessionActive,
-            onDispatchKeyAction = controller::dispatchKeyAction
+            canDispatchForSession = ::canOperateOnSession,
+            onDispatchGuarded = { act, sess ->
+                controller.dispatchGuardedKeyAction(act) { canOperateOnSession(sess) }
+            }
         )
     }
 
@@ -886,6 +892,11 @@ internal class VoiceImeSessionHelper(
 
 private const val OFFLINE_MUTATION_BUSY_DETAIL: String = "Offline model update in progress"
 
+/**
+ * Single-slot pending-action coordinator that coalesces Send/Newline requests made during capture,
+ * recognition, or polishing (giving `KeyAction.Enter` precedence and deduplicating repeated Send
+ * taps until the turn finishes or aborts).
+ */
 private class VoicePostCommitCoordinator {
     private var pendingAction: KeyAction? = null
 
@@ -921,13 +932,14 @@ private class VoicePostCommitCoordinator {
     fun submit(
         action: KeyAction,
         cur: VoicePanelState,
+        liveSession: Long,
         onStopRecording: () -> Unit,
         onPreparePreviewCommit: () -> Long,
         onCommitPreview: (String, Long, KeyAction) -> Unit,
         onResetIdle: () -> Unit,
         onClearUndoBanner: () -> Unit,
-        isSessionActive: () -> Boolean,
-        onDispatchKeyAction: (KeyAction) -> Unit
+        canDispatchForSession: (Long) -> Boolean,
+        onDispatchGuarded: (KeyAction, Long) -> Unit
     ) {
         when (cur.phase) {
             VoicePhase.RECORDING, VoicePhase.TRANSCRIBING, VoicePhase.POLISHING -> {
@@ -942,7 +954,7 @@ private class VoicePostCommitCoordinator {
                     onCommitPreview(text, session, action)
                 } else {
                     onResetIdle()
-                    if (isSessionActive()) onDispatchKeyAction(action)
+                    if (canDispatchForSession(session)) onDispatchGuarded(action, session)
                 }
             }
             VoicePhase.IDLE, VoicePhase.ERROR -> {
@@ -951,7 +963,7 @@ private class VoicePostCommitCoordinator {
                 if (cur.phase == VoicePhase.ERROR && !cur.isLockedOut) {
                     onResetIdle()
                 }
-                if (isSessionActive()) onDispatchKeyAction(action)
+                if (canDispatchForSession(liveSession)) onDispatchGuarded(action, liveSession)
             }
         }
     }
@@ -999,6 +1011,7 @@ private suspend fun runVoicePolishStage(
     controller: KeyboardController,
     callbacks: VoiceSessionCallbacks,
     isTurnActive: () -> Boolean,
+    canOperateOnSession: (Long) -> Boolean,
     onCommitAndSend: (String, Long, KeyAction) -> Unit
 ) {
     val targetVariant = controller.uiState.value.prefs.variant
@@ -1030,7 +1043,7 @@ private suspend fun runVoicePolishStage(
             onCommitAndSend(textToCommit, turn.startSession, queued)
         } else {
             stateFlow.value = stateFlow.value.resetAfterCommit(lastAutoInsertedText = null)
-            controller.dispatchKeyAction(queued)
+            controller.dispatchGuardedKeyAction(queued) { canOperateOnSession(turn.startSession) }
         }
     }
 }

@@ -61,6 +61,13 @@ internal class KeyboardControllerActor(
     val sketchBoardState: SketchBoardState
 ) {
     private val sinkDispatcher = EngineSinkDispatcher { block -> withSink(block) }
+    private val guardedBridge = GuardedActionBridge(
+        sinkProvider = activeSinkRef::get,
+        coroutineDispatcher = config.sinkDispatcher,
+        commitDirectText = ::handleDirectText,
+        dispatchFallbackAction = ::handleKeyAction,
+        publishState = ::publishState
+    )
 
     private var activeSchemaIds: Map<InputMode, String> = config.modeSchemaIds
     private var activeChineseSchemeSchemaIds: Map<ChineseScheme, String> = config.chineseSchemeSchemaIds
@@ -217,7 +224,11 @@ internal class KeyboardControllerActor(
 
     private suspend fun processEvent(engine: InputEngine, event: ControllerEvent) {
         when (event) {
-            is ControllerEvent.Action -> handleKeyAction(engine, event.action)
+            is ControllerEvent.Action -> dispatchActorActionEvent(
+                EngineActionContext(engine, sinkDispatcher, constraints, editorContext),
+                event,
+                guardedBridge
+            )
             is ControllerEvent.Nav -> handleNavCommand(engine, event.command)
             is ControllerEvent.SelectCandidate -> handleSelectCandidate(engine, event.indexOnPage)
             is ControllerEvent.SelectWindowCandidate -> handleSelectWindowCandidate(engine, event.globalIndex)
@@ -237,25 +248,6 @@ internal class KeyboardControllerActor(
                 withSink = { block -> withSink(block) }
             )
             else -> processLifecycleEvent(engine, event)
-        }
-    }
-
-    private suspend fun handleVoiceEvent(engine: InputEngine, event: ControllerEvent) {
-        when (event) {
-            is ControllerEvent.CommitVoiceText -> performGuardedCommitVoiceText(
-                ctx = EngineActionContext(engine, sinkDispatcher, constraints, editorContext),
-                event = event,
-                coroutineDispatcher = config.sinkDispatcher,
-                commitDirectText = { text, opts -> handleDirectText(engine, text, opts) },
-                dispatchFallbackAction = { action -> handleKeyAction(engine, action) },
-                publishState = { publishState(engine) }
-            )
-            is ControllerEvent.UndoVoiceText -> if (event.expectedText.isNotEmpty() &&
-                performGuardedVoiceUndo(engine, sinkDispatcher, config.sinkDispatcher, activeSinkRef::get, event)
-            ) {
-                publishState(engine)
-            }
-            else -> Unit
         }
     }
 
@@ -285,7 +277,11 @@ internal class KeyboardControllerActor(
             is ControllerEvent.HandwritingStrokesChanged,
             is ControllerEvent.HandwritingRecognized,
             is ControllerEvent.ReloadHandwritingModel -> handleHandwritingEvent(engine, event)
-            else -> handleVoiceEvent(engine, event)
+            else -> handleVoiceControllerEvent(
+                EngineActionContext(engine, sinkDispatcher, constraints, editorContext),
+                event,
+                guardedBridge
+            )
         }
     }
 
@@ -735,20 +731,84 @@ private suspend fun commitDirectTextGuarded(
     return committed
 }
 
-@Suppress("LongParameterList")
+private class GuardedActionBridge(
+    val sinkProvider: () -> InputSink?,
+    val coroutineDispatcher: CoroutineDispatcher,
+    val commitDirectText: suspend (InputEngine, String, DirectTextOptions) -> Boolean,
+    val dispatchFallbackAction: suspend (InputEngine, KeyAction) -> Unit,
+    val publishState: (InputEngine) -> Unit
+)
+
+private suspend fun dispatchActorActionEvent(
+    ctx: EngineActionContext,
+    event: ControllerEvent.Action,
+    bridge: GuardedActionBridge
+) {
+    if (event.canExecute == null) {
+        bridge.dispatchFallbackAction(ctx.engine, event.action)
+    } else {
+        performGuardedKeyAction(ctx, event.action, event.canExecute, bridge)
+    }
+}
+
+private suspend fun handleVoiceControllerEvent(
+    ctx: EngineActionContext,
+    event: ControllerEvent,
+    bridge: GuardedActionBridge
+) {
+    when (event) {
+        is ControllerEvent.CommitVoiceText -> performGuardedCommitVoiceText(ctx, event, bridge)
+        is ControllerEvent.UndoVoiceText -> if (event.expectedText.isNotEmpty() &&
+            performGuardedVoiceUndo(
+                ctx.engine,
+                ctx.sinkDispatcher,
+                bridge.coroutineDispatcher,
+                bridge.sinkProvider,
+                event
+            )
+        ) {
+            bridge.publishState(ctx.engine)
+        }
+        else -> Unit
+    }
+}
+
+private suspend fun performGuardedKeyAction(
+    ctx: EngineActionContext,
+    action: KeyAction,
+    canExecute: () -> Boolean,
+    bridge: GuardedActionBridge
+): Boolean {
+    if (!withContext(bridge.coroutineDispatcher) { canExecute() }) return false
+    return when (action) {
+        is KeyAction.Enter -> {
+            ctx.sinkDispatcher.dispatchEnter(ctx.engine, ctx.constraints, ctx.editorContext, canExecute)
+            bridge.publishState(ctx.engine)
+            true
+        }
+        is KeyAction.Newline -> bridge.commitDirectText(
+            ctx.engine,
+            "\n",
+            DirectTextOptions(keepPanelOpen = true, canExecute = canExecute, requireSink = true)
+        )
+        else -> {
+            bridge.dispatchFallbackAction(ctx.engine, action)
+            true
+        }
+    }
+}
+
 private suspend fun performGuardedCommitVoiceText(
     ctx: EngineActionContext,
     event: ControllerEvent.CommitVoiceText,
-    coroutineDispatcher: CoroutineDispatcher,
-    commitDirectText: suspend (String, DirectTextOptions) -> Boolean,
-    dispatchFallbackAction: suspend (KeyAction) -> Unit,
-    publishState: () -> Unit
+    bridge: GuardedActionBridge
 ) {
     if (event.text.isEmpty()) {
-        withContext(coroutineDispatcher) { event.onResult(false) }
+        withContext(bridge.coroutineDispatcher) { event.onResult(false) }
         return
     }
-    val committed = commitDirectText(
+    val committed = bridge.commitDirectText(
+        ctx.engine,
         event.text,
         DirectTextOptions(
             keepPanelOpen = event.keepPanelOpen,
@@ -756,29 +816,11 @@ private suspend fun performGuardedCommitVoiceText(
             requireSink = true
         )
     )
-    if (committed) {
-        when (val action = event.postCommitAction) {
-            null -> Unit
-            is KeyAction.Enter -> {
-                ctx.sinkDispatcher.dispatchEnter(ctx.engine, ctx.constraints, ctx.editorContext, event.canExecute)
-                publishState()
-            }
-            is KeyAction.Newline -> {
-                commitDirectText(
-                    "\n",
-                    DirectTextOptions(
-                        keepPanelOpen = true,
-                        canExecute = event.canExecute,
-                        requireSink = true
-                    )
-                )
-            }
-            else -> if (withContext(coroutineDispatcher) { event.canExecute() }) {
-                dispatchFallbackAction(action)
-            }
-        }
+    val postAction = event.postCommitAction
+    if (committed && postAction != null) {
+        performGuardedKeyAction(ctx, postAction, event.canExecute, bridge)
     }
-    withContext(coroutineDispatcher) { event.onResult(committed) }
+    withContext(bridge.coroutineDispatcher) { event.onResult(committed) }
 }
 
 private suspend fun performGuardedVoiceUndo(

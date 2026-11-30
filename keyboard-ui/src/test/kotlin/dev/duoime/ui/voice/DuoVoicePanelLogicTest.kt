@@ -5,6 +5,8 @@ package dev.duoime.ui.voice
 import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.EnterBehavior
 import dev.duoime.core.voice.VoiceLanguageHint
+import dev.duoime.core.voice.VoiceLockoutReason
+import dev.duoime.core.voice.VoicePanelState
 import dev.duoime.core.voice.VoicePhase
 import dev.duoime.core.voice.VoicePolishPreset
 import dev.duoime.core.voice.VoiceUiAction
@@ -158,5 +160,28 @@ class DuoVoicePanelLogicTest {
             resolveVoiceEnterActionKind(EnterBehavior.EditorAction(0x7f))
         )
         assertTrue(VoiceEnterActionKind.CUSTOM_ACTION.isHighlightedAction)
+    }
+
+    @Test
+    fun submitAndNewlineButtonsAreEnabledAcrossUnlockedPhasesAndDisabledWhenLockedOut() {
+        for (phase in VoicePhase.entries) {
+            val unlocked = VoicePanelState(phase = phase, lockoutReason = VoiceLockoutReason.NONE)
+            assertTrue("Send/Enter should stay enabled in $phase", isVoiceSubmitActionEnabled(unlocked))
+            assertTrue("Newline should stay enabled in $phase", isVoiceNewlineActionEnabled(unlocked, true))
+            assertFalse("Newline must respect field support in $phase", isVoiceNewlineActionEnabled(unlocked, false))
+        }
+
+        val lockedReasons = listOf(
+            VoiceLockoutReason.PASSWORD_FIELD,
+            VoiceLockoutReason.INCOGNITO,
+            VoiceLockoutReason.HOST_DISABLED
+        )
+        for (reason in lockedReasons) {
+            for (phase in VoicePhase.entries) {
+                val locked = VoicePanelState(phase = phase, lockoutReason = reason)
+                assertFalse("Send/Enter must be disabled for $reason in $phase", isVoiceSubmitActionEnabled(locked))
+                assertFalse("Newline must be disabled for $reason in $phase", isVoiceNewlineActionEnabled(locked, true))
+            }
+        }
     }
 }

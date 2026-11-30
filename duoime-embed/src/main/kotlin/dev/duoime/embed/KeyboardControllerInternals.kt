@@ -88,7 +88,10 @@ internal sealed interface NavCommand {
 }
 
 internal sealed interface ControllerEvent {
-    data class Action(val action: KeyAction) : ControllerEvent
+    data class Action(
+        val action: KeyAction,
+        val canExecute: (() -> Boolean)? = null
+    ) : ControllerEvent
 
     data class Nav(val command: NavCommand) : ControllerEvent
 
@@ -1012,7 +1015,14 @@ internal class EngineSinkDispatcher(
     ) {
         val snapBefore = engine.state.value
         val wasComposing = snapBefore.isComposing
-        if (wasComposing && constraints.kind == FieldKind.TERMINAL) {
+        if (!wasComposing) {
+            withSink { sink ->
+                if (!canExecute()) return@withSink
+                dispatchEnterToSink(sink, constraints, editorContext)
+            }
+            return
+        }
+        if (constraints.kind == FieldKind.TERMINAL) {
             if (snapBefore.mode == InputMode.PINYIN_T9) {
                 commitRawComposingLatin(engine)
             } else {
@@ -1029,16 +1039,20 @@ internal class EngineSinkDispatcher(
         val result = engine.onKey(EngineKeyEvent(KeyCodes.KEYSYM_RETURN))
         when (result) {
             is KeyProcessResult.PassThrough -> applyPassThrough(engine, wasComposing, canExecute = canExecute) { sink ->
-                if (sink.capabilities.rawKeys || constraints.kind == FieldKind.TERMINAL) {
-                    sink.sendKey(KeyCodes.KEYCODE_ENTER)
-                } else {
-                    when (val behavior = editorContext.resolveEnterBehavior()) {
-                        EnterBehavior.Newline -> sink.sendKey(KeyCodes.KEYCODE_ENTER)
-                        is EnterBehavior.EditorAction -> sink.performEditorAction(behavior.actionId)
-                    }
-                }
+                dispatchEnterToSink(sink, constraints, editorContext)
             }
             else -> applyEngineResult(result, engine.state.value)
+        }
+    }
+
+    private fun dispatchEnterToSink(sink: InputSink, constraints: InputConstraints, editorContext: EditorContext) {
+        if (sink.capabilities.rawKeys || constraints.kind == FieldKind.TERMINAL) {
+            sink.sendKey(KeyCodes.KEYCODE_ENTER)
+        } else {
+            when (val behavior = editorContext.resolveEnterBehavior()) {
+                EnterBehavior.Newline -> sink.sendKey(KeyCodes.KEYCODE_ENTER)
+                is EnterBehavior.EditorAction -> sink.performEditorAction(behavior.actionId)
+            }
         }
     }
 
@@ -1052,9 +1066,10 @@ internal class EngineSinkDispatcher(
         val snap = engine.state.value
         if (snap.isComposing) {
             val rawComposing = snap.composingText
-            engine.reset()
+            var allowed = false
             withSink { sink ->
                 if (!canExecute()) return@withSink
+                allowed = true
                 if (!isChord && rawComposing.isNotEmpty()) {
                     sink.commitText(rawComposing)
                 }
@@ -1063,6 +1078,7 @@ internal class EngineSinkDispatcher(
                 }
                 defaultAction(sink)
             }
+            if (allowed) engine.reset()
         } else {
             withSink { sink ->
                 if (!canExecute()) return@withSink

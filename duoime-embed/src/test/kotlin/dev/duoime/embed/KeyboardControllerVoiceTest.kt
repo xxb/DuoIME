@@ -440,4 +440,53 @@ class KeyboardControllerVoiceTest {
 
         controller.close()
     }
+
+    @Test
+    fun dispatchGuardedKeyActionFencesSinkAndPreservesComposingWhenGuardIsFalse() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val sink = OrderedVoiceSink()
+        val controller = KeyboardController(
+            scope = this,
+            config = KeyboardControllerConfig(engineDispatcher = dispatcher, sinkDispatcher = dispatcher),
+            engineFactory = { LiteInputEngine.createDefault() }
+        )
+        controller.attachSink(sink)
+        controller.updateEditorContext(
+            EditorContext(
+                inputType = EditorContext.TYPE_CLASS_TEXT or EditorContext.TYPE_TEXT_FLAG_MULTI_LINE,
+                imeOptions = EditorContext.IME_ACTION_SEND
+            )
+        )
+        advanceUntilIdle()
+
+        // Start active Pinyin composing and verify false guard drops ZERO sink writes and keeps composing intact
+        controller.dispatchKeyAction(KeyAction.Engine('n'.code))
+        controller.dispatchKeyAction(KeyAction.Engine('i'.code))
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.isComposing)
+
+        sink.ops.clear()
+        var allow = true
+        controller.dispatchGuardedKeyAction(KeyAction.Enter) { allow }
+        controller.dispatchGuardedKeyAction(KeyAction.Newline) { allow }
+        allow = false
+        advanceUntilIdle()
+        assertTrue("False guard must suppress Enter/Newline sink writes: ${sink.ops}", sink.ops.isEmpty())
+        assertTrue(
+            "False guard must preserve active engine composing state",
+            controller.uiState.value.snapshot.isComposing
+        )
+
+        // With guard restored true, guarded Enter & Newline execute cleanly on the active editor
+        controller.dispatchKeyAction(KeyAction.ClearPreedit)
+        advanceUntilIdle()
+        sink.ops.clear()
+        allow = true
+        controller.dispatchGuardedKeyAction(KeyAction.Enter) { allow }
+        controller.dispatchGuardedKeyAction(KeyAction.Newline) { allow }
+        advanceUntilIdle()
+        assertEquals(listOf("editorAction:${EditorContext.IME_ACTION_SEND}", "commit:\n"), sink.ops)
+
+        controller.close()
+    }
 }
