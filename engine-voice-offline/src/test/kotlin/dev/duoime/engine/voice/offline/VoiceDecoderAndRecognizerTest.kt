@@ -511,4 +511,132 @@ class VoiceDecoderAndRecognizerTest {
         assertEquals(1, cancelOpenCount.get())
         cancelable.close()
     }
+
+    @Test
+    fun warmUpRepeatedCallsKeepWarmUpTimeoutUntilRecognized() {
+        val modelDir = createTempVoiceModelDir("voice/warmup_repeat")
+        val openCount = AtomicInteger(0)
+        val openedLatch = CountDownLatch(1)
+        val closedLatch = CountDownLatch(1)
+        val recognizer = OnnxVoiceRecognizer(
+            modelDirProvider = { modelDir },
+            idleUnloadMs = 10_000L,
+            warmUpIdleUnloadMs = 80L,
+            sessionOpener = { _, _ ->
+                openCount.incrementAndGet()
+                openedLatch.countDown()
+                fakeVoiceSession(closedLatch = closedLatch)
+            }
+        )
+        try {
+            recognizer.warmUpSession()
+            assertTrue(openedLatch.await(2, TimeUnit.SECONDS))
+            // Repeating warmUpSession without recognition must keep warmUpIdleUnloadMs (80ms), not 10s
+            recognizer.warmUpSession()
+            assertTrue(
+                "Repeated warmUpSession without recognize() must stay on short warmUpIdleUnloadMs",
+                closedLatch.await(1_500, TimeUnit.MILLISECONDS)
+            )
+            assertEquals(1, openCount.get())
+        } finally {
+            recognizer.close()
+        }
+    }
+
+    @Test
+    fun cancelWarmUpClosesCompletedWarmUpOnlySessionPromptly() {
+        val modelDir = createTempVoiceModelDir("voice/warmup_cancel_completed")
+        val closedLatch = CountDownLatch(1)
+        val openedLatch = CountDownLatch(1)
+        val recognizer = OnnxVoiceRecognizer(
+            modelDirProvider = { modelDir },
+            idleUnloadMs = 10_000L,
+            warmUpIdleUnloadMs = 10_000L,
+            sessionOpener = { _, _ ->
+                openedLatch.countDown()
+                fakeVoiceSession(closedLatch = closedLatch)
+            }
+        )
+        try {
+            recognizer.warmUpSession()
+            assertTrue(openedLatch.await(2, TimeUnit.SECONDS))
+            while (recognizer.status != VoiceRecognizerStatus.READY) {
+                Thread.yield()
+            }
+            Thread.sleep(30)
+            recognizer.cancelWarmUp()
+            assertTrue(
+                "Completed warm-up-only session must close promptly on cancelWarmUp()",
+                closedLatch.await(1_500, TimeUnit.MILLISECONDS)
+            )
+        } finally {
+            recognizer.close()
+        }
+    }
+
+    @Test
+    fun cancelWarmUpPreservesSessionAlreadyConsumedByRecognize() {
+        val modelDir = createTempVoiceModelDir("voice/warmup_cancel_consumed")
+        val openCount = AtomicInteger(0)
+        val openedLatch = CountDownLatch(1)
+        val closedLatch = CountDownLatch(1)
+        val recognizer = OnnxVoiceRecognizer(
+            modelDirProvider = { modelDir },
+            idleUnloadMs = 10_000L,
+            warmUpIdleUnloadMs = 10_000L,
+            sessionOpener = { _, _ ->
+                openCount.incrementAndGet()
+                openedLatch.countDown()
+                fakeVoiceSession(closedLatch = closedLatch)
+            }
+        )
+        try {
+            recognizer.warmUpSession()
+            assertTrue(openedLatch.await(2, TimeUnit.SECONDS))
+            val first = kotlinx.coroutines.runBlocking {
+                recognizer.recognize(
+                    VoiceRecognitionRequest(ShortArray(1600) { 1000 }, 16_000, VoiceLanguageHint.AUTO)
+                )
+            }
+            assertTrue(first.isSuccess)
+            recognizer.cancelWarmUp()
+            val second = kotlinx.coroutines.runBlocking {
+                recognizer.recognize(
+                    VoiceRecognitionRequest(ShortArray(1600) { 1000 }, 16_000, VoiceLanguageHint.AUTO)
+                )
+            }
+            assertTrue(second.isSuccess)
+            assertEquals(1L, closedLatch.count)
+            assertEquals(1, openCount.get())
+        } finally {
+            recognizer.close()
+        }
+    }
+
+    private fun createTempVoiceModelDir(relativePath: String): File {
+        return File(tempFolder.root, relativePath).apply {
+            mkdirs()
+            File(this, VoiceOfflineEngineMetadata.MODEL_FILE_NAME).writeBytes(ByteArray(64) { 0x05 })
+            File(this, VoiceOfflineEngineMetadata.TOKENS_FILE_NAME).writeText(
+                (0 until 12).joinToString("\n") { "tok$it $it" }
+            )
+        }
+    }
+
+    private fun fakeVoiceSession(closedLatch: CountDownLatch): VoiceInferenceSession {
+        val tokens = VoiceTokens.fromLines((0 until 12).map { "tok$it $it" })
+        val meta = VoiceOnnxMetadata(
+            architecture = VoiceModelArchitecture.SENSE_VOICE_CTC,
+            modelType = "sense_voice_ctc",
+            vocabSize = tokens.size
+        )
+        return object : VoiceInferenceSession {
+            override val metadata: VoiceOnnxMetadata = meta
+            override val tokens: VoiceTokens = tokens
+            override fun inferChunk(lfrFeatures: LfrFeatures, languageHint: VoiceLanguageHint): String = "ok"
+            override fun close() {
+                closedLatch.countDown()
+            }
+        }
+    }
 }
