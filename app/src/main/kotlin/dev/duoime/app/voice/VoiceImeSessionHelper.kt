@@ -96,6 +96,8 @@ internal interface VoiceSessionPlatform {
 
     fun unloadOfflineSessionIfLoaded()
 
+    fun cancelOfflineWarmUpIfLoaded() = Unit
+
     fun awaitOfflineSessionUnload(timeoutMs: Long = OnnxVoiceRecognizer.DEFAULT_UNLOAD_AWAIT_MS): Boolean {
         unloadOfflineSessionIfLoaded()
         return true
@@ -187,6 +189,12 @@ internal class AndroidVoiceSessionPlatform(
     override fun unloadOfflineSessionIfLoaded() {
         if (offlineRecognizerLazy.isInitialized()) {
             runCatching { offlineRecognizerLazy.value.unloadSession() }
+        }
+    }
+
+    override fun cancelOfflineWarmUpIfLoaded() {
+        if (offlineRecognizerLazy.isInitialized()) {
+            runCatching { offlineRecognizerLazy.value.cancelWarmUp() }
         }
     }
 
@@ -412,6 +420,7 @@ internal class VoiceImeSessionHelper(
         activeTurnId++
         pushToTalkFlag.set(false)
         livePreview.reset()
+        platform.cancelOfflineWarmUpIfLoaded()
         activeCaptureHandle?.requestCancel()
         activeCaptureHandle = null
         activeJob?.let { job ->

@@ -146,6 +146,8 @@ interface VoiceRecognizer : AutoCloseable {
 
     fun warmUpSession() {}
 
+    fun cancelWarmUp() {}
+
     fun reloadModel(): VoiceRecognizerStatus
 
     fun unloadSession()

@@ -445,7 +445,8 @@ class VoiceDecoderAndRecognizerTest {
         )
         val recognizer = OnnxVoiceRecognizer(
             modelDirProvider = { modelDir },
-            idleUnloadMs = 80L,
+            idleUnloadMs = 200L,
+            warmUpIdleUnloadMs = 60L,
             sessionOpener = { _, _ ->
                 openCount.incrementAndGet()
                 openedLatch.countDown()
@@ -463,6 +464,7 @@ class VoiceDecoderAndRecognizerTest {
 
         recognizer.warmUpSession()
         assertTrue("warmUpSession must open session on worker", openedLatch.await(2, TimeUnit.SECONDS))
+        // Repeated warmUpSession refreshes idle timer cleanly without reopening
         recognizer.warmUpSession()
         assertTrue(
             "warmUpSession should be idempotent and auto-unload when idle",
@@ -474,5 +476,39 @@ class VoiceDecoderAndRecognizerTest {
         recognizer.close()
         recognizer.warmUpSession()
         assertEquals(1, openCount.get())
+
+        // cancelWarmUp() cancels in-flight warm-up immediately upon session open
+        val cancelOpenCount = AtomicInteger(0)
+        val cancelCloseLatch = CountDownLatch(1)
+        val openerStarted = CountDownLatch(1)
+        val releaseOpener = CountDownLatch(1)
+        val cancelable = OnnxVoiceRecognizer(
+            modelDirProvider = { modelDir },
+            idleUnloadMs = 5_000L,
+            warmUpIdleUnloadMs = 5_000L,
+            sessionOpener = { _, _ ->
+                cancelOpenCount.incrementAndGet()
+                openerStarted.countDown()
+                releaseOpener.await(2, TimeUnit.SECONDS)
+                object : VoiceInferenceSession {
+                    override val metadata: VoiceOnnxMetadata = fakeMeta
+                    override val tokens: VoiceTokens = fakeTokens
+                    override fun inferChunk(lfrFeatures: LfrFeatures, languageHint: VoiceLanguageHint): String = "ok"
+                    override fun close() {
+                        cancelCloseLatch.countDown()
+                    }
+                }
+            }
+        )
+        cancelable.warmUpSession()
+        assertTrue(openerStarted.await(2, TimeUnit.SECONDS))
+        cancelable.cancelWarmUp()
+        releaseOpener.countDown()
+        assertTrue(
+            "In-flight warmUpSession must close immediately when cancelled before use",
+            cancelCloseLatch.await(2, TimeUnit.SECONDS)
+        )
+        assertEquals(1, cancelOpenCount.get())
+        cancelable.close()
     }
 }
