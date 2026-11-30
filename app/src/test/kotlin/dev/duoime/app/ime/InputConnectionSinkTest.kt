@@ -18,12 +18,15 @@ class InputConnectionSinkTest {
         var beforeCursor: CharSequence? = null
         var afterCursor: CharSequence? = null
         var acceptSetSelection: Boolean = true
+        var collapsedSelection: Boolean = false
 
         override fun getCursorTextWindow(maxAround: Int): CursorTextWindow? = window
 
         override fun getTextBeforeCursor(length: Int): CharSequence? = beforeCursor
 
         override fun getTextAfterCursor(length: Int): CharSequence? = afterCursor
+
+        override fun hasCollapsedSelection(): Boolean = collapsedSelection
 
         override fun setSelection(start: Int, end: Int): Boolean {
             log.add("setSelection:$start:$end")
@@ -323,11 +326,23 @@ class InputConnectionSinkTest {
         sink.sendKey(KeyCodes.KEYCODE_DPAD_LEFT)
         assertEquals(listOf("key:${KeyCodes.KEYCODE_DPAD_LEFT}:0"), bridge.log)
 
-        // Boundary fallback when window is null but getTextBeforeCursor(1) == "" swallows DPAD_LEFT
+        // Null window with unconfirmed/selected range (e.g. Select All) preserves raw DPAD fallback
         bridge.log.clear()
         sink.updateCapabilities(SinkCapabilities.STANDARD_IME)
         bridge.window = null
         bridge.beforeCursor = ""
+        bridge.afterCursor = ""
+        bridge.collapsedSelection = false
+        sink.sendKey(KeyCodes.KEYCODE_DPAD_LEFT)
+        sink.sendKey(KeyCodes.KEYCODE_DPAD_RIGHT)
+        assertEquals(
+            listOf("key:${KeyCodes.KEYCODE_DPAD_LEFT}:0", "key:${KeyCodes.KEYCODE_DPAD_RIGHT}:0"),
+            bridge.log
+        )
+
+        // Confirmed collapsed selection at left boundary with null window swallows DPAD_LEFT safely
+        bridge.log.clear()
+        bridge.collapsedSelection = true
         bridge.afterCursor = "abc"
         sink.sendKey(KeyCodes.KEYCODE_DPAD_LEFT)
         assertTrue("Boundary fallback must swallow DPAD_LEFT without sending raw KeyEvent", bridge.log.isEmpty())

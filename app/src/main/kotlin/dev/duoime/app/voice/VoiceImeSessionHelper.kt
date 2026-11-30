@@ -17,7 +17,6 @@ import dev.duoime.app.settings.VoiceWorkspaceCoordinator
 import dev.duoime.core.model.ChineseVariant
 import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.FieldKind
-import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyboardPanel
 import dev.duoime.core.voice.VoiceEngineKind
 import dev.duoime.core.voice.VoiceErrorCode
@@ -36,6 +35,7 @@ import dev.duoime.core.voice.VoiceTextPolisher
 import dev.duoime.core.voice.VoiceTranscriptPostProcessor
 import dev.duoime.core.voice.VoiceUiAction
 import dev.duoime.core.voice.resolveVoiceLockoutReason
+import dev.duoime.embed.GuardedEditorAction
 import dev.duoime.embed.KeyboardController
 import dev.duoime.engine.voice.offline.OnnxVoiceRecognizer
 import dev.duoime.engine.voice.offline.VoiceModelInstaller
@@ -332,8 +332,8 @@ internal class VoiceImeSessionHelper(
             VoiceUiAction.Cancel -> abortActiveSession(clearUndo = false)
             VoiceUiAction.InsertActive -> insertPreviewText(useRaw = false)
             VoiceUiAction.InsertRaw -> insertPreviewText(useRaw = true)
-            VoiceUiAction.SubmitEnter -> handlePostCommitSubmit(KeyAction.Enter)
-            VoiceUiAction.SubmitNewline -> handlePostCommitSubmit(KeyAction.Newline)
+            VoiceUiAction.SubmitEnter -> handlePostCommitSubmit(GuardedEditorAction.ENTER)
+            VoiceUiAction.SubmitNewline -> handlePostCommitSubmit(GuardedEditorAction.NEWLINE)
             VoiceUiAction.Redo -> {
                 abortActiveSession(clearUndo = false)
                 startRecordingIfAllowed()
@@ -710,11 +710,11 @@ internal class VoiceImeSessionHelper(
             fallbackError = fallbackError,
             elapsedMs = elapsedMs,
             canDispatch = canOperateOnSession(turn.startSession),
-            dispatch = { action -> controller.dispatchGuardedKeyAction(action) { canOperateOnSession(turn.startSession) } }
+            dispatch = { action -> controller.dispatchGuardedEditorAction(action) { canOperateOnSession(turn.startSession) } }
         )
     }
 
-    private fun handlePostCommitSubmit(action: KeyAction) {
+    private fun handlePostCommitSubmit(action: GuardedEditorAction) {
         if (currentLockoutReason() != VoiceLockoutReason.NONE) return
         val liveSession = callbacks.currentEditorSessionProvider()
         submitCoordinator.submit(
@@ -735,7 +735,7 @@ internal class VoiceImeSessionHelper(
             onClearUndoBanner = ::clearUndoBannerAndMetrics,
             canDispatchForSession = ::canOperateOnSession,
             onDispatchGuarded = { act, sess ->
-                controller.dispatchGuardedKeyAction(act) { canOperateOnSession(sess) }
+                controller.dispatchGuardedEditorAction(act) { canOperateOnSession(sess) }
             }
         )
     }
@@ -756,7 +756,7 @@ internal class VoiceImeSessionHelper(
         text: String,
         capturedSession: Long,
         recordForUndo: Boolean,
-        postCommitAction: KeyAction? = null
+        postCommitAction: GuardedEditorAction? = null
     ) {
         if (text.isBlank() || !canOperateOnSession(capturedSession)) {
             abortActiveSession(clearUndo = true)
@@ -894,11 +894,11 @@ private const val OFFLINE_MUTATION_BUSY_DETAIL: String = "Offline model update i
 
 /**
  * Single-slot pending-action coordinator that coalesces Send/Newline requests made during capture,
- * recognition, or polishing (giving `KeyAction.Enter` precedence and deduplicating repeated Send
- * taps until the turn finishes or aborts).
+ * recognition, or polishing (giving [GuardedEditorAction.ENTER] precedence and deduplicating
+ * repeated Send taps until the turn finishes or aborts).
  */
 private class VoicePostCommitCoordinator {
-    private var pendingAction: KeyAction? = null
+    private var pendingAction: GuardedEditorAction? = null
 
     fun hasPending(): Boolean = pendingAction != null
 
@@ -906,7 +906,7 @@ private class VoicePostCommitCoordinator {
         pendingAction = null
     }
 
-    fun consume(): KeyAction? {
+    fun consume(): GuardedEditorAction? {
         val action = pendingAction
         pendingAction = null
         return action
@@ -917,7 +917,7 @@ private class VoicePostCommitCoordinator {
         fallbackError: VoiceErrorCode,
         elapsedMs: Long?,
         canDispatch: Boolean,
-        dispatch: (KeyAction) -> Unit
+        dispatch: (GuardedEditorAction) -> Unit
     ): VoicePanelState {
         val queued = consume()
         if (queued != null) {
@@ -930,20 +930,20 @@ private class VoicePostCommitCoordinator {
 
     @Suppress("LongParameterList")
     fun submit(
-        action: KeyAction,
+        action: GuardedEditorAction,
         cur: VoicePanelState,
         liveSession: Long,
         onStopRecording: () -> Unit,
         onPreparePreviewCommit: () -> Long,
-        onCommitPreview: (String, Long, KeyAction) -> Unit,
+        onCommitPreview: (String, Long, GuardedEditorAction) -> Unit,
         onResetIdle: () -> Unit,
         onClearUndoBanner: () -> Unit,
         canDispatchForSession: (Long) -> Boolean,
-        onDispatchGuarded: (KeyAction, Long) -> Unit
+        onDispatchGuarded: (GuardedEditorAction, Long) -> Unit
     ) {
         when (cur.phase) {
             VoicePhase.RECORDING, VoicePhase.TRANSCRIBING, VoicePhase.POLISHING -> {
-                if (pendingAction == null || action == KeyAction.Enter) pendingAction = action
+                if (pendingAction == null || action == GuardedEditorAction.ENTER) pendingAction = action
                 if (cur.phase == VoicePhase.RECORDING) onStopRecording()
             }
             VoicePhase.PREVIEW -> {
@@ -1012,7 +1012,7 @@ private suspend fun runVoicePolishStage(
     callbacks: VoiceSessionCallbacks,
     isTurnActive: () -> Boolean,
     canOperateOnSession: (Long) -> Boolean,
-    onCommitAndSend: (String, Long, KeyAction) -> Unit
+    onCommitAndSend: (String, Long, GuardedEditorAction) -> Unit
 ) {
     val targetVariant = controller.uiState.value.prefs.variant
     stateFlow.value = stateFlow.value.enteringPolishing(displayRaw)
@@ -1043,7 +1043,7 @@ private suspend fun runVoicePolishStage(
             onCommitAndSend(textToCommit, turn.startSession, queued)
         } else {
             stateFlow.value = stateFlow.value.resetAfterCommit(lastAutoInsertedText = null)
-            controller.dispatchGuardedKeyAction(queued) { canOperateOnSession(turn.startSession) }
+            controller.dispatchGuardedEditorAction(queued) { canOperateOnSession(turn.startSession) }
         }
     }
 }

@@ -91,6 +91,29 @@ fun readInputConnectionCursorWindow(
 }
 
 /**
+ * Returns `true` only when [ic] explicitly reports a non-negative collapsed selection
+ * (`selectionStart == selectionEnd`) via `getSurroundingText` (API 31+) or `getExtractedText`,
+ * returning `false` whenever text is selected or selection state cannot be confirmed.
+ */
+@Suppress("TooGenericExceptionCaught")
+fun readInputConnectionHasCollapsedSelection(ic: InputConnection): Boolean {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val surrounding = runCatching { ic.getSurroundingText(0, 0, 0) }.getOrNull()
+        if (surrounding != null) {
+            val selStart = surrounding.selectionStart
+            val selEnd = surrounding.selectionEnd
+            if (selStart >= 0 && selEnd >= 0) {
+                return selStart == selEnd
+            }
+        }
+    }
+    val extracted = runCatching { ic.getExtractedText(ExtractedTextRequest(), 0) }.getOrNull() ?: return false
+    return extracted.selectionStart >= 0 &&
+        extracted.selectionEnd >= 0 &&
+        extracted.selectionStart == extracted.selectionEnd
+}
+
+/**
  * Android [InputConnection] implementation of [EmbedConnectionBridge] dispatching paired
  * `ACTION_DOWN` and `ACTION_UP` key events without short-circuiting.
  */
@@ -163,6 +186,8 @@ class AndroidEmbedConnectionBridge @JvmOverloads constructor(
         if (length <= 0) "" else ic.getTextAfterCursor(length, 0)
 
     override fun setSelection(start: Int, end: Int): Boolean = ic.setSelection(start, end)
+
+    override fun hasCollapsedSelection(): Boolean = readInputConnectionHasCollapsedSelection(ic)
 
     override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean =
         ic.deleteSurroundingText(beforeLength, afterLength)

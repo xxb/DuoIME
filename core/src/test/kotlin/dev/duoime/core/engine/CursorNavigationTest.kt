@@ -252,20 +252,62 @@ class CursorNavigationTest {
     }
 
     @Test
-    fun boundaryFallbackGuardConsumesOnlyAtConfirmedEmptyEdges() {
-        assertTrue(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_LEFT, "", "abc"))
-        assertTrue(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_UP, "", null))
-        assertFalse(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_LEFT, "a", ""))
-        assertFalse(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_LEFT, null, ""))
-        assertFalse(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_LEFT, "", "שלום"))
-        assertTrue(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_UP, "", "שלום"))
+    fun boundaryFallbackGuardConsumesOnlyAtConfirmedEmptyEdgesWithCollapsedSelection() {
+        assertTrue(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_LEFT, "", "abc", true))
+        assertTrue(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_UP, "", null, true))
+        assertFalse(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_LEFT, "a", "", true))
+        assertFalse(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_LEFT, null, "", true))
+        assertFalse(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_LEFT, "", "שלום", true))
+        assertTrue(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_UP, "", "שלום", true))
 
-        assertTrue(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_RIGHT, "abc", ""))
-        assertTrue(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_DOWN, null, ""))
-        assertFalse(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_RIGHT, "", "x"))
-        assertFalse(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_RIGHT, "", null))
-        assertFalse(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_RIGHT, "مرحبا", ""))
-        assertTrue(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_DOWN, "مرحبا", ""))
+        assertTrue(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_RIGHT, "abc", "", true))
+        assertTrue(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_DOWN, null, "", true))
+        assertFalse(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_RIGHT, "", "x", true))
+        assertFalse(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_RIGHT, "", null, true))
+        assertFalse(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_RIGHT, "مرحبا", "", true))
+        assertTrue(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_DOWN, "مرحبا", "", true))
+
+        // Active selection or unconfirmed selection state must never swallow any direction even with empty peeks
+        listOf(
+            KeyCodes.KEYCODE_DPAD_LEFT,
+            KeyCodes.KEYCODE_DPAD_RIGHT,
+            KeyCodes.KEYCODE_DPAD_UP,
+            KeyCodes.KEYCODE_DPAD_DOWN
+        ).forEach { key ->
+            assertFalse(CursorNavigation.shouldConsumeBoundaryFallback(key, "", "", false))
+        }
+
+        var collapsed = false
+        val nullWindowBridge = object : CursorNavigationBridge {
+            override fun getCursorTextWindow(maxAround: Int): CursorTextWindow? = null
+            override fun getTextBeforeCursor(length: Int): CharSequence = ""
+            override fun getTextAfterCursor(length: Int): CharSequence = ""
+            override fun hasCollapsedSelection(): Boolean = collapsed
+        }
+
+        // Select-all or unknown selection with null window preserves host fallback across all directions
+        listOf(
+            KeyCodes.KEYCODE_DPAD_LEFT,
+            KeyCodes.KEYCODE_DPAD_RIGHT,
+            KeyCodes.KEYCODE_DPAD_UP,
+            KeyCodes.KEYCODE_DPAD_DOWN
+        ).forEach { key ->
+            assertEquals(
+                CursorDispatchOutcome.FALLBACK_KEY,
+                CursorNavigation.dispatchCursorMove(key, 0, false, nullWindowBridge)
+            )
+        }
+
+        // Once collapsed selection is confirmed on empty doc, boundary fallback swallows safely
+        collapsed = true
+        assertEquals(
+            CursorDispatchOutcome.CONSUMED_NOOP,
+            CursorNavigation.dispatchCursorMove(KeyCodes.KEYCODE_DPAD_LEFT, 0, false, nullWindowBridge)
+        )
+        assertEquals(
+            CursorDispatchOutcome.CONSUMED_NOOP,
+            CursorNavigation.dispatchCursorMove(KeyCodes.KEYCODE_DPAD_UP, 0, false, nullWindowBridge)
+        )
     }
 
     @Test

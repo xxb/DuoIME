@@ -58,6 +58,12 @@ interface CursorNavigationBridge {
     fun getTextAfterCursor(length: Int): CharSequence? = null
 
     fun setSelection(start: Int, end: Int): Boolean = false
+
+    /**
+     * Returns `true` only when the editor explicitly confirms a collapsed selection (zero selected
+     * range); returns `false` when text is selected or selection state cannot be established.
+     */
+    fun hasCollapsedSelection(): Boolean = false
 }
 
 /**
@@ -107,10 +113,15 @@ object CursorNavigation {
                     }
             }
         }
+        val hasCollapsed = bridge.hasCollapsedSelection()
+        if (!hasCollapsed) {
+            return CursorDispatchOutcome.FALLBACK_KEY
+        }
         val blockedAtBoundary = shouldConsumeBoundaryFallback(
             keyCode = keyCode,
             textBeforeCursor = bridge.getTextBeforeCursor(BOUNDARY_PEEK_CHARS),
-            textAfterCursor = bridge.getTextAfterCursor(BOUNDARY_PEEK_CHARS)
+            textAfterCursor = bridge.getTextAfterCursor(BOUNDARY_PEEK_CHARS),
+            hasCollapsedSelection = hasCollapsed
         )
         return if (blockedAtBoundary) CursorDispatchOutcome.CONSUMED_NOOP else CursorDispatchOutcome.FALLBACK_KEY
     }
@@ -154,13 +165,17 @@ object CursorNavigation {
     fun shouldConsumeBoundaryFallback(
         keyCode: Int,
         textBeforeCursor: CharSequence?,
-        textAfterCursor: CharSequence?
-    ): Boolean = when (keyCode) {
-        KeyCodes.KEYCODE_DPAD_LEFT -> isConfirmedEdgeWithoutBidi(textBeforeCursor, textAfterCursor)
-        KeyCodes.KEYCODE_DPAD_RIGHT -> isConfirmedEdgeWithoutBidi(textAfterCursor, textBeforeCursor)
-        KeyCodes.KEYCODE_DPAD_UP -> textBeforeCursor?.isEmpty() == true
-        KeyCodes.KEYCODE_DPAD_DOWN -> textAfterCursor?.isEmpty() == true
-        else -> false
+        textAfterCursor: CharSequence?,
+        hasCollapsedSelection: Boolean
+    ): Boolean {
+        if (!hasCollapsedSelection) return false
+        return when (keyCode) {
+            KeyCodes.KEYCODE_DPAD_LEFT -> isConfirmedEdgeWithoutBidi(textBeforeCursor, textAfterCursor)
+            KeyCodes.KEYCODE_DPAD_RIGHT -> isConfirmedEdgeWithoutBidi(textAfterCursor, textBeforeCursor)
+            KeyCodes.KEYCODE_DPAD_UP -> textBeforeCursor?.isEmpty() == true
+            KeyCodes.KEYCODE_DPAD_DOWN -> textAfterCursor?.isEmpty() == true
+            else -> false
+        }
     }
 
     private fun isConfirmedEdgeWithoutBidi(edgeText: CharSequence?, oppositeText: CharSequence?): Boolean =
