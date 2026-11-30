@@ -30,8 +30,10 @@ import dev.duoime.embed.KeyboardControllerConfig
 import dev.duoime.engine.lite.LiteInputEngine
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -1229,5 +1231,67 @@ class VoiceImeSessionHelperTest {
 
         hPolish.helper.onDestroy()
         hPolish.controller.close()
+    }
+
+    @Test
+    fun emptyCaptureSubmitIsFencedAtActorExecutionAndLockoutBlocksSubmit() = runTest {
+        val h = createHarness(
+            settings = DuoImeSettings(voiceEngineKind = VoiceEngineKind.OFFLINE)
+        )
+        val sendCtx = EditorContext(
+            packageName = "dev.example.notes",
+            fieldKind = FieldKind.TEXT,
+            imeOptions = EditorContext.IME_ACTION_SEND
+        )
+        h.editorContext = sendCtx
+        h.controller.updateEditorContext(sendCtx)
+        h.platform.offline.handler = { VoiceRecognitionResult(rawText = "") }
+
+        h.controller.openPanel(KeyboardPanel.VOICE)
+        advanceUntilIdle()
+        h.helper.onUiAction(VoiceUiAction.SubmitEnter)
+        var prevPhase = h.helper.state.value.phase
+        val raceJob = launch(UnconfinedTestDispatcher(testScheduler)) {
+            h.helper.state.collect { state ->
+                if (prevPhase == VoicePhase.TRANSCRIBING && state.phase == VoicePhase.IDLE) {
+                    // Editor session switches AFTER empty-capture Send is enqueued but BEFORE actor runs it
+                    h.sessionToken = 2L
+                }
+                prevPhase = state.phase
+            }
+        }
+        h.audio.completeWithSpeech()
+        advanceUntilIdle()
+        raceJob.cancel()
+        assertTrue("Stale empty-capture Send must be fenced at actor execution time", h.sink.events.isEmpty())
+
+        // Incognito lockout blocks SubmitEnter and SubmitNewline in VoiceImeSessionHelper
+        h.sink.events.clear()
+        h.controller.setIncognito(true)
+        advanceUntilIdle()
+        assertEquals(VoiceLockoutReason.INCOGNITO, h.helper.state.value.lockoutReason)
+        h.helper.onUiAction(VoiceUiAction.SubmitEnter)
+        h.helper.onUiAction(VoiceUiAction.SubmitNewline)
+        advanceUntilIdle()
+        assertTrue("Incognito lockout must block SubmitEnter/SubmitNewline", h.sink.events.isEmpty())
+
+        // Password lockout also blocks SubmitEnter and SubmitNewline in VoiceImeSessionHelper
+        h.controller.setIncognito(false)
+        val pwCtx = EditorContext(
+            packageName = "dev.example.auth",
+            fieldKind = FieldKind.PASSWORD,
+            imeOptions = EditorContext.IME_ACTION_SEND
+        )
+        h.editorContext = pwCtx
+        h.controller.updateEditorContext(pwCtx)
+        advanceUntilIdle()
+        assertEquals(VoiceLockoutReason.PASSWORD_FIELD, h.helper.state.value.lockoutReason)
+        h.helper.onUiAction(VoiceUiAction.SubmitEnter)
+        h.helper.onUiAction(VoiceUiAction.SubmitNewline)
+        advanceUntilIdle()
+        assertTrue("Password lockout must block SubmitEnter/SubmitNewline", h.sink.events.isEmpty())
+
+        h.helper.onDestroy()
+        h.controller.close()
     }
 }

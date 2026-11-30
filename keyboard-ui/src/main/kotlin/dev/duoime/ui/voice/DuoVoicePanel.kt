@@ -1041,6 +1041,7 @@ private fun RowScope.VoicePreviewBottomControls(
     )
     VoiceSubmitActionButton(
         enterBehavior = enterBehavior,
+        enabled = isVoiceSubmitActionEnabled(state),
         useSubmitAction = true,
         colors = colors,
         fontSizeSp = fontSizeSp,
@@ -1091,6 +1092,7 @@ private fun RowScope.VoicePolishingBottomControls(
     )
     VoiceSubmitActionButton(
         enterBehavior = enterBehavior,
+        enabled = isVoiceSubmitActionEnabled(state),
         useSubmitAction = true,
         colors = colors,
         fontSizeSp = fontSizeSp,
@@ -1146,7 +1148,7 @@ private fun RowScope.VoiceCaptureBottomControls(
 
     VoiceBottomButton(
         label = newlineLabel,
-        enabled = canInsertNewline,
+        enabled = isVoiceNewlineActionEnabled(state, canInsertNewline),
         highlighted = false,
         colors = colors,
         fontSizeSp = fontSizeSp,
@@ -1164,6 +1166,7 @@ private fun RowScope.VoiceCaptureBottomControls(
 
     VoiceSubmitActionButton(
         enterBehavior = enterBehavior,
+        enabled = isVoiceSubmitActionEnabled(state),
         useSubmitAction = isBusy,
         colors = colors,
         fontSizeSp = fontSizeSp,
@@ -1174,10 +1177,16 @@ private fun RowScope.VoiceCaptureBottomControls(
     )
 }
 
+internal fun isVoiceSubmitActionEnabled(state: VoicePanelState): Boolean = !state.isLockedOut
+
+internal fun isVoiceNewlineActionEnabled(state: VoicePanelState, canInsertNewline: Boolean): Boolean =
+    !state.isLockedOut && canInsertNewline
+
 @Suppress("LongParameterList")
 @Composable
 private fun RowScope.VoiceSubmitActionButton(
     enterBehavior: EnterBehavior,
+    enabled: Boolean,
     useSubmitAction: Boolean,
     colors: DuoColorTokens,
     fontSizeSp: Float,
@@ -1191,8 +1200,8 @@ private fun RowScope.VoiceSubmitActionButton(
     val enterDesc = resolveVoiceEnterActionContentDesc(enterKind, enterLabel)
     VoiceBottomButton(
         label = enterLabel,
-        enabled = true,
-        highlighted = enterKind.isHighlightedAction,
+        enabled = enabled,
+        highlighted = enterKind.isHighlightedAction && enabled,
         colors = colors,
         fontSizeSp = fontSizeSp,
         contentDesc = enterDesc,

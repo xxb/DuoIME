@@ -83,6 +83,13 @@ class KeyboardController(
 
     fun dispatchKeyAction(action: KeyAction) = sendEvent(ControllerEvent.Action(action))
 
+    /**
+     * Dispatches [action] through the single FIFO actor only while [canExecute] evaluates to `true`
+     * on `sinkDispatcher` right before engine mutation and sink writes.
+     */
+    fun dispatchGuardedKeyAction(action: KeyAction, canExecute: () -> Boolean) =
+        sendEvent(ControllerEvent.Action(action, canExecute))
+
     fun toggleLanguage() = sendNav(NavCommand.ToggleLanguage)
 
     fun setLanguage(language: Language) = sendNav(NavCommand.SetLanguage(language))
@@ -183,7 +190,7 @@ class KeyboardController(
      * active inline composition first, and optionally runs [postCommitAction] synchronously inside
      * the same actor turn when the text commit succeeds. [canExecute] is evaluated on
      * `sinkDispatcher` right before every [InputSink] write, and [onResult] reports on
-     * `sinkDispatcher` whether the commit ran.
+     * `sinkDispatcher` whether the voice transcript commit succeeded.
      */
     fun commitVoiceText(
         text: String,

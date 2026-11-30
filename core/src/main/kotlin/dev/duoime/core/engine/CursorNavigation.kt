@@ -117,6 +117,8 @@ object CursorNavigation {
         val hasSelection = rawStart != rawEnd
 
         return when (keyCode) {
+            // Preserve host visual bidi navigation when RTL/bidi runs are present (visual edges may differ
+            // from logical 0/len bounds, so avoid logical stepping or logical boundary swallowing there).
             KeyCodes.KEYCODE_DPAD_LEFT ->
                 if (containsBidiOrRtl(text)) {
                     CursorMoveDecision.FallbackKeyEvent
@@ -193,6 +195,8 @@ object CursorNavigation {
             return CursorMoveDecision.SetSelection(baseOffset + prev)
         }
         return if (baseOffset > 0) {
+            // Cannot inspect surrogate/ZWJ/bidi characters before baseOffset; since document offset > 0,
+            // raw DPAD_LEFT stays inside the editor rather than leaving via View.focusSearch.
             CursorMoveDecision.FallbackKeyEvent
         } else {
             CursorMoveDecision.ConsumeNoOp
