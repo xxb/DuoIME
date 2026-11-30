@@ -372,6 +372,7 @@ public object VoiceOfflineEngineMetadata {
     public const val DEFAULT_INTRA_OP_THREADS: Int = 2
     public const val MAX_DEFAULT_INTRA_OP_THREADS: Int = 4
     public const val DEFAULT_IDLE_UNLOAD_MS: Long = 90_000L
+    public const val DEFAULT_WARM_UP_IDLE_UNLOAD_MS: Long = 20_000L
     public const val SMOKE_PROBE_FRAMES: Int = 10
     public const val SENSE_VOICE_PREFIX_FRAMES: Int = 4
 

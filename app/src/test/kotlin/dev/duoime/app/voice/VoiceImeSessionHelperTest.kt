@@ -174,6 +174,7 @@ class VoiceImeSessionHelperTest {
         var appSettingsOpens: Int = 0
         var voiceSettingsOpens: Int = 0
         var unloadCalls: Int = 0
+        var cancelWarmUpCalls: Int = 0
         var reloadCalls: Int = 0
         var reloadStatus: VoiceRecognizerStatus = VoiceRecognizerStatus.READY
 
@@ -212,6 +213,11 @@ class VoiceImeSessionHelperTest {
         override fun unloadOfflineSessionIfLoaded() {
             unloadCalls++
             offline.unloadSession()
+        }
+
+        override fun cancelOfflineWarmUpIfLoaded() {
+            cancelWarmUpCalls++
+            offline.cancelWarmUp()
         }
 
         override fun reloadOfflineModel(): VoiceRecognizerStatus {
@@ -1040,6 +1046,7 @@ class VoiceImeSessionHelperTest {
         advanceUntilIdle()
         assertEquals(VoicePhase.IDLE, h.helper.state.value.phase)
         assertEquals("", h.helper.state.value.interimText)
+        assertTrue(h.platform.cancelWarmUpCalls >= 1)
 
         // Online engine NEVER invokes live preview even when voiceLivePreview = true
         val onlineRec = FakeVoiceRecognizer(VoiceEngineKind.ONLINE)
