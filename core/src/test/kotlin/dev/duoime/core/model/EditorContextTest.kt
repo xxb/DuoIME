@@ -2,6 +2,7 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.core.model
 
+import dev.duoime.core.protocol.ExtensionConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -103,5 +104,24 @@ class EditorContextTest {
             imeOptions = EditorContext.IME_ACTION_DONE
         )
         assertTrue(terminalDone.supportsNewline())
+
+        // Fail-closed: raw un-preclassified numeric inputType & host ExtensionConfig.fieldKind tighten newline support
+        assertFalse(EditorContext(inputType = EditorContext.TYPE_CLASS_NUMBER).supportsNewline())
+        assertFalse(EditorContext(inputType = EditorContext.TYPE_CLASS_PHONE).supportsNewline())
+        assertFalse(EditorContext(inputType = EditorContext.TYPE_CLASS_DATETIME).supportsNewline())
+        for (restricted in listOf(FieldKind.PASSWORD, FieldKind.URI, FieldKind.EMAIL, FieldKind.NUMBER)) {
+            val extTightened = EditorContext(
+                inputType = EditorContext.TYPE_CLASS_TEXT or EditorContext.TYPE_TEXT_FLAG_MULTI_LINE,
+                fieldKind = FieldKind.TEXT,
+                extension = ExtensionConfig(fieldKind = restricted)
+            )
+            assertFalse("Expected $restricted extension hint to disable newline", extTightened.supportsNewline())
+        }
+        val overrideRestricted = EditorContext(
+            inputType = EditorContext.TYPE_CLASS_TEXT or EditorContext.TYPE_TEXT_FLAG_MULTI_LINE,
+            fieldKind = FieldKind.TEXT
+        )
+        assertFalse(overrideRestricted.supportsNewline(FieldKind.URI))
+        assertFalse(overrideRestricted.supportsNewline(FieldKind.PASSWORD))
     }
 }

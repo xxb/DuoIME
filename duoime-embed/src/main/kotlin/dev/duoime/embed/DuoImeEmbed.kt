@@ -263,7 +263,7 @@ private fun DuoImeKeyboardContent(
         handwritingStatus = state.handwritingStatus,
         canUseVoice = hostChrome.canUseVoice,
         voiceState = hostChrome.voiceState,
-        canInsertNewline = state.editorContext.supportsNewline(),
+        canInsertNewline = state.editorContext.supportsNewline(derived.fieldKind),
         enterBehavior = state.editorContext.resolveEnterBehavior()
     )
 

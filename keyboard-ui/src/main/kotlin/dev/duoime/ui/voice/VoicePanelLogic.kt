@@ -214,6 +214,7 @@ enum class VoiceEnterActionKind {
     DONE,
     NEXT,
     PREVIOUS,
+    CUSTOM_ACTION,
     NEWLINE;
 
     val isHighlightedAction: Boolean
@@ -232,6 +233,6 @@ fun resolveVoiceEnterActionKind(enterBehavior: EnterBehavior): VoiceEnterActionK
         EditorContext.IME_ACTION_DONE -> VoiceEnterActionKind.DONE
         EditorContext.IME_ACTION_NEXT -> VoiceEnterActionKind.NEXT
         EditorContext.IME_ACTION_PREVIOUS -> VoiceEnterActionKind.PREVIOUS
-        else -> VoiceEnterActionKind.NEWLINE
+        else -> VoiceEnterActionKind.CUSTOM_ACTION
     }
 }

@@ -271,11 +271,8 @@ private fun VoiceTopStrip(
 
         if (state.canOpenSettings) {
             val settingsDesc = stringResource(R.string.duo_voice_settings)
-            val settingsEnabled = state.phase != VoicePhase.RECORDING &&
-                state.phase != VoicePhase.TRANSCRIBING &&
-                state.phase != VoicePhase.POLISHING
             VoiceIconChipButton(
-                enabled = settingsEnabled,
+                enabled = canAdjustConfig,
                 colors = colors,
                 contentDesc = settingsDesc,
                 onClick = {
@@ -1310,12 +1307,17 @@ private fun resolveVoiceEnterActionLabel(kind: VoiceEnterActionKind): String = w
     VoiceEnterActionKind.DONE -> stringResource(R.string.duo_voice_action_done)
     VoiceEnterActionKind.NEXT -> stringResource(R.string.duo_voice_action_next)
     VoiceEnterActionKind.PREVIOUS -> stringResource(R.string.duo_voice_action_previous)
+    VoiceEnterActionKind.CUSTOM_ACTION -> "➔"
     VoiceEnterActionKind.NEWLINE -> "⏎"
 }
 
 @Composable
 private fun resolveVoiceEnterActionContentDesc(kind: VoiceEnterActionKind, resolvedLabel: String): String =
-    if (kind == VoiceEnterActionKind.NEWLINE) stringResource(R.string.duo_voice_action_enter) else resolvedLabel
+    when (kind) {
+        VoiceEnterActionKind.NEWLINE -> stringResource(R.string.duo_voice_action_enter)
+        VoiceEnterActionKind.CUSTOM_ACTION -> stringResource(R.string.duo_voice_action_confirm)
+        else -> resolvedLabel
+    }
 
 @Suppress("LongParameterList")
 @Composable

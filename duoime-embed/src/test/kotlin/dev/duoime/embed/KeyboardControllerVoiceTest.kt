@@ -6,10 +6,12 @@ import dev.duoime.core.engine.InputSink
 import dev.duoime.core.engine.TrailingDeleteResult
 import dev.duoime.core.layout.KeyCodes
 import dev.duoime.core.model.EditorContext
+import dev.duoime.core.model.FieldKind
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyboardPanel
 import dev.duoime.core.model.QuickPin
 import dev.duoime.core.model.SinkCapabilities
+import dev.duoime.core.protocol.ExtensionConfig
 import dev.duoime.core.voice.VoicePanelState
 import dev.duoime.engine.lite.LiteInputEngine
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -330,10 +332,29 @@ class KeyboardControllerVoiceTest {
             )
         )
         advanceUntilIdle()
+        assertTrue(controller.uiState.value.editorContext.supportsNewline())
         sink.ops.clear()
         controller.dispatchKeyAction(KeyAction.Enter)
         advanceUntilIdle()
         assertEquals(listOf("key:${KeyCodes.KEYCODE_ENTER}"), sink.ops)
+
+        // Unmerged embed ExtensionConfig.fieldKind and raw numeric inputType fail closed on supportsNewline()
+        controller.updateEditorContext(
+            EditorContext(
+                inputType = EditorContext.TYPE_CLASS_TEXT or EditorContext.TYPE_TEXT_FLAG_MULTI_LINE,
+                fieldKind = FieldKind.TEXT,
+                extension = ExtensionConfig(fieldKind = FieldKind.URI)
+            )
+        )
+        advanceUntilIdle()
+        assertEquals(FieldKind.URI, controller.uiState.value.derived.fieldKind)
+        assertFalse(controller.uiState.value.editorContext.supportsNewline())
+
+        controller.updateEditorContext(
+            EditorContext(inputType = EditorContext.TYPE_CLASS_NUMBER)
+        )
+        advanceUntilIdle()
+        assertFalse(controller.uiState.value.editorContext.supportsNewline())
 
         controller.close()
     }

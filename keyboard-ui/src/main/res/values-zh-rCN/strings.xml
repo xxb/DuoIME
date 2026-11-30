@@ -160,6 +160,7 @@
     <string name="duo_voice_action_done">完成</string>
     <string name="duo_voice_action_next">下一项</string>
     <string name="duo_voice_action_previous">上一项</string>
+    <string name="duo_voice_action_confirm">确认</string>
     <string name="duo_voice_action_enter">回车</string>
     <string name="duo_voice_idle_hint">轻触开始说话，或长按松手结束</string>
     <string name="duo_voice_inserted_banner">已插入：%1$s</string>

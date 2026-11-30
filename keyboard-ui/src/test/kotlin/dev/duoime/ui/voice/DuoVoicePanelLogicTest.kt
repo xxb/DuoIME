@@ -144,10 +144,11 @@ class DuoVoicePanelLogicTest {
             assertTrue(kind.isHighlightedAction)
         }
 
-        // Unknown / custom action IDs fall back safely to NEWLINE styling
+        // Unknown / custom action IDs map to highlighted CUSTOM_ACTION matching dispatchEnter's performEditorAction
         assertEquals(
-            VoiceEnterActionKind.NEWLINE,
+            VoiceEnterActionKind.CUSTOM_ACTION,
             resolveVoiceEnterActionKind(EnterBehavior.EditorAction(0x7f))
         )
+        assertTrue(VoiceEnterActionKind.CUSTOM_ACTION.isHighlightedAction)
     }
 }

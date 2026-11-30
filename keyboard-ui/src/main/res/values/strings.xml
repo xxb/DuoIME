@@ -160,6 +160,7 @@
     <string name="duo_voice_action_done">Done</string>
     <string name="duo_voice_action_next">Next</string>
     <string name="duo_voice_action_previous">Prev</string>
+    <string name="duo_voice_action_confirm">Confirm</string>
     <string name="duo_voice_action_enter">Enter</string>
     <string name="duo_voice_idle_hint">Tap Speak or press &amp; hold to dictate</string>
     <string name="duo_voice_inserted_banner">Inserted: %1$s</string>

@@ -54,11 +54,26 @@ data class EditorContext(
      *   fields with `IME_ACTION_SEND` still keep the explicit Newline key enabled alongside Send).
      * - Single-line text fields return `true` only when no explicit editor action is requested.
      */
-    fun supportsNewline(): Boolean {
-        if (isPassword || !fieldKind.allowsNewline() || fieldKind.isNumericFieldKind()) {
+    @JvmOverloads
+    fun supportsNewline(effectiveKindOverride: FieldKind? = null): Boolean {
+        val effectiveKind = mergeFieldKindConstraint(
+            platformKind = effectiveKindOverride ?: fieldKind,
+            extensionKind = extension?.fieldKind,
+            platformIsPassword = isPassword
+        )
+        val rawClass = inputType and TYPE_MASK_CLASS
+        val hasNonTextRawClass = rawClass == TYPE_CLASS_NUMBER ||
+            rawClass == TYPE_CLASS_PHONE ||
+            rawClass == TYPE_CLASS_DATETIME
+        if (isPassword ||
+            effectiveKind == FieldKind.PASSWORD ||
+            !effectiveKind.allowsNewline() ||
+            effectiveKind.isNumericFieldKind() ||
+            hasNonTextRawClass
+        ) {
             return false
         }
-        if (fieldKind == FieldKind.TERMINAL) {
+        if (effectiveKind == FieldKind.TERMINAL) {
             return true
         }
         val hasMultiLineFlag = (inputType and (TYPE_TEXT_FLAG_MULTI_LINE or TYPE_TEXT_FLAG_IME_MULTI_LINE)) != 0
@@ -84,6 +99,9 @@ data class EditorContext(
 
         const val TYPE_MASK_CLASS: Int = 0x0000000f
         const val TYPE_CLASS_TEXT: Int = 0x00000001
+        const val TYPE_CLASS_NUMBER: Int = 0x00000002
+        const val TYPE_CLASS_PHONE: Int = 0x00000003
+        const val TYPE_CLASS_DATETIME: Int = 0x00000004
         const val TYPE_TEXT_FLAG_MULTI_LINE: Int = 0x00020000
         const val TYPE_TEXT_FLAG_IME_MULTI_LINE: Int = 0x00040000
     }
