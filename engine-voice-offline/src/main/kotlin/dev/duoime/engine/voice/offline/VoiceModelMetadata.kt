@@ -370,7 +370,12 @@ public object VoiceOfflineEngineMetadata {
     public const val TOKENS_FILE_NAME: String = "tokens.txt"
     public const val MANIFEST_FILE_NAME: String = "manifest.json"
     public const val DEFAULT_INTRA_OP_THREADS: Int = 2
+    public const val MAX_DEFAULT_INTRA_OP_THREADS: Int = 4
     public const val DEFAULT_IDLE_UNLOAD_MS: Long = 90_000L
     public const val SMOKE_PROBE_FRAMES: Int = 10
     public const val SENSE_VOICE_PREFIX_FRAMES: Int = 4
+
+    public fun resolveDefaultIntraOpThreads(
+        availableProcessors: Int = Runtime.getRuntime().availableProcessors()
+    ): Int = (availableProcessors / 2).coerceIn(DEFAULT_INTRA_OP_THREADS, MAX_DEFAULT_INTRA_OP_THREADS)
 }

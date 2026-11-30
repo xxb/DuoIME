@@ -557,6 +557,7 @@ internal class VoiceImeSessionHelper(
         retiringJob = null
 
         val turn = VoiceTurnSpec(turnId, startSession, effectiveEngine, langHint, effectivePolish)
+        livePreview.warmUpIfEnabled(turn)
         _state.value = _state.value.resetForRecording(effectiveEngine, langHint, effectivePolish)
 
         activeJob = scope.launch(mainDispatcher) {

@@ -40,12 +40,12 @@ internal data class VoiceLiveAudioSnapshot(
  * Tuning thresholds governing offline rolling preview cadence, speech gating, and tail window size.
  */
 internal data class VoiceLivePreviewConfig(
-    val minFirstElapsedMs: Long = 900L,
-    val normalIntervalMs: Long = 1_100L,
-    val einkIntervalMs: Long = 1_800L,
-    val minNewSpeechMs: Long = 300L,
-    val pauseCatchUpSilenceMs: Long = 300L,
-    val maxWindowSamples: Int = 15 * VoiceAudioMetrics.SAMPLE_RATE_HZ
+    val minFirstElapsedMs: Long = 500L,
+    val normalIntervalMs: Long = 350L,
+    val einkIntervalMs: Long = 1_200L,
+    val minNewSpeechMs: Long = 150L,
+    val pauseCatchUpSilenceMs: Long = 200L,
+    val maxWindowSamples: Int = 10 * VoiceAudioMetrics.SAMPLE_RATE_HZ
 )
 
 /**
@@ -143,6 +143,12 @@ internal class VoiceLivePreviewCoordinator(
     fun reset() {
         cancel()
         scheduler.reset()
+    }
+
+    fun warmUpIfEnabled(turn: VoiceTurnSpec) {
+        if (env.isLivePreviewAllowed(turn)) {
+            env.offlineRecognizer().warmUpSession()
+        }
     }
 
     fun onRecordingProgress(turn: VoiceTurnSpec, captureHandle: VoiceCaptureHandle, progress: VoiceCaptureProgress) {

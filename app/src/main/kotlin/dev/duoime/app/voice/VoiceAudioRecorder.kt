@@ -35,6 +35,8 @@ internal object VoiceAudioMetrics {
     const val SILENCE_THRESHOLD_DBFS: Float = -42f
     const val SILENCE_AUTO_STOP_MS: Long = 2_500L
     const val MIN_SPEECH_BEFORE_AUTO_STOP_MS: Long = 150L
+    const val LIVE_PREVIEW_SPEECH_THRESHOLD_DBFS: Float = -50f
+    const val LIVE_PREVIEW_MIN_SPEECH_MS: Long = 100L
     private const val MIN_DBFS: Float = -60f
     private const val METER_FLOOR_DBFS: Float = -54f
     private const val METER_CEIL_DBFS: Float = -6f
@@ -80,20 +82,12 @@ internal class VoiceSilenceDetector(
     private var speechDetected: Boolean = false
     private var trailingSilenceMs: Long = 0L
 
-    var totalSpeechMs: Long = 0L
-        private set
-
-    var silenceSinceSpeechMs: Long = 0L
-        private set
-
     val hasDetectedSpeech: Boolean
         get() = speechDetected
 
     fun onFrame(dbfs: Float, frameDurationMs: Long, autoStopEnabled: Boolean, isPushToTalk: Boolean): Boolean {
         if (frameDurationMs <= 0L) return false
         if (dbfs >= silenceThresholdDbfs) {
-            totalSpeechMs += frameDurationMs
-            silenceSinceSpeechMs = 0L
             consecutiveSpeechMs += frameDurationMs
             if (consecutiveSpeechMs >= minSpeechMs) {
                 speechDetected = true
@@ -102,7 +96,6 @@ internal class VoiceSilenceDetector(
             return false
         }
         consecutiveSpeechMs = 0L
-        silenceSinceSpeechMs = if (speechDetected) silenceSinceSpeechMs + frameDurationMs else 0L
         if (!speechDetected || !autoStopEnabled || isPushToTalk) {
             trailingSilenceMs = 0L
             return false
@@ -115,6 +108,47 @@ internal class VoiceSilenceDetector(
         consecutiveSpeechMs = 0L
         speechDetected = false
         trailingSilenceMs = 0L
+    }
+}
+
+/**
+ * Pure-JVM speech activity tracker decoupled from [VoiceSilenceDetector] so soft-spoken or
+ * normal-gain voices still trigger offline rolling preview updates reliably without triggering
+ * premature silence auto-stop.
+ */
+internal class VoiceLiveActivityTracker(
+    private val speechThresholdDbfs: Float = VoiceAudioMetrics.LIVE_PREVIEW_SPEECH_THRESHOLD_DBFS,
+    private val minSpeechMs: Long = VoiceAudioMetrics.LIVE_PREVIEW_MIN_SPEECH_MS
+) {
+    private var consecutiveSpeechMs: Long = 0L
+
+    var hasDetectedSpeech: Boolean = false
+        private set
+
+    var totalSpeechMs: Long = 0L
+        private set
+
+    var silenceSinceSpeechMs: Long = 0L
+        private set
+
+    fun onFrame(dbfs: Float, frameDurationMs: Long) {
+        if (frameDurationMs <= 0L) return
+        if (dbfs >= speechThresholdDbfs) {
+            totalSpeechMs += frameDurationMs
+            silenceSinceSpeechMs = 0L
+            consecutiveSpeechMs += frameDurationMs
+            if (consecutiveSpeechMs >= minSpeechMs) {
+                hasDetectedSpeech = true
+            }
+        } else {
+            consecutiveSpeechMs = 0L
+            silenceSinceSpeechMs = if (hasDetectedSpeech) silenceSinceSpeechMs + frameDurationMs else 0L
+        }
+    }
+
+    fun reset() {
+        consecutiveSpeechMs = 0L
+        hasDetectedSpeech = false
         totalSpeechMs = 0L
         silenceSinceSpeechMs = 0L
     }
@@ -349,6 +383,7 @@ internal class AndroidVoiceAudioRecorder(
         onProgress: (VoiceCaptureProgress) -> Unit
     ): VoiceCaptureResult {
         val silenceDetector = VoiceSilenceDetector()
+        val liveActivity = VoiceLiveActivityTracker()
         var totalSamples = 0
         var stopReason = VoiceStopReason.USER_STOPPED
 
@@ -366,15 +401,16 @@ internal class AndroidVoiceAudioRecorder(
             onSamplesPublished(totalSamples)
             val dbfs = VoiceAudioMetrics.computeRmsDbfs(chunk, 0, read)
             val frameMs = VoiceAudioMetrics.samplesToDurationMs(read)
+            liveActivity.onFrame(dbfs, frameMs)
             val shouldAutoStop = silenceDetector.onFrame(dbfs, frameMs, autoStopOnSilence(), isPushToTalk())
             onProgress(
                 VoiceCaptureProgress(
                     elapsedMs = VoiceAudioMetrics.samplesToDurationMs(totalSamples),
                     dbfs = dbfs,
                     normalizedLevel = VoiceAudioMetrics.dbfsToNormalizedLevel(dbfs),
-                    speechDetected = silenceDetector.hasDetectedSpeech,
-                    activeSpeechMs = silenceDetector.totalSpeechMs,
-                    trailingSilenceMs = silenceDetector.silenceSinceSpeechMs
+                    speechDetected = liveActivity.hasDetectedSpeech,
+                    activeSpeechMs = liveActivity.totalSpeechMs,
+                    trailingSilenceMs = liveActivity.silenceSinceSpeechMs
                 )
             )
             if (totalSamples >= pcmBuffer.size) {

@@ -163,6 +163,62 @@ class VoiceLivePreviewSchedulerTest {
     }
 
     @Test
+    fun defaultConfigPrioritizesLowLatencyWhileThrottlingEink() {
+        val scheduler = VoiceLivePreviewScheduler()
+        assertEquals(500L, scheduler.config.minFirstElapsedMs)
+        assertEquals(350L, scheduler.config.normalIntervalMs)
+        assertEquals(1_200L, scheduler.config.einkIntervalMs)
+        assertEquals(150L, scheduler.config.minNewSpeechMs)
+        assertEquals(200L, scheduler.config.pauseCatchUpSilenceMs)
+        assertEquals(10 * VoiceAudioMetrics.SAMPLE_RATE_HZ, scheduler.config.maxWindowSamples)
+
+        assertFalse(
+            scheduler.shouldLaunchPreview(
+                VoiceCaptureProgress(450L, -46f, 0.2f, speechDetected = true, activeSpeechMs = 150L),
+                nowMs = 450L,
+                isEink = false
+            )
+        )
+        assertTrue(
+            scheduler.shouldLaunchPreview(
+                VoiceCaptureProgress(500L, -46f, 0.2f, speechDetected = true, activeSpeechMs = 150L),
+                nowMs = 500L,
+                isEink = false
+            )
+        )
+        scheduler.markStarted(turnId = 1L, activeSpeechMs = 150L)
+        scheduler.markFinished(turnId = 1L, nowMs = 600L)
+        assertFalse(
+            scheduler.shouldLaunchPreview(
+                VoiceCaptureProgress(949L, -46f, 0.2f, speechDetected = true, activeSpeechMs = 300L),
+                nowMs = 949L,
+                isEink = false
+            )
+        )
+        assertTrue(
+            scheduler.shouldLaunchPreview(
+                VoiceCaptureProgress(950L, -46f, 0.2f, speechDetected = true, activeSpeechMs = 300L),
+                nowMs = 950L,
+                isEink = false
+            )
+        )
+        assertFalse(
+            scheduler.shouldLaunchPreview(
+                VoiceCaptureProgress(1_799L, -46f, 0.2f, speechDetected = true, activeSpeechMs = 300L),
+                nowMs = 1_799L,
+                isEink = true
+            )
+        )
+        assertTrue(
+            scheduler.shouldLaunchPreview(
+                VoiceCaptureProgress(1_800L, -46f, 0.2f, speechDetected = true, activeSpeechMs = 300L),
+                nowMs = 1_800L,
+                isEink = true
+            )
+        )
+    }
+
+    @Test
     fun formatAndSnapshotEqualityBehaveCleanly() {
         assertEquals("", formatLivePreviewDisplay("", truncatedHead = false))
         assertEquals("", formatLivePreviewDisplay("   ", truncatedHead = true))

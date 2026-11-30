@@ -77,22 +77,30 @@ class VoiceAudioAndPermissionTest {
         repeat(80) {
             assertFalse(detector.onFrame(-55f, 50L, autoStopEnabled = false, isPushToTalk = false))
         }
+        // Soft speech (-46 dBFS) does not falsely arm -42 dBFS auto-stop silence detector
+        detector.reset()
+        repeat(4) { detector.onFrame(-46f, 50L, autoStopEnabled = true, isPushToTalk = false) }
+        assertFalse(detector.hasDetectedSpeech)
 
-        // totalSpeechMs and silenceSinceSpeechMs track accurately regardless of auto-stop mode
-        detector.reset()
-        assertEquals(0L, detector.totalSpeechMs)
-        assertEquals(0L, detector.silenceSinceSpeechMs)
-        repeat(4) { detector.onFrame(-20f, 50L, autoStopEnabled = false, isPushToTalk = true) }
-        assertTrue(detector.hasDetectedSpeech)
-        assertEquals(200L, detector.totalSpeechMs)
-        assertEquals(0L, detector.silenceSinceSpeechMs)
-        repeat(6) {
-            assertFalse(detector.onFrame(-55f, 50L, autoStopEnabled = false, isPushToTalk = true))
-        }
-        assertEquals(300L, detector.silenceSinceSpeechMs)
-        detector.reset()
-        assertEquals(0L, detector.totalSpeechMs)
-        assertEquals(0L, detector.silenceSinceSpeechMs)
+        // VoiceLiveActivityTracker triggers on softer speech (-46 dBFS >= -50 dBFS, 100ms)
+        val activity = VoiceLiveActivityTracker()
+        assertFalse(activity.hasDetectedSpeech)
+        assertEquals(0L, activity.totalSpeechMs)
+        assertEquals(0L, activity.silenceSinceSpeechMs)
+        activity.onFrame(-55f, 50L)
+        assertFalse(activity.hasDetectedSpeech)
+        activity.onFrame(-46f, 50L)
+        assertFalse(activity.hasDetectedSpeech)
+        activity.onFrame(-46f, 50L)
+        assertTrue(activity.hasDetectedSpeech)
+        assertEquals(100L, activity.totalSpeechMs)
+        assertEquals(0L, activity.silenceSinceSpeechMs)
+        repeat(4) { activity.onFrame(-55f, 50L) }
+        assertEquals(200L, activity.silenceSinceSpeechMs)
+        activity.reset()
+        assertFalse(activity.hasDetectedSpeech)
+        assertEquals(0L, activity.totalSpeechMs)
+        assertEquals(0L, activity.silenceSinceSpeechMs)
     }
 
     @Test
