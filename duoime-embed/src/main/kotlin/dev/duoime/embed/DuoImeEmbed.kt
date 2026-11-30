@@ -262,7 +262,9 @@ private fun DuoImeKeyboardContent(
         sketchExpanded = derived.sketchExpanded,
         handwritingStatus = state.handwritingStatus,
         canUseVoice = hostChrome.canUseVoice,
-        voiceState = hostChrome.voiceState
+        voiceState = hostChrome.voiceState,
+        canInsertNewline = state.editorContext.supportsNewline(),
+        enterBehavior = state.editorContext.resolveEnterBehavior()
     )
 
     DuoTheme(preset = chromePolicy.themePreset) {

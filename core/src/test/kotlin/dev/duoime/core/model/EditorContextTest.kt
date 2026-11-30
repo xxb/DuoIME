@@ -3,6 +3,8 @@
 package dev.duoime.core.model
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EditorContextTest {
@@ -50,5 +52,56 @@ class EditorContextTest {
             imeOptions = EditorContext.IME_ACTION_SEND or EditorContext.IME_FLAG_NO_EXTRACT_UI
         )
         assertEquals(EnterBehavior.EditorAction(EditorContext.IME_ACTION_SEND), send.resolveEnterBehavior())
+    }
+
+    @Test
+    fun supportsNewlineAdaptsToMultilineSingleLineActionAndSpecialFields() {
+        val multiLineChatWithSend = EditorContext(
+            inputType = EditorContext.TYPE_CLASS_TEXT or EditorContext.TYPE_TEXT_FLAG_MULTI_LINE,
+            imeOptions = EditorContext.IME_ACTION_SEND
+        )
+        assertTrue(multiLineChatWithSend.supportsNewline())
+        assertEquals(
+            EnterBehavior.EditorAction(EditorContext.IME_ACTION_SEND),
+            multiLineChatWithSend.resolveEnterBehavior()
+        )
+
+        val multiLineChatNoEnterAction = EditorContext(
+            inputType = EditorContext.TYPE_CLASS_TEXT or EditorContext.TYPE_TEXT_FLAG_MULTI_LINE,
+            imeOptions = EditorContext.IME_ACTION_SEND or EditorContext.IME_FLAG_NO_ENTER_ACTION
+        )
+        assertTrue(multiLineChatNoEnterAction.supportsNewline())
+
+        val singleLineSearch = EditorContext(
+            inputType = EditorContext.TYPE_CLASS_TEXT,
+            imeOptions = EditorContext.IME_ACTION_SEARCH
+        )
+        assertFalse(singleLineSearch.supportsNewline())
+
+        val unspecifiedWebViewOrPlainText = EditorContext(
+            inputType = EditorContext.TYPE_CLASS_TEXT,
+            imeOptions = EditorContext.IME_ACTION_UNSPECIFIED
+        )
+        assertTrue(unspecifiedWebViewOrPlainText.supportsNewline())
+
+        val uriWithGo = EditorContext(
+            fieldKind = FieldKind.URI,
+            imeOptions = EditorContext.IME_ACTION_GO
+        )
+        assertFalse(uriWithGo.supportsNewline())
+        assertFalse(EditorContext(fieldKind = FieldKind.EMAIL).supportsNewline())
+        assertFalse(
+            EditorContext(
+                inputType = EditorContext.TYPE_CLASS_TEXT or EditorContext.TYPE_TEXT_FLAG_MULTI_LINE,
+                isPassword = true,
+                fieldKind = FieldKind.PASSWORD
+            ).supportsNewline()
+        )
+        assertFalse(EditorContext(fieldKind = FieldKind.NUMBER).supportsNewline())
+        val terminalDone = EditorContext(
+            fieldKind = FieldKind.TERMINAL,
+            imeOptions = EditorContext.IME_ACTION_DONE
+        )
+        assertTrue(terminalDone.supportsNewline())
     }
 }

@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.duoime.core.model.EnterBehavior
 import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
@@ -73,6 +74,7 @@ import dev.duoime.core.voice.VoiceUiAction
 import dev.duoime.ui.R
 import dev.duoime.ui.icon.MicIcon
 import dev.duoime.ui.icon.MicOffIcon
+import dev.duoime.ui.icon.SettingsIcon
 import dev.duoime.ui.theme.DuoColorTokens
 import dev.duoime.ui.theme.DuoThemePreset
 import dev.duoime.ui.theme.LocalDuoColors
@@ -88,7 +90,7 @@ import kotlinx.coroutines.launch
  * Pure-JVM action metadata for [DuoVoicePanel] verified by zero-duplication invariant tests.
  */
 object DuoVoicePanelMeta {
-    fun visibleActions(): List<KeyAction> = listOf(KeyAction.ClosePanel)
+    fun visibleActions(): List<KeyAction> = listOf(KeyAction.ClosePanel, KeyAction.Newline, KeyAction.Enter)
 }
 
 @Immutable
@@ -100,19 +102,25 @@ private data class VoiceWaveformDisplay(
  * Pure Compose Foundation (zero Material 3, zero animations/ripples on E-Ink) dual-screen adaptive
  * voice input panel rendered inside `DuoKeyboardSurface`:
  * - Top strip: `[Offline / Online]` chip, `[Auto / 中 / EN]` language chip, optional `[✨ Polish]`
- *   chip (`online` flavor), elapsed timer (`00:08 / 01:00`), and Close button.
- * - Center card: stepped/live waveform meter (`>= 200ms` throttle on E-Ink), two-phase preview
- *   (Stage-1 raw + `"Polishing…"` + `[Insert raw]` -> `[Polished | Raw]`), or inline actionable
- *   cards for `NO_PERMISSION` / `NO_MODEL` / `NOT_CONFIGURED` / `LOCKED_OUT` / `ERROR`.
+ *   chip (`online` flavor), elapsed timer (`00:08 / 01:00`), Settings icon button, and Close button.
+ * - Center card: stepped/live waveform meter (`>= 200ms` throttle on E-Ink), idle/inserted banner
+ *   with inline `[↺ Undo]`, two-phase preview (Stage-1 raw + `"Polishing…"` + `[Insert raw]` ->
+ *   `[Polished | Raw]`), or inline actionable cards for `NO_PERMISSION` / `NO_MODEL` /
+ *   `NOT_CONFIGURED` / `LOCKED_OUT` / `ERROR`.
  * - Bottom bar: `[Cancel / Back]` | `[Mic / Stop]` (tap-to-toggle + `> 300ms` push-to-talk) |
- *   `[Undo]` (after auto-insert), or `[Cancel]` / `[Redo]` / `[✓ Insert]` in preview.
+ *   `[Newline]` | `[Send / Search / ⏎]` (adaptive editor action), or `[Cancel]` / `[Redo]` /
+ *   `[✓ Insert]` in preview.
  */
+@Suppress("LongParameterList")
 @Composable
 fun DuoVoicePanel(
     state: VoicePanelState,
     onVoiceAction: (VoiceUiAction) -> Unit,
     modifier: Modifier = Modifier,
-    onKeyPressDown: (FeedbackKey) -> Unit = {}
+    onKeyPressDown: (FeedbackKey) -> Unit = {},
+    onKeyAction: (KeyAction) -> Unit = {},
+    canInsertNewline: Boolean = true,
+    enterBehavior: EnterBehavior = EnterBehavior.Newline
 ) {
     val colors = LocalDuoColors.current
     val dimensions = LocalDuoDimensions.current
@@ -159,8 +167,11 @@ fun DuoVoicePanel(
                 state = state,
                 metrics = metrics,
                 colors = colors,
+                canInsertNewline = canInsertNewline,
+                enterBehavior = enterBehavior,
                 onVoiceAction = onVoiceAction,
-                onKeyPressDown = onKeyPressDown
+                onKeyPressDown = onKeyPressDown,
+                onKeyAction = onKeyAction
             )
         }
     }
@@ -258,6 +269,24 @@ private fun VoiceTopStrip(
             colors = colors
         )
 
+        if (state.canOpenSettings) {
+            val settingsDesc = stringResource(R.string.duo_voice_settings)
+            val settingsEnabled = state.phase != VoicePhase.RECORDING &&
+                state.phase != VoicePhase.TRANSCRIBING &&
+                state.phase != VoicePhase.POLISHING
+            VoiceIconChipButton(
+                enabled = settingsEnabled,
+                colors = colors,
+                contentDesc = settingsDesc,
+                onClick = {
+                    onKeyPressDown(FeedbackKey(KeyAction.Custom("voice_settings"), settingsDesc, FeedbackZone.ACTION))
+                    onVoiceAction(VoiceUiAction.OpenVoiceSettings)
+                }
+            ) { tint ->
+                SettingsIcon(tint = tint, iconSize = 15.dp)
+            }
+        }
+
         VoiceChipButton(
             label = "✕",
             selected = false,
@@ -329,7 +358,7 @@ private fun VoiceCenterCard(
                 VoicePreviewContent(state, colors, onVoiceAction, onKeyPressDown)
             state.phase == VoicePhase.TRANSCRIBING -> VoiceTranscribingContent(state, colors)
             state.phase == VoicePhase.RECORDING -> VoiceRecordingContent(state, colors)
-            else -> VoiceIdleContent(state, colors)
+            else -> VoiceIdleContent(state, colors, onVoiceAction, onKeyPressDown)
         }
     }
 }
@@ -660,13 +689,19 @@ private fun VoicePreviewHeader(
 }
 
 @Composable
-private fun VoiceIdleContent(state: VoicePanelState, colors: DuoColorTokens) {
+private fun VoiceIdleContent(
+    state: VoicePanelState,
+    colors: DuoColorTokens,
+    onVoiceAction: (VoiceUiAction) -> Unit,
+    onKeyPressDown: (FeedbackKey) -> Unit
+) {
     val lastInserted = state.lastAutoInsertedText
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        if (!lastInserted.isNullOrBlank()) {
+    if (!lastInserted.isNullOrBlank()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             BasicText(
                 text = stringResource(R.string.duo_voice_inserted_banner, lastInserted),
                 maxLines = 2,
@@ -675,10 +710,27 @@ private fun VoiceIdleContent(state: VoicePanelState, colors: DuoColorTokens) {
                     color = colors.keyText,
                     fontSize = LocalDuoDimensions.current.toolbarFontSp.sp,
                     fontWeight = FontWeight.Medium,
-                    textAlign = TextAlign.Center
-                )
+                    textAlign = TextAlign.Start
+                ),
+                modifier = Modifier.weight(1f)
             )
-        } else {
+            if (!state.isLockedOut) {
+                val undoLabel = stringResource(R.string.duo_voice_undo)
+                VoiceInlineCtaButton(
+                    label = undoLabel,
+                    colors = colors,
+                    onClick = {
+                        onKeyPressDown(FeedbackKey(KeyAction.Custom("voice_undo"), undoLabel, FeedbackZone.ACTION))
+                        onVoiceAction(VoiceUiAction.UndoLastInsert)
+                    }
+                )
+            }
+        }
+    } else {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
             MicIcon(tint = colors.keySecondaryText, iconSize = 24.dp)
             BasicText(
                 text = stringResource(R.string.duo_voice_idle_hint),
@@ -695,13 +747,17 @@ private fun VoiceIdleContent(state: VoicePanelState, colors: DuoColorTokens) {
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun VoiceBottomBar(
     state: VoicePanelState,
     metrics: VoicePanelLayoutMetrics,
     colors: DuoColorTokens,
+    canInsertNewline: Boolean,
+    enterBehavior: EnterBehavior,
     onVoiceAction: (VoiceUiAction) -> Unit,
-    onKeyPressDown: (FeedbackKey) -> Unit
+    onKeyPressDown: (FeedbackKey) -> Unit,
+    onKeyAction: (KeyAction) -> Unit
 ) {
     val dimensions = LocalDuoDimensions.current
     val fontSizeSp = minOf(dimensions.barButtonFontSp, metrics.bottomBarHeightDp * 0.45f).coerceAtLeast(9f)
@@ -732,8 +788,11 @@ private fun VoiceBottomBar(
                 state = state,
                 colors = colors,
                 fontSizeSp = fontSizeSp,
+                canInsertNewline = canInsertNewline,
+                enterBehavior = enterBehavior,
                 onVoiceAction = onVoiceAction,
-                onKeyPressDown = onKeyPressDown
+                onKeyPressDown = onKeyPressDown,
+                onKeyAction = onKeyAction
             )
         }
     }
@@ -824,19 +883,26 @@ private fun RowScope.VoicePolishingBottomControls(
     )
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun RowScope.VoiceCaptureBottomControls(
     state: VoicePanelState,
     colors: DuoColorTokens,
     fontSizeSp: Float,
+    canInsertNewline: Boolean,
+    enterBehavior: EnterBehavior,
     onVoiceAction: (VoiceUiAction) -> Unit,
-    onKeyPressDown: (FeedbackKey) -> Unit
+    onKeyPressDown: (FeedbackKey) -> Unit,
+    onKeyAction: (KeyAction) -> Unit
 ) {
     val cancelLabel = stringResource(R.string.duo_voice_cancel)
     val backLabel = stringResource(R.string.duo_key_back)
-    val undoLabel = stringResource(R.string.duo_voice_undo)
-    val settingsLabel = stringResource(R.string.duo_voice_settings)
+    val newlineLabel = stringResource(R.string.duo_voice_newline)
+    val enterKind = resolveVoiceEnterActionKind(enterBehavior)
+    val enterLabel = resolveVoiceEnterActionLabel(enterKind)
+    val enterDesc = resolveVoiceEnterActionContentDesc(enterKind, enterLabel)
     val isBusy = state.phase == VoicePhase.RECORDING || state.phase == VoicePhase.TRANSCRIBING
+    val canDispatchEditorKey = !isBusy && !state.isLockedOut
 
     VoiceBottomButton(
         label = if (isBusy) cancelLabel else backLabel,
@@ -844,7 +910,7 @@ private fun RowScope.VoiceCaptureBottomControls(
         highlighted = false,
         colors = colors,
         fontSizeSp = fontSizeSp,
-        modifier = Modifier.weight(1f),
+        modifier = Modifier.weight(0.95f),
         onClick = {
             if (isBusy) {
                 onKeyPressDown(FeedbackKey(KeyAction.Custom("voice_cancel"), cancelLabel, FeedbackZone.ACTION))
@@ -861,39 +927,37 @@ private fun RowScope.VoiceCaptureBottomControls(
         fontSizeSp = fontSizeSp,
         onVoiceAction = onVoiceAction,
         onKeyPressDown = onKeyPressDown,
-        modifier = Modifier.weight(1.8f)
+        modifier = Modifier.weight(1.7f)
     )
 
-    val canUndo = !state.lastAutoInsertedText.isNullOrBlank() &&
-        state.phase == VoicePhase.IDLE &&
-        !state.isLockedOut
-    if (canUndo) {
-        VoiceBottomButton(
-            label = undoLabel,
-            enabled = true,
-            highlighted = false,
-            colors = colors,
-            fontSizeSp = fontSizeSp,
-            modifier = Modifier.weight(1f),
-            onClick = {
-                onKeyPressDown(FeedbackKey(KeyAction.Custom("voice_undo"), undoLabel, FeedbackZone.ACTION))
-                onVoiceAction(VoiceUiAction.UndoLastInsert)
-            }
-        )
-    } else {
-        VoiceBottomButton(
-            label = settingsLabel,
-            enabled = state.canOpenSettings && !isBusy,
-            highlighted = false,
-            colors = colors,
-            fontSizeSp = fontSizeSp,
-            modifier = Modifier.weight(1f),
-            onClick = {
-                onKeyPressDown(FeedbackKey(KeyAction.Custom("voice_settings"), settingsLabel, FeedbackZone.ACTION))
-                onVoiceAction(VoiceUiAction.OpenVoiceSettings)
-            }
-        )
-    }
+    VoiceBottomButton(
+        label = newlineLabel,
+        enabled = canDispatchEditorKey && canInsertNewline,
+        highlighted = false,
+        colors = colors,
+        fontSizeSp = fontSizeSp,
+        modifier = Modifier.weight(0.95f),
+        onClick = {
+            onKeyPressDown(FeedbackKey(KeyAction.Newline, newlineLabel, FeedbackZone.ACTION))
+            onVoiceAction(VoiceUiAction.ClearUndoBanner)
+            onKeyAction(KeyAction.Newline)
+        }
+    )
+
+    VoiceBottomButton(
+        label = enterLabel,
+        enabled = canDispatchEditorKey,
+        highlighted = enterKind.isHighlightedAction && canDispatchEditorKey,
+        colors = colors,
+        fontSizeSp = fontSizeSp,
+        contentDesc = enterDesc,
+        modifier = Modifier.weight(1.05f),
+        onClick = {
+            onKeyPressDown(FeedbackKey(KeyAction.Enter, enterDesc, FeedbackZone.ENTER))
+            onVoiceAction(VoiceUiAction.ClearUndoBanner)
+            onKeyAction(KeyAction.Enter)
+        }
+    )
 }
 
 @Composable
@@ -1238,6 +1302,57 @@ private fun VoiceInlineCtaButton(label: String, colors: DuoColorTokens, onClick:
     }
 }
 
+@Composable
+private fun resolveVoiceEnterActionLabel(kind: VoiceEnterActionKind): String = when (kind) {
+    VoiceEnterActionKind.SEND -> stringResource(R.string.duo_voice_action_send)
+    VoiceEnterActionKind.SEARCH -> stringResource(R.string.duo_voice_action_search)
+    VoiceEnterActionKind.GO -> stringResource(R.string.duo_voice_action_go)
+    VoiceEnterActionKind.DONE -> stringResource(R.string.duo_voice_action_done)
+    VoiceEnterActionKind.NEXT -> stringResource(R.string.duo_voice_action_next)
+    VoiceEnterActionKind.PREVIOUS -> stringResource(R.string.duo_voice_action_previous)
+    VoiceEnterActionKind.NEWLINE -> "⏎"
+}
+
+@Composable
+private fun resolveVoiceEnterActionContentDesc(kind: VoiceEnterActionKind, resolvedLabel: String): String =
+    if (kind == VoiceEnterActionKind.NEWLINE) stringResource(R.string.duo_voice_action_enter) else resolvedLabel
+
+@Suppress("LongParameterList")
+@Composable
+private fun VoiceIconChipButton(
+    enabled: Boolean,
+    colors: DuoColorTokens,
+    contentDesc: String,
+    onClick: () -> Unit,
+    iconContent: @Composable (tint: androidx.compose.ui.graphics.Color) -> Unit
+) {
+    val indication = if (LocalDuoThemePreset.current == DuoThemePreset.EINK) null else LocalIndication.current
+    val shape = RoundedCornerShape(6.dp)
+    val fg = if (enabled) colors.chipText else colors.disabledTextColor()
+    Box(
+        modifier = Modifier
+            .defaultMinSize(minWidth = 32.dp)
+            .fillMaxHeight()
+            .clip(shape)
+            .background(colors.chipBackground)
+            .border(width = 1.dp, color = colors.keyBorder, shape = shape)
+            .semantics {
+                role = Role.Button
+                contentDescription = contentDesc
+            }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = indication,
+                enabled = enabled,
+                onClick = onClick
+            )
+            .padding(horizontal = 7.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        iconContent(fg)
+    }
+}
+
 @Suppress("LongParameterList")
 @Composable
 private fun VoiceBottomButton(
@@ -1247,6 +1362,7 @@ private fun VoiceBottomButton(
     colors: DuoColorTokens,
     fontSizeSp: Float,
     modifier: Modifier = Modifier,
+    contentDesc: String? = null,
     onClick: () -> Unit
 ) {
     val dimensions = LocalDuoDimensions.current
@@ -1267,7 +1383,10 @@ private fun VoiceBottomButton(
             .clip(corner)
             .background(bg)
             .border(width = 1.dp, color = colors.keyBorder, shape = corner)
-            .semantics { role = Role.Button }
+            .semantics {
+                role = Role.Button
+                if (contentDesc != null) contentDescription = contentDesc
+            }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = indication,

@@ -5,7 +5,11 @@
     <string name="voice_online_dl_section_title">一键验证并下载离线模型</string>
     <string name="voice_online_dl_desc">通过 HTTPS 直接下载固定版本的 ONNX 离线语音模型，流式校验 SHA-256 并经 ONNX Runtime 实测通过后才原子安装。</string>
     <string name="voice_online_dl_btn_sensevoice">下载 SenseVoice-Small（约 228 MiB，推荐）</string>
+    <string name="voice_online_dl_btn_sensevoice_redownload">重新下载 SenseVoice-Small（约 228 MiB）</string>
+    <string name="voice_online_dl_btn_sensevoice_switch">切换并下载 SenseVoice-Small（约 228 MiB）</string>
     <string name="voice_online_dl_btn_paraformer">下载 Paraformer-zh（约 232 MiB，Apache-2.0）</string>
+    <string name="voice_online_dl_btn_paraformer_redownload">重新下载 Paraformer-zh（约 232 MiB，Apache-2.0）</string>
+    <string name="voice_online_dl_btn_paraformer_switch">切换并下载 Paraformer-zh（约 232 MiB，Apache-2.0）</string>
     <string name="voice_online_dl_progress">正在下载：%1$s / %2$s MiB</string>
     <string name="voice_online_dl_installing">正在校验 SHA-256 并执行 ONNX Runtime 检查…</string>
     <string name="voice_online_dl_sensevoice_dialog_title">SenseVoice-Small 模型许可声明</string>

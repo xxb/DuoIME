@@ -5,7 +5,11 @@
     <string name="voice_online_dl_section_title">One-Tap Verified Model Download</string>
     <string name="voice_online_dl_desc">Download pinned ONNX offline ASR models directly over HTTPS with streaming SHA-256 verification and ONNX Runtime validation before installation.</string>
     <string name="voice_online_dl_btn_sensevoice">Download SenseVoice-Small (~228 MiB, Recommended)</string>
+    <string name="voice_online_dl_btn_sensevoice_redownload">Re-download SenseVoice-Small (~228 MiB)</string>
+    <string name="voice_online_dl_btn_sensevoice_switch">Switch &amp; Download SenseVoice-Small (~228 MiB)</string>
     <string name="voice_online_dl_btn_paraformer">Download Paraformer-zh (~232 MiB, Apache-2.0)</string>
+    <string name="voice_online_dl_btn_paraformer_redownload">Re-download Paraformer-zh (~232 MiB, Apache-2.0)</string>
+    <string name="voice_online_dl_btn_paraformer_switch">Switch &amp; Download Paraformer-zh (~232 MiB, Apache-2.0)</string>
     <string name="voice_online_dl_progress">Downloading: %1$s / %2$s MiB</string>
     <string name="voice_online_dl_installing">Verifying SHA-256 &amp; validating with ONNX Runtime…</string>
     <string name="voice_online_dl_sensevoice_dialog_title">SenseVoice-Small Model License Notice</string>

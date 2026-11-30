@@ -3,6 +3,8 @@
 package dev.duoime.ui.voice
 
 import androidx.compose.runtime.Immutable
+import dev.duoime.core.model.EditorContext
+import dev.duoime.core.model.EnterBehavior
 import dev.duoime.core.voice.VoiceLanguageHint
 import dev.duoime.core.voice.VoicePhase
 import dev.duoime.core.voice.VoicePolishPreset
@@ -199,5 +201,37 @@ fun resolveVoiceMicAccessibilityAction(phase: VoicePhase, enabled: Boolean): Voi
         VoicePhase.IDLE, VoicePhase.ERROR -> VoiceUiAction.StartRecording
         VoicePhase.RECORDING -> VoiceUiAction.StopRecording
         VoicePhase.TRANSCRIBING, VoicePhase.POLISHING, VoicePhase.PREVIEW -> null
+    }
+}
+
+/**
+ * Pure-JVM presentation kind for the adaptive Enter/Action button in [DuoVoicePanel].
+ */
+enum class VoiceEnterActionKind {
+    SEND,
+    SEARCH,
+    GO,
+    DONE,
+    NEXT,
+    PREVIOUS,
+    NEWLINE;
+
+    val isHighlightedAction: Boolean
+        get() = this != NEWLINE
+}
+
+/**
+ * Maps an editor's [EnterBehavior] to a localized [VoiceEnterActionKind] without touching Android APIs.
+ */
+fun resolveVoiceEnterActionKind(enterBehavior: EnterBehavior): VoiceEnterActionKind = when (enterBehavior) {
+    EnterBehavior.Newline -> VoiceEnterActionKind.NEWLINE
+    is EnterBehavior.EditorAction -> when (enterBehavior.actionId) {
+        EditorContext.IME_ACTION_SEND -> VoiceEnterActionKind.SEND
+        EditorContext.IME_ACTION_SEARCH -> VoiceEnterActionKind.SEARCH
+        EditorContext.IME_ACTION_GO -> VoiceEnterActionKind.GO
+        EditorContext.IME_ACTION_DONE -> VoiceEnterActionKind.DONE
+        EditorContext.IME_ACTION_NEXT -> VoiceEnterActionKind.NEXT
+        EditorContext.IME_ACTION_PREVIOUS -> VoiceEnterActionKind.PREVIOUS
+        else -> VoiceEnterActionKind.NEWLINE
     }
 }

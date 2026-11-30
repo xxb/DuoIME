@@ -27,6 +27,7 @@ import dev.duoime.core.model.CandidatePaging
 import dev.duoime.core.model.ChineseScheme
 import dev.duoime.core.model.ClipboardState
 import dev.duoime.core.model.EngineSnapshot
+import dev.duoime.core.model.EnterBehavior
 import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FieldKind
 import dev.duoime.core.model.KeyAction
@@ -112,7 +113,9 @@ data class DuoKeyboardSurfaceState(
     val sketchExpanded: Boolean = false,
     val handwritingStatus: HandwritingStatus = HandwritingStatus.READY,
     val canUseVoice: Boolean = false,
-    val voiceState: VoicePanelState = VoicePanelState.UNAVAILABLE
+    val voiceState: VoicePanelState = VoicePanelState.UNAVAILABLE,
+    val canInsertNewline: Boolean = true,
+    val enterBehavior: EnterBehavior = EnterBehavior.Newline
 )
 
 /**
@@ -401,6 +404,9 @@ private fun SurfaceBody(
             state = state.voiceState,
             onVoiceAction = callbacks.onVoiceAction,
             onKeyPressDown = callbacks.onKeyPressDown,
+            onKeyAction = callbacks.onKeyAction,
+            canInsertNewline = state.canInsertNewline,
+            enterBehavior = state.enterBehavior,
             modifier = modifier
         )
         hasLeftSlot(state.layout) -> T9GridWithLeftRail(

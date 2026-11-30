@@ -40,6 +40,7 @@ import dev.duoime.app.voice.VoiceOnlineDownloadCoordinator
 import dev.duoime.app.voice.VoiceSecretReadResult
 import dev.duoime.core.voice.VoiceErrorCode
 import dev.duoime.core.voice.VoicePolishPreset
+import dev.duoime.engine.voice.offline.VoiceModelArchitecture
 import dev.duoime.engine.voice.online.OnlinePolishConfig
 import dev.duoime.engine.voice.online.OnlineSttConfig
 import dev.duoime.engine.voice.online.OpenAiCompatibleTextPolisher
@@ -109,6 +110,38 @@ internal fun OnlineVoiceSettingsContent(settings: DuoImeSettings, onSettingsChan
     )
 }
 
+internal enum class OnlineModelButtonMode {
+    DOWNLOAD,
+    RE_DOWNLOAD,
+    SWITCH_AND_DOWNLOAD
+}
+
+internal data class OnlineModelButtonPresentation(
+    val mode: OnlineModelButtonMode,
+    val highlighted: Boolean
+)
+
+internal fun resolveOnlineModelButtonPresentation(
+    isInstalled: Boolean,
+    installedArchitecture: VoiceModelArchitecture?,
+    target: VoiceDownloadableModelId
+): OnlineModelButtonPresentation {
+    if (!isInstalled) {
+        return OnlineModelButtonPresentation(
+            mode = OnlineModelButtonMode.DOWNLOAD,
+            highlighted = target == VoiceDownloadableModelId.SENSE_VOICE_SMALL
+        )
+    }
+    val matchesTarget = when (target) {
+        VoiceDownloadableModelId.SENSE_VOICE_SMALL -> installedArchitecture == VoiceModelArchitecture.SENSE_VOICE_CTC
+        VoiceDownloadableModelId.PARAFORMER_ZH -> installedArchitecture == VoiceModelArchitecture.PARAFORMER
+    }
+    return OnlineModelButtonPresentation(
+        mode = if (matchesTarget) OnlineModelButtonMode.RE_DOWNLOAD else OnlineModelButtonMode.SWITCH_AND_DOWNLOAD,
+        highlighted = false
+    )
+}
+
 @Composable
 private fun OnlineModelDownloadSection() {
     val context = LocalContext.current
@@ -130,6 +163,17 @@ private fun OnlineModelDownloadSection() {
         )
     }
 
+    val senseVoicePresentation = resolveOnlineModelButtonPresentation(
+        isInstalled = workspaceState.isInstalled,
+        installedArchitecture = workspaceState.architecture,
+        target = VoiceDownloadableModelId.SENSE_VOICE_SMALL
+    )
+    val paraformerPresentation = resolveOnlineModelButtonPresentation(
+        isInstalled = workspaceState.isInstalled,
+        installedArchitecture = workspaceState.architecture,
+        target = VoiceDownloadableModelId.PARAFORMER_ZH
+    )
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = stringResource(R.string.voice_online_dl_section_title),
@@ -140,36 +184,65 @@ private fun OnlineModelDownloadSection() {
             style = MaterialTheme.typography.bodySmall
         )
         val buttonsEnabled = !dlState.isBusy && !workspaceState.isBusy
-        Button(
-            onClick = { showSenseVoiceConsent = true },
+        OnlineModelDownloadButton(
+            label = resolveSenseVoiceButtonLabel(senseVoicePresentation.mode),
+            highlighted = senseVoicePresentation.highlighted,
             enabled = buttonsEnabled,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                text = stringResource(R.string.voice_online_dl_btn_sensevoice),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        OutlinedButton(
+            onClick = { showSenseVoiceConsent = true }
+        )
+        OnlineModelDownloadButton(
+            label = resolveParaformerButtonLabel(paraformerPresentation.mode),
+            highlighted = paraformerPresentation.highlighted,
+            enabled = buttonsEnabled,
             onClick = {
                 VoiceOnlineDownloadCoordinator.startDownload(context, VoiceDownloadableModelId.PARAFORMER_ZH)
-            },
-            enabled = buttonsEnabled,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                text = stringResource(R.string.voice_online_dl_btn_paraformer),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+            }
+        )
         OnlineModelDownloadProgressAndFeedback(
             dlState = dlState,
             onCancel = VoiceOnlineDownloadCoordinator::cancelDownload
         )
     }
 }
+
+@Composable
+private fun OnlineModelDownloadButton(label: String, highlighted: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    if (highlighted) {
+        Button(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(text = label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    } else {
+        OutlinedButton(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(text = label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun resolveSenseVoiceButtonLabel(mode: OnlineModelButtonMode): String = stringResource(
+    when (mode) {
+        OnlineModelButtonMode.DOWNLOAD -> R.string.voice_online_dl_btn_sensevoice
+        OnlineModelButtonMode.RE_DOWNLOAD -> R.string.voice_online_dl_btn_sensevoice_redownload
+        OnlineModelButtonMode.SWITCH_AND_DOWNLOAD -> R.string.voice_online_dl_btn_sensevoice_switch
+    }
+)
+
+@Composable
+private fun resolveParaformerButtonLabel(mode: OnlineModelButtonMode): String = stringResource(
+    when (mode) {
+        OnlineModelButtonMode.DOWNLOAD -> R.string.voice_online_dl_btn_paraformer
+        OnlineModelButtonMode.RE_DOWNLOAD -> R.string.voice_online_dl_btn_paraformer_redownload
+        OnlineModelButtonMode.SWITCH_AND_DOWNLOAD -> R.string.voice_online_dl_btn_paraformer_switch
+    }
+)
 
 @Composable
 private fun OnlineModelDownloadProgressAndFeedback(dlState: VoiceDownloadUiState, onCancel: () -> Unit) {

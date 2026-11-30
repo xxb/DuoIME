@@ -303,6 +303,12 @@ internal class VoiceImeSessionHelper(
                 startRecordingIfAllowed()
             }
             VoiceUiAction.UndoLastInsert -> performUndoLastInsert()
+            VoiceUiAction.ClearUndoBanner -> {
+                if (_state.value.lastAutoInsertedText != null || lastAutoInsertSessionToken != NO_EDITOR_SESSION) {
+                    lastAutoInsertSessionToken = NO_EDITOR_SESSION
+                    _state.value = _state.value.copy(lastAutoInsertedText = null)
+                }
+            }
             else -> handleConfigOrNavAction(action)
         }
     }

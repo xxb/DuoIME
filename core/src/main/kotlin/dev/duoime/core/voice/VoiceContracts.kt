@@ -246,6 +246,8 @@ sealed interface VoiceUiAction {
 
     data object UndoLastInsert : VoiceUiAction
 
+    data object ClearUndoBanner : VoiceUiAction
+
     data class SelectEngine(val kind: VoiceEngineKind) : VoiceUiAction
 
     data class SelectLanguageHint(val hint: VoiceLanguageHint) : VoiceUiAction

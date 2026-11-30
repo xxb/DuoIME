@@ -46,6 +46,28 @@ data class EditorContext(
         }
     }
 
+    /**
+     * Returns `true` when the focused editor is expected to accept an explicit literal newline:
+     * - Password, URI, Email, and numeric/phone/datetime fields always return `false`.
+     * - Terminal editors always return `true`.
+     * - Multiline flags or [IME_FLAG_NO_ENTER_ACTION] always return `true` (so multi-line chat
+     *   fields with `IME_ACTION_SEND` still keep the explicit Newline key enabled alongside Send).
+     * - Single-line text fields return `true` only when no explicit editor action is requested.
+     */
+    fun supportsNewline(): Boolean {
+        if (isPassword || !fieldKind.allowsNewline() || fieldKind.isNumericFieldKind()) {
+            return false
+        }
+        if (fieldKind == FieldKind.TERMINAL) {
+            return true
+        }
+        val hasMultiLineFlag = (inputType and (TYPE_TEXT_FLAG_MULTI_LINE or TYPE_TEXT_FLAG_IME_MULTI_LINE)) != 0
+        if (hasMultiLineFlag || (imeOptions and IME_FLAG_NO_ENTER_ACTION) != 0) {
+            return true
+        }
+        return resolveEnterBehavior() == EnterBehavior.Newline
+    }
+
     companion object {
         const val IME_MASK_ACTION: Int = 0x000000ff
         const val IME_ACTION_UNSPECIFIED: Int = 0x00000000
@@ -60,6 +82,7 @@ data class EditorContext(
         const val IME_FLAG_NO_EXTRACT_UI: Int = 0x10000000
         const val IME_FLAG_FORCE_ASCII: Int = Int.MIN_VALUE
 
+        const val TYPE_MASK_CLASS: Int = 0x0000000f
         const val TYPE_CLASS_TEXT: Int = 0x00000001
         const val TYPE_TEXT_FLAG_MULTI_LINE: Int = 0x00020000
         const val TYPE_TEXT_FLAG_IME_MULTI_LINE: Int = 0x00040000

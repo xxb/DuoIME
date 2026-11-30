@@ -4,6 +4,8 @@ package dev.duoime.embed
 
 import dev.duoime.core.engine.InputSink
 import dev.duoime.core.engine.TrailingDeleteResult
+import dev.duoime.core.layout.KeyCodes
+import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyboardPanel
 import dev.duoime.core.model.QuickPin
@@ -56,9 +58,13 @@ class KeyboardControllerVoiceTest {
             return trailingDeleteResult
         }
 
-        override fun sendKey(keyCode: Int, metaState: Int) = Unit
+        override fun sendKey(keyCode: Int, metaState: Int) {
+            ops += "key:$keyCode"
+        }
 
-        override fun performEditorAction(action: Int) = Unit
+        override fun performEditorAction(action: Int) {
+            ops += "editorAction:$action"
+        }
     }
 
     @Test
@@ -283,5 +289,52 @@ class KeyboardControllerVoiceTest {
             candidatesEnd = SelectionState.NO_COMPOSING
         )
         assertTrue(externalTap.isExternalSelectionChange)
+    }
+
+    @Test
+    fun newlineAndEnterActionsInVoicePanelKeepPanelAndAdaptToEditorAction() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val sink = OrderedVoiceSink()
+        val controller = KeyboardController(
+            scope = this,
+            config = KeyboardControllerConfig(engineDispatcher = dispatcher, sinkDispatcher = dispatcher),
+            engineFactory = { LiteInputEngine.createDefault() }
+        )
+        controller.attachSink(sink)
+        controller.updateEditorContext(
+            EditorContext(
+                inputType = EditorContext.TYPE_CLASS_TEXT or EditorContext.TYPE_TEXT_FLAG_MULTI_LINE,
+                imeOptions = EditorContext.IME_ACTION_SEND
+            )
+        )
+        controller.openPanel(KeyboardPanel.VOICE)
+        advanceUntilIdle()
+        assertEquals(KeyboardPanel.VOICE, controller.uiState.value.derived.panel)
+        assertTrue(controller.uiState.value.editorContext.supportsNewline())
+
+        sink.ops.clear()
+        controller.dispatchKeyAction(KeyAction.Newline)
+        advanceUntilIdle()
+        assertEquals(listOf("commit:\n"), sink.ops)
+        assertEquals(KeyboardPanel.VOICE, controller.uiState.value.derived.panel)
+
+        sink.ops.clear()
+        controller.dispatchKeyAction(KeyAction.Enter)
+        advanceUntilIdle()
+        assertEquals(listOf("editorAction:${EditorContext.IME_ACTION_SEND}"), sink.ops)
+
+        controller.updateEditorContext(
+            EditorContext(
+                inputType = EditorContext.TYPE_CLASS_TEXT or EditorContext.TYPE_TEXT_FLAG_MULTI_LINE,
+                imeOptions = EditorContext.IME_ACTION_UNSPECIFIED
+            )
+        )
+        advanceUntilIdle()
+        sink.ops.clear()
+        controller.dispatchKeyAction(KeyAction.Enter)
+        advanceUntilIdle()
+        assertEquals(listOf("key:${KeyCodes.KEYCODE_ENTER}"), sink.ops)
+
+        controller.close()
     }
 }

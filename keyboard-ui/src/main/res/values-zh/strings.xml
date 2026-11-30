@@ -153,6 +153,14 @@
     <string name="duo_voice_insert_raw">插入原文</string>
     <string name="duo_voice_undo">↺ 撤销</string>
     <string name="duo_voice_settings">设置</string>
+    <string name="duo_voice_newline">换行</string>
+    <string name="duo_voice_action_send">发送</string>
+    <string name="duo_voice_action_search">搜索</string>
+    <string name="duo_voice_action_go">前往</string>
+    <string name="duo_voice_action_done">完成</string>
+    <string name="duo_voice_action_next">下一项</string>
+    <string name="duo_voice_action_previous">上一项</string>
+    <string name="duo_voice_action_enter">回车</string>
     <string name="duo_voice_idle_hint">轻触开始说话，或长按松手结束</string>
     <string name="duo_voice_inserted_banner">已插入：%1$s</string>
     <string name="duo_voice_recording_hint">聆听中… 轻触停止即可识别</string>

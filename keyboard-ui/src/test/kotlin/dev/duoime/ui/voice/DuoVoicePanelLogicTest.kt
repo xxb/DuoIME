@@ -2,6 +2,8 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.ui.voice
 
+import dev.duoime.core.model.EditorContext
+import dev.duoime.core.model.EnterBehavior
 import dev.duoime.core.voice.VoiceLanguageHint
 import dev.duoime.core.voice.VoicePhase
 import dev.duoime.core.voice.VoicePolishPreset
@@ -122,5 +124,30 @@ class DuoVoicePanelLogicTest {
         assertNull(resolveVoiceMicAccessibilityAction(VoicePhase.PREVIEW, enabled = true))
         assertNull(resolveVoiceMicAccessibilityAction(VoicePhase.IDLE, enabled = false))
         assertNull(resolveVoiceMicAccessibilityAction(VoicePhase.RECORDING, enabled = false))
+    }
+
+    @Test
+    fun resolveVoiceEnterActionKindCoversAllEditorActionsAndHighlighting() {
+        assertEquals(VoiceEnterActionKind.NEWLINE, resolveVoiceEnterActionKind(EnterBehavior.Newline))
+        assertFalse(VoiceEnterActionKind.NEWLINE.isHighlightedAction)
+
+        val expected = listOf(
+            EditorContext.IME_ACTION_SEND to VoiceEnterActionKind.SEND,
+            EditorContext.IME_ACTION_SEARCH to VoiceEnterActionKind.SEARCH,
+            EditorContext.IME_ACTION_GO to VoiceEnterActionKind.GO,
+            EditorContext.IME_ACTION_DONE to VoiceEnterActionKind.DONE,
+            EditorContext.IME_ACTION_NEXT to VoiceEnterActionKind.NEXT,
+            EditorContext.IME_ACTION_PREVIOUS to VoiceEnterActionKind.PREVIOUS
+        )
+        for ((actionId, kind) in expected) {
+            assertEquals(kind, resolveVoiceEnterActionKind(EnterBehavior.EditorAction(actionId)))
+            assertTrue(kind.isHighlightedAction)
+        }
+
+        // Unknown / custom action IDs fall back safely to NEWLINE styling
+        assertEquals(
+            VoiceEnterActionKind.NEWLINE,
+            resolveVoiceEnterActionKind(EnterBehavior.EditorAction(0x7f))
+        )
     }
 }

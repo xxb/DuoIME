@@ -778,4 +778,28 @@ class VoiceImeSessionHelperTest {
         h.helper.onDestroy()
         h.controller.close()
     }
+
+    @Test
+    fun clearUndoBannerClearsLastAutoInsertedTextWithoutClosingOrAbortingPanel() = runTest {
+        val h = createHarness(
+            settings = DuoImeSettings(voiceEngineKind = VoiceEngineKind.OFFLINE)
+        )
+        h.controller.openPanel(KeyboardPanel.VOICE)
+        advanceUntilIdle()
+        h.audio.completeWithSpeech()
+        advanceUntilIdle()
+
+        assertEquals(listOf("干扰测试"), h.sink.commits)
+        assertEquals("干扰测试", h.helper.state.value.lastAutoInsertedText)
+        assertEquals(KeyboardPanel.VOICE, h.controller.uiState.value.derived.panel)
+
+        h.helper.onUiAction(VoiceUiAction.ClearUndoBanner)
+        advanceUntilIdle()
+        assertNull(h.helper.state.value.lastAutoInsertedText)
+        assertEquals(KeyboardPanel.VOICE, h.controller.uiState.value.derived.panel)
+        assertEquals(VoicePhase.IDLE, h.helper.state.value.phase)
+
+        h.helper.onDestroy()
+        h.controller.close()
+    }
 }

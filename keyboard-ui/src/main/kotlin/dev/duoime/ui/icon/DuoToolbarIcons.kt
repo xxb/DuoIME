@@ -16,6 +16,9 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 private val DEFAULT_ICON_SIZE: Dp = 18.dp
 private val ICON_STROKE_DP: Dp = 1.8.dp
@@ -433,3 +436,35 @@ internal fun MicOffIcon(tint: Color, modifier: Modifier = Modifier, iconSize: Dp
         )
     }
 }
+
+@Composable
+internal fun SettingsIcon(tint: Color, modifier: Modifier = Modifier, iconSize: Dp = DEFAULT_ICON_SIZE) {
+    Canvas(modifier = modifier.size(iconSize)) {
+        val stroke = ICON_STROKE_DP.toPx()
+        val w = size.width
+        val h = size.height
+        val minDim = minOf(w, h)
+        val center = Offset(w * 0.5f, h * 0.5f)
+        val outerRingRadius = minDim * 0.28f
+        val innerHubRadius = minDim * 0.10f
+        val toothInnerRadius = outerRingRadius + stroke * 0.25f
+        val toothOuterRadius = minDim * 0.42f
+        val style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawCircle(color = tint, radius = outerRingRadius, center = center, style = style)
+        drawCircle(color = tint, radius = innerHubRadius, center = center)
+        for (i in 0 until SETTINGS_GEAR_TOOTH_COUNT) {
+            val angle = i * (2.0 * PI / SETTINGS_GEAR_TOOTH_COUNT)
+            val cosA = cos(angle).toFloat()
+            val sinA = sin(angle).toFloat()
+            drawLine(
+                color = tint,
+                start = Offset(center.x + toothInnerRadius * cosA, center.y + toothInnerRadius * sinA),
+                end = Offset(center.x + toothOuterRadius * cosA, center.y + toothOuterRadius * sinA),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round
+            )
+        }
+    }
+}
+
+private const val SETTINGS_GEAR_TOOTH_COUNT: Int = 6
