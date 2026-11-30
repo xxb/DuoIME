@@ -266,4 +266,50 @@ class CursorNavigationTest {
         assertFalse(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_RIGHT, "مرحبا", ""))
         assertTrue(CursorNavigation.shouldConsumeBoundaryFallback(KeyCodes.KEYCODE_DPAD_DOWN, "مرحبا", ""))
     }
+
+    @Test
+    fun dispatchCursorMoveStepsPagedLeftEdgeByGraphemeAndPreservesBidiFallback() {
+        val pagedLeftEdge = CursorTextWindow(
+            text = "world",
+            windowStartOffset = 100,
+            selectionStart = 0,
+            selectionEnd = 0
+        )
+        val selectionCalls = mutableListOf<Pair<Int, Int>>()
+        var beforeText: CharSequence? = "hello"
+        val bridge = object : CursorNavigationBridge {
+            override fun getCursorTextWindow(maxAround: Int): CursorTextWindow = pagedLeftEdge
+            override fun getTextBeforeCursor(length: Int): CharSequence? = beforeText
+            override fun setSelection(start: Int, end: Int): Boolean {
+                selectionCalls += start to end
+                return true
+            }
+        }
+
+        // Regular ASCII before paged edge steps cleanly to offset 99 via setSelection
+        assertEquals(
+            CursorDispatchOutcome.MOVED,
+            CursorNavigation.dispatchCursorMove(KeyCodes.KEYCODE_DPAD_LEFT, 0, false, bridge)
+        )
+        assertEquals(listOf(99 to 99), selectionCalls)
+
+        // ZWJ emoji cluster before paged edge steps atomically by full cluster length (11 UTF-16 code units)
+        selectionCalls.clear()
+        val zwj = "👨‍👩‍👧‍👦"
+        beforeText = "a$zwj"
+        assertEquals(
+            CursorDispatchOutcome.MOVED,
+            CursorNavigation.dispatchCursorMove(KeyCodes.KEYCODE_DPAD_LEFT, 0, false, bridge)
+        )
+        assertEquals(listOf((100 - zwj.length) to (100 - zwj.length)), selectionCalls)
+
+        // RTL text right before paged edge falls back to host visual bidi movement without calling setSelection
+        selectionCalls.clear()
+        beforeText = "שלום"
+        assertEquals(
+            CursorDispatchOutcome.FALLBACK_KEY,
+            CursorNavigation.dispatchCursorMove(KeyCodes.KEYCODE_DPAD_LEFT, 0, false, bridge)
+        )
+        assertTrue("Bidi text before paged edge must not call setSelection", selectionCalls.isEmpty())
+    }
 }

@@ -95,7 +95,12 @@ object CursorNavigation {
                     } else {
                         CursorDispatchOutcome.FALLBACK_KEY
                     }
-                is CursorMoveDecision.FallbackKeyEvent -> CursorDispatchOutcome.FALLBACK_KEY
+                is CursorMoveDecision.FallbackKeyEvent ->
+                    if (keyCode == KeyCodes.KEYCODE_DPAD_LEFT) {
+                        resolvePagedLeftAcrossWindowEdge(window, bridge)
+                    } else {
+                        CursorDispatchOutcome.FALLBACK_KEY
+                    }
             }
         }
         val blockedAtBoundary = shouldConsumeBoundaryFallback(
@@ -178,6 +183,29 @@ object CursorNavigation {
             Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC,
             Character.DIRECTIONALITY_ARABIC_NUMBER -> true
             else -> false
+        }
+    }
+
+    private fun resolvePagedLeftAcrossWindowEdge(
+        window: CursorTextWindow,
+        bridge: CursorNavigationBridge
+    ): CursorDispatchOutcome {
+        val baseOffset = window.windowStartOffset.coerceAtLeast(0)
+        val rawStart = window.selectionStart.coerceIn(0, window.text.length)
+        val rawEnd = window.selectionEnd.coerceIn(0, window.text.length)
+        if (baseOffset <= 0 || rawStart != 0 || rawEnd != 0 || containsBidiOrRtl(window.text)) {
+            return CursorDispatchOutcome.FALLBACK_KEY
+        }
+        val before = bridge.getTextBeforeCursor(BOUNDARY_PEEK_CHARS)
+        if (before.isNullOrEmpty() || containsBidiOrRtl(before)) {
+            return CursorDispatchOutcome.FALLBACK_KEY
+        }
+        val step = before.length - previousGraphemeBoundary(before, before.length)
+        val target = (baseOffset - step).coerceAtLeast(0)
+        return if (bridge.setSelection(target, target)) {
+            CursorDispatchOutcome.MOVED
+        } else {
+            CursorDispatchOutcome.FALLBACK_KEY
         }
     }
 

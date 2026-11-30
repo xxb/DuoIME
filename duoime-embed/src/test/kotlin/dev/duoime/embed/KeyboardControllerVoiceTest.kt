@@ -5,10 +5,12 @@ package dev.duoime.embed
 import dev.duoime.core.engine.InputSink
 import dev.duoime.core.engine.TrailingDeleteResult
 import dev.duoime.core.layout.KeyCodes
+import dev.duoime.core.model.ChineseScheme
 import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.FieldKind
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyboardPanel
+import dev.duoime.core.model.Language
 import dev.duoime.core.model.QuickPin
 import dev.duoime.core.model.SinkCapabilities
 import dev.duoime.core.protocol.ExtensionConfig
@@ -486,6 +488,77 @@ class KeyboardControllerVoiceTest {
         controller.dispatchGuardedKeyAction(KeyAction.Newline) { allow }
         advanceUntilIdle()
         assertEquals(listOf("editorAction:${EditorContext.IME_ACTION_SEND}", "commit:\n"), sink.ops)
+
+        controller.close()
+    }
+
+    @Test
+    fun dispatchGuardedEnterBlocksComposingCommitAndTerminalFlushWhenGuardFlips() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val sink = OrderedVoiceSink()
+        val controller = KeyboardController(
+            scope = this,
+            config = KeyboardControllerConfig(engineDispatcher = dispatcher, sinkDispatcher = dispatcher),
+            engineFactory = { LiteInputEngine.createDefault() }
+        )
+        controller.attachSink(sink)
+        controller.updateEditorContext(
+            EditorContext(
+                inputType = EditorContext.TYPE_CLASS_TEXT,
+                imeOptions = EditorContext.IME_ACTION_SEND
+            )
+        )
+        advanceUntilIdle()
+
+        // 1. Standard Pinyin composing ("ni" -> CommitText): guard passes pre-checks (1 & 2), flips false at sink write (3)
+        controller.dispatchKeyAction(KeyAction.Engine('n'.code))
+        controller.dispatchKeyAction(KeyAction.Engine('i'.code))
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.isComposing)
+        sink.ops.clear()
+        var stdChecks = 0
+        controller.dispatchGuardedKeyAction(KeyAction.Enter) { ++stdChecks <= 2 }
+        advanceUntilIdle()
+        assertTrue("Guard flip before applyEngineResult must suppress commit: ${sink.ops}", sink.ops.isEmpty())
+
+        // 2. TERMINAL PINYIN_26 composing ("ni"): blocks BOTH initial pre-check=false AND late sink-write flip
+        controller.dispatchKeyAction(KeyAction.ClearPreedit)
+        controller.updateEditorContext(EditorContext(fieldKind = FieldKind.TERMINAL))
+        controller.setLanguage(Language.CHINESE)
+        controller.dispatchKeyAction(KeyAction.Engine('n'.code))
+        controller.dispatchKeyAction(KeyAction.Engine('i'.code))
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.isComposing)
+        sink.ops.clear()
+        controller.dispatchGuardedKeyAction(KeyAction.Enter) { false }
+        advanceUntilIdle()
+        assertTrue("Pre-check false in terminal must suppress sink writes: ${sink.ops}", sink.ops.isEmpty())
+        assertTrue("Pre-check false in terminal must preserve composing", controller.uiState.value.snapshot.isComposing)
+
+        var term26Checks = 0
+        controller.dispatchGuardedKeyAction(KeyAction.Enter) { ++term26Checks <= 2 }
+        advanceUntilIdle()
+        assertTrue("Late guard flip in terminal PINYIN_26 must suppress commit: ${sink.ops}", sink.ops.isEmpty())
+
+        // 3. TERMINAL PINYIN_T9 composing ("64" -> commitRawComposingLatin): blocks on late sink-write flip & keeps composing
+        controller.dispatchKeyAction(KeyAction.ClearPreedit)
+        controller.setChineseScheme(ChineseScheme.PINYIN_T9)
+        controller.dispatchKeyAction(KeyAction.Engine('6'.code))
+        controller.dispatchKeyAction(KeyAction.Engine('4'.code))
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.isComposing)
+        sink.ops.clear()
+        var termT9Checks = 0
+        controller.dispatchGuardedKeyAction(KeyAction.Enter) { ++termT9Checks <= 3 }
+        advanceUntilIdle()
+        assertTrue(
+            "Late guard flip in terminal PINYIN_T9 must suppress raw Latin commit: ${sink.ops}",
+            sink.ops.isEmpty()
+        )
+        assertTrue(
+            "Late guard flip in terminal PINYIN_T9 must keep composing intact",
+            controller.uiState.value.snapshot.isComposing
+        )
 
         controller.close()
     }
