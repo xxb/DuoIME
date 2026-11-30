@@ -47,7 +47,8 @@ internal interface VoiceInferenceSession : AutoCloseable {
  * - **Zero cold-boot cost:** constructing [OnnxVoiceRecognizer] performs zero disk I/O and zero
  *   native ORT initialization; sessions load lazily on first [recognize] or explicit non-blocking
  *   [warmUpSession] (which uses [warmUpIdleUnloadMs], default 20 s, until first [recognize] extends
- *   to [idleUnloadMs], and honors [cancelWarmUp] if the turn is aborted before use).
+ *   to [idleUnloadMs], and honors [cancelWarmUp] by releasing both in-flight and completed
+ *   warm-up-only sessions immediately on abort while preserving recognition-used sessions).
  * - **Memory-safe IME lifecycle:** automatically unloads the ~550 MiB ORT session after
  *   [idleUnloadMs] (default 90 s) of inactivity and immediately on [unloadSession] (e.g.
  *   `onTrimMemory` / `onLowMemory` / pre-delete), while keeping [reloadModel] lightweight without
@@ -90,6 +91,7 @@ public class OnnxVoiceRecognizer internal constructor(
 
     private var loadedSession: VoiceInferenceSession? = null
     private var idleUnloadFuture: ScheduledFuture<*>? = null
+    private var sessionUsedByRecognition: Boolean = false
 
     override val kind: VoiceEngineKind = VoiceEngineKind.OFFLINE
 
@@ -125,12 +127,20 @@ public class OnnxVoiceRecognizer internal constructor(
         try {
             executor.execute {
                 if (closed.get() || warmUpCancelled.get()) return@execute
-                cancelIdleUnloadLocked()
                 if (loadedSession != null) {
-                    scheduleIdleUnloadLocked(idleUnloadMs)
+                    val delayMs = if (sessionUsedByRecognition) {
+                        idleUnloadMs
+                    } else {
+                        minOf(idleUnloadMs, warmUpIdleUnloadMs)
+                    }
+                    if (!warmUpCancelled.get()) {
+                        scheduleIdleUnloadLocked(delayMs)
+                    }
                     return@execute
                 }
+                cancelIdleUnloadLocked()
                 if (ensureSessionOnWorker() != null) {
+                    sessionUsedByRecognition = false
                     if (warmUpCancelled.get()) {
                         closeLoadedSessionLocked()
                     } else {
@@ -143,8 +153,19 @@ public class OnnxVoiceRecognizer internal constructor(
         }
     }
 
+    @Suppress("TooGenericExceptionCaught")
     override fun cancelWarmUp() {
         warmUpCancelled.set(true)
+        if (closed.get()) return
+        try {
+            executor.execute {
+                if (!closed.get() && warmUpCancelled.get() && loadedSession != null && !sessionUsedByRecognition) {
+                    closeLoadedSessionLocked()
+                }
+            }
+        } catch (_: Throwable) {
+            // Executor already shut down or unavailable.
+        }
     }
 
     @Suppress("TooGenericExceptionCaught")
@@ -235,6 +256,7 @@ public class OnnxVoiceRecognizer internal constructor(
         cancelIdleUnloadLocked()
         val session = ensureSessionOnWorker()
             ?: return missingOrErrorResult()
+        sessionUsedByRecognition = true
 
         return try {
             val text = runChunkedRecognition(session, request)
@@ -350,6 +372,7 @@ public class OnnxVoiceRecognizer internal constructor(
     @Suppress("TooGenericExceptionCaught")
     private fun closeLoadedSessionLocked() {
         cancelIdleUnloadLocked()
+        sessionUsedByRecognition = false
         val session = loadedSession
         loadedSession = null
         if (session != null) {
