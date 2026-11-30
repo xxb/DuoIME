@@ -30,7 +30,7 @@ class CursorNavigationTest {
             CursorNavigation.resolveMove(CursorTextWindow(text, 0, familyEnd, familyEnd), KeyCodes.KEYCODE_DPAD_RIGHT)
         )
         assertEquals(
-            CursorMoveDecision.ConsumeNoOp,
+            CursorMoveDecision.ConfirmWindowEnd,
             CursorNavigation.resolveMove(
                 CursorTextWindow(text, 0, text.length, text.length),
                 KeyCodes.KEYCODE_DPAD_RIGHT
@@ -86,7 +86,7 @@ class CursorNavigationTest {
             CursorNavigation.resolveMove(CursorTextWindow(wrapped, 0, 0, 0), KeyCodes.KEYCODE_DPAD_UP)
         )
         assertEquals(
-            CursorMoveDecision.ConsumeNoOp,
+            CursorMoveDecision.ConfirmWindowEnd,
             CursorNavigation.resolveMove(
                 CursorTextWindow(wrapped, 0, wrapped.length, wrapped.length),
                 KeyCodes.KEYCODE_DPAD_DOWN
@@ -127,22 +127,23 @@ class CursorNavigationTest {
             CursorNavigation.resolveMove(CursorTextWindow(multi, 0, 0, 0), KeyCodes.KEYCODE_DPAD_UP)
         )
         assertEquals(
-            CursorMoveDecision.ConsumeNoOp,
+            CursorMoveDecision.ConfirmWindowEnd,
             CursorNavigation.resolveMove(
                 CursorTextWindow(multi, 0, multi.length, multi.length),
                 KeyCodes.KEYCODE_DPAD_DOWN
             )
         )
 
-        // Empty editor swallows all 4 directional keys at 0..0 cleanly
-        listOf(
-            KeyCodes.KEYCODE_DPAD_UP,
-            KeyCodes.KEYCODE_DPAD_DOWN,
-            KeyCodes.KEYCODE_DPAD_LEFT,
-            KeyCodes.KEYCODE_DPAD_RIGHT
-        ).forEach { key ->
+        // Empty window confirms start boundary (UP/LEFT) and requests EOF check (DOWN/RIGHT)
+        listOf(KeyCodes.KEYCODE_DPAD_UP, KeyCodes.KEYCODE_DPAD_LEFT).forEach { key ->
             assertEquals(
                 CursorMoveDecision.ConsumeNoOp,
+                CursorNavigation.resolveMove(CursorTextWindow("", 0, 0, 0), key)
+            )
+        }
+        listOf(KeyCodes.KEYCODE_DPAD_DOWN, KeyCodes.KEYCODE_DPAD_RIGHT).forEach { key ->
+            assertEquals(
+                CursorMoveDecision.ConfirmWindowEnd,
                 CursorNavigation.resolveMove(CursorTextWindow("", 0, 0, 0), key)
             )
         }
@@ -187,7 +188,7 @@ class CursorNavigationTest {
             CursorNavigation.resolveMove(CursorTextWindow(arabic, 0, 0, 0), KeyCodes.KEYCODE_DPAD_UP)
         )
         assertEquals(
-            CursorMoveDecision.ConsumeNoOp,
+            CursorMoveDecision.ConfirmWindowEnd,
             CursorNavigation.resolveMove(
                 CursorTextWindow(arabic, 0, arabic.length, arabic.length),
                 KeyCodes.KEYCODE_DPAD_DOWN
@@ -311,5 +312,90 @@ class CursorNavigationTest {
             CursorNavigation.dispatchCursorMove(KeyCodes.KEYCODE_DPAD_LEFT, 0, false, bridge)
         )
         assertTrue("Bidi text before paged edge must not call setSelection", selectionCalls.isEmpty())
+
+        // Long cluster filling the entire peek window falls back instead of slicing mid-cluster
+        selectionCalls.clear()
+        beforeText = "e" + "\u0301".repeat(32)
+        assertEquals(
+            CursorDispatchOutcome.FALLBACK_KEY,
+            CursorNavigation.dispatchCursorMove(KeyCodes.KEYCODE_DPAD_LEFT, 0, false, bridge)
+        )
+        assertTrue("Truncated grapheme peek must fall back without setSelection", selectionCalls.isEmpty())
+    }
+
+    @Test
+    fun dispatchCursorMoveConfirmsDocumentEndBeforeSwallowingRightAndDown() {
+        val endWindow = CursorTextWindow(text = "hello", windowStartOffset = 0, selectionStart = 5, selectionEnd = 5)
+        val selectionCalls = mutableListOf<Pair<Int, Int>>()
+        var afterText: CharSequence? = ""
+        val bridge = object : CursorNavigationBridge {
+            override fun getCursorTextWindow(maxAround: Int): CursorTextWindow = endWindow
+            override fun getTextAfterCursor(length: Int): CharSequence? = afterText
+            override fun setSelection(start: Int, end: Int): Boolean {
+                selectionCalls += start to end
+                return true
+            }
+        }
+
+        // Confirmed document end (after = "") swallows both RIGHT and DOWN without emitting keys
+        assertEquals(
+            CursorDispatchOutcome.CONSUMED_NOOP,
+            CursorNavigation.dispatchCursorMove(KeyCodes.KEYCODE_DPAD_RIGHT, 0, false, bridge)
+        )
+        assertEquals(
+            CursorDispatchOutcome.CONSUMED_NOOP,
+            CursorNavigation.dispatchCursorMove(KeyCodes.KEYCODE_DPAD_DOWN, 0, false, bridge)
+        )
+
+        // Unconfirmed document end (after = null) preserves host navigation for both RIGHT and DOWN
+        afterText = null
+        assertEquals(
+            CursorDispatchOutcome.FALLBACK_KEY,
+            CursorNavigation.dispatchCursorMove(KeyCodes.KEYCODE_DPAD_RIGHT, 0, false, bridge)
+        )
+        assertEquals(
+            CursorDispatchOutcome.FALLBACK_KEY,
+            CursorNavigation.dispatchCursorMove(KeyCodes.KEYCODE_DPAD_DOWN, 0, false, bridge)
+        )
+
+        // Paged window with more text after cursor steps RIGHT by grapheme cluster and falls back for DOWN
+        afterText = "world"
+        assertEquals(
+            CursorDispatchOutcome.MOVED,
+            CursorNavigation.dispatchCursorMove(KeyCodes.KEYCODE_DPAD_RIGHT, 0, false, bridge)
+        )
+        assertEquals(listOf(6 to 6), selectionCalls)
+        assertEquals(
+            CursorDispatchOutcome.FALLBACK_KEY,
+            CursorNavigation.dispatchCursorMove(KeyCodes.KEYCODE_DPAD_DOWN, 0, false, bridge)
+        )
+
+        // ZWJ emoji right after window end steps atomically across the full cluster
+        selectionCalls.clear()
+        val zwj = "👨‍👩‍👧‍👦"
+        afterText = "${zwj}x"
+        assertEquals(
+            CursorDispatchOutcome.MOVED,
+            CursorNavigation.dispatchCursorMove(KeyCodes.KEYCODE_DPAD_RIGHT, 0, false, bridge)
+        )
+        assertEquals(listOf((5 + zwj.length) to (5 + zwj.length)), selectionCalls)
+
+        // Long cluster filling the right peek falls back rather than slicing mid-cluster
+        selectionCalls.clear()
+        afterText = "e" + "\u0301".repeat(32)
+        assertEquals(
+            CursorDispatchOutcome.FALLBACK_KEY,
+            CursorNavigation.dispatchCursorMove(KeyCodes.KEYCODE_DPAD_RIGHT, 0, false, bridge)
+        )
+        assertTrue("Truncated right grapheme peek must not call setSelection", selectionCalls.isEmpty())
+
+        // RTL text right after window end preserves host visual bidi movement
+        selectionCalls.clear()
+        afterText = "שלום"
+        assertEquals(
+            CursorDispatchOutcome.FALLBACK_KEY,
+            CursorNavigation.dispatchCursorMove(KeyCodes.KEYCODE_DPAD_RIGHT, 0, false, bridge)
+        )
+        assertTrue("RTL text after window end must not call setSelection", selectionCalls.isEmpty())
     }
 }

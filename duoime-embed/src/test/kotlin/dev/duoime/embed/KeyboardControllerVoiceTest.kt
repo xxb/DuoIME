@@ -520,6 +520,10 @@ class KeyboardControllerVoiceTest {
         controller.dispatchGuardedKeyAction(KeyAction.Enter) { ++stdChecks <= 2 }
         advanceUntilIdle()
         assertTrue("Guard flip before applyEngineResult must suppress commit: ${sink.ops}", sink.ops.isEmpty())
+        assertFalse(
+            "Standard engine must not retain stale composing state after blocked commit",
+            controller.uiState.value.snapshot.isComposing
+        )
 
         // 2. TERMINAL PINYIN_26 composing ("ni"): blocks BOTH initial pre-check=false AND late sink-write flip
         controller.dispatchKeyAction(KeyAction.ClearPreedit)
@@ -539,6 +543,10 @@ class KeyboardControllerVoiceTest {
         controller.dispatchGuardedKeyAction(KeyAction.Enter) { ++term26Checks <= 2 }
         advanceUntilIdle()
         assertTrue("Late guard flip in terminal PINYIN_26 must suppress commit: ${sink.ops}", sink.ops.isEmpty())
+        assertFalse(
+            "Terminal PINYIN_26 must not retain stale composing state after blocked commit",
+            controller.uiState.value.snapshot.isComposing
+        )
 
         // 3. TERMINAL PINYIN_T9 composing ("64" -> commitRawComposingLatin): blocks on late sink-write flip & keeps composing
         controller.dispatchKeyAction(KeyAction.ClearPreedit)

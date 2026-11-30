@@ -26,6 +26,9 @@ sealed interface CursorMoveDecision {
     /** Cursor is already at an editor boundary; swallow the direction step so host focus never escapes. */
     data object ConsumeNoOp : CursorMoveDecision
 
+    /** Cursor sits at the end of [CursorTextWindow]; confirm document end via `getTextAfterCursor`. */
+    data object ConfirmWindowEnd : CursorMoveDecision
+
     /** Not a navigable directional key or unsupported here; fall back to raw key event dispatch. */
     data object FallbackKeyEvent : CursorMoveDecision
 }
@@ -67,7 +70,7 @@ interface CursorNavigationBridge {
 object CursorNavigation {
     const val SURROUNDING_WINDOW_CHARS: Int = 1024
     private const val GRAPHEME_SLICE_RADIUS: Int = 256
-    private const val BOUNDARY_PEEK_CHARS: Int = 16
+    private const val BOUNDARY_PEEK_CHARS: Int = 32
     private const val MIN_RTL_OR_BIDI_CODE_POINT: Int = 0x0590
     private const val BIDI_EMBED_START: Int = 0x202A
     private const val BIDI_EMBED_END: Int = 0x202E
@@ -89,6 +92,7 @@ object CursorNavigation {
         if (window != null) {
             return when (val decision = resolveMove(window, keyCode)) {
                 is CursorMoveDecision.ConsumeNoOp -> CursorDispatchOutcome.CONSUMED_NOOP
+                is CursorMoveDecision.ConfirmWindowEnd -> resolveAtWindowEnd(window, keyCode, bridge)
                 is CursorMoveDecision.SetSelection ->
                     if (bridge.setSelection(decision.offset, decision.offset)) {
                         CursorDispatchOutcome.MOVED
@@ -200,8 +204,34 @@ object CursorNavigation {
         if (before.isNullOrEmpty() || containsBidiOrRtl(before)) {
             return CursorDispatchOutcome.FALLBACK_KEY
         }
-        val step = before.length - previousGraphemeBoundary(before, before.length)
+        val prevBoundary = previousGraphemeBoundary(before, before.length)
+        if ((prevBoundary <= 0 && before.length >= BOUNDARY_PEEK_CHARS) || prevBoundary >= before.length) {
+            return CursorDispatchOutcome.FALLBACK_KEY
+        }
+        val step = before.length - prevBoundary
         val target = (baseOffset - step).coerceAtLeast(0)
+        return if (bridge.setSelection(target, target)) {
+            CursorDispatchOutcome.MOVED
+        } else {
+            CursorDispatchOutcome.FALLBACK_KEY
+        }
+    }
+
+    private fun resolveAtWindowEnd(
+        window: CursorTextWindow,
+        keyCode: Int,
+        bridge: CursorNavigationBridge
+    ): CursorDispatchOutcome {
+        val after = bridge.getTextAfterCursor(BOUNDARY_PEEK_CHARS) ?: return CursorDispatchOutcome.FALLBACK_KEY
+        if (after.isEmpty()) return CursorDispatchOutcome.CONSUMED_NOOP
+        if (keyCode != KeyCodes.KEYCODE_DPAD_RIGHT || containsBidiOrRtl(after)) {
+            return CursorDispatchOutcome.FALLBACK_KEY
+        }
+        val nextBoundary = nextGraphemeBoundary(after, 0)
+        if (nextBoundary <= 0 || (nextBoundary >= after.length && after.length >= BOUNDARY_PEEK_CHARS)) {
+            return CursorDispatchOutcome.FALLBACK_KEY
+        }
+        val target = window.windowStartOffset.coerceAtLeast(0) + window.text.length + nextBoundary
         return if (bridge.setSelection(target, target)) {
             CursorDispatchOutcome.MOVED
         } else {
@@ -244,7 +274,7 @@ object CursorNavigation {
             val next = nextGraphemeBoundary(text, maxSel)
             CursorMoveDecision.SetSelection(baseOffset + next)
         } else {
-            CursorMoveDecision.ConsumeNoOp
+            CursorMoveDecision.ConfirmWindowEnd
         }
     }
 
@@ -257,7 +287,7 @@ object CursorNavigation {
 
     private fun resolveDown(textLength: Int, maxSel: Int, hasSelection: Boolean): CursorMoveDecision =
         if (!hasSelection && maxSel >= textLength) {
-            CursorMoveDecision.ConsumeNoOp
+            CursorMoveDecision.ConfirmWindowEnd
         } else {
             CursorMoveDecision.FallbackKeyEvent
         }

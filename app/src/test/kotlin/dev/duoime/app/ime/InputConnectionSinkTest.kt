@@ -289,10 +289,22 @@ class InputConnectionSinkTest {
         sink.sendKey(KeyCodes.KEYCODE_DPAD_DOWN)
         assertEquals(listOf("key:${KeyCodes.KEYCODE_DPAD_DOWN}:0"), bridge.log)
 
+        // Unconfirmed EOF (afterCursor = null) preserves host navigation at window end; confirmed EOF ("") swallows
         bridge.log.clear()
         bridge.window = CursorTextWindow(text = "你好", windowStartOffset = 0, selectionStart = 2, selectionEnd = 2)
+        bridge.afterCursor = null
         sink.sendKey(KeyCodes.KEYCODE_DPAD_DOWN)
-        assertTrue("Document-end DPAD_DOWN must be swallowed cleanly", bridge.log.isEmpty())
+        sink.sendKey(KeyCodes.KEYCODE_DPAD_RIGHT)
+        assertEquals(
+            listOf("key:${KeyCodes.KEYCODE_DPAD_DOWN}:0", "key:${KeyCodes.KEYCODE_DPAD_RIGHT}:0"),
+            bridge.log
+        )
+
+        bridge.log.clear()
+        bridge.afterCursor = ""
+        sink.sendKey(KeyCodes.KEYCODE_DPAD_DOWN)
+        sink.sendKey(KeyCodes.KEYCODE_DPAD_RIGHT)
+        assertTrue("Confirmed document-end DPAD_DOWN/RIGHT must be swallowed cleanly", bridge.log.isEmpty())
 
         // RTL text preserves host visual horizontal navigation even at logical boundary
         bridge.log.clear()
