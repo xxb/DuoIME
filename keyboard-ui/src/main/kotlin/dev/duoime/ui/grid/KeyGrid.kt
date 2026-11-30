@@ -58,7 +58,6 @@ private class GridRenderState(
     var cachedSecondaryLayouts: List<TextLayoutResult?> = emptyList()
     var cachedPopupLayouts: List<TextLayoutResult?> = emptyList()
     var cachedTertiaryPopupLayouts: List<TextLayoutResult?> = emptyList()
-    var cachedCursorDirectionLayouts: List<TextLayoutResult> = emptyList()
     val pointerTracker: MultiTouchPointerTracker = MultiTouchPointerTracker()
     val flickController: KeyGridFlickController = KeyGridFlickController()
 }
@@ -174,7 +173,11 @@ fun KeyGrid(
                         currentOnKeyRepeat.value(FeedbackKey(action, direction.symbol, FeedbackZone.ACTION))
                         currentOnKeyAction.value(action)
                     },
-                    onTogglePad = { currentCursorCallbacks.value.onTogglePad() },
+                    onShortTap = {
+                        if (currentCursorCallbacks.value.expanded) {
+                            currentCursorCallbacks.value.onDismissPad()
+                        }
+                    },
                     onExpandPad = {
                         currentOnKeyRepeat.value(
                             FeedbackKey(KeyAction.ToggleCursorPad, currentCursorPadDesc.value, FeedbackZone.ACTION)
@@ -551,24 +554,6 @@ private fun updateRenderCache(
             textMeasurer.measure(text = tert, style = popupStyle, softWrap = false, maxLines = 1)
         }
     }
-    state.cachedCursorDirectionLayouts = CURSOR_POPUP_DIRECTIONS.map { dir ->
-        textMeasurer.measure(text = dir.symbol, style = popupStyle, softWrap = false, maxLines = 1)
-    }
-}
-
-private val CURSOR_POPUP_DIRECTIONS = listOf(
-    CursorDirection.UP,
-    CursorDirection.DOWN,
-    CursorDirection.LEFT,
-    CursorDirection.RIGHT
-)
-
-private fun cursorDirectionPopupIndex(direction: CursorDirection): Int = when (direction) {
-    CursorDirection.UP -> 0
-    CursorDirection.DOWN -> 1
-    CursorDirection.LEFT -> 2
-    CursorDirection.RIGHT -> 3
-    CursorDirection.NONE -> -1
 }
 
 private fun DrawScope.drawKeyGrid(
@@ -646,14 +631,9 @@ private fun DrawScope.drawActiveKeyGridPopup(
     radius: CornerRadius
 ) {
     val hitMap = renderState.hitMap
-    val cursorDir = renderState.cursorPadController.activeDirection
-    val cursorIdx = renderState.cursorPadController.activeKeyIndex
-    val cursorPopupLayout = renderState.cachedCursorDirectionLayouts.getOrNull(cursorDirectionPopupIndex(cursorDir))
     val flickPopup = renderState.flickController.activePopup
     val holdPopupIndex = renderState.holdController.activePopupKeyIndex
     when {
-        cursorPopupLayout != null && cursorIdx in 0 until hitMap.size ->
-            drawPopupPill(hitMap, cursorIdx, cursorPopupLayout, colors, radius)
         flickPopup != null && flickPopup.keyIndex in 0 until hitMap.size ->
             drawKeyPreviewPopup(renderState, flickPopup.keyIndex, flickPopup.variant, colors, radius)
         holdPopupIndex in 0 until hitMap.size ->

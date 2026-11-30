@@ -380,7 +380,6 @@ private fun SurfaceBody(
     val cursorCallbacks = remember(cursorPadExpanded) {
         KeyGridCursorCallbacks(
             expanded = cursorPadExpanded,
-            onTogglePad = { cursorPadExpanded = !cursorPadExpanded },
             onExpandPad = { cursorPadExpanded = true },
             onDismissPad = { cursorPadExpanded = false }
         )
@@ -531,6 +530,7 @@ private fun PrimaryGridWithCursorOverlay(
                     onKeyAction = callbacks.onKeyAction,
                     onKeyPressDown = callbacks.onKeyPressDown,
                     onKeyRepeat = callbacks.onKeyRepeat,
+                    onDismiss = cursorCallbacks.onDismissPad,
                     modifier = Modifier
                         .offset { IntOffset(overlayRect.leftPx, overlayRect.topPx) }
                         .size(

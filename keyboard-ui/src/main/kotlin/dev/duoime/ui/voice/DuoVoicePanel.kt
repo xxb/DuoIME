@@ -109,8 +109,8 @@ private data class VoiceWaveformDisplay(
  *   `[Polished | Raw]`), or inline actionable cards for `NO_PERMISSION` / `NO_MODEL` /
  *   `NOT_CONFIGURED` / `LOCKED_OUT` / `ERROR`.
  * - Bottom bar: `[Cancel / Back]` | `[Mic / Stop]` (tap-to-toggle + `> 300ms` push-to-talk) |
- *   `[Newline]` | `[Send / Search / ⏎]` (adaptive editor action), or `[Cancel]` / `[Redo]` /
- *   `[✓ Insert]` in preview.
+ *   `[Newline]` | `[Send / Search / ⏎]` (always active across capture, transcribing, polishing,
+ *   and preview), alongside `[Redo]` and `[✓ Insert]` / `[Insert raw]` when available.
  */
 @Suppress("LongParameterList")
 @Composable
@@ -960,15 +960,19 @@ private fun VoiceBottomBar(
                 state = state,
                 colors = colors,
                 fontSizeSp = fontSizeSp,
+                enterBehavior = enterBehavior,
                 onVoiceAction = onVoiceAction,
-                onKeyPressDown = onKeyPressDown
+                onKeyPressDown = onKeyPressDown,
+                onKeyAction = onKeyAction
             )
             VoicePhase.POLISHING -> VoicePolishingBottomControls(
                 state = state,
                 colors = colors,
                 fontSizeSp = fontSizeSp,
+                enterBehavior = enterBehavior,
                 onVoiceAction = onVoiceAction,
-                onKeyPressDown = onKeyPressDown
+                onKeyPressDown = onKeyPressDown,
+                onKeyAction = onKeyAction
             )
             else -> VoiceCaptureBottomControls(
                 state = state,
@@ -984,24 +988,28 @@ private fun VoiceBottomBar(
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun RowScope.VoicePreviewBottomControls(
     state: VoicePanelState,
     colors: DuoColorTokens,
     fontSizeSp: Float,
+    enterBehavior: EnterBehavior,
     onVoiceAction: (VoiceUiAction) -> Unit,
-    onKeyPressDown: (FeedbackKey) -> Unit
+    onKeyPressDown: (FeedbackKey) -> Unit,
+    onKeyAction: (KeyAction) -> Unit
 ) {
     val cancelLabel = stringResource(R.string.duo_voice_cancel)
     val redoLabel = stringResource(R.string.duo_voice_redo)
     val insertLabel = stringResource(R.string.duo_voice_insert)
+    val enterKind = resolveVoiceEnterActionKind(enterBehavior)
     VoiceBottomButton(
         label = cancelLabel,
         enabled = true,
         highlighted = false,
         colors = colors,
         fontSizeSp = fontSizeSp,
-        modifier = Modifier.weight(1f),
+        modifier = Modifier.weight(0.85f),
         onClick = {
             onKeyPressDown(FeedbackKey(KeyAction.Custom("voice_cancel"), cancelLabel, FeedbackZone.ACTION))
             onVoiceAction(VoiceUiAction.Cancel)
@@ -1013,7 +1021,7 @@ private fun RowScope.VoicePreviewBottomControls(
         highlighted = false,
         colors = colors,
         fontSizeSp = fontSizeSp,
-        modifier = Modifier.weight(1f),
+        modifier = Modifier.weight(0.85f),
         onClick = {
             onKeyPressDown(FeedbackKey(KeyAction.Custom("voice_redo"), redoLabel, FeedbackZone.ACTION))
             onVoiceAction(VoiceUiAction.Redo)
@@ -1022,34 +1030,48 @@ private fun RowScope.VoicePreviewBottomControls(
     VoiceBottomButton(
         label = insertLabel,
         enabled = !state.isLockedOut && state.activePreviewText.isNotBlank(),
-        highlighted = true,
+        highlighted = !enterKind.isHighlightedAction,
         colors = colors,
         fontSizeSp = fontSizeSp,
-        modifier = Modifier.weight(1.3f),
+        modifier = Modifier.weight(1.05f),
         onClick = {
             onKeyPressDown(FeedbackKey(KeyAction.Custom("voice_insert"), insertLabel, FeedbackZone.ENTER))
             onVoiceAction(VoiceUiAction.InsertActive)
         }
     )
+    VoiceSubmitActionButton(
+        enterBehavior = enterBehavior,
+        useSubmitAction = true,
+        colors = colors,
+        fontSizeSp = fontSizeSp,
+        weight = 1.05f,
+        onVoiceAction = onVoiceAction,
+        onKeyPressDown = onKeyPressDown,
+        onKeyAction = onKeyAction
+    )
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun RowScope.VoicePolishingBottomControls(
     state: VoicePanelState,
     colors: DuoColorTokens,
     fontSizeSp: Float,
+    enterBehavior: EnterBehavior,
     onVoiceAction: (VoiceUiAction) -> Unit,
-    onKeyPressDown: (FeedbackKey) -> Unit
+    onKeyPressDown: (FeedbackKey) -> Unit,
+    onKeyAction: (KeyAction) -> Unit
 ) {
     val cancelLabel = stringResource(R.string.duo_voice_cancel)
     val insertRawLabel = stringResource(R.string.duo_voice_insert_raw)
+    val enterKind = resolveVoiceEnterActionKind(enterBehavior)
     VoiceBottomButton(
         label = cancelLabel,
         enabled = true,
         highlighted = false,
         colors = colors,
         fontSizeSp = fontSizeSp,
-        modifier = Modifier.weight(1f),
+        modifier = Modifier.weight(0.9f),
         onClick = {
             onKeyPressDown(FeedbackKey(KeyAction.Custom("voice_cancel"), cancelLabel, FeedbackZone.ACTION))
             onVoiceAction(VoiceUiAction.Cancel)
@@ -1058,14 +1080,24 @@ private fun RowScope.VoicePolishingBottomControls(
     VoiceBottomButton(
         label = insertRawLabel,
         enabled = !state.isLockedOut && state.rawText.isNotBlank(),
-        highlighted = true,
+        highlighted = !enterKind.isHighlightedAction,
         colors = colors,
         fontSizeSp = fontSizeSp,
-        modifier = Modifier.weight(1.6f),
+        modifier = Modifier.weight(1.3f),
         onClick = {
             onKeyPressDown(FeedbackKey(KeyAction.Custom("voice_insert_raw"), insertRawLabel, FeedbackZone.ENTER))
             onVoiceAction(VoiceUiAction.InsertRaw)
         }
+    )
+    VoiceSubmitActionButton(
+        enterBehavior = enterBehavior,
+        useSubmitAction = true,
+        colors = colors,
+        fontSizeSp = fontSizeSp,
+        weight = 1.1f,
+        onVoiceAction = onVoiceAction,
+        onKeyPressDown = onKeyPressDown,
+        onKeyAction = onKeyAction
     )
 }
 
@@ -1084,11 +1116,7 @@ private fun RowScope.VoiceCaptureBottomControls(
     val cancelLabel = stringResource(R.string.duo_voice_cancel)
     val backLabel = stringResource(R.string.duo_key_back)
     val newlineLabel = stringResource(R.string.duo_voice_newline)
-    val enterKind = resolveVoiceEnterActionKind(enterBehavior)
-    val enterLabel = resolveVoiceEnterActionLabel(enterKind)
-    val enterDesc = resolveVoiceEnterActionContentDesc(enterKind, enterLabel)
     val isBusy = state.phase == VoicePhase.RECORDING || state.phase == VoicePhase.TRANSCRIBING
-    val canDispatchEditorKey = !isBusy && !state.isLockedOut
 
     VoiceBottomButton(
         label = if (isBusy) cancelLabel else backLabel,
@@ -1118,30 +1146,65 @@ private fun RowScope.VoiceCaptureBottomControls(
 
     VoiceBottomButton(
         label = newlineLabel,
-        enabled = canDispatchEditorKey && canInsertNewline,
+        enabled = canInsertNewline,
         highlighted = false,
         colors = colors,
         fontSizeSp = fontSizeSp,
         modifier = Modifier.weight(0.95f),
         onClick = {
             onKeyPressDown(FeedbackKey(KeyAction.Newline, newlineLabel, FeedbackZone.ACTION))
-            onVoiceAction(VoiceUiAction.ClearUndoBanner)
-            onKeyAction(KeyAction.Newline)
+            if (isBusy) {
+                onVoiceAction(VoiceUiAction.SubmitNewline)
+            } else {
+                onVoiceAction(VoiceUiAction.ClearUndoBanner)
+                onKeyAction(KeyAction.Newline)
+            }
         }
     )
 
+    VoiceSubmitActionButton(
+        enterBehavior = enterBehavior,
+        useSubmitAction = isBusy,
+        colors = colors,
+        fontSizeSp = fontSizeSp,
+        weight = 1.05f,
+        onVoiceAction = onVoiceAction,
+        onKeyPressDown = onKeyPressDown,
+        onKeyAction = onKeyAction
+    )
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun RowScope.VoiceSubmitActionButton(
+    enterBehavior: EnterBehavior,
+    useSubmitAction: Boolean,
+    colors: DuoColorTokens,
+    fontSizeSp: Float,
+    weight: Float,
+    onVoiceAction: (VoiceUiAction) -> Unit,
+    onKeyPressDown: (FeedbackKey) -> Unit,
+    onKeyAction: (KeyAction) -> Unit
+) {
+    val enterKind = resolveVoiceEnterActionKind(enterBehavior)
+    val enterLabel = resolveVoiceEnterActionLabel(enterKind)
+    val enterDesc = resolveVoiceEnterActionContentDesc(enterKind, enterLabel)
     VoiceBottomButton(
         label = enterLabel,
-        enabled = canDispatchEditorKey,
-        highlighted = enterKind.isHighlightedAction && canDispatchEditorKey,
+        enabled = true,
+        highlighted = enterKind.isHighlightedAction,
         colors = colors,
         fontSizeSp = fontSizeSp,
         contentDesc = enterDesc,
-        modifier = Modifier.weight(1.05f),
+        modifier = Modifier.weight(weight),
         onClick = {
             onKeyPressDown(FeedbackKey(KeyAction.Enter, enterDesc, FeedbackZone.ENTER))
-            onVoiceAction(VoiceUiAction.ClearUndoBanner)
-            onKeyAction(KeyAction.Enter)
+            if (useSubmitAction) {
+                onVoiceAction(VoiceUiAction.SubmitEnter)
+            } else {
+                onVoiceAction(VoiceUiAction.ClearUndoBanner)
+                onKeyAction(KeyAction.Enter)
+            }
         }
     )
 }

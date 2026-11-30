@@ -12,9 +12,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-internal const val CURSOR_PAD_DEADZONE_DP: Float = 10f
-internal const val CURSOR_PAD_RETURN_CENTER_RATIO: Float = 0.72f
-internal const val CURSOR_PAD_AXIS_SWITCH_HYSTERESIS: Float = 1.25f
+internal const val CURSOR_PAD_ACTIVATION_SLOP_DP: Float = 14f
+internal const val CURSOR_PAD_HORIZONTAL_STEP_DP: Float = 13f
+internal const val CURSOR_PAD_VERTICAL_STEP_DP: Float = 20f
+internal const val CURSOR_PAD_MAX_STEPS_PER_MOVE: Int = 6
 
 /**
  * Cardinal direction steered by the bottom-row 4-way cursor D-pad or Inverted-T overlay.
@@ -29,47 +30,12 @@ enum class CursorDirection(val keyCode: Int, val symbol: String) {
 }
 
 /**
- * Tunable hold and auto-repeat cadence timings for the bottom-row 4-way cursor D-pad key.
+ * Tunable hold delay for expanding the floating Inverted-T overlay from the bottom-row cursor key.
  */
 @Immutable
 data class CursorPadTimings(
-    val longPressDelayMs: Long = 320L,
-    val repeatInitialDelayMs: Long = 260L,
-    val repeatIntervalMs: Long = 70L
+    val longPressDelayMs: Long = 450L
 )
-
-/**
- * Pure-JVM directional resolver for 4-way joystick sliding on the cursor D-pad key:
- * - Engages once radial distance from `DOWN` reaches [deadzonePx].
- * - Pauses cleanly (`NONE`) when dragged back inside `deadzonePx * 0.72f`.
- * - Applies `1.25x` cross-axis hysteresis while actively steering to prevent jitter on diagonal drift.
- */
-internal fun resolveCursorDirection(
-    dx: Float,
-    dy: Float,
-    currentDirection: CursorDirection,
-    deadzonePx: Float
-): CursorDirection {
-    if (!dx.isFinite() || !dy.isFinite()) return CursorDirection.NONE
-    val safeDeadzone = if (deadzonePx.isFinite()) deadzonePx.coerceAtLeast(1f) else 1f
-    val dist = hypot(dx, dy)
-    val absDx = abs(dx)
-    val absDy = abs(dy)
-    if (currentDirection == CursorDirection.NONE) {
-        if (dist < safeDeadzone) return CursorDirection.NONE
-        return if (absDx >= absDy) horizontalDir(dx) else verticalDir(dy)
-    }
-    if (dist < safeDeadzone * CURSOR_PAD_RETURN_CENTER_RATIO) {
-        return CursorDirection.NONE
-    }
-    return when (currentDirection) {
-        CursorDirection.LEFT, CursorDirection.RIGHT ->
-            if (absDy > absDx * CURSOR_PAD_AXIS_SWITCH_HYSTERESIS) verticalDir(dy) else horizontalDir(dx)
-        CursorDirection.UP, CursorDirection.DOWN ->
-            if (absDx > absDy * CURSOR_PAD_AXIS_SWITCH_HYSTERESIS) horizontalDir(dx) else verticalDir(dy)
-        CursorDirection.NONE -> CursorDirection.NONE
-    }
-}
 
 private fun horizontalDir(dx: Float): CursorDirection = if (dx < 0f) CursorDirection.LEFT else CursorDirection.RIGHT
 
@@ -80,21 +46,24 @@ private fun verticalDir(dy: Float): CursorDirection = if (dy < 0f) CursorDirecti
  */
 data class CursorPadCallbacks(
     val onEmitStep: (CursorDirection) -> Unit,
-    val onTogglePad: () -> Unit,
+    val onShortTap: () -> Unit,
     val onExpandPad: () -> Unit,
     val onDismissPad: () -> Unit,
     val onVisualChanged: () -> Unit
 )
 
 /**
- * Pure-JVM gesture coordinator for the bottom-row `cursor_pad` key inside [KeyGrid]:
- * - **4-way slide**: once pointer displacement exits the center deadzone, cancels long-press,
- *   collapses any open Inverted-T popup, emits the first DPAD cursor step immediately, and
- *   auto-repeats while deflected. Returning to the center deadzone pauses repeat cleanly without
- *   re-arming long-press expansion or toggling on release.
- * - **Long-press (`>= 320ms` inside deadzone without sliding)**: expands the floating Inverted-T
- *   pad while held and leaves it open on release.
- * - **Short tap**: toggles the floating Inverted-T pad open/closed on release.
+ * Pure-JVM 1:1 incremental trackpad coordinator for the bottom-row `cursor_pad` key inside [KeyGrid]:
+ * - **1:1 incremental slide**: once displacement from `DOWN` crosses [CURSOR_PAD_ACTIVATION_SLOP_DP],
+ *   cancels long-press, closes any open Inverted-T popup, emits 1 initial step, and anchors the
+ *   trackpad at `(x, y)`. Subsequent motion emits exact 1:1 steps per [CURSOR_PAD_HORIZONTAL_STEP_DP]
+ *   / [CURSOR_PAD_VERTICAL_STEP_DP] while resetting the perpendicular axis anchor to eliminate diagonal
+ *   jitter and allow instant direction reversal without crossing the origin.
+ * - **Deliberate long-press (`>= 450ms` inside slop)**: expands the floating Inverted-T pad and
+ *   locks out trackpad sliding for the remainder of that touch so finger lift jitter never dismisses
+ *   the newly opened overlay.
+ * - **Short tap (`< 14dp`, `< 450ms`)**: invokes [CursorPadCallbacks.onShortTap] so tapping an
+ *   already-open pad dismisses it while tapping a collapsed key stays quiet.
  */
 class CursorPadGestureController(
     private val scope: CoroutineScope,
@@ -112,10 +81,11 @@ class CursorPadGestureController(
 
     private var downX: Float = 0f
     private var downY: Float = 0f
+    private var anchorX: Float = 0f
+    private var anchorY: Float = 0f
     private var hasSlid: Boolean = false
     private var expandedOnHold: Boolean = false
     private var holdJob: Job? = null
-    private var repeatJob: Job? = null
 
     fun isTracking(pointerId: Long): Boolean = activePointerId == pointerId
 
@@ -125,6 +95,8 @@ class CursorPadGestureController(
         activeKeyIndex = keyIndex
         downX = x
         downY = y
+        anchorX = x
+        anchorY = y
         holdJob = scope.launch {
             delay(timings.longPressDelayMs)
             if (isActive && activePointerId == pointerId && !hasSlid) {
@@ -136,41 +108,25 @@ class CursorPadGestureController(
     }
 
     fun onPointerMove(pointerId: Long, x: Float, y: Float, density: Float): Boolean {
-        if (activePointerId != pointerId) return false
-        val deadzonePx = CURSOR_PAD_DEADZONE_DP * density.coerceAtLeast(1f)
-        val nextDir = resolveCursorDirection(x - downX, y - downY, activeDirection, deadzonePx)
-        if (nextDir == CursorDirection.NONE) {
-            if (activeDirection == CursorDirection.NONE) return false
-            activeDirection = CursorDirection.NONE
-            repeatJob?.cancel()
-            repeatJob = null
-            return true
+        if (activePointerId != pointerId || expandedOnHold) return false
+        if (!x.isFinite() || !y.isFinite()) return false
+        val safeDensity = if (density.isFinite()) density.coerceAtLeast(1f) else 1f
+        return if (!hasSlid) {
+            handleInitialSlide(x, y, safeDensity)
+        } else {
+            emitIncrementalSteps(x, y, safeDensity)
         }
-        var visualChanged = false
-        if (!hasSlid) {
-            hasSlid = true
-            holdJob?.cancel()
-            holdJob = null
-            callbacks.onDismissPad()
-            visualChanged = true
-        }
-        if (nextDir != activeDirection) {
-            activeDirection = nextDir
-            startDirectionalSteps(pointerId, nextDir)
-            visualChanged = true
-        }
-        return visualChanged
     }
 
     fun onPointerUp(pointerId: Long, x: Float? = null, y: Float? = null, density: Float = 1f): Boolean {
         if (activePointerId != pointerId) return false
-        if (x != null && y != null) {
+        if (!expandedOnHold && x != null && y != null) {
             onPointerMove(pointerId, x, y, density)
         }
-        val shouldToggle = !hasSlid && !expandedOnHold
+        val wasShortTap = !hasSlid && !expandedOnHold
         resetTrackingState()
-        if (shouldToggle) {
-            callbacks.onTogglePad()
+        if (wasShortTap) {
+            callbacks.onShortTap()
         }
         return true
     }
@@ -184,35 +140,75 @@ class CursorPadGestureController(
     fun cancelAll(): Boolean {
         val hadState = activePointerId != null ||
             holdJob != null ||
-            repeatJob != null ||
             activeDirection != CursorDirection.NONE
         if (!hadState) return false
         resetTrackingState()
         return true
     }
 
-    private fun startDirectionalSteps(pointerId: Long, direction: CursorDirection) {
-        repeatJob?.cancel()
-        callbacks.onEmitStep(direction)
-        repeatJob = scope.launch {
-            delay(timings.repeatInitialDelayMs)
-            while (isActive && activePointerId == pointerId && activeDirection == direction) {
-                callbacks.onEmitStep(direction)
-                delay(timings.repeatIntervalMs)
+    private fun handleInitialSlide(x: Float, y: Float, density: Float): Boolean {
+        val dx = x - downX
+        val dy = y - downY
+        if (hypot(dx, dy) < CURSOR_PAD_ACTIVATION_SLOP_DP * density) {
+            return false
+        }
+        hasSlid = true
+        holdJob?.cancel()
+        holdJob = null
+        callbacks.onDismissPad()
+
+        val initialDir = if (abs(dx) >= abs(dy)) horizontalDir(dx) else verticalDir(dy)
+        activeDirection = initialDir
+        anchorX = x
+        anchorY = y
+        callbacks.onEmitStep(initialDir)
+        return true
+    }
+
+    private fun emitIncrementalSteps(x: Float, y: Float, density: Float): Boolean {
+        val stepHPx = CURSOR_PAD_HORIZONTAL_STEP_DP * density
+        val stepVPx = CURSOR_PAD_VERTICAL_STEP_DP * density
+        var emitted = false
+
+        for (step in 0 until CURSOR_PAD_MAX_STEPS_PER_MOVE) {
+            val dx = x - anchorX
+            val dy = y - anchorY
+            val absDx = abs(dx)
+            val absDy = abs(dy)
+            if (absDx < stepHPx && absDy < stepVPx) break
+
+            val horizontalWins = (absDx / stepHPx) >= (absDy / stepVPx)
+            if (horizontalWins && absDx >= stepHPx) {
+                val dir = horizontalDir(dx)
+                anchorX += if (dir == CursorDirection.RIGHT) stepHPx else -stepHPx
+                anchorY = y
+                activeDirection = dir
+                callbacks.onEmitStep(dir)
+                emitted = true
+            } else if (absDy >= stepVPx) {
+                val dir = verticalDir(dy)
+                anchorY += if (dir == CursorDirection.DOWN) stepVPx else -stepVPx
+                anchorX = x
+                activeDirection = dir
+                callbacks.onEmitStep(dir)
+                emitted = true
+            } else {
+                break
             }
         }
+        return emitted
     }
 
     private fun resetTrackingState() {
         holdJob?.cancel()
         holdJob = null
-        repeatJob?.cancel()
-        repeatJob = null
         activePointerId = null
         activeKeyIndex = -1
         activeDirection = CursorDirection.NONE
         downX = 0f
         downY = 0f
+        anchorX = 0f
+        anchorY = 0f
         hasSlid = false
         expandedOnHold = false
     }

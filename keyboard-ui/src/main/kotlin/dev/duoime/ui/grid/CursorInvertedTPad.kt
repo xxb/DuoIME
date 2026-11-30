@@ -3,6 +3,7 @@
 package dev.duoime.ui.grid
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,14 +30,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -52,8 +51,9 @@ import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
 import dev.duoime.ui.R
 import dev.duoime.ui.theme.DuoColorTokens
+import dev.duoime.ui.theme.DuoThemePreset
 import dev.duoime.ui.theme.LocalDuoColors
-import dev.duoime.ui.theme.LocalDuoDimensions
+import dev.duoime.ui.theme.LocalDuoThemePreset
 import dev.duoime.ui.theme.disabledTextColor
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
@@ -63,20 +63,20 @@ import kotlinx.coroutines.launch
 
 private const val ARROW_HOLD_REPEAT_INITIAL_MS: Long = 340L
 private const val ARROW_HOLD_REPEAT_INTERVAL_MS: Long = 65L
-private const val OVERLAY_MARGIN_DP: Float = 4f
-private const val OVERLAY_GAP_DP: Float = 4f
-private const val OVERLAY_PAD_DP: Float = 5f
-private const val OVERLAY_ABOVE_KEY_GAP_DP: Float = 6f
-private const val MIN_CELL_WIDTH_DP: Float = 48f
-private const val MAX_CELL_WIDTH_DP: Float = 62f
-private const val MIN_CELL_HEIGHT_DP: Float = 36f
-private const val MAX_CELL_HEIGHT_DP: Float = 52f
+private const val OVERLAY_MARGIN_DP: Float = 6f
+private const val OVERLAY_GAP_DP: Float = 6f
+private const val OVERLAY_PAD_DP: Float = 8f
+private const val OVERLAY_ABOVE_KEY_GAP_DP: Float = 8f
+private const val MIN_CELL_WIDTH_DP: Float = 52f
+private const val MAX_CELL_WIDTH_DP: Float = 64f
+private const val MIN_CELL_HEIGHT_DP: Float = 40f
+private const val MAX_CELL_HEIGHT_DP: Float = 50f
 private const val CELL_HEIGHT_ANCHOR_RATIO: Float = 0.92f
 private const val CENTER_DOT_RADIUS_RATIO: Float = 0.055f
 
 /**
- * Pixel placement and cell geometry for the floating Inverted-T cursor overlay anchored above
- * the bottom-row `cursor_pad` key.
+ * Pixel placement and cell geometry for the floating Inverted-T cursor card anchored above the
+ * bottom-row `cursor_pad` key.
  */
 @Immutable
 data class CursorPadOverlayRect(
@@ -96,10 +96,68 @@ data class CursorPadOverlayRect(
 @Immutable
 data class KeyGridCursorCallbacks(
     val expanded: Boolean = false,
-    val onTogglePad: () -> Unit = {},
     val onExpandPad: () -> Unit = {},
     val onDismissPad: () -> Unit = {}
 )
+
+@Immutable
+private data class CursorPadPalette(
+    val cardBg: Color,
+    val cardBorder: Color,
+    val keyBg: Color,
+    val keyBorder: Color,
+    val keyPressedBg: Color,
+    val keyIcon: Color,
+    val keyPressedIcon: Color,
+    val dismissIcon: Color,
+    val dismissPressedBg: Color,
+    val elevationDp: Dp,
+    val borderWidthDp: Dp
+)
+
+private fun resolveCursorPadPalette(preset: DuoThemePreset, colors: DuoColorTokens): CursorPadPalette {
+    return when (preset) {
+        DuoThemePreset.DARK -> CursorPadPalette(
+            cardBg = Color(0xFF151B26),
+            cardBorder = Color(0xFF39465C),
+            keyBg = Color(0xFF252E3F),
+            keyBorder = Color(0xFF38455C),
+            keyPressedBg = colors.accentKeyBackground,
+            keyIcon = colors.keyText,
+            keyPressedIcon = colors.accentKeyText,
+            dismissIcon = colors.keySecondaryText,
+            dismissPressedBg = colors.actionKeyPressedBackground,
+            elevationDp = 10.dp,
+            borderWidthDp = 1.dp
+        )
+        DuoThemePreset.LIGHT -> CursorPadPalette(
+            cardBg = Color(0xFFFFFFFF),
+            cardBorder = Color(0xFFCBD5E1),
+            keyBg = Color(0xFFF1F5F9),
+            keyBorder = Color(0xFFCBD5E1),
+            keyPressedBg = colors.accentKeyBackground,
+            keyIcon = colors.keyText,
+            keyPressedIcon = colors.accentKeyText,
+            dismissIcon = colors.keySecondaryText,
+            dismissPressedBg = colors.actionKeyPressedBackground,
+            elevationDp = 8.dp,
+            borderWidthDp = 1.dp
+        )
+        DuoThemePreset.EINK -> CursorPadPalette(
+            cardBg = Color(0xFFFFFFFF),
+            cardBorder = Color(0xFF000000),
+            keyBg = Color(0xFFFFFFFF),
+            keyBorder = Color(0xFF000000),
+            keyPressedBg = Color(0xFF000000),
+            keyIcon = Color(0xFF000000),
+            keyPressedIcon = Color(0xFFFFFFFF),
+            dismissIcon = Color(0xFF000000),
+            dismissPressedBg = Color(0xFFCCCCCC),
+            elevationDp = 0.dp,
+            borderWidthDp = 2.dp
+        )
+    }
+}
 
 /**
  * Pure-JVM layout computation anchoring the floating Inverted-T (`↑` / `← ↓ →`) cluster centered
@@ -274,9 +332,9 @@ internal fun DrawScope.drawDirectionArrowGlyph(direction: CursorDirection, tint:
     if (span <= 4f || direction == CursorDirection.NONE) return
     val cx = size.width * 0.5f
     val cy = size.height * 0.5f
-    val halfLen = (span * 0.24f).coerceIn(5f * density, 11f * density)
-    val head = (halfLen * 0.62f).coerceAtLeast(3f * density)
-    val strokeWidth = (1.8f * density).coerceIn(2f, 4f)
+    val halfLen = (span * 0.24f).coerceIn(5.5f * density, 11f * density)
+    val head = (halfLen * 0.65f).coerceAtLeast(3.2f * density)
+    val strokeWidth = (2.1f * density).coerceIn(2.2f, 4.4f)
 
     val (dx, dy) = when (direction) {
         CursorDirection.UP -> 0f to -1f
@@ -308,10 +366,33 @@ internal fun DrawScope.drawDirectionArrowGlyph(direction: CursorDirection, tint:
     )
 }
 
+private fun DrawScope.drawDismissCrossGlyph(tint: Color) {
+    val span = minOf(size.width, size.height)
+    if (span <= 4f) return
+    val cx = size.width * 0.5f
+    val cy = size.height * 0.5f
+    val half = (span * 0.17f).coerceIn(4f * density, 7.5f * density)
+    val stroke = (1.7f * density).coerceIn(1.8f, 3.4f)
+    drawLine(
+        color = tint,
+        start = Offset(cx - half, cy - half),
+        end = Offset(cx + half, cy + half),
+        strokeWidth = stroke,
+        cap = StrokeCap.Round
+    )
+    drawLine(
+        color = tint,
+        start = Offset(cx + half, cy - half),
+        end = Offset(cx - half, cy + half),
+        strokeWidth = stroke,
+        cap = StrokeCap.Round
+    )
+}
+
 /**
- * Floating pure-Compose-Foundation Inverted-T directional pad (`↑` centered above `← ↓ →`).
- * The empty top-left and top-right corners do not intercept pointer events, so tapping outside
- * the 4 arrow buttons passes straight through to `KeyGrid` to close and type seamlessly.
+ * Floating pure-Compose-Foundation rounded Inverted-T directional card (`↑` centered above
+ * `← ↓ →`, with a subtle top-right `×` close button). Consumes background pointers within the
+ * card bounds so taps inside padding/margins never accidentally type into the underlying keys.
  */
 @Suppress("LongParameterList")
 @Composable
@@ -321,11 +402,13 @@ internal fun CursorInvertedTPad(
     onKeyAction: (KeyAction) -> Unit,
     onKeyPressDown: (FeedbackKey) -> Unit,
     onKeyRepeat: (FeedbackKey) -> Unit,
+    onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalDuoColors.current
+    val palette = resolveCursorPadPalette(LocalDuoThemePreset.current, colors)
     val density = LocalDensity.current
-    val dockPath = remember { Path() }
+    val cardShape = RoundedCornerShape(16.dp)
 
     val cellWidthDp = with(density) { rect.cellWidthPx.toDp() }
     val cellHeightDp = with(density) { rect.cellHeightPx.toDp() }
@@ -334,44 +417,44 @@ internal fun CursorInvertedTPad(
 
     Column(
         modifier = modifier
-            .drawBehind {
-                val w = size.width
-                val h = size.height
-                val sideInset = rect.cellWidthPx.toFloat() + rect.gapPx.toFloat()
-                val shoulderY = (rect.padPx + rect.cellHeightPx + rect.gapPx * 0.5f).coerceIn(0f, h)
-                val capLeft = sideInset.coerceIn(0f, w * 0.5f)
-                val capRight = (w - sideInset).coerceIn(capLeft, w)
-                dockPath.reset()
-                dockPath.moveTo(capLeft, 0f)
-                dockPath.lineTo(capRight, 0f)
-                dockPath.lineTo(capRight, shoulderY)
-                dockPath.lineTo(w, shoulderY)
-                dockPath.lineTo(w, h)
-                dockPath.lineTo(0f, h)
-                dockPath.lineTo(0f, shoulderY)
-                dockPath.lineTo(capLeft, shoulderY)
-                dockPath.close()
-                drawPath(path = dockPath, color = colors.barBackground)
-                drawPath(
-                    path = dockPath,
-                    color = colors.keyBorder,
-                    style = Stroke(width = 1.5.dp.toPx(), join = StrokeJoin.Round)
-                )
+            .shadow(elevation = palette.elevationDp, shape = cardShape, clip = false)
+            .clip(cardShape)
+            .background(palette.cardBg)
+            .border(width = palette.borderWidthDp, color = palette.cardBorder, shape = cardShape)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = true).consume()
+                    waitForUpOrCancellation()?.consume()
+                }
             }
             .padding(horizontal = padDp, vertical = padDp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(gapDp)
     ) {
-        CursorArrowKey(
-            direction = CursorDirection.UP,
-            cellWidthDp = cellWidthDp,
-            cellHeightDp = cellHeightDp,
-            enabled = enabled,
-            colors = colors,
-            onKeyAction = onKeyAction,
-            onKeyPressDown = onKeyPressDown,
-            onKeyRepeat = onKeyRepeat
-        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(gapDp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Spacer(modifier = Modifier.size(width = cellWidthDp, height = cellHeightDp))
+            CursorArrowKey(
+                direction = CursorDirection.UP,
+                cellWidthDp = cellWidthDp,
+                cellHeightDp = cellHeightDp,
+                enabled = enabled,
+                palette = palette,
+                disabledIcon = colors.disabledTextColor(),
+                onKeyAction = onKeyAction,
+                onKeyPressDown = onKeyPressDown,
+                onKeyRepeat = onKeyRepeat
+            )
+            CursorDismissKey(
+                cellWidthDp = cellWidthDp,
+                cellHeightDp = cellHeightDp,
+                palette = palette,
+                onKeyPressDown = onKeyPressDown,
+                onDismiss = onDismiss
+            )
+        }
         Row(
             horizontalArrangement = Arrangement.spacedBy(gapDp),
             verticalAlignment = Alignment.CenterVertically
@@ -381,7 +464,8 @@ internal fun CursorInvertedTPad(
                 cellWidthDp = cellWidthDp,
                 cellHeightDp = cellHeightDp,
                 enabled = enabled,
-                colors = colors,
+                palette = palette,
+                disabledIcon = colors.disabledTextColor(),
                 onKeyAction = onKeyAction,
                 onKeyPressDown = onKeyPressDown,
                 onKeyRepeat = onKeyRepeat
@@ -391,7 +475,8 @@ internal fun CursorInvertedTPad(
                 cellWidthDp = cellWidthDp,
                 cellHeightDp = cellHeightDp,
                 enabled = enabled,
-                colors = colors,
+                palette = palette,
+                disabledIcon = colors.disabledTextColor(),
                 onKeyAction = onKeyAction,
                 onKeyPressDown = onKeyPressDown,
                 onKeyRepeat = onKeyRepeat
@@ -401,11 +486,75 @@ internal fun CursorInvertedTPad(
                 cellWidthDp = cellWidthDp,
                 cellHeightDp = cellHeightDp,
                 enabled = enabled,
-                colors = colors,
+                palette = palette,
+                disabledIcon = colors.disabledTextColor(),
                 onKeyAction = onKeyAction,
                 onKeyPressDown = onKeyPressDown,
                 onKeyRepeat = onKeyRepeat
             )
+        }
+    }
+}
+
+@Composable
+private fun CursorDismissKey(
+    cellWidthDp: Dp,
+    cellHeightDp: Dp,
+    palette: CursorPadPalette,
+    onKeyPressDown: (FeedbackKey) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val closeDesc = stringResource(R.string.duo_cursor_close)
+    val currentDesc = rememberUpdatedState(closeDesc)
+    val currentOnKeyPressDown = rememberUpdatedState(onKeyPressDown)
+    val currentOnDismiss = rememberUpdatedState(onDismiss)
+    var pressed by remember { mutableStateOf(false) }
+
+    DisposableEffect(Unit) {
+        onDispose { pressed = false }
+    }
+
+    val shape = RoundedCornerShape(10.dp)
+    val bg = if (pressed) palette.dismissPressedBg else Color.Transparent
+
+    Box(
+        modifier = Modifier
+            .size(width = cellWidthDp, height = cellHeightDp)
+            .clip(shape)
+            .background(bg)
+            .semantics {
+                role = Role.Button
+                contentDescription = closeDesc
+                onClick(label = closeDesc) {
+                    currentOnKeyPressDown.value(
+                        FeedbackKey(KeyAction.ToggleCursorPad, currentDesc.value, FeedbackZone.ACTION)
+                    )
+                    currentOnDismiss.value()
+                    true
+                }
+            }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = true).consume()
+                    pressed = true
+                    currentOnKeyPressDown.value(
+                        FeedbackKey(KeyAction.ToggleCursorPad, currentDesc.value, FeedbackZone.ACTION)
+                    )
+                    try {
+                        val up = waitForUpOrCancellation()
+                        if (up != null) {
+                            up.consume()
+                            currentOnDismiss.value()
+                        }
+                    } finally {
+                        pressed = false
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawDismissCrossGlyph(tint = palette.dismissIcon)
         }
     }
 }
@@ -421,12 +570,12 @@ private fun CursorArrowKey(
     cellWidthDp: Dp,
     cellHeightDp: Dp,
     enabled: Boolean,
-    colors: DuoColorTokens,
+    palette: CursorPadPalette,
+    disabledIcon: Color,
     onKeyAction: (KeyAction) -> Unit,
     onKeyPressDown: (FeedbackKey) -> Unit,
     onKeyRepeat: (FeedbackKey) -> Unit
 ) {
-    val dimensions = LocalDuoDimensions.current
     val desc = stringResource(cursorDirectionDescRes(direction))
     val currentDesc = rememberUpdatedState(desc)
     val currentOnKeyAction = rememberUpdatedState(onKeyAction)
@@ -449,13 +598,17 @@ private fun CursorArrowKey(
         }
     }
 
-    val shape = RoundedCornerShape(dimensions.keyCornerRadius)
+    val shape = RoundedCornerShape(10.dp)
     val bg = when {
-        !enabled -> colors.actionKeyBackground
-        pressed -> colors.actionKeyPressedBackground
-        else -> colors.actionKeyBackground
+        !enabled -> palette.keyBg
+        pressed -> palette.keyPressedBg
+        else -> palette.keyBg
     }
-    val fg = if (enabled) colors.keyText else colors.disabledTextColor()
+    val fg = when {
+        !enabled -> disabledIcon
+        pressed -> palette.keyPressedIcon
+        else -> palette.keyIcon
+    }
     val gestureModifier = if (enabled) {
         Modifier.pointerInput(direction) {
             awaitEachGesture {
@@ -492,7 +645,7 @@ private fun CursorArrowKey(
             .size(width = cellWidthDp, height = cellHeightDp)
             .clip(shape)
             .background(bg)
-            .border(width = 1.dp, color = colors.keyBorder, shape = shape)
+            .border(width = 1.dp, color = palette.keyBorder, shape = shape)
             .semantics {
                 role = Role.Button
                 contentDescription = desc
@@ -510,7 +663,7 @@ private fun CursorArrowKey(
             .then(gestureModifier),
         contentAlignment = Alignment.Center
     ) {
-        androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
             drawDirectionArrowGlyph(direction = direction, tint = fg)
         }
     }
