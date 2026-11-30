@@ -188,4 +188,11 @@
     <string name="duo_voice_cta_grant_permission">授予麥克風權限</string>
     <string name="duo_voice_cta_open_app_settings">開啟應用程式設定</string>
     <string name="duo_voice_cta_open_settings">前往語音設定</string>
+    <string name="duo_voice_latency_asr">辨識耗時 %1$s</string>
+    <string name="duo_voice_latency_asr_polish">辨識 %1$s · 潤飾 %2$s</string>
+    <string name="duo_cursor_pad">方向鍵（四向滑動移動游標，輕觸或長按展開方向鍵）</string>
+    <string name="duo_cursor_up">上移游標</string>
+    <string name="duo_cursor_down">下移游標</string>
+    <string name="duo_cursor_left">左移游標</string>
+    <string name="duo_cursor_right">右移游標</string>
 </resources>

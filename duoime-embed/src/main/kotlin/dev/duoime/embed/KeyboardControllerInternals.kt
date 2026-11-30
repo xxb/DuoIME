@@ -692,6 +692,8 @@ internal data class EngineActionContext(
     val editorContext: EditorContext
 )
 
+private fun isDpadKeyCode(keyCode: Int): Boolean = keyCode in KeyCodes.KEYCODE_DPAD_UP..KeyCodes.KEYCODE_DPAD_RIGHT
+
 internal suspend fun dispatchEngineKeyAction(
     ctx: EngineActionContext,
     action: KeyAction,
@@ -699,6 +701,10 @@ internal suspend fun dispatchEngineKeyAction(
     publishState: () -> Unit
 ): Boolean = when (action) {
     is KeyAction.Code -> {
+        if (isDpadKeyCode(action.keyCode) && ctx.engine.state.value.isComposing) {
+            ctx.sinkDispatcher.flushComposition(ctx.engine)
+            publishState()
+        }
         withSink { it.sendKey(action.keyCode, action.metaState) }
         true
     }

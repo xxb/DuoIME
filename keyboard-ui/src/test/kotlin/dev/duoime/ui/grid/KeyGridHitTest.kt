@@ -219,13 +219,14 @@ class KeyGridHitTest {
             assertEquals(expectedRowH * 3f + vGap * 3f, hitMap.top(symIdx), 0.01f)
             assertEquals(height, hitMap.bottom(symIdx), 0.01f)
 
-            // Row 3 [123] starts pixel-exact at Col 1 left; [空格] ends pixel-exact at Col 3 right
+            // Row 3 [123] starts pixel-exact at Col 1 left; [cursor_pad] ends pixel-exact at Col 3 right
             val numIdx = hitMap.keys.indexOfFirst { it.id == "t9_num" }
-            val spaceIdx = hitMap.keys.indexOfFirst { it.id == "t9_space" }
+            val cursorPadIdx = hitMap.keys.indexOfFirst { it.id == BuiltInLayouts.CURSOR_PAD_KEY_ID }
+            assertTrue(cursorPadIdx >= 0)
             val col1Left = expectedColW + hGap
             val col3Right = expectedColW * 4f + hGap * 3f
             assertEquals(col1Left, hitMap.left(numIdx), 0.01f)
-            assertEquals(col3Right, hitMap.right(spaceIdx), 0.01f)
+            assertEquals(col3Right, hitMap.right(cursorPadIdx), 0.01f)
 
             // Col 4 Row 2 is dedicated Newline (rowSpan=1) directly above Row 3 Enter (rowSpan=1) with zero drift
             val newlineIdx = hitMap.keys.indexOfFirst { it.id == "newline" }

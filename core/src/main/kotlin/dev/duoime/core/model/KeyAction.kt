@@ -25,6 +25,8 @@ sealed interface KeyAction {
 
     data object Space : KeyAction
 
+    data object ToggleCursorPad : KeyAction
+
     data object Shift : KeyAction
 
     data class SwitchMode(val targetMode: InputMode) : KeyAction

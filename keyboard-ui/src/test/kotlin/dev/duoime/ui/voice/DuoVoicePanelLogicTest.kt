@@ -109,6 +109,14 @@ class DuoVoicePanelLogicTest {
         assertEquals(VoicePolishPreset.TRANSLATE_EN_ZH, nextVoicePolishPreset(VoicePolishPreset.CONCISE))
         assertEquals(VoicePolishPreset.CUSTOM, nextVoicePolishPreset(VoicePolishPreset.TRANSLATE_EN_ZH))
         assertEquals(VoicePolishPreset.OFF, nextVoicePolishPreset(VoicePolishPreset.CUSTOM))
+
+        assertEquals("0ms", formatVoiceLatency(-10L))
+        assertEquals("0ms", formatVoiceLatency(0L))
+        assertEquals("385ms", formatVoiceLatency(385L))
+        assertEquals("999ms", formatVoiceLatency(999L))
+        assertEquals("1.00s", formatVoiceLatency(1_000L))
+        assertEquals("1.23s", formatVoiceLatency(1_234L))
+        assertEquals("1.24s", formatVoiceLatency(1_236L))
     }
 
     @Test

@@ -82,6 +82,21 @@ internal fun formatClockMmSs(durationMs: Long): String {
 }
 
 /**
+ * Formats ASR recognition / LLM polish elapsed milliseconds compactly cleanly on pure JVM:
+ * `< 1000ms` as `<n>ms`, `>= 1000ms` as `<s.cc>s` (2 decimal places rounded to nearest 10ms).
+ */
+internal fun formatVoiceLatency(latencyMs: Long): String {
+    val safeMs = latencyMs.coerceAtLeast(0L)
+    if (safeMs < 1_000L) {
+        return "${safeMs}ms"
+    }
+    val hundredths = (safeMs + 5L) / 10L
+    val wholeSeconds = hundredths / 100L
+    val remHundredths = (hundredths % 100L).toString().padStart(2, '0')
+    return "$wholeSeconds.${remHundredths}s"
+}
+
+/**
  * Quantizes a normalized `0f..1f` waveform amplitude into 4 crisp discrete steps for E-Ink displays
  * so black-on-white bars render sharply without half-tone smearing.
  */

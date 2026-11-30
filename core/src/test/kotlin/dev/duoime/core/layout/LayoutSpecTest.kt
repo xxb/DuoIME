@@ -29,9 +29,9 @@ class LayoutSpecTest {
         assertEquals("q", base.rows[0].keys[0].label)
         assertEquals(KeyAction.Engine(KeyCodes.keysymForChar('q')), base.rows[0].keys[0].action)
 
-        // Bottom row: 7 keys with LEFT 中/英, dedicated 换行 key, 符号 secondary 123, row sum 10.0f
+        // Bottom row: 8 keys with LEFT 中/英, dedicated cursor pad & 换行 key, 符号 secondary 123, row sum 10.0f
         val bottom = base.rows.last().keys
-        assertEquals(7, bottom.size)
+        assertEquals(8, bottom.size)
         assertEquals(10.0f, base.rows.last().totalWeight, 0.001f)
         assertEquals("符号", bottom[0].label)
         assertEquals("123", bottom[0].secondaryLabel)
@@ -43,31 +43,38 @@ class LayoutSpecTest {
         assertNull(bottom[1].resolveSecondaryAction())
         assertEquals("，", bottom[2].label)
         assertEquals("拼音", bottom[3].label)
-        assertEquals(3.25f, bottom[3].weight, 0.001f)
+        assertEquals(2.65f, bottom[3].weight, 0.001f)
         assertEquals("。", bottom[4].label)
-        assertEquals("换行", bottom[5].label)
-        assertEquals(KeyAction.Newline, bottom[5].action)
-        assertEquals(1.15f, bottom[5].weight, 0.001f)
+        assertEquals(BuiltInLayouts.CURSOR_PAD_KEY_ID, bottom[5].id)
+        assertEquals(KeyAction.ToggleCursorPad, bottom[5].action)
+        assertEquals(1.00f, bottom[5].weight, 0.001f)
         assertTrue(bottom[5].enabled)
-        assertEquals(KeyAction.Enter, bottom[6].action)
-        assertEquals(1.5f, bottom[6].weight, 0.001f)
+        assertEquals("换行", bottom[6].label)
+        assertEquals(KeyAction.Newline, bottom[6].action)
+        assertEquals(1.15f, bottom[6].weight, 0.001f)
+        assertTrue(bottom[6].enabled)
+        assertEquals(KeyAction.Enter, bottom[7].action)
+        assertEquals(1.5f, bottom[7].weight, 0.001f)
 
-        // HOST and TOOLBAR placements both omit 中/英, keep 6 keys summing to 10.0f, widen Space to 4.2f
+        // HOST and TOOLBAR placements both omit 中/英, keep 7 keys summing to 10.0f, widen Space to 3.35f
         for (placement in listOf(LangKeyPlacement.HOST, LangKeyPlacement.TOOLBAR)) {
             val wideRow = BuiltInLayouts.qwerty(langKeyPlacement = placement).rows.last()
             val wideBottom = wideRow.keys
-            assertEquals(6, wideBottom.size)
+            assertEquals(7, wideBottom.size)
             assertEquals(10.0f, wideRow.totalWeight, 0.001f)
             assertTrue(wideBottom.none { it.action == KeyAction.ToggleLanguage })
-            assertEquals(4.2f, wideBottom.first { it.action == KeyAction.Space }.weight, 0.001f)
-            assertEquals(KeyAction.Newline, wideBottom[4].action)
-            assertEquals(1.15f, wideBottom[4].weight, 0.001f)
-            assertEquals(KeyAction.Enter, wideBottom[5].action)
+            assertEquals(3.35f, wideBottom.first { it.action == KeyAction.Space }.weight, 0.001f)
+            assertEquals(KeyAction.ToggleCursorPad, wideBottom[4].action)
+            assertEquals(1.00f, wideBottom[4].weight, 0.001f)
+            assertEquals(KeyAction.Newline, wideBottom[5].action)
+            assertEquals(1.15f, wideBottom[5].weight, 0.001f)
+            assertEquals(KeyAction.Enter, wideBottom[6].action)
         }
 
-        // allowNewline = false disables newline key and encodes _nonewline in layout id
+        // allowNewline = false disables newline key, keeps cursor pad enabled, and encodes _nonewline
         val noNewlineQwerty = BuiltInLayouts.qwerty(allowNewline = false)
         assertTrue(noNewlineQwerty.id.endsWith("_nonewline"))
+        assertTrue(noNewlineQwerty.rows.last().keys.first { it.action == KeyAction.ToggleCursorPad }.enabled)
         assertFalse(noNewlineQwerty.rows.last().keys.first { it.action == KeyAction.Newline }.enabled)
         assertFalse(FieldKind.PASSWORD.allowsNewline())
         assertFalse(FieldKind.URI.allowsNewline())
@@ -155,19 +162,22 @@ class LayoutSpecTest {
         assertTrue(t9NoNewline.id.endsWith("_nonewline"))
         assertFalse(t9NoNewline.rows[2].keys.last().enabled)
 
-        // Row 3 GRID: [符号 1.0, 123 0.80, 中/英 0.75, 空格 1.45 (secondary "0"), ⏎ 1.0] (total 5.0f)
+        // Row 3 GRID: [符号 1.0, 123 0.65, 中/英 0.65, 空格 1.05 (secondary "0"), ✥ 0.65, ⏎ 1.0] (total 5.0f)
         val row3Grid = idle.rows[3].keys
-        assertEquals(5, row3Grid.size)
+        assertEquals(6, row3Grid.size)
         assertEquals(5.0f, idle.rows[3].totalWeight, 0.001f)
         assertEquals(KeyAction.OpenPanel(KeyboardPanel.SYMBOL), row3Grid[0].action)
         assertEquals(KeyAction.OpenPanel(KeyboardPanel.NUMBER), row3Grid[1].action)
         assertEquals(KeyAction.ToggleLanguage, row3Grid[2].action)
         assertEquals(KeyAction.Text("0"), row3Grid[3].resolveSecondaryAction())
-        assertEquals(KeyAction.Enter, row3Grid[4].action)
-        assertEquals(1, row3Grid[4].rowSpan)
+        assertEquals(BuiltInLayouts.CURSOR_PAD_KEY_ID, row3Grid[4].id)
+        assertEquals(KeyAction.ToggleCursorPad, row3Grid[4].action)
+        assertTrue(row3Grid[4].enabled)
+        assertEquals(KeyAction.Enter, row3Grid[5].action)
+        assertEquals(1, row3Grid[5].rowSpan)
 
         // Composing state: key 1 = "分词" (apostrophe, no long-press); row 1 right = "重输" (ClearPreedit);
-        // digits 2..9 and space disable long-press
+        // digits 2..9 and space disable long-press; cursor_pad remains enabled
         val comp = BuiltInLayouts.t9(isComposing = true)
         val compKey1 = comp.rows[0].keys[1]
         assertEquals("分词", compKey1.label)
@@ -176,17 +186,20 @@ class LayoutSpecTest {
         assertNull(comp.rows[0].keys[2].resolveSecondaryAction())
         assertEquals(KeyAction.ClearPreedit, comp.rows[1].keys.last().action)
         assertNull(comp.rows[3].keys.first { it.action == KeyAction.Space }.resolveSecondaryAction())
+        assertTrue(comp.rows[3].keys.first { it.action == KeyAction.ToggleCursorPad }.enabled)
 
-        // HOST and TOOLBAR placements both omit 中/英 and give [符号 1.0, 123 0.85, 空格 2.15, ⏎ 1.0] (total 5.0f)
+        // HOST and TOOLBAR placements both omit 中/英 -> [符号 1.0, 123 0.75, 空格 1.45, ✥ 0.80, ⏎ 1.0] (total 5.0f)
         for (placement in listOf(LangKeyPlacement.HOST, LangKeyPlacement.TOOLBAR)) {
             val wideRow3Spec = BuiltInLayouts.t9(langKeyPlacement = placement).rows[3]
             val wideRow3 = wideRow3Spec.keys
-            assertEquals(4, wideRow3.size)
+            assertEquals(5, wideRow3.size)
             assertEquals(5.0f, wideRow3Spec.totalWeight, 0.001f)
             assertTrue(wideRow3.none { it.action == KeyAction.ToggleLanguage })
-            assertEquals(0.85f, wideRow3[1].weight, 0.001f)
-            assertEquals(2.15f, wideRow3[2].weight, 0.001f)
-            assertEquals(KeyAction.Enter, wideRow3[3].action)
+            assertEquals(0.75f, wideRow3[1].weight, 0.001f)
+            assertEquals(1.45f, wideRow3[2].weight, 0.001f)
+            assertEquals(KeyAction.ToggleCursorPad, wideRow3[3].action)
+            assertEquals(0.80f, wideRow3[3].weight, 0.001f)
+            assertEquals(KeyAction.Enter, wideRow3[4].action)
         }
     }
 

@@ -188,4 +188,11 @@
     <string name="duo_voice_cta_grant_permission">Grant Microphone</string>
     <string name="duo_voice_cta_open_app_settings">Open App Settings</string>
     <string name="duo_voice_cta_open_settings">Open Voice Settings</string>
+    <string name="duo_voice_latency_asr">Recognized in %1$s</string>
+    <string name="duo_voice_latency_asr_polish">ASR %1$s · Polish %2$s</string>
+    <string name="duo_cursor_pad">Cursor pad (slide to move, tap or hold for arrow keys)</string>
+    <string name="duo_cursor_up">Move cursor up</string>
+    <string name="duo_cursor_down">Move cursor down</string>
+    <string name="duo_cursor_left">Move cursor left</string>
+    <string name="duo_cursor_right">Move cursor right</string>
 </resources>

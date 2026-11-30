@@ -263,7 +263,8 @@ class VoiceImeSessionHelperTest {
         isOnlineFlavor: Boolean = false,
         hasPermission: Boolean = true,
         onlineRecognizer: FakeVoiceRecognizer? = null,
-        polisher: FakePolisher? = null
+        polisher: FakePolisher? = null,
+        monotonicClockMs: () -> Long = { 0L }
     ): Harness {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val sink = RecordingSink()
@@ -297,7 +298,8 @@ class VoiceImeSessionHelperTest {
                 currentEditorSessionProvider = { env.sessionToken },
                 isInputViewActiveProvider = { env.inputViewActive },
                 s2tTransform = nonIdempotentS2t,
-                computeDispatcher = dispatcher
+                computeDispatcher = dispatcher,
+                monotonicClockMs = monotonicClockMs
             ),
             mainDispatcher = dispatcher
         )
@@ -801,5 +803,104 @@ class VoiceImeSessionHelperTest {
 
         h.helper.onDestroy()
         h.controller.close()
+    }
+
+    @Test
+    fun recognitionAndPolishLatenciesAreMeasuredPreservedOnBannerAndClearedOnReset() = runTest {
+        var nowMs = 1_000L
+        val hAuto = createHarness(
+            settings = DuoImeSettings(voiceEngineKind = VoiceEngineKind.OFFLINE),
+            monotonicClockMs = { nowMs }
+        )
+        hAuto.platform.offline.handler = {
+            nowMs += 420L
+            VoiceRecognitionResult(rawText = "测试耗时")
+        }
+
+        hAuto.controller.openPanel(KeyboardPanel.VOICE)
+        advanceUntilIdle()
+        hAuto.audio.completeWithSpeech()
+        advanceUntilIdle()
+
+        assertEquals(420L, hAuto.helper.state.value.recognitionLatencyMs)
+        assertNull(hAuto.helper.state.value.polishLatencyMs)
+        assertEquals("测试耗时", hAuto.helper.state.value.lastAutoInsertedText)
+
+        // Clearing undo banner clears both text and latency metrics cleanly
+        hAuto.helper.onUiAction(VoiceUiAction.ClearUndoBanner)
+        advanceUntilIdle()
+        assertNull(hAuto.helper.state.value.recognitionLatencyMs)
+        assertNull(hAuto.helper.state.value.polishLatencyMs)
+        hAuto.helper.onDestroy()
+        hAuto.controller.close()
+
+        // Polish flow measures ASR latency in POLISHING and adds Polish latency on PREVIEW
+        var polishNowMs = 5_000L
+        val polishGate = CompletableDeferred<VoicePolishResult>()
+        val hPolish = createHarness(
+            settings = DuoImeSettings(voicePolishPreset = VoicePolishPreset.CLEAN),
+            isOnlineFlavor = true,
+            polisher = FakePolisher { polishGate.await() },
+            monotonicClockMs = { polishNowMs }
+        )
+        hPolish.platform.offline.handler = {
+            polishNowMs += 315L
+            VoiceRecognitionResult(rawText = "原文")
+        }
+        hPolish.controller.openPanel(KeyboardPanel.VOICE)
+        advanceUntilIdle()
+        hPolish.audio.completeWithSpeech()
+        advanceUntilIdle()
+
+        assertEquals(VoicePhase.POLISHING, hPolish.helper.state.value.phase)
+        assertEquals(315L, hPolish.helper.state.value.recognitionLatencyMs)
+        assertNull(hPolish.helper.state.value.polishLatencyMs)
+
+        polishNowMs += 680L
+        polishGate.complete(VoicePolishResult(polishedText = "潤飾結果", targetVariantApplied = true))
+        advanceUntilIdle()
+        assertEquals(VoicePhase.PREVIEW, hPolish.helper.state.value.phase)
+        assertEquals(315L, hPolish.helper.state.value.recognitionLatencyMs)
+        assertEquals(680L, hPolish.helper.state.value.polishLatencyMs)
+
+        // Committing preview preserves latency display in IDLE until next recording or close
+        hPolish.helper.onUiAction(VoiceUiAction.InsertActive)
+        advanceUntilIdle()
+        assertEquals(VoicePhase.IDLE, hPolish.helper.state.value.phase)
+        assertEquals(315L, hPolish.helper.state.value.recognitionLatencyMs)
+        assertEquals(680L, hPolish.helper.state.value.polishLatencyMs)
+
+        hPolish.helper.onUiAction(VoiceUiAction.ClosePanel)
+        advanceUntilIdle()
+        assertNull(hPolish.helper.state.value.recognitionLatencyMs)
+        assertNull(hPolish.helper.state.value.polishLatencyMs)
+        hPolish.helper.onDestroy()
+        hPolish.controller.close()
+
+        // Polish fallback keeps ASR latency and clears polishLatencyMs to null
+        var fbNowMs = 9_000L
+        val hFallback = createHarness(
+            settings = DuoImeSettings(voicePolishPreset = VoicePolishPreset.CLEAN),
+            isOnlineFlavor = true,
+            polisher = FakePolisher {
+                fbNowMs += 500L
+                VoicePolishResult(polishedText = null, fellBackToRaw = true)
+            },
+            monotonicClockMs = { fbNowMs }
+        )
+        hFallback.platform.offline.handler = {
+            fbNowMs += 210L
+            VoiceRecognitionResult(rawText = "回退测试")
+        }
+        hFallback.controller.openPanel(KeyboardPanel.VOICE)
+        advanceUntilIdle()
+        hFallback.audio.completeWithSpeech()
+        advanceUntilIdle()
+        assertEquals(VoicePhase.PREVIEW, hFallback.helper.state.value.phase)
+        assertTrue(hFallback.helper.state.value.polishFellBackNotice)
+        assertEquals(210L, hFallback.helper.state.value.recognitionLatencyMs)
+        assertNull(hFallback.helper.state.value.polishLatencyMs)
+        hFallback.helper.onDestroy()
+        hFallback.controller.close()
     }
 }

@@ -24,6 +24,7 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -37,6 +38,7 @@ import dev.duoime.core.layout.LayoutSpec
 import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
+import dev.duoime.ui.R
 import dev.duoime.ui.i18n.KeyGridLabels
 import dev.duoime.ui.i18n.rememberKeyGridLabels
 import dev.duoime.ui.theme.DuoColorTokens
@@ -44,7 +46,10 @@ import dev.duoime.ui.theme.LocalDuoColors
 import dev.duoime.ui.theme.LocalDuoDimensions
 import dev.duoime.ui.theme.disabledTextColor
 
-private class GridRenderState(val holdController: KeyHoldController) {
+private class GridRenderState(
+    val holdController: KeyHoldController,
+    val cursorPadController: CursorPadGestureController
+) {
     var hitMap: KeyGridHitMap = KeyGridHitMap.EMPTY
     var lastSize: IntSize = IntSize.Zero
     var lastLayoutId: String = ""
@@ -53,20 +58,42 @@ private class GridRenderState(val holdController: KeyHoldController) {
     var cachedSecondaryLayouts: List<TextLayoutResult?> = emptyList()
     var cachedPopupLayouts: List<TextLayoutResult?> = emptyList()
     var cachedTertiaryPopupLayouts: List<TextLayoutResult?> = emptyList()
+    var cachedCursorDirectionLayouts: List<TextLayoutResult> = emptyList()
     val pointerTracker: MultiTouchPointerTracker = MultiTouchPointerTracker()
     val flickController: KeyGridFlickController = KeyGridFlickController()
 }
 
 private data class GridLayoutMetrics(val hGapPx: Float, val vGapPx: Float, val density: Float)
 
-private class GridPointerDispatch(
-    val enabledState: State<Boolean>,
-    val onKeyActionState: State<(KeyAction) -> Unit>,
-    val onPressDownState: State<(FeedbackKey) -> Unit>,
+private class GridFlickDispatch(
     val reverseFlickState: State<Boolean>,
     val labelsState: State<KeyGridLabels>,
     val densityState: State<Float>
 )
+
+private class GridCursorDispatch(
+    val callbacksState: State<KeyGridCursorCallbacks>,
+    val descState: State<String>
+)
+
+private class GridPointerDispatch(
+    val enabledState: State<Boolean>,
+    val onKeyActionState: State<(KeyAction) -> Unit>,
+    val onPressDownState: State<(FeedbackKey) -> Unit>,
+    val flickDispatch: GridFlickDispatch,
+    val cursorDispatch: GridCursorDispatch
+) {
+    val reverseFlickState: State<Boolean>
+        get() = flickDispatch.reverseFlickState
+    val labelsState: State<KeyGridLabels>
+        get() = flickDispatch.labelsState
+    val densityState: State<Float>
+        get() = flickDispatch.densityState
+    val cursorCallbacksState: State<KeyGridCursorCallbacks>
+        get() = cursorDispatch.callbacksState
+    val cursorPadDescState: State<String>
+        get() = cursorDispatch.descState
+}
 
 /**
  * High-frame-rate Compose key grid using:
@@ -86,13 +113,15 @@ fun KeyGrid(
     onKeyPressDown: (FeedbackKey) -> Unit = {},
     onKeyRepeat: (FeedbackKey) -> Unit = {},
     reverseFlickDirection: Boolean = false,
-    labels: KeyGridLabels = rememberKeyGridLabels()
+    labels: KeyGridLabels = rememberKeyGridLabels(),
+    cursorCallbacks: KeyGridCursorCallbacks = KeyGridCursorCallbacks()
 ) {
     val colors = LocalDuoColors.current
     val dimensions = LocalDuoDimensions.current
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
     val coroutineScope = rememberCoroutineScope()
+    val cursorPadDesc = stringResource(R.string.duo_cursor_pad)
 
     val safeDensity = density.density.coerceAtLeast(1f)
     val metrics = GridLayoutMetrics(
@@ -111,14 +140,22 @@ fun KeyGrid(
     val currentReverseFlick = rememberUpdatedState(reverseFlickDirection)
     val currentLabels = rememberUpdatedState(labels)
     val currentDensity = rememberUpdatedState(safeDensity)
+    val currentCursorCallbacks = rememberUpdatedState(cursorCallbacks)
+    val currentCursorPadDesc = rememberUpdatedState(cursorPadDesc)
     val pointerDispatch = remember {
         GridPointerDispatch(
             enabledState = currentEnabled,
             onKeyActionState = currentOnKeyAction,
             onPressDownState = currentOnKeyPressDown,
-            reverseFlickState = currentReverseFlick,
-            labelsState = currentLabels,
-            densityState = currentDensity
+            flickDispatch = GridFlickDispatch(
+                reverseFlickState = currentReverseFlick,
+                labelsState = currentLabels,
+                densityState = currentDensity
+            ),
+            cursorDispatch = GridCursorDispatch(
+                callbacksState = currentCursorCallbacks,
+                descState = currentCursorPadDesc
+            )
         )
     }
     val renderState = remember(coroutineScope) {
@@ -128,6 +165,25 @@ fun KeyGrid(
                 onRepeatAction = { action -> currentOnKeyAction.value(action) },
                 onVisualChanged = { pressDrawTrigger.intValue++ },
                 onRepeatFeedback = { key -> currentOnKeyRepeat.value(key) }
+            ),
+            cursorPadController = CursorPadGestureController(
+                scope = coroutineScope,
+                callbacks = CursorPadCallbacks(
+                    onEmitStep = { direction ->
+                        val action = KeyAction.Code(direction.keyCode)
+                        currentOnKeyRepeat.value(FeedbackKey(action, direction.symbol, FeedbackZone.ACTION))
+                        currentOnKeyAction.value(action)
+                    },
+                    onTogglePad = { currentCursorCallbacks.value.onTogglePad() },
+                    onExpandPad = {
+                        currentOnKeyRepeat.value(
+                            FeedbackKey(KeyAction.ToggleCursorPad, currentCursorPadDesc.value, FeedbackZone.ACTION)
+                        )
+                        currentCursorCallbacks.value.onExpandPad()
+                    },
+                    onDismissPad = { currentCursorCallbacks.value.onDismissPad() },
+                    onVisualChanged = { pressDrawTrigger.intValue++ }
+                )
             )
         )
     }
@@ -136,6 +192,7 @@ fun KeyGrid(
         onDispose {
             renderState.holdController.cancelAll()
             renderState.flickController.cancelAll()
+            renderState.cursorPadController.cancelAll()
         }
     }
 
@@ -171,7 +228,8 @@ fun KeyGrid(
             renderState = renderState,
             colors = colors,
             cornerRadiusPx = cornerRadiusPx,
-            enabled = enabled
+            enabled = enabled,
+            cursorPadExpanded = cursorCallbacks.expanded
         )
     }
 }
@@ -187,10 +245,14 @@ private suspend fun PointerInputScope.handleKeyGridPointers(
         while (true) {
             val event = awaitPointerEvent()
             if (!dispatch.enabledState.value) {
-                if (tracker.activePointerCount > 0 || flicks.activePointerCount > 0) {
+                if (tracker.activePointerCount > 0 ||
+                    flicks.activePointerCount > 0 ||
+                    renderState.cursorPadController.activePointerId != null
+                ) {
                     tracker.cancelAll()
                     flicks.cancelAll()
                     renderState.holdController.cancelAll()
+                    renderState.cursorPadController.cancelAll()
                     pressDrawTrigger.intValue++
                 }
                 continue
@@ -222,9 +284,10 @@ private fun processPointerChange(
 
 private fun handlePointerCancel(pid: Long, renderState: GridRenderState): Boolean {
     renderState.holdController.cancelPointer(pid)
+    val cursorCleared = renderState.cursorPadController.onPointerCancel(pid)
     val flickCleared = renderState.flickController.onPointerCancel(pid)
     val pressCleared = renderState.pointerTracker.onPointerCancel(pid)
-    return flickCleared || pressCleared
+    return cursorCleared || flickCleared || pressCleared
 }
 
 private fun handlePointerDown(
@@ -239,6 +302,14 @@ private fun handlePointerDown(
     if (idx < 0) return false
     val key = hitMap.keys[idx]
     if (!key.enabled) return false
+    if (key.action == KeyAction.ToggleCursorPad) {
+        renderState.cursorPadController.onPointerDown(pid, idx, change.position.x, change.position.y)
+        dispatch.onPressDownState.value(FeedbackKey(key.action, dispatch.cursorPadDescState.value, key.zone))
+        return true
+    }
+    if (dispatch.cursorCallbacksState.value.expanded) {
+        dispatch.cursorCallbacksState.value.onDismissPad()
+    }
     val labels = dispatch.labelsState.value
     renderState.flickController.onPointerDown(pid, idx, change.position.x, change.position.y)
     renderState.holdController.onKeyDown(pid, idx, key, popupLabel = labels.resolveSecondary(key))
@@ -267,6 +338,14 @@ private fun handlePointerMove(
 ): Boolean {
     val pid = change.id.value
     change.consume()
+    if (renderState.cursorPadController.isTracking(pid)) {
+        return renderState.cursorPadController.onPointerMove(
+            pointerId = pid,
+            x = change.position.x,
+            y = change.position.y,
+            density = dispatch.densityState.value
+        )
+    }
     val labels = dispatch.labelsState.value
     val moveResult = renderState.flickController.onPointerMove(
         pointerId = pid,
@@ -291,6 +370,17 @@ private fun handlePointerUp(
 ): Boolean {
     val hitMap = renderState.hitMap
     val pid = change.id.value
+    if (renderState.cursorPadController.isTracking(pid)) {
+        change.consume()
+        val releasedIdx = renderState.pointerTracker.onPointerUp(pid)
+        val handled = renderState.cursorPadController.onPointerUp(
+            pointerId = pid,
+            x = change.position.x,
+            y = change.position.y,
+            density = dispatch.densityState.value
+        )
+        return handled || releasedIdx >= 0
+    }
     val labels = dispatch.labelsState.value
     val (moveResult, flickOutcome) = renderState.flickController.onPointerUp(
         pointerId = pid,
@@ -423,6 +513,7 @@ private fun updateRenderCache(
         state.pointerTracker.reset(hitMap.size)
         state.flickController.cancelAll()
         state.holdController.cancelAll()
+        state.cursorPadController.cancelAll()
     }
 
     val rowCount = layout.rows.size.coerceAtLeast(1)
@@ -460,58 +551,113 @@ private fun updateRenderCache(
             textMeasurer.measure(text = tert, style = popupStyle, softWrap = false, maxLines = 1)
         }
     }
+    state.cachedCursorDirectionLayouts = CURSOR_POPUP_DIRECTIONS.map { dir ->
+        textMeasurer.measure(text = dir.symbol, style = popupStyle, softWrap = false, maxLines = 1)
+    }
+}
+
+private val CURSOR_POPUP_DIRECTIONS = listOf(
+    CursorDirection.UP,
+    CursorDirection.DOWN,
+    CursorDirection.LEFT,
+    CursorDirection.RIGHT
+)
+
+private fun cursorDirectionPopupIndex(direction: CursorDirection): Int = when (direction) {
+    CursorDirection.UP -> 0
+    CursorDirection.DOWN -> 1
+    CursorDirection.LEFT -> 2
+    CursorDirection.RIGHT -> 3
+    CursorDirection.NONE -> -1
 }
 
 private fun DrawScope.drawKeyGrid(
     renderState: GridRenderState,
     colors: DuoColorTokens,
     cornerRadiusPx: Float,
-    enabled: Boolean
+    enabled: Boolean,
+    cursorPadExpanded: Boolean
 ) {
     val hitMap = renderState.hitMap
-    val tracker = renderState.pointerTracker
     val radius = CornerRadius(cornerRadiusPx, cornerRadiusPx)
     val stroke = Stroke(width = 1f)
 
     for (i in 0 until hitMap.size) {
-        val key = hitMap.keys[i]
-        val left = hitMap.left(i)
-        val top = hitMap.top(i)
-        val width = hitMap.right(i) - left
-        val height = hitMap.bottom(i) - top
-        val pressed = enabled && key.enabled && tracker.isKeyPressed(i)
-
-        val bg = keyFillColor(key, pressed, colors)
-        val textColor = keyTextColor(key, colors)
-        val secondaryColor = keySecondaryTextColor(key, colors)
-
-        drawRoundRect(
-            color = bg,
-            topLeft = Offset(left, top),
-            size = Size(width, height),
-            cornerRadius = radius
-        )
-        drawRoundRect(
-            color = colors.keyBorder,
-            topLeft = Offset(left, top),
-            size = Size(width, height),
-            cornerRadius = radius,
-            style = stroke
-        )
-        drawKeyLabels(renderState, i, textColor, secondaryColor)
+        drawKeyGridCell(renderState, i, colors, radius, stroke, enabled, cursorPadExpanded)
     }
     if (enabled) {
-        val flickPopup = renderState.flickController.activePopup
-        val holdPopupIndex = renderState.holdController.activePopupKeyIndex
-        when {
-            flickPopup != null && flickPopup.keyIndex in 0 until hitMap.size ->
-                drawKeyPreviewPopup(renderState, flickPopup.keyIndex, flickPopup.variant, colors, radius)
-            holdPopupIndex in 0 until hitMap.size ->
-                drawKeyPreviewPopup(renderState, holdPopupIndex, KeyPopupVariant.SECONDARY, colors, radius)
-        }
-    }
-    if (!enabled) {
+        drawActiveKeyGridPopup(renderState, colors, radius)
+    } else {
         drawRect(color = colors.disabledScrim)
+    }
+}
+
+@Suppress("LongParameterList")
+private fun DrawScope.drawKeyGridCell(
+    renderState: GridRenderState,
+    index: Int,
+    colors: DuoColorTokens,
+    radius: CornerRadius,
+    stroke: Stroke,
+    enabled: Boolean,
+    cursorPadExpanded: Boolean
+) {
+    val hitMap = renderState.hitMap
+    val key = hitMap.keys[index]
+    val left = hitMap.left(index)
+    val top = hitMap.top(index)
+    val width = hitMap.right(index) - left
+    val height = hitMap.bottom(index) - top
+    val pressed = enabled && key.enabled && renderState.pointerTracker.isKeyPressed(index)
+    val highlighted = key.highlighted || (key.action == KeyAction.ToggleCursorPad && cursorPadExpanded)
+
+    val bg = keyFillColor(key, pressed, colors, highlighted)
+    val textColor = keyTextColor(key, colors, highlighted)
+    val secondaryColor = keySecondaryTextColor(key, colors, highlighted)
+
+    drawRoundRect(color = bg, topLeft = Offset(left, top), size = Size(width, height), cornerRadius = radius)
+    drawRoundRect(
+        color = colors.keyBorder,
+        topLeft = Offset(left, top),
+        size = Size(width, height),
+        cornerRadius = radius,
+        style = stroke
+    )
+    if (key.action == KeyAction.ToggleCursorPad) {
+        val activeDir = if (enabled) renderState.cursorPadController.activeDirection else CursorDirection.NONE
+        val activeTint = if (highlighted) colors.chipSelectedText else colors.accentKeyBackground
+        drawCursorPadCrossGlyph(
+            left = left,
+            top = top,
+            width = width,
+            height = height,
+            tint = textColor,
+            activeTint = activeTint,
+            activeDirection = activeDir
+        )
+    } else {
+        drawKeyLabels(renderState, index, textColor, secondaryColor)
+    }
+}
+
+private fun DrawScope.drawActiveKeyGridPopup(
+    renderState: GridRenderState,
+    colors: DuoColorTokens,
+    radius: CornerRadius
+) {
+    val hitMap = renderState.hitMap
+    val cursorDir = renderState.cursorPadController.activeDirection
+    val cursorIdx = renderState.cursorPadController.activeKeyIndex
+    val cursorPopupLayout = renderState.cachedCursorDirectionLayouts.getOrNull(cursorDirectionPopupIndex(cursorDir))
+    val flickPopup = renderState.flickController.activePopup
+    val holdPopupIndex = renderState.holdController.activePopupKeyIndex
+    when {
+        cursorPopupLayout != null && cursorIdx in 0 until hitMap.size ->
+            drawPopupPill(hitMap, cursorIdx, cursorPopupLayout, colors, radius)
+        flickPopup != null && flickPopup.keyIndex in 0 until hitMap.size ->
+            drawKeyPreviewPopup(renderState, flickPopup.keyIndex, flickPopup.variant, colors, radius)
+        holdPopupIndex in 0 until hitMap.size ->
+            drawKeyPreviewPopup(renderState, holdPopupIndex, KeyPopupVariant.SECONDARY, colors, radius)
     }
 }
 
@@ -526,7 +672,16 @@ private fun DrawScope.drawKeyPreviewPopup(
         KeyPopupVariant.SECONDARY -> renderState.cachedPopupLayouts.getOrNull(index)
         KeyPopupVariant.TERTIARY -> renderState.cachedTertiaryPopupLayouts.getOrNull(index)
     } ?: return
-    val hitMap = renderState.hitMap
+    drawPopupPill(renderState.hitMap, index, popupLayout, colors, radius)
+}
+
+private fun DrawScope.drawPopupPill(
+    hitMap: KeyGridHitMap,
+    index: Int,
+    popupLayout: TextLayoutResult,
+    colors: DuoColorTokens,
+    radius: CornerRadius
+) {
     val keyLeft = hitMap.left(index)
     val keyTop = hitMap.top(index)
     val keyWidth = hitMap.right(index) - keyLeft
@@ -591,24 +746,24 @@ private fun DrawScope.drawKeyLabels(renderState: GridRenderState, index: Int, te
     )
 }
 
-private fun keyFillColor(key: KeySpec, pressed: Boolean, colors: DuoColorTokens): Color = when {
+private fun keyFillColor(key: KeySpec, pressed: Boolean, colors: DuoColorTokens, highlighted: Boolean): Color = when {
     !key.enabled -> if (key.zone == FeedbackZone.ACTION) colors.actionKeyBackground else colors.keyBackground
-    key.highlighted -> if (pressed) colors.accentKeyPressedBackground else colors.chipSelectedBackground
+    highlighted -> if (pressed) colors.accentKeyPressedBackground else colors.chipSelectedBackground
     key.zone == FeedbackZone.ENTER -> if (pressed) colors.accentKeyPressedBackground else colors.accentKeyBackground
     key.zone == FeedbackZone.ACTION || key.zone == FeedbackZone.BACKSPACE || key.zone == FeedbackZone.TOOLBAR ->
         if (pressed) colors.actionKeyPressedBackground else colors.actionKeyBackground
     else -> if (pressed) colors.keyPressedBackground else colors.keyBackground
 }
 
-private fun keyTextColor(key: KeySpec, colors: DuoColorTokens): Color = when {
+private fun keyTextColor(key: KeySpec, colors: DuoColorTokens, highlighted: Boolean): Color = when {
     !key.enabled -> colors.disabledTextColor()
-    key.highlighted -> colors.chipSelectedText
+    highlighted -> colors.chipSelectedText
     key.zone == FeedbackZone.ENTER -> colors.accentKeyText
     else -> colors.keyText
 }
 
-private fun keySecondaryTextColor(key: KeySpec, colors: DuoColorTokens): Color = when {
+private fun keySecondaryTextColor(key: KeySpec, colors: DuoColorTokens, highlighted: Boolean): Color = when {
     !key.enabled -> colors.disabledTextColor()
-    key.highlighted -> colors.chipSelectedText.copy(alpha = 0.85f)
+    highlighted -> colors.chipSelectedText.copy(alpha = 0.85f)
     else -> colors.keySecondaryText
 }

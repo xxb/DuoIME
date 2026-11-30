@@ -220,4 +220,33 @@ class InputConnectionSinkTest {
         sink.performEditorAction(6)
         assertFalse(sink.commitImage("content://s1", "image/png", "Sketch"))
     }
+
+    @Test
+    fun dpadNavigationClearsStaleSelectionPredictionWindow() {
+        var nowMs = 1_000L
+        val bridge = FakeBridge()
+        val sink = InputConnectionSink(connectionProvider = { bridge }, clockMs = { nowMs })
+        sink.onStartInput(initialSelStart = 0, initialSelEnd = 0)
+
+        // Commit queues prediction (1, 1, -1, -1); DPAD_LEFT clears both baseline and stale predictions
+        sink.commitText("你")
+        nowMs += 10L
+        sink.sendKey(KeyCodes.KEYCODE_DPAD_LEFT)
+        assertEquals(listOf("commit:你:1", "key:${KeyCodes.KEYCODE_DPAD_LEFT}:0"), bridge.log)
+
+        // Re-baseline after cursor move, start composing, then verify pre-DPAD (1, 1, -1, -1) was cleared
+        assertFalse(sink.shouldResetOnSelectionUpdate(isComposing = false, 0, 0, -1, -1))
+        sink.setComposing("a")
+        nowMs += 10L
+        assertTrue(
+            "Pre-DPAD (1, 1, -1, -1) commit prediction must be cleared by DPAD navigation",
+            sink.shouldResetOnSelectionUpdate(
+                isComposing = true,
+                newSelStart = 1,
+                newSelEnd = 1,
+                candidatesStart = -1,
+                candidatesEnd = -1
+            )
+        )
+    }
 }

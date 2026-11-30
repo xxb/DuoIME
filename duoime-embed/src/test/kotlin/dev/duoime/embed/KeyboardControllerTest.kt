@@ -1027,4 +1027,64 @@ class KeyboardControllerTest {
         controller.close()
         advanceUntilIdle()
     }
+
+    @Test
+    fun dpadNavigationFlushesActiveCompositionAndToggleCursorPadNeverSendsHostCommand() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val sink = RecordingInputSink(SinkCapabilities.STANDARD_IME)
+        val controller = KeyboardController(
+            scope = this,
+            config = KeyboardControllerConfig(engineDispatcher = dispatcher, sinkDispatcher = dispatcher),
+            engineFactory = { LiteInputEngine.createDefault() }
+        )
+        controller.attachSink(sink)
+        advanceUntilIdle()
+
+        // Idle DPAD dispatches raw key events cleanly
+        for (code in listOf(
+            KeyCodes.KEYCODE_DPAD_UP,
+            KeyCodes.KEYCODE_DPAD_DOWN,
+            KeyCodes.KEYCODE_DPAD_LEFT,
+            KeyCodes.KEYCODE_DPAD_RIGHT
+        )) {
+            controller.dispatchKeyAction(KeyAction.Code(code))
+        }
+        advanceUntilIdle()
+        assertEquals(
+            listOf(
+                "key:${KeyCodes.KEYCODE_DPAD_UP}:0",
+                "key:${KeyCodes.KEYCODE_DPAD_DOWN}:0",
+                "key:${KeyCodes.KEYCODE_DPAD_LEFT}:0",
+                "key:${KeyCodes.KEYCODE_DPAD_RIGHT}:0"
+            ),
+            sink.events
+        )
+
+        // UI-local ToggleCursorPad must never leak a private host command
+        sink.events.clear()
+        controller.dispatchKeyAction(KeyAction.ToggleCursorPad)
+        advanceUntilIdle()
+        assertTrue(sink.events.isEmpty())
+
+        // Active composing is flushed BEFORE sending DPAD cursor movement
+        typeEngineChars(controller, "ni")
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.isComposing)
+        sink.events.clear()
+
+        controller.dispatchKeyAction(KeyAction.Code(KeyCodes.KEYCODE_DPAD_LEFT))
+        advanceUntilIdle()
+        assertFalse(controller.uiState.value.snapshot.isComposing)
+        assertEquals(
+            listOf(
+                "commit:你",
+                "compose:<clear>",
+                "key:${KeyCodes.KEYCODE_DPAD_LEFT}:0"
+            ),
+            sink.events
+        )
+
+        controller.close()
+        advanceUntilIdle()
+    }
 }

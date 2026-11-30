@@ -555,6 +555,17 @@ private fun VoiceTranscribingContent(state: VoicePanelState, colors: DuoColorTok
 }
 
 @Composable
+private fun rememberLatencySummary(recognitionLatencyMs: Long?, polishLatencyMs: Long?): String? {
+    if (recognitionLatencyMs == null) return null
+    val asrStr = formatVoiceLatency(recognitionLatencyMs)
+    return if (polishLatencyMs != null) {
+        stringResource(R.string.duo_voice_latency_asr_polish, asrStr, formatVoiceLatency(polishLatencyMs))
+    } else {
+        stringResource(R.string.duo_voice_latency_asr, asrStr)
+    }
+}
+
+@Composable
 private fun VoicePreviewContent(
     state: VoicePanelState,
     colors: DuoColorTokens,
@@ -564,17 +575,19 @@ private fun VoicePreviewContent(
     val dimensions = LocalDuoDimensions.current
     val hasPolished = !state.polishedText.isNullOrBlank()
     val isPolishing = state.phase == VoicePhase.POLISHING
+    val latencySummary = rememberLatencySummary(state.recognitionLatencyMs, state.polishLatencyMs)
 
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        if (isPolishing || hasPolished || state.polishFellBackNotice) {
+        if (isPolishing || hasPolished || state.polishFellBackNotice || latencySummary != null) {
             VoicePreviewHeader(
                 isPolishing = isPolishing,
                 hasPolished = hasPolished,
                 showingRaw = state.showingRaw,
                 fellBackNotice = state.polishFellBackNotice,
+                latencySummary = latencySummary,
                 colors = colors,
                 onVoiceAction = onVoiceAction,
                 onKeyPressDown = onKeyPressDown
@@ -600,6 +613,28 @@ private fun VoicePreviewContent(
     }
 }
 
+@Composable
+private fun VoiceLatencyLabel(
+    latencySummary: String,
+    colors: DuoColorTokens,
+    fontSizeSp: Float,
+    modifier: Modifier = Modifier,
+    textAlign: TextAlign = TextAlign.Start
+) {
+    BasicText(
+        text = latencySummary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        style = TextStyle(
+            color = colors.keySecondaryText,
+            fontSize = fontSizeSp.sp,
+            fontWeight = FontWeight.Normal,
+            textAlign = textAlign
+        ),
+        modifier = modifier
+    )
+}
+
 @Suppress("LongParameterList")
 @Composable
 private fun VoicePreviewHeader(
@@ -607,11 +642,13 @@ private fun VoicePreviewHeader(
     hasPolished: Boolean,
     showingRaw: Boolean,
     fellBackNotice: Boolean,
+    latencySummary: String?,
     colors: DuoColorTokens,
     onVoiceAction: (VoiceUiAction) -> Unit,
     onKeyPressDown: (FeedbackKey) -> Unit
 ) {
     val fontSizeSp = (LocalDuoDimensions.current.toolbarFontSp - 1f).coerceAtLeast(10f)
+    val latencyFontSizeSp = (fontSizeSp - 1f).coerceAtLeast(9f)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -631,6 +668,9 @@ private fun VoicePreviewHeader(
                 ),
                 modifier = Modifier.weight(1f)
             )
+            if (latencySummary != null) {
+                VoiceLatencyLabel(latencySummary = latencySummary, colors = colors, fontSizeSp = latencyFontSizeSp)
+            }
             val insertRawLabel = stringResource(R.string.duo_voice_insert_raw)
             VoiceChipButton(
                 label = insertRawLabel,
@@ -670,6 +710,15 @@ private fun VoicePreviewHeader(
                     onVoiceAction(VoiceUiAction.SetShowingRaw(true))
                 }
             )
+            if (latencySummary != null) {
+                VoiceLatencyLabel(
+                    latencySummary = latencySummary,
+                    colors = colors,
+                    fontSizeSp = latencyFontSizeSp,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         } else if (fellBackNotice) {
             BasicText(
                 text = stringResource(R.string.duo_voice_polish_fallback_notice),
@@ -679,7 +728,19 @@ private fun VoicePreviewHeader(
                     color = colors.warningText,
                     fontSize = fontSizeSp.sp,
                     fontWeight = FontWeight.Medium
-                )
+                ),
+                modifier = Modifier.weight(1f)
+            )
+            if (latencySummary != null) {
+                VoiceLatencyLabel(latencySummary = latencySummary, colors = colors, fontSizeSp = latencyFontSizeSp)
+            }
+        } else if (latencySummary != null) {
+            VoiceLatencyLabel(
+                latencySummary = latencySummary,
+                colors = colors,
+                fontSizeSp = latencyFontSizeSp,
+                textAlign = TextAlign.End,
+                modifier = Modifier.fillMaxWidth()
             )
         }
     }
@@ -693,24 +754,38 @@ private fun VoiceIdleContent(
     onKeyPressDown: (FeedbackKey) -> Unit
 ) {
     val lastInserted = state.lastAutoInsertedText
+    val latencySummary = rememberLatencySummary(state.recognitionLatencyMs, state.polishLatencyMs)
+    val latencyFontSizeSp = (LocalDuoDimensions.current.toolbarFontSp - 1.5f).coerceAtLeast(9.5f)
     if (!lastInserted.isNullOrBlank()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            BasicText(
-                text = stringResource(R.string.duo_voice_inserted_banner, lastInserted),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                style = TextStyle(
-                    color = colors.keyText,
-                    fontSize = LocalDuoDimensions.current.toolbarFontSp.sp,
-                    fontWeight = FontWeight.Medium,
-                    textAlign = TextAlign.Start
-                ),
-                modifier = Modifier.weight(1f)
-            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                BasicText(
+                    text = stringResource(R.string.duo_voice_inserted_banner, lastInserted),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(
+                        color = colors.keyText,
+                        fontSize = LocalDuoDimensions.current.toolbarFontSp.sp,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Start
+                    )
+                )
+                if (latencySummary != null) {
+                    VoiceLatencyLabel(
+                        latencySummary = latencySummary,
+                        colors = colors,
+                        fontSizeSp = latencyFontSizeSp,
+                        textAlign = TextAlign.Start
+                    )
+                }
+            }
             if (!state.isLockedOut) {
                 val undoLabel = stringResource(R.string.duo_voice_undo)
                 VoiceInlineCtaButton(
@@ -740,6 +815,14 @@ private fun VoiceIdleContent(
                     textAlign = TextAlign.Center
                 )
             )
+            if (latencySummary != null) {
+                VoiceLatencyLabel(
+                    latencySummary = latencySummary,
+                    colors = colors,
+                    fontSizeSp = latencyFontSizeSp,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
     }
 }

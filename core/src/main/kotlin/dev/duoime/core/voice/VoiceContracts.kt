@@ -206,6 +206,8 @@ data class VoicePanelState(
     val showingRaw: Boolean = false,
     val polishFellBackNotice: Boolean = false,
     val lastAutoInsertedText: String? = null,
+    val recognitionLatencyMs: Long? = null,
+    val polishLatencyMs: Long? = null,
     val canOpenSettings: Boolean = false,
     val isPushToTalkActive: Boolean = false
 ) {

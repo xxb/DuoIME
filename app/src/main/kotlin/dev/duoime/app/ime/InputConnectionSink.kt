@@ -255,7 +255,10 @@ class InputConnectionSink(
     override fun sendKey(keyCode: Int, metaState: Int) {
         val ic = connectionProvider() ?: return
         ic.sendDownUpKeyEvent(keyCode, metaState)
-        if (keyCode == KeyCodes.KEYCODE_DEL || keyCode == KeyCodes.KEYCODE_ENTER) {
+        if (keyCode == KeyCodes.KEYCODE_DEL ||
+            keyCode == KeyCodes.KEYCODE_ENTER ||
+            keyCode in KeyCodes.KEYCODE_DPAD_UP..KeyCodes.KEYCODE_DPAD_RIGHT
+        ) {
             selectionTracker.recordUnpredictableEdit()
         }
     }

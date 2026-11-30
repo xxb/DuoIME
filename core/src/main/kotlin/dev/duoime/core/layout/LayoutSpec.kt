@@ -81,6 +81,7 @@ data class LayoutSpec(
  */
 object BuiltInLayouts {
     const val T9_LEFT_SLOT_ID: String = "t9_left_slot"
+    const val CURSOR_PAD_KEY_ID: String = "cursor_pad"
 
     private val fiveColumnTracks = listOf(1f, 1f, 1f, 1f, 1f)
     private val digitsRow = listOf('1', '2', '3', '4', '5', '6', '7', '8', '9', '0')
@@ -300,7 +301,7 @@ object BuiltInLayouts {
                     id = "t9_num",
                     label = "123",
                     action = KeyAction.OpenPanel(KeyboardPanel.NUMBER),
-                    weight = 0.80f,
+                    weight = 0.65f,
                     zone = FeedbackZone.ACTION,
                     allowLongPress = false
                 )
@@ -308,25 +309,27 @@ object BuiltInLayouts {
             add(
                 langToggleKey(
                     id = "t9_lang",
-                    weight = 0.75f,
+                    weight = 0.65f,
                     language = language,
                     variant = variant,
                     canToggleLanguage = canToggleLanguage
                 )
             )
-            add(t9SpaceKey(weight = 1.45f, isComposing = isComposing))
+            add(t9SpaceKey(weight = 1.05f, isComposing = isComposing))
+            add(cursorPadKey(weight = 0.65f))
         } else {
             add(
                 KeySpec(
                     id = "t9_num",
                     label = "123",
                     action = KeyAction.OpenPanel(KeyboardPanel.NUMBER),
-                    weight = 0.85f,
+                    weight = 0.75f,
                     zone = FeedbackZone.ACTION,
                     allowLongPress = false
                 )
             )
-            add(t9SpaceKey(weight = 2.15f, isComposing = isComposing))
+            add(t9SpaceKey(weight = 1.45f, isComposing = isComposing))
+            add(cursorPadKey(weight = 0.80f))
         }
         add(enterKey(weight = 1f, rowSpan = 1))
     }
@@ -487,9 +490,9 @@ object BuiltInLayouts {
         }
         val rightPunct = if (!englishMode && fieldKind != FieldKind.URI && fieldKind != FieldKind.EMAIL) "。" else "."
         val isGridLang = langKeyPlacement == LangKeyPlacement.GRID
-        val symWeight = if (isGridLang) 1.3f else 1.35f
-        val punctWeight = if (isGridLang) 0.85f else 0.9f
-        val spaceWeight = if (isGridLang) 3.25f else 4.2f
+        val symWeight = if (isGridLang) 1.20f else 1.30f
+        val punctWeight = if (isGridLang) 0.75f else 0.85f
+        val spaceWeight = if (isGridLang) 2.65f else 3.35f
         val language = if (englishMode) Language.ENGLISH else Language.CHINESE
 
         return KeyRowSpec(
@@ -510,7 +513,7 @@ object BuiltInLayouts {
                     add(
                         langToggleKey(
                             id = "mode_lang",
-                            weight = 1.1f,
+                            weight = 1.00f,
                             language = language,
                             variant = variant,
                             canToggleLanguage = canToggleLanguage
@@ -529,8 +532,9 @@ object BuiltInLayouts {
                     )
                 )
                 add(symbolKey(id = "period", label = rightPunct, weight = punctWeight))
+                add(cursorPadKey(weight = 1.00f))
                 add(newlineKey(weight = 1.15f, enabled = allowNewline))
-                add(enterKey(weight = 1.5f))
+                add(enterKey(weight = 1.50f))
             }
         )
     }
@@ -645,6 +649,15 @@ object BuiltInLayouts {
         weight = weight,
         zone = FeedbackZone.ACTION,
         enabled = enabled,
+        allowLongPress = false
+    )
+
+    private fun cursorPadKey(weight: Float): KeySpec = KeySpec(
+        id = CURSOR_PAD_KEY_ID,
+        label = "✥",
+        action = KeyAction.ToggleCursorPad,
+        weight = weight,
+        zone = FeedbackZone.ACTION,
         allowLongPress = false
     )
 

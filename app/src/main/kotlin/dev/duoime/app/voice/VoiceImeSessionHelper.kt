@@ -111,8 +111,13 @@ internal data class VoiceSessionCallbacks(
     val currentEditorSessionProvider: () -> Long,
     val isInputViewActiveProvider: () -> Boolean,
     val s2tTransform: (String) -> String,
-    val computeDispatcher: CoroutineDispatcher = Dispatchers.Default
-)
+    val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    val monotonicClockMs: () -> Long = { System.nanoTime() / NANOS_PER_MS }
+) {
+    private companion object {
+        const val NANOS_PER_MS: Long = 1_000_000L
+    }
+}
 
 internal class AndroidVoiceSessionPlatform(
     context: Context,
@@ -303,13 +308,24 @@ internal class VoiceImeSessionHelper(
                 startRecordingIfAllowed()
             }
             VoiceUiAction.UndoLastInsert -> performUndoLastInsert()
-            VoiceUiAction.ClearUndoBanner -> {
-                if (_state.value.lastAutoInsertedText != null || lastAutoInsertSessionToken != NO_EDITOR_SESSION) {
-                    lastAutoInsertSessionToken = NO_EDITOR_SESSION
-                    _state.value = _state.value.copy(lastAutoInsertedText = null)
-                }
-            }
+            VoiceUiAction.ClearUndoBanner -> clearUndoBannerAndMetrics()
             else -> handleConfigOrNavAction(action)
+        }
+    }
+
+    private fun clearUndoBannerAndMetrics() {
+        val cur = _state.value
+        if (cur.lastAutoInsertedText != null ||
+            lastAutoInsertSessionToken != NO_EDITOR_SESSION ||
+            cur.recognitionLatencyMs != null ||
+            cur.polishLatencyMs != null
+        ) {
+            lastAutoInsertSessionToken = NO_EDITOR_SESSION
+            _state.value = cur.copy(
+                lastAutoInsertedText = null,
+                recognitionLatencyMs = null,
+                polishLatencyMs = null
+            )
         }
     }
 
@@ -614,6 +630,7 @@ internal class VoiceImeSessionHelper(
         val settings = callbacks.settingsProvider()
         val recognizer = resolveActiveRecognizerOrReport(turn, settings) ?: return
 
+        val recognizeStartMs = callbacks.monotonicClockMs()
         val recognition = executeVoiceRecognition(
             recognizer,
             capture.pcm16,
@@ -621,6 +638,7 @@ internal class VoiceImeSessionHelper(
             controller.uiState.value.prefs.variant,
             callbacks.computeDispatcher
         )
+        val recognitionLatencyMs = (callbacks.monotonicClockMs() - recognizeStartMs).coerceAtLeast(0L)
 
         if (turn.turnId != activeTurnId || !canOperateOnSession(turn.startSession)) return
         if (!recognition.isSuccess) {
@@ -641,7 +659,7 @@ internal class VoiceImeSessionHelper(
             return
         }
 
-        deliverRecognizedTranscript(turn, canonical, displayRaw, settings)
+        deliverRecognizedTranscript(turn, canonical, displayRaw, settings, recognitionLatencyMs)
     }
 
     private suspend fun resolveActiveRecognizerOrReport(
@@ -672,7 +690,8 @@ internal class VoiceImeSessionHelper(
         turn: VoiceTurnSpec,
         canonical: String,
         displayRaw: String,
-        settings: DuoImeSettings
+        settings: DuoImeSettings,
+        recognitionLatencyMs: Long
     ) {
         previewCache.canonicalRawText = canonical
         previewCache.previewSessionToken = turn.startSession
@@ -683,6 +702,7 @@ internal class VoiceImeSessionHelper(
             null
         }
         if (turn.turnId != activeTurnId || !canOperateOnSession(turn.startSession)) return
+        _state.value = _state.value.copy(recognitionLatencyMs = recognitionLatencyMs, polishLatencyMs = null)
         when {
             polisher != null -> runPolishPhase(turn, canonical, displayRaw, settings, polisher)
             settings.voiceAlwaysPreview -> _state.value = _state.value.enteringRawPreview(displayRaw)
@@ -700,6 +720,7 @@ internal class VoiceImeSessionHelper(
         _state.value = _state.value.enteringPolishing(displayRaw)
         val targetVariant = controller.uiState.value.prefs.variant
         val customPrompt = settings.voicePolishCustomPrompt.trim().takeIf { it.isNotEmpty() }
+        val polishStartMs = callbacks.monotonicClockMs()
         val polishResult = executeVoicePolish(
             polisher,
             canonical,
@@ -709,14 +730,20 @@ internal class VoiceImeSessionHelper(
             customPrompt,
             callbacks.computeDispatcher
         )
+        val polishLatencyMs = (callbacks.monotonicClockMs() - polishStartMs).coerceAtLeast(0L)
         if (turn.turnId != activeTurnId || !canOperateOnSession(turn.startSession)) return
-        _state.value = _state.value.applyPolishOutcome(
+        val outcome = _state.value.applyPolishOutcome(
             polishResult,
             targetVariant,
             controller.uiState.value.prefs.variant,
             previewCache,
             callbacks.s2tTransform
         )
+        _state.value = if (outcome.polishFellBackNotice) {
+            outcome.copy(polishLatencyMs = null)
+        } else {
+            outcome.copy(polishLatencyMs = polishLatencyMs)
+        }
     }
 
     private fun insertPreviewText(useRaw: Boolean) {
@@ -760,7 +787,11 @@ internal class VoiceImeSessionHelper(
         val lastText = _state.value.lastAutoInsertedText ?: return
         val session = lastAutoInsertSessionToken
         lastAutoInsertSessionToken = NO_EDITOR_SESSION
-        _state.value = _state.value.copy(lastAutoInsertedText = null)
+        _state.value = _state.value.copy(
+            lastAutoInsertedText = null,
+            recognitionLatencyMs = null,
+            polishLatencyMs = null
+        )
         if (!canOperateOnSession(session) || lastText.isEmpty()) return
         controller.undoVoiceText(
             expectedText = lastText,
@@ -1149,23 +1180,30 @@ private fun VoicePanelState.withVoiceError(code: VoiceErrorCode, detail: String?
     phase = VoicePhase.ERROR,
     errorCode = code,
     errorDetail = detail,
+    recognitionLatencyMs = null,
+    polishLatencyMs = null,
     isPushToTalkActive = false
 )
 
-private fun VoicePanelState.resetForAbort(clearUndo: Boolean, lockout: VoiceLockoutReason): VoicePanelState = copy(
-    phase = VoicePhase.IDLE,
-    lockoutReason = lockout,
-    errorCode = null,
-    errorDetail = null,
-    elapsedMs = 0L,
-    waveformLevels = emptyList(),
-    rawText = "",
-    polishedText = null,
-    showingRaw = false,
-    polishFellBackNotice = false,
-    lastAutoInsertedText = if (clearUndo) null else lastAutoInsertedText,
-    isPushToTalkActive = false
-)
+private fun VoicePanelState.resetForAbort(clearUndo: Boolean, lockout: VoiceLockoutReason): VoicePanelState {
+    val keepUndoAndMetrics = !clearUndo && lastAutoInsertedText != null
+    return copy(
+        phase = VoicePhase.IDLE,
+        lockoutReason = lockout,
+        errorCode = null,
+        errorDetail = null,
+        elapsedMs = 0L,
+        waveformLevels = emptyList(),
+        rawText = "",
+        polishedText = null,
+        showingRaw = false,
+        polishFellBackNotice = false,
+        lastAutoInsertedText = if (keepUndoAndMetrics) lastAutoInsertedText else null,
+        recognitionLatencyMs = if (keepUndoAndMetrics) recognitionLatencyMs else null,
+        polishLatencyMs = if (keepUndoAndMetrics) polishLatencyMs else null,
+        isPushToTalkActive = false
+    )
+}
 
 private fun VoicePanelState.resetForRecording(
     engineKind: VoiceEngineKind,
@@ -1186,6 +1224,8 @@ private fun VoicePanelState.resetForRecording(
     showingRaw = false,
     polishFellBackNotice = false,
     lastAutoInsertedText = null,
+    recognitionLatencyMs = null,
+    polishLatencyMs = null,
     isPushToTalkActive = false
 )
 
