@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.duoime.app.R
+import dev.duoime.runtime.rime.RimeSafImporter
 
 private const val DEFAULT_BACKUP_FILENAME: String = "duoime-backup.zip"
 
@@ -72,7 +73,7 @@ internal fun BackupSettingsCard(onSettingsRestored: (DuoImeSettings) -> Unit) {
                     Text(text = stringResource(R.string.btn_export_backup))
                 }
                 OutlinedButton(
-                    onClick = { importLauncher.launch(RimeSafImporter.ZIP_MIME_TYPES) },
+                    onClick = { importLauncher.launch(RimeSafImporter.zipMimeTypes()) },
                     enabled = !state.isBusy,
                     modifier = Modifier.weight(1f)
                 ) {

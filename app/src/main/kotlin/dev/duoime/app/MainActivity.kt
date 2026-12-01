@@ -48,11 +48,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import dev.duoime.app.clipboard.DuoImeClipboardRegistry
 import dev.duoime.app.dualscreen.DisplayClassifier
 import dev.duoime.app.dualscreen.RawDisplayInfo
 import dev.duoime.app.dualscreen.SystemImePinDetector
-import dev.duoime.app.ime.DuoImeEngineStatusRegistry
 import dev.duoime.app.settings.AppLanguage
 import dev.duoime.app.settings.BackupSettingsCard
 import dev.duoime.app.settings.DisplayCalibrationCard
@@ -62,11 +60,9 @@ import dev.duoime.app.settings.DuoLocaleHelper
 import dev.duoime.app.settings.EngineSettingsCard
 import dev.duoime.app.settings.FeedbackSettingsCard
 import dev.duoime.app.settings.HandwritingSettingsCard
-import dev.duoime.app.settings.HandwritingWorkspaceCoordinator
 import dev.duoime.app.settings.HeightControlSection
 import dev.duoime.app.settings.OverlayPermissionCard
 import dev.duoime.app.settings.PerAppInlineOverridesCard
-import dev.duoime.app.settings.RimeWorkspaceCoordinator
 import dev.duoime.app.settings.SettingSwitchRow
 import dev.duoime.app.settings.SystemPinImeCard
 import dev.duoime.app.settings.VoiceSettingsCard
@@ -179,17 +175,18 @@ private fun DuoImeSettingsScreen(
     onBackupRestored: (DuoImeSettings) -> Unit
 ) {
     val context = LocalContext.current
+    val runtime = remember(context) { DuoImeAppRuntime.get(context) }
     val lifecycleOwner = LocalLifecycleOwner.current
-    val engineStatus by DuoImeEngineStatusRegistry.status.collectAsState()
+    val engineStatus by runtime.engineStatus.collectAsState()
     var snapshot by remember { mutableStateOf(queryOnboardingSnapshot(context)) }
     var scratchText by remember { mutableStateOf("") }
 
-    DisposableEffect(lifecycleOwner, context) {
+    DisposableEffect(lifecycleOwner, context, runtime) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 snapshot = queryOnboardingSnapshot(context)
-                RimeWorkspaceCoordinator.refreshSchemas(context)
-                HandwritingWorkspaceCoordinator.refreshStatus(context)
+                runtime.rimeWorkspace.refreshSchemas()
+                runtime.handwritingWorkspace.refreshStatus()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -361,9 +358,8 @@ private fun TypingTestCard(text: String, onTextChanged: (String) -> Unit) {
 @Composable
 private fun PreferencesCard(settings: DuoImeSettings, onSettingsChanged: (DuoImeSettings) -> Unit) {
     val context = LocalContext.current
-    val clipboardEntries by remember(context) {
-        DuoImeClipboardRegistry.getStore(context).entries
-    }.collectAsState()
+    val runtime = remember(context) { DuoImeAppRuntime.get(context) }
+    val clipboardEntries by runtime.clipboardStore.entries.collectAsState()
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -410,7 +406,7 @@ private fun PreferencesCard(settings: DuoImeSettings, onSettingsChanged: (DuoIme
                     modifier = Modifier.weight(1f)
                 )
                 OutlinedButton(
-                    onClick = { DuoImeClipboardRegistry.clearAllFromSettings(context) },
+                    onClick = { runtime.clearClipboardHistory() },
                     enabled = clipboardEntries.isNotEmpty()
                 ) {
                     Text(text = stringResource(R.string.btn_clear_clipboard))

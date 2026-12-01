@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 DuoIME Contributors
-package dev.duoime.app.settings
+package dev.duoime.runtime.handwriting
 
 import android.content.ContentResolver
 import android.content.Context
@@ -10,6 +10,7 @@ import dev.duoime.engine.handwriting.HandwritingImportEntry
 import dev.duoime.engine.handwriting.HandwritingImportFailureReason
 import dev.duoime.engine.handwriting.HandwritingStagingResult
 import dev.duoime.engine.handwriting.HandwritingWorkspaceManager
+import dev.duoime.runtime.rime.RimeSafImporter
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FilterInputStream
@@ -19,10 +20,13 @@ import java.io.PushbackInputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 
-internal data class HandwritingPickedDocument(
-    val displayName: String,
-    val sizeBytes: Long = -1L,
-    val openStream: () -> InputStream?
+/**
+ * Pure-JVM representation of a user-selected handwriting model or dictionary document from SAF.
+ */
+public data class HandwritingPickedDocument(
+    public val displayName: String,
+    public val sizeBytes: Long = -1L,
+    public val openStream: () -> InputStream?
 )
 
 /**
@@ -30,8 +34,8 @@ internal data class HandwritingPickedDocument(
  * user-selected `.zip` bundles, paired `.onnx` + `.txt` files, or standalone `.onnx` handwriting
  * models into Phase 1 staging.
  */
-internal object HandwritingSafImporter {
-    internal val IMPORT_MIME_TYPES: Array<String> = arrayOf(
+public object HandwritingSafImporter {
+    public val IMPORT_MIME_TYPES: List<String> = listOf(
         "application/zip",
         "application/x-zip-compressed",
         "application/octet-stream",
@@ -39,8 +43,10 @@ internal object HandwritingSafImporter {
         "*/*"
     )
 
+    public fun importMimeTypes(): Array<String> = IMPORT_MIME_TYPES.toTypedArray()
+
     @Suppress("TooGenericExceptionCaught")
-    fun stageDocumentUris(
+    public fun stageDocumentUris(
         context: Context,
         uris: List<Uri>,
         stageDir: File,
@@ -75,7 +81,7 @@ internal object HandwritingSafImporter {
     }
 
     @Suppress("TooGenericExceptionCaught")
-    internal fun stagePickedDocuments(
+    public fun stagePickedDocuments(
         documents: List<HandwritingPickedDocument>,
         stageDir: File,
         fallbackDictFile: File?
@@ -120,7 +126,7 @@ internal object HandwritingSafImporter {
     }
 
     @Suppress("TooGenericExceptionCaught")
-    fun stageDocumentUri(
+    public fun stageDocumentUri(
         context: Context,
         uri: Uri,
         stageDir: File,
@@ -142,7 +148,7 @@ internal object HandwritingSafImporter {
     }
 
     @Suppress("TooGenericExceptionCaught")
-    internal fun stageDocumentStream(
+    public fun stageDocumentStream(
         inputStream: InputStream,
         stageDir: File,
         fallbackDictFile: File?
@@ -172,7 +178,7 @@ internal object HandwritingSafImporter {
     }
 
     @Suppress("TooGenericExceptionCaught")
-    internal fun stageZipStream(
+    public fun stageZipStream(
         inputStream: InputStream,
         stageDir: File,
         fallbackDictFile: File?,

@@ -4,6 +4,7 @@ package dev.duoime.app.settings
 
 import android.content.Context
 import android.net.Uri
+import dev.duoime.app.DuoImeAppRuntime
 import dev.duoime.app.voice.VoiceFlavorBridge
 import dev.duoime.engine.handwriting.HandwritingEngineMetadata
 import dev.duoime.engine.handwriting.HandwritingImportResult
@@ -94,9 +95,10 @@ internal object DuoImeBackupCoordinator {
         _uiState.value = BackupUiState(busyOp = BackupBusyOp.EXPORTING, feedback = null)
         val rimeSnapshotDir = File(appContext.cacheDir, ".backup_export_rime_${System.nanoTime()}")
         try {
-            val hasRimeSnapshot = RimeWorkspaceCoordinator.snapshotUserDirectory(appContext, rimeSnapshotDir)
+            val runtime = DuoImeAppRuntime.get(appContext)
+            val hasRimeSnapshot = runtime.rimeWorkspace.snapshotUserDirectory(rimeSnapshotDir)
             val summary = VoiceWorkspaceCoordinator.withWorkspaceReadLock {
-                HandwritingWorkspaceCoordinator.withWorkspaceReadLock {
+                runtime.handwritingWorkspace.withWorkspaceReadLock {
                     withContext(Dispatchers.IO) {
                         val settings = DuoImePreferences(appContext).load()
                         val workspaces = BackupWorkspaceDirs(
@@ -193,9 +195,10 @@ internal object DuoImeBackupCoordinator {
         if (guardResult.credentialClearFailed) {
             warnings += "Online voice endpoints kept unchanged because saved API keys could not be cleared"
         }
-        RimeWorkspaceCoordinator.refreshSchemas(appContext)
+        val runtime = DuoImeAppRuntime.get(appContext)
+        runtime.rimeWorkspace.refreshSchemas()
         VoiceWorkspaceCoordinator.refreshStatus(appContext)
-        HandwritingWorkspaceCoordinator.refreshStatus(appContext)
+        runtime.handwritingWorkspace.refreshStatus()
         withContext(Dispatchers.Main) {
             onSettingsRestored(guardResult.effectiveSettings)
         }
@@ -213,7 +216,7 @@ internal object DuoImeBackupCoordinator {
         warnings: MutableList<String>
     ): Boolean {
         if (rimeUserDir == null) return false
-        val ok = RimeWorkspaceCoordinator.restoreUserDirectory(appContext, rimeUserDir)
+        val ok = DuoImeAppRuntime.get(appContext).rimeWorkspace.restoreUserDirectory(rimeUserDir)
         if (!ok) {
             warnings += "Rime workspace restore failed (kept previous workspace)"
         }
@@ -259,7 +262,9 @@ internal object DuoImeBackupCoordinator {
         }
         val dictFile = File(hwUserDir, HandwritingEngineMetadata.DICT_FILE_NAME).takeIf { it.isFile }
             ?: files.firstOrNull { it.extension.equals("txt", ignoreCase = true) }
-        return when (val result = HandwritingWorkspaceCoordinator.installLocalFiles(appContext, modelFile, dictFile)) {
+        return when (
+            val result = DuoImeAppRuntime.get(appContext).handwritingWorkspace.installLocalFiles(modelFile, dictFile)
+        ) {
             is HandwritingImportResult.Success -> true
             is HandwritingImportResult.Failure -> {
                 warnings += "Handwriting model: ${result.detail}"

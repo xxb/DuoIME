@@ -53,13 +53,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.duoime.app.BuildConfig
+import dev.duoime.app.DuoImeAppRuntime
 import dev.duoime.app.MainActivity
 import dev.duoime.app.R
 import dev.duoime.app.clipboard.ClipCandidate
 import dev.duoime.app.clipboard.ClipboardHistoryStore
 import dev.duoime.app.clipboard.ClipboardRecordingPolicy
-import dev.duoime.app.clipboard.DuoImeClipboardRegistry
 import dev.duoime.app.clipboard.SystemClipboardMonitor
 import dev.duoime.app.dualscreen.DisplayClassifier
 import dev.duoime.app.dualscreen.DualScreenSessionController
@@ -71,11 +70,8 @@ import dev.duoime.app.dualscreen.SystemImePinDetector
 import dev.duoime.app.settings.AppLanguage
 import dev.duoime.app.settings.DuoImePreferences
 import dev.duoime.app.settings.DuoImeSettings
-import dev.duoime.app.settings.HandwritingRuntimeBridge
-import dev.duoime.app.settings.HandwritingWorkspaceCoordinator
 import dev.duoime.app.settings.LiveSettingsPlacementAction
 import dev.duoime.app.settings.ProvideLocalizedContext
-import dev.duoime.app.settings.RimeWorkspaceCoordinator
 import dev.duoime.app.settings.VoiceWorkspaceCoordinator
 import dev.duoime.app.settings.resolveLiveSettingsAction
 import dev.duoime.app.voice.AndroidVoiceAudioRecorder
@@ -99,14 +95,14 @@ import dev.duoime.embed.ChromePolicy
 import dev.duoime.embed.DuoImeKeyboard
 import dev.duoime.embed.HostChrome
 import dev.duoime.embed.KeyboardController
-import dev.duoime.embed.KeyboardControllerConfig
 import dev.duoime.embed.KeyboardHostCallbacks
+import dev.duoime.runtime.DuoImeRuntime
+import dev.duoime.runtime.KeyboardSessionConfig
 import dev.duoime.ui.feedback.KeyFeedbackController
 import dev.duoime.ui.feedback.KeyFeedbackOptions
 import dev.duoime.ui.theme.DuoThemePreset
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -146,6 +142,7 @@ class DuoImeService : InputMethodService() {
     private val hasEligiblePeerDisplayFlow = MutableStateFlow(false)
     private val canCommitSketchImageFlow = MutableStateFlow(false)
 
+    private lateinit var runtime: DuoImeRuntime
     private lateinit var preferences: DuoImePreferences
     private lateinit var engineSessionFactory: DuoImeEngineSessionFactory
     private lateinit var controller: KeyboardController
@@ -198,23 +195,18 @@ class DuoImeService : InputMethodService() {
         settingsFlow.value = initialSettings
         cachedFeedbackOptions = initialSettings.toFeedbackOptions()
         feedbackController = KeyFeedbackController(this)
-        clipboardStore = DuoImeClipboardRegistry.getStore(applicationContext)
-        clipboardMonitor = SystemClipboardMonitor(
-            context = this,
-            store = clipboardStore,
-            signatureStore = DuoImeClipboardRegistry.getSignatureStore(applicationContext)
-        ) { currentClipboardPolicy() }
-        engineSessionFactory = DuoImeEngineSessionFactory(applicationContext, BuildConfig.VERSION_NAME)
-        controller = createDuoImeController(
-            appContext = applicationContext,
+        runtime = DuoImeAppRuntime.get(applicationContext)
+        clipboardStore = runtime.clipboardStore
+        clipboardMonitor = runtime.createClipboardMonitor { currentClipboardPolicy() }
+        engineSessionFactory = runtime.engineSessionFactory
+        controller = runtime.createKeyboardController(
             scope = serviceScope,
-            engineDispatcher = engineDispatcher,
-            initialSettings = initialSettings,
-            plan = engineSessionFactory.prepare(initialSettings),
-            callbacks = createHostCallbacks()
+            sessionConfig = KeyboardSessionConfig(
+                initialSettings = initialSettings,
+                engineDispatcher = engineDispatcher,
+                hostCallbacks = createHostCallbacks()
+            )
         )
-        RimeWorkspaceCoordinator.attachController(controller)
-        HandwritingWorkspaceCoordinator.attachController(controller)
         sketchHelper = SketchImeSessionHelper(
             applicationContext, serviceScope, controller, { inputSink }, { settingsFlow.value.themePreset },
             { currentEditorContext }, { (lastEditorInfo ?: currentInputEditorInfo)?.packageName },
@@ -222,7 +214,8 @@ class DuoImeService : InputMethodService() {
         ).also { it.start() }
         voiceHelper = createVoiceImeSessionHelper(
             applicationContext, serviceScope, controller, preferences, { settingsFlow.value },
-            { currentEditorContext }, ::currentEditorSessionToken, { isClipboardViewActive }, ::openSettingsActivity
+            { currentEditorContext }, ::currentEditorSessionToken, { isClipboardViewActive }, ::openSettingsActivity,
+            runtime.s2tTransform
         ).also { it.start() }
         VoiceWorkspaceCoordinator.attachVoiceHelper(voiceHelper)
         startStateCollectors()
@@ -516,8 +509,7 @@ class DuoImeService : InputMethodService() {
         pinObserverHandle = null
         runCatching { prefsObserverHandle?.close() }
         prefsObserverHandle = null
-        RimeWorkspaceCoordinator.detachController(controller)
-        HandwritingWorkspaceCoordinator.detachController(controller)
+        runtime.detachController(controller, resetEngineStatus = true)
         if (::sketchHelper.isInitialized) sketchHelper.onDestroy()
         if (::voiceHelper.isInitialized) {
             VoiceWorkspaceCoordinator.detachVoiceHelper(voiceHelper)
@@ -528,7 +520,6 @@ class DuoImeService : InputMethodService() {
             engineExecutor.shutdown()
         }
         serviceScope.cancel()
-        DuoImeEngineStatusRegistry.reset()
         composeOwner.onDestroy()
         super.onDestroy()
     }
@@ -707,8 +698,7 @@ class DuoImeService : InputMethodService() {
     }
 
     private fun reloadEngineBackend(settings: DuoImeSettings) {
-        val plan = engineSessionFactory.prepare(settings)
-        controller.reloadEngine(plan.primaryFactory, plan.fallbackFactory, resolveModeSchemaIds(settings))
+        runtime.reloadEngine(controller, settings)
     }
 
     private fun applyEditorInfo(info: EditorInfo?, restarting: Boolean = false) {
@@ -821,30 +811,6 @@ private fun applySettingsToDuoImeRuntime(
 }
 
 @Suppress("LongParameterList")
-private fun createDuoImeController(
-    appContext: Context,
-    scope: CoroutineScope,
-    engineDispatcher: CoroutineDispatcher,
-    initialSettings: DuoImeSettings,
-    plan: EngineBootstrapPlan,
-    callbacks: KeyboardHostCallbacks
-): KeyboardController = KeyboardController(
-    scope = scope,
-    config = KeyboardControllerConfig(
-        engineDispatcher = engineDispatcher,
-        sinkDispatcher = Dispatchers.Main.immediate,
-        initialHeightFraction = initialSettings.heightFraction,
-        initialOverlayMode = false,
-        modeSchemaIds = resolveModeSchemaIds(initialSettings),
-        initialPrefs = initialSettings.toKeyboardPrefs(),
-        handwritingRecognizerFactory = { HandwritingRuntimeBridge.createRecognizer(appContext) }
-    ),
-    engineFactory = plan.primaryFactory,
-    hostCallbacks = callbacks,
-    fallbackEngineFactory = plan.fallbackFactory
-)
-
-@Suppress("LongParameterList")
 private fun createDuoImeOverlaySurface(
     serviceContext: Context,
     scope: CoroutineScope,
@@ -881,7 +847,8 @@ private fun createVoiceImeSessionHelper(
     editorContextProvider: () -> EditorContext?,
     currentEditorSessionProvider: () -> Long,
     isInputViewActiveProvider: () -> Boolean,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    s2tTransform: (String) -> String
 ): VoiceImeSessionHelper = VoiceImeSessionHelper(
     scope = scope,
     controller = controller,
@@ -892,7 +859,7 @@ private fun createVoiceImeSessionHelper(
         editorContextProvider = editorContextProvider,
         currentEditorSessionProvider = currentEditorSessionProvider,
         isInputViewActiveProvider = isInputViewActiveProvider,
-        s2tTransform = HandwritingRuntimeBridge.s2tTransform
+        s2tTransform = s2tTransform
     )
 )
 

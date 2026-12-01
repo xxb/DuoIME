@@ -1,0 +1,379 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 DuoIME Contributors
+package dev.duoime.runtime
+
+import android.content.ClipboardManager
+import android.content.Context
+import dev.duoime.core.handwriting.HandwritingRecognizer
+import dev.duoime.embed.KeyboardController
+import dev.duoime.embed.KeyboardControllerConfig
+import dev.duoime.embed.KeyboardHostCallbacks
+import dev.duoime.engine.rime.RimeEngineMetadata
+import dev.duoime.engine.rime.RimeUserDictEntry
+import dev.duoime.engine.rime.RimeUserDictImportResult
+import dev.duoime.engine.rime.RimeWorkspaceInstaller
+import dev.duoime.runtime.clipboard.ClipCandidate
+import dev.duoime.runtime.clipboard.ClipSignatureStore
+import dev.duoime.runtime.clipboard.ClipboardHistoryStore
+import dev.duoime.runtime.clipboard.ClipboardRecordingPolicy
+import dev.duoime.runtime.clipboard.ClipboardSyncEngine
+import dev.duoime.runtime.clipboard.SharedPreferencesClipSignatureStore
+import dev.duoime.runtime.clipboard.SystemClipboardMonitor
+import dev.duoime.runtime.clipboard.clearClipboardWithSuppression
+import dev.duoime.runtime.clipboard.readPrimaryClipCandidate
+import dev.duoime.runtime.engine.ActiveEngineStatus
+import dev.duoime.runtime.engine.DuoImeEngineSessionFactory
+import dev.duoime.runtime.engine.resolveModeSchemaIds
+import dev.duoime.runtime.handwriting.HandwritingS2tConverter
+import dev.duoime.runtime.handwriting.HandwritingWorkspaceCoordinator
+import dev.duoime.runtime.handwriting.HandwritingWorkspaceCoordinatorConfig
+import dev.duoime.runtime.host.DuoImeHostBridges
+import dev.duoime.runtime.host.DuoImeSafPickKind
+import dev.duoime.runtime.rime.RimeWorkspaceCoordinator
+import dev.duoime.runtime.rime.RimeWorkspaceCoordinatorConfig
+import dev.duoime.runtime.settings.DuoImeSettings
+import dev.duoime.runtime.settings.DuoImeSettingsStore
+import dev.duoime.runtime.settings.SharedPreferencesDuoImeSettingsStore
+import dev.duoime.runtime.sketch.SketchCacheManager
+import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * Configuration for constructing a host-owned, lifecycle-scoped [DuoImeRuntime].
+ */
+public data class DuoImeRuntimeConfig(
+    public val distributionVersion: String = DuoImeEngineSessionFactory.DEFAULT_DISTRIBUTION_VERSION,
+    public val rimeWorkspaceRoot: File? = null,
+    public val clipboardStorageFile: File? = null,
+    public val hostBridges: DuoImeHostBridges = DuoImeHostBridges()
+)
+
+/**
+ * Parameters for creating a [KeyboardController] wired to [DuoImeRuntime]'s engine session
+ * factory and handwriting recognizer.
+ */
+public data class KeyboardSessionConfig(
+    public val initialSettings: DuoImeSettings,
+    public val engineDispatcher: CoroutineDispatcher,
+    public val sinkDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    public val initialOverlayMode: Boolean = false,
+    public val hostCallbacks: KeyboardHostCallbacks = KeyboardHostCallbacks(),
+    public val autoAttach: Boolean = true
+)
+
+internal data class DuoImeRuntimeComponents(
+    val appContext: Context?,
+    val config: DuoImeRuntimeConfig,
+    val settingsStore: DuoImeSettingsStore,
+    val clipboardStore: ClipboardHistoryStore,
+    val clipSignatureStore: ClipSignatureStore,
+    val engineSessionFactory: DuoImeEngineSessionFactory,
+    val rimeWorkspace: RimeWorkspaceCoordinator,
+    val handwritingWorkspace: HandwritingWorkspaceCoordinator,
+    val runtimeScope: CoroutineScope,
+    val ownsScope: Boolean
+)
+
+/**
+ * Host-owned, lifecycle-scoped runtime container unifying DuoIME's non-UI runtime services:
+ * - [settingsStore] ([DuoImeSettingsStore])
+ * - [clipboardStore] & [clipSignatureStore]
+ * - [engineSessionFactory] (Rime primary + automatic Lite fallback + generation-ordered [engineStatus])
+ * - [rimeWorkspace] (Rime schema/SAF import, deploy, backup snapshot/restore, user-dict import)
+ * - [handwritingWorkspace] (offline PP-OCRv5 handwriting workspace & recognizer factory)
+ * - [hostBridges] (optional host delegates for SAF/photo pickers, `FileProvider`/sharing, and settings)
+ *
+ * Zero hidden global singletons: hosts create and own one [DuoImeRuntime] per desired lifecycle
+ * (e.g., application process, Activity, or feature scope) and call [close] during teardown.
+ */
+public class DuoImeRuntime internal constructor(
+    private val components: DuoImeRuntimeComponents
+) : AutoCloseable {
+
+    public constructor(
+        context: Context,
+        config: DuoImeRuntimeConfig = DuoImeRuntimeConfig(),
+        settingsStore: DuoImeSettingsStore =
+            SharedPreferencesDuoImeSettingsStore(context.applicationContext ?: context),
+        clipSignatureStore: ClipSignatureStore = SharedPreferencesClipSignatureStore(
+            context.applicationContext ?: context
+        )
+    ) : this(
+        createAndroidComponents(
+            context = context,
+            config = config,
+            settingsStore = settingsStore,
+            clipSignatureStore = clipSignatureStore,
+            externalScope = null
+        )
+    )
+
+    public constructor(
+        context: Context,
+        scope: CoroutineScope,
+        config: DuoImeRuntimeConfig = DuoImeRuntimeConfig(),
+        settingsStore: DuoImeSettingsStore =
+            SharedPreferencesDuoImeSettingsStore(context.applicationContext ?: context),
+        clipSignatureStore: ClipSignatureStore = SharedPreferencesClipSignatureStore(
+            context.applicationContext ?: context
+        )
+    ) : this(
+        createAndroidComponents(
+            context = context,
+            config = config,
+            settingsStore = settingsStore,
+            clipSignatureStore = clipSignatureStore,
+            externalScope = scope
+        )
+    )
+
+    private val closed = AtomicBoolean(false)
+    private val activeControllerRef = AtomicReference<KeyboardController?>(null)
+
+    public val config: DuoImeRuntimeConfig
+        get() = components.config
+
+    public val hostBridges: DuoImeHostBridges
+        get() = components.config.hostBridges
+
+    public val settingsStore: DuoImeSettingsStore
+        get() = components.settingsStore
+
+    public val clipboardStore: ClipboardHistoryStore
+        get() = components.clipboardStore
+
+    public val clipSignatureStore: ClipSignatureStore
+        get() = components.clipSignatureStore
+
+    public val engineSessionFactory: DuoImeEngineSessionFactory
+        get() = components.engineSessionFactory
+
+    public val engineStatus: StateFlow<ActiveEngineStatus>
+        get() = components.engineSessionFactory.status
+
+    public val rimeWorkspace: RimeWorkspaceCoordinator
+        get() = components.rimeWorkspace
+
+    public val handwritingWorkspace: HandwritingWorkspaceCoordinator
+        get() = components.handwritingWorkspace
+
+    public val s2tTransform: (String) -> String
+        get() = HandwritingS2tConverter.transform
+
+    public val isClosed: Boolean
+        get() = closed.get()
+
+    public fun createKeyboardController(
+        scope: CoroutineScope,
+        sessionConfig: KeyboardSessionConfig
+    ): KeyboardController {
+        val plan = engineSessionFactory.prepare(sessionConfig.initialSettings)
+        val controller = KeyboardController(
+            scope = scope,
+            config = KeyboardControllerConfig(
+                engineDispatcher = sessionConfig.engineDispatcher,
+                sinkDispatcher = sessionConfig.sinkDispatcher,
+                initialHeightFraction = sessionConfig.initialSettings.heightFraction,
+                initialOverlayMode = sessionConfig.initialOverlayMode,
+                modeSchemaIds = resolveModeSchemaIds(sessionConfig.initialSettings),
+                initialPrefs = sessionConfig.initialSettings.toKeyboardPrefs(),
+                handwritingRecognizerFactory = { createHandwritingRecognizer() }
+            ),
+            engineFactory = plan.primaryFactory,
+            hostCallbacks = sessionConfig.hostCallbacks,
+            fallbackEngineFactory = plan.fallbackFactory
+        )
+        if (sessionConfig.autoAttach && !closed.get()) {
+            attachController(controller)
+        }
+        return controller
+    }
+
+    public fun reloadEngine(controller: KeyboardController, settings: DuoImeSettings) {
+        val plan = engineSessionFactory.prepare(settings)
+        controller.reloadEngine(
+            engineFactory = plan.primaryFactory,
+            fallbackEngineFactory = plan.fallbackFactory,
+            modeSchemaIds = resolveModeSchemaIds(settings)
+        )
+    }
+
+    public fun attachController(controller: KeyboardController) {
+        if (closed.get()) return
+        activeControllerRef.set(controller)
+        rimeWorkspace.attachController(controller)
+        handwritingWorkspace.attachController(controller)
+    }
+
+    public fun detachController(controller: KeyboardController, resetEngineStatus: Boolean = true) {
+        val wasActive = activeControllerRef.compareAndSet(controller, null)
+        rimeWorkspace.detachController(controller)
+        handwritingWorkspace.detachController(controller)
+        if (resetEngineStatus && wasActive) {
+            engineSessionFactory.resetStatus()
+        }
+    }
+
+    public fun createHandwritingRecognizer(): HandwritingRecognizer = handwritingWorkspace.createRecognizer()
+
+    public fun createClipboardMonitor(policyProvider: () -> ClipboardRecordingPolicy?): SystemClipboardMonitor {
+        val appContext = requireNotNull(components.appContext) {
+            "Android Context is required to create SystemClipboardMonitor"
+        }
+        return SystemClipboardMonitor(
+            context = appContext,
+            store = clipboardStore,
+            signatureStore = clipSignatureStore,
+            policyProvider = policyProvider
+        )
+    }
+
+    /**
+     * Suppresses the active system clip in [clipSignatureStore] and clears [clipboardStore] so a
+     * cleared clip is never resurrected on the next IME session start.
+     */
+    public fun clearClipboardHistory(includePinned: Boolean = true) {
+        val cm = components.appContext?.let { ctx ->
+            runCatching { ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager }.getOrNull()
+        }
+        clearClipboardHistory(
+            clipReader = { readPrimaryClipCandidate(cm) },
+            includePinned = includePinned
+        )
+    }
+
+    /**
+     * Pure-JVM testable overload of [clearClipboardHistory] allowing hosts and tests to supply a
+     * custom [clipReader].
+     */
+    public fun clearClipboardHistory(clipReader: () -> ClipCandidate?, includePinned: Boolean = true) {
+        if (includePinned) {
+            clearClipboardWithSuppression(
+                store = clipboardStore,
+                clipReader = clipReader,
+                signatureStore = clipSignatureStore
+            )
+        } else {
+            ClipboardSyncEngine(clipSignatureStore).markCurrentClipSeen(clipReader())
+            clipboardStore.clear(includePinned = false)
+        }
+    }
+
+    /**
+     * Creates a [SketchCacheManager] wired to [DuoImeHostBridges.fileShareHost], or returns `null`
+     * if the host did not provide a [dev.duoime.runtime.host.DuoImeFileShareHost] or export dir.
+     */
+    public fun createSketchCacheManager(exportDir: File? = null): SketchCacheManager? {
+        val shareHost = hostBridges.fileShareHost ?: return null
+        val resolvedDir = exportDir
+            ?: components.appContext?.let { SketchCacheManager.defaultExportDir(it) }
+            ?: return null
+        return SketchCacheManager(
+            exportDir = resolvedDir,
+            uriForFile = { file ->
+                requireNotNull(shareHost.contentUriForFile(file)) {
+                    "Host DuoImeFileShareHost returned null URI for ${file.name}"
+                }
+            },
+            revokeUriReadPermission = shareHost::revokeReadUriPermission
+        )
+    }
+
+    public fun requestSafPick(kind: DuoImeSafPickKind): Boolean = hostBridges.safPickerHost?.requestPick(kind) == true
+
+    public fun shareContentUri(contentUri: String, mimeType: String, label: String = "DuoIME"): Boolean =
+        hostBridges.fileShareHost?.shareContentUri(contentUri, mimeType, label) == true
+
+    public fun openHostSettings(): Boolean {
+        val opener = hostBridges.openSettings ?: return false
+        opener()
+        return true
+    }
+
+    public suspend fun importRimeUserDictFile(
+        textFile: File,
+        dictName: String = RimeEngineMetadata.DEFAULT_USER_DICT_NAME
+    ): RimeUserDictImportResult = rimeWorkspace.importUserDictFile(textFile = textFile, dictName = dictName)
+
+    public suspend fun importRimeUserDictText(
+        text: String,
+        dictName: String = RimeEngineMetadata.DEFAULT_USER_DICT_NAME
+    ): RimeUserDictImportResult = rimeWorkspace.importUserDictText(text = text, dictName = dictName)
+
+    public suspend fun importRimeUserDictEntries(
+        entries: Iterable<RimeUserDictEntry>,
+        dictName: String = RimeEngineMetadata.DEFAULT_USER_DICT_NAME
+    ): RimeUserDictImportResult = rimeWorkspace.importUserDictEntries(entries = entries, dictName = dictName)
+
+    public override fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        activeControllerRef.set(null)
+        rimeWorkspace.close()
+        handwritingWorkspace.close()
+        engineSessionFactory.resetStatus()
+        clipboardStore.close()
+        if (components.ownsScope) {
+            components.runtimeScope.cancel()
+        }
+    }
+
+    private companion object {
+        fun createAndroidComponents(
+            context: Context,
+            config: DuoImeRuntimeConfig,
+            settingsStore: DuoImeSettingsStore,
+            clipSignatureStore: ClipSignatureStore,
+            externalScope: CoroutineScope?
+        ): DuoImeRuntimeComponents {
+            val appContext = context.applicationContext ?: context
+            val runtimeScope = externalScope ?: CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val ownsScope = externalScope == null
+            val rimeWorkspaceRoot = config.rimeWorkspaceRoot ?: RimeWorkspaceInstaller.defaultWorkspaceRoot(appContext)
+            val clipboardFile = config.clipboardStorageFile ?: ClipboardHistoryStore.defaultStorageFile(appContext)
+
+            val clipboardStore = ClipboardHistoryStore(storageFile = clipboardFile)
+            val engineSessionFactory = DuoImeEngineSessionFactory(
+                context = appContext,
+                distributionVersion = config.distributionVersion,
+                workspaceRoot = rimeWorkspaceRoot
+            )
+            val rimeWorkspace = RimeWorkspaceCoordinator(
+                RimeWorkspaceCoordinatorConfig(
+                    appContext = appContext,
+                    settingsStore = settingsStore,
+                    distributionVersion = config.distributionVersion,
+                    workspaceRoot = rimeWorkspaceRoot,
+                    coordinatorScope = runtimeScope,
+                    ownsScope = false,
+                    engineSessionFactory = engineSessionFactory
+                )
+            )
+            val handwritingWorkspace = HandwritingWorkspaceCoordinator(
+                HandwritingWorkspaceCoordinatorConfig(
+                    appContext = appContext,
+                    coordinatorScope = runtimeScope,
+                    ownsScope = false
+                )
+            )
+            return DuoImeRuntimeComponents(
+                appContext = appContext,
+                config = config,
+                settingsStore = settingsStore,
+                clipboardStore = clipboardStore,
+                clipSignatureStore = clipSignatureStore,
+                engineSessionFactory = engineSessionFactory,
+                rimeWorkspace = rimeWorkspace,
+                handwritingWorkspace = handwritingWorkspace,
+                runtimeScope = runtimeScope,
+                ownsScope = ownsScope
+            )
+        }
+    }
+}

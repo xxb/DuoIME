@@ -11,6 +11,9 @@ import dev.duoime.engine.voice.offline.VoiceModelImportEntry
 import dev.duoime.engine.voice.offline.VoiceModelImportFailureReason
 import dev.duoime.engine.voice.offline.VoiceModelStagingResult
 import dev.duoime.engine.voice.offline.VoiceModelWorkspaceManager
+import dev.duoime.runtime.rime.RimeSafImporter
+import dev.duoime.runtime.rime.SafDocumentNode
+import dev.duoime.runtime.rime.SafTreeNodeSource
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FilterInputStream

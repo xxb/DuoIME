@@ -15,6 +15,12 @@ import dev.duoime.engine.handwriting.HandwritingModelSource
 import dev.duoime.engine.handwriting.HandwritingStagingResult
 import dev.duoime.engine.handwriting.HandwritingWorkspaceManager
 import dev.duoime.engine.handwriting.PpOcrV5Dictionary
+import dev.duoime.runtime.handwriting.HandwritingPickedDocument
+import dev.duoime.runtime.handwriting.HandwritingS2tConverter
+import dev.duoime.runtime.handwriting.HandwritingSafImporter
+import dev.duoime.runtime.handwriting.HandwritingWorkspaceCoordinatorEngine
+import dev.duoime.runtime.handwriting.HandwritingWorkspaceFeedback
+import dev.duoime.runtime.handwriting.HandwritingWorkspaceHost
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -221,14 +227,14 @@ class HandwritingSafImporterAndCoordinatorTest {
     @Test
     fun runtimeBridgeSinglePassS2tPreservesNonIdempotentOpenCcPhrases() {
         // Non-idempotent OpenCC s2t phrases: single pass maps cleanly while a second pass would corrupt them.
-        val xianyangOnce = HandwritingRuntimeBridge.s2tTransform("咸阳")
-        val ganraoOnce = HandwritingRuntimeBridge.s2tTransform("干扰")
+        val xianyangOnce = HandwritingS2tConverter.transform("咸阳")
+        val ganraoOnce = HandwritingS2tConverter.transform("干扰")
         assertEquals("咸陽", xianyangOnce)
         assertEquals("干擾", ganraoOnce)
-        assertEquals("鹹陽", HandwritingRuntimeBridge.s2tTransform(xianyangOnce))
-        assertEquals("幹擾", HandwritingRuntimeBridge.s2tTransform(ganraoOnce))
+        assertEquals("鹹陽", HandwritingS2tConverter.transform(xianyangOnce))
+        assertEquals("幹擾", HandwritingS2tConverter.transform(ganraoOnce))
 
-        // Verify CtcPrefixBeamDecoder using HandwritingRuntimeBridge.s2tTransform keeps single-pass output intact
+        // Verify CtcPrefixBeamDecoder using HandwritingS2tConverter.transform keeps single-pass output intact
         val dict = PpOcrV5Dictionary.fromLines(sequenceOf("\u3000", "咸", "阳", "干", "扰"))
         val numClasses = dict.numClasses
         val xianyangProbs = FloatArray(2 * numClasses).apply {
@@ -243,7 +249,7 @@ class HandwritingSafImporterAndCoordinatorTest {
             numClasses = numClasses,
             dictionary = dict,
             variant = ChineseVariant.TRADITIONAL,
-            s2tTransform = HandwritingRuntimeBridge.s2tTransform
+            s2tTransform = HandwritingS2tConverter.transform
         )
         assertEquals("咸陽", xianyangDecoded.first().text)
 
@@ -259,7 +265,7 @@ class HandwritingSafImporterAndCoordinatorTest {
             numClasses = numClasses,
             dictionary = dict,
             variant = ChineseVariant.TRADITIONAL,
-            s2tTransform = HandwritingRuntimeBridge.s2tTransform
+            s2tTransform = HandwritingS2tConverter.transform
         )
         assertEquals("干擾", ganraoDecoded.first().text)
     }

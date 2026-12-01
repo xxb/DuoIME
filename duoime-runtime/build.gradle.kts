@@ -52,6 +52,10 @@ android {
 dependencies {
     api(project(":core"))
     api(project(":keyboard-ui"))
+    api(project(":duoime-embed"))
+    api(project(":engine-rime"))
+    api(project(":engine-handwriting"))
+    implementation(project(":engine-lite"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.core)

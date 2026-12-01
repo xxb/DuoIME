@@ -28,11 +28,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.duoime.app.DuoImeAppRuntime
 import dev.duoime.app.R
 import dev.duoime.app.ime.ActiveEngineRuntime
 import dev.duoime.app.ime.ActiveEngineStatus
 import dev.duoime.app.ime.resolveSelectedRimeSchemaId
 import dev.duoime.engine.rime.RimeSchemaInfo
+import dev.duoime.runtime.rime.RimeSafImporter
+import dev.duoime.runtime.rime.RimeWorkspaceBusyOp
+import dev.duoime.runtime.rime.RimeWorkspaceFeedback
+import dev.duoime.runtime.rime.RimeWorkspaceUiState
 
 @Composable
 internal fun formatEngineStatusLabel(configuredBackend: EngineBackend, status: ActiveEngineStatus): String =
@@ -67,24 +72,26 @@ internal fun EngineSettingsCard(
     onBackendSelected: (EngineBackend) -> Unit
 ) {
     val context = LocalContext.current
-    val workspaceState by RimeWorkspaceCoordinator.uiState.collectAsState()
+    val runtime = remember(context) { DuoImeAppRuntime.get(context) }
+    val rimeWorkspace = runtime.rimeWorkspace
+    val workspaceState by rimeWorkspace.uiState.collectAsState()
     var pendingPicker by remember { mutableStateOf<RimeImportPickerTarget?>(null) }
     var showResetConfirm by remember { mutableStateOf(false) }
 
     val zipLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            RimeWorkspaceCoordinator.importZip(context, uri)
+            rimeWorkspace.importZip(uri)
         }
     }
     val folderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
-            RimeWorkspaceCoordinator.importTree(context, uri)
+            rimeWorkspace.importTree(uri)
         }
     }
 
     LaunchedEffect(settings.engineBackend) {
         if (settings.engineBackend == EngineBackend.RIME) {
-            RimeWorkspaceCoordinator.refreshSchemas(context)
+            rimeWorkspace.refreshSchemas()
         }
     }
 
@@ -94,7 +101,7 @@ internal fun EngineSettingsCard(
             onConfirm = { confirmed ->
                 pendingPicker = null
                 when (confirmed) {
-                    RimeImportPickerTarget.ZIP -> zipLauncher.launch(RimeSafImporter.ZIP_MIME_TYPES)
+                    RimeImportPickerTarget.ZIP -> zipLauncher.launch(RimeSafImporter.zipMimeTypes())
                     RimeImportPickerTarget.FOLDER -> folderLauncher.launch(null)
                 }
             },
@@ -106,7 +113,7 @@ internal fun EngineSettingsCard(
         RimeResetConfirmDialog(
             onConfirm = {
                 showResetConfirm = false
-                RimeWorkspaceCoordinator.resetWorkspace(context)
+                rimeWorkspace.resetWorkspace()
             },
             onDismiss = { showResetConfirm = false }
         )
@@ -143,9 +150,9 @@ internal fun EngineSettingsCard(
                 RimeWorkspaceSection(
                     selectedSchemaId = resolveSelectedRimeSchemaId(settings),
                     workspaceState = workspaceState,
-                    onSelectSchema = { schemaId -> RimeWorkspaceCoordinator.selectSchema(context, schemaId) },
+                    onSelectSchema = { schemaId -> rimeWorkspace.selectSchema(schemaId) },
                     onRequestImport = { target -> pendingPicker = target },
-                    onRedeploy = { RimeWorkspaceCoordinator.redeployWorkspace(context) },
+                    onRedeploy = { rimeWorkspace.redeployWorkspace() },
                     onRequestReset = { showResetConfirm = true }
                 )
             }

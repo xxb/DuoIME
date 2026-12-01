@@ -1,3 +1,86 @@
+public final class dev/duoime/runtime/DuoImeRuntime : java/lang/AutoCloseable {
+	public fun <init> (Landroid/content/Context;Ldev/duoime/runtime/DuoImeRuntimeConfig;Ldev/duoime/runtime/settings/DuoImeSettingsStore;Ldev/duoime/runtime/clipboard/ClipSignatureStore;)V
+	public synthetic fun <init> (Landroid/content/Context;Ldev/duoime/runtime/DuoImeRuntimeConfig;Ldev/duoime/runtime/settings/DuoImeSettingsStore;Ldev/duoime/runtime/clipboard/ClipSignatureStore;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Landroid/content/Context;Lkotlinx/coroutines/CoroutineScope;Ldev/duoime/runtime/DuoImeRuntimeConfig;Ldev/duoime/runtime/settings/DuoImeSettingsStore;Ldev/duoime/runtime/clipboard/ClipSignatureStore;)V
+	public synthetic fun <init> (Landroid/content/Context;Lkotlinx/coroutines/CoroutineScope;Ldev/duoime/runtime/DuoImeRuntimeConfig;Ldev/duoime/runtime/settings/DuoImeSettingsStore;Ldev/duoime/runtime/clipboard/ClipSignatureStore;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun attachController (Ldev/duoime/embed/KeyboardController;)V
+	public final fun clearClipboardHistory (Lkotlin/jvm/functions/Function0;Z)V
+	public final fun clearClipboardHistory (Z)V
+	public static synthetic fun clearClipboardHistory$default (Ldev/duoime/runtime/DuoImeRuntime;Lkotlin/jvm/functions/Function0;ZILjava/lang/Object;)V
+	public static synthetic fun clearClipboardHistory$default (Ldev/duoime/runtime/DuoImeRuntime;ZILjava/lang/Object;)V
+	public fun close ()V
+	public final fun createClipboardMonitor (Lkotlin/jvm/functions/Function0;)Ldev/duoime/runtime/clipboard/SystemClipboardMonitor;
+	public final fun createHandwritingRecognizer ()Ldev/duoime/core/handwriting/HandwritingRecognizer;
+	public final fun createKeyboardController (Lkotlinx/coroutines/CoroutineScope;Ldev/duoime/runtime/KeyboardSessionConfig;)Ldev/duoime/embed/KeyboardController;
+	public final fun createSketchCacheManager (Ljava/io/File;)Ldev/duoime/runtime/sketch/SketchCacheManager;
+	public static synthetic fun createSketchCacheManager$default (Ldev/duoime/runtime/DuoImeRuntime;Ljava/io/File;ILjava/lang/Object;)Ldev/duoime/runtime/sketch/SketchCacheManager;
+	public final fun detachController (Ldev/duoime/embed/KeyboardController;Z)V
+	public static synthetic fun detachController$default (Ldev/duoime/runtime/DuoImeRuntime;Ldev/duoime/embed/KeyboardController;ZILjava/lang/Object;)V
+	public final fun getClipSignatureStore ()Ldev/duoime/runtime/clipboard/ClipSignatureStore;
+	public final fun getClipboardStore ()Ldev/duoime/runtime/clipboard/ClipboardHistoryStore;
+	public final fun getConfig ()Ldev/duoime/runtime/DuoImeRuntimeConfig;
+	public final fun getEngineSessionFactory ()Ldev/duoime/runtime/engine/DuoImeEngineSessionFactory;
+	public final fun getEngineStatus ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun getHandwritingWorkspace ()Ldev/duoime/runtime/handwriting/HandwritingWorkspaceCoordinator;
+	public final fun getHostBridges ()Ldev/duoime/runtime/host/DuoImeHostBridges;
+	public final fun getRimeWorkspace ()Ldev/duoime/runtime/rime/RimeWorkspaceCoordinator;
+	public final fun getS2tTransform ()Lkotlin/jvm/functions/Function1;
+	public final fun getSettingsStore ()Ldev/duoime/runtime/settings/DuoImeSettingsStore;
+	public final fun importRimeUserDictEntries (Ljava/lang/Iterable;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun importRimeUserDictEntries$default (Ldev/duoime/runtime/DuoImeRuntime;Ljava/lang/Iterable;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun importRimeUserDictFile (Ljava/io/File;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun importRimeUserDictFile$default (Ldev/duoime/runtime/DuoImeRuntime;Ljava/io/File;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun importRimeUserDictText (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun importRimeUserDictText$default (Ldev/duoime/runtime/DuoImeRuntime;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun isClosed ()Z
+	public final fun openHostSettings ()Z
+	public final fun reloadEngine (Ldev/duoime/embed/KeyboardController;Ldev/duoime/runtime/settings/DuoImeSettings;)V
+	public final fun requestSafPick (Ldev/duoime/runtime/host/DuoImeSafPickKind;)Z
+	public final fun shareContentUri (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z
+	public static synthetic fun shareContentUri$default (Ldev/duoime/runtime/DuoImeRuntime;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Z
+}
+
+public final class dev/duoime/runtime/DuoImeRuntimeConfig {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/io/File;Ljava/io/File;Ldev/duoime/runtime/host/DuoImeHostBridges;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/io/File;Ljava/io/File;Ldev/duoime/runtime/host/DuoImeHostBridges;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/io/File;
+	public final fun component3 ()Ljava/io/File;
+	public final fun component4 ()Ldev/duoime/runtime/host/DuoImeHostBridges;
+	public final fun copy (Ljava/lang/String;Ljava/io/File;Ljava/io/File;Ldev/duoime/runtime/host/DuoImeHostBridges;)Ldev/duoime/runtime/DuoImeRuntimeConfig;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/DuoImeRuntimeConfig;Ljava/lang/String;Ljava/io/File;Ljava/io/File;Ldev/duoime/runtime/host/DuoImeHostBridges;ILjava/lang/Object;)Ldev/duoime/runtime/DuoImeRuntimeConfig;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getClipboardStorageFile ()Ljava/io/File;
+	public final fun getDistributionVersion ()Ljava/lang/String;
+	public final fun getHostBridges ()Ldev/duoime/runtime/host/DuoImeHostBridges;
+	public final fun getRimeWorkspaceRoot ()Ljava/io/File;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/KeyboardSessionConfig {
+	public fun <init> (Ldev/duoime/runtime/settings/DuoImeSettings;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlinx/coroutines/CoroutineDispatcher;ZLdev/duoime/embed/KeyboardHostCallbacks;Z)V
+	public synthetic fun <init> (Ldev/duoime/runtime/settings/DuoImeSettings;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlinx/coroutines/CoroutineDispatcher;ZLdev/duoime/embed/KeyboardHostCallbacks;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/duoime/runtime/settings/DuoImeSettings;
+	public final fun component2 ()Lkotlinx/coroutines/CoroutineDispatcher;
+	public final fun component3 ()Lkotlinx/coroutines/CoroutineDispatcher;
+	public final fun component4 ()Z
+	public final fun component5 ()Ldev/duoime/embed/KeyboardHostCallbacks;
+	public final fun component6 ()Z
+	public final fun copy (Ldev/duoime/runtime/settings/DuoImeSettings;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlinx/coroutines/CoroutineDispatcher;ZLdev/duoime/embed/KeyboardHostCallbacks;Z)Ldev/duoime/runtime/KeyboardSessionConfig;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/KeyboardSessionConfig;Ldev/duoime/runtime/settings/DuoImeSettings;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlinx/coroutines/CoroutineDispatcher;ZLdev/duoime/embed/KeyboardHostCallbacks;ZILjava/lang/Object;)Ldev/duoime/runtime/KeyboardSessionConfig;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAutoAttach ()Z
+	public final fun getEngineDispatcher ()Lkotlinx/coroutines/CoroutineDispatcher;
+	public final fun getHostCallbacks ()Ldev/duoime/embed/KeyboardHostCallbacks;
+	public final fun getInitialOverlayMode ()Z
+	public final fun getInitialSettings ()Ldev/duoime/runtime/settings/DuoImeSettings;
+	public final fun getSinkDispatcher ()Lkotlinx/coroutines/CoroutineDispatcher;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class dev/duoime/runtime/backup/BackupArchiveCodec {
 	public static final field CURRENT_FORMAT_VERSION I
 	public static final field INSTANCE Ldev/duoime/runtime/backup/BackupArchiveCodec;
@@ -299,6 +382,296 @@ public final class dev/duoime/runtime/clipboard/SystemClipboardMonitorKt {
 	public static final fun shouldRecordSystemClip (Ldev/duoime/runtime/clipboard/ClipCandidate;ZZZ)Z
 }
 
+public final class dev/duoime/runtime/engine/ActiveEngineRuntime : java/lang/Enum {
+	public static final field LITE Ldev/duoime/runtime/engine/ActiveEngineRuntime;
+	public static final field NOT_RUNNING Ldev/duoime/runtime/engine/ActiveEngineRuntime;
+	public static final field PASS_THROUGH Ldev/duoime/runtime/engine/ActiveEngineRuntime;
+	public static final field RIME Ldev/duoime/runtime/engine/ActiveEngineRuntime;
+	public static final field STARTING Ldev/duoime/runtime/engine/ActiveEngineRuntime;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/runtime/engine/ActiveEngineRuntime;
+	public static fun values ()[Ldev/duoime/runtime/engine/ActiveEngineRuntime;
+}
+
+public final class dev/duoime/runtime/engine/ActiveEngineStatus {
+	public fun <init> ()V
+	public fun <init> (Ldev/duoime/runtime/settings/EngineBackend;Ldev/duoime/runtime/engine/ActiveEngineRuntime;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ldev/duoime/runtime/settings/EngineBackend;Ldev/duoime/runtime/engine/ActiveEngineRuntime;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/duoime/runtime/settings/EngineBackend;
+	public final fun component2 ()Ldev/duoime/runtime/engine/ActiveEngineRuntime;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ldev/duoime/runtime/settings/EngineBackend;Ldev/duoime/runtime/engine/ActiveEngineRuntime;Ljava/lang/String;Ljava/lang/String;)Ldev/duoime/runtime/engine/ActiveEngineStatus;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/engine/ActiveEngineStatus;Ldev/duoime/runtime/settings/EngineBackend;Ldev/duoime/runtime/engine/ActiveEngineRuntime;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/duoime/runtime/engine/ActiveEngineStatus;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getActiveRuntime ()Ldev/duoime/runtime/engine/ActiveEngineRuntime;
+	public final fun getFallbackTag ()Ljava/lang/String;
+	public final fun getRequestedBackend ()Ldev/duoime/runtime/settings/EngineBackend;
+	public final fun getRimeVersion ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun isFallback ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/engine/DuoImeEngineSessionFactory {
+	public static final field Companion Ldev/duoime/runtime/engine/DuoImeEngineSessionFactory$Companion;
+	public static final field DEFAULT_DISTRIBUTION_VERSION Ljava/lang/String;
+	public fun <init> (Landroid/content/Context;Ljava/lang/String;Ljava/io/File;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V
+	public synthetic fun <init> (Landroid/content/Context;Ljava/lang/String;Ljava/io/File;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Ldev/duoime/runtime/engine/RimeUserDictImporter;Lkotlinx/coroutines/CoroutineDispatcher;)V
+	public synthetic fun <init> (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Ldev/duoime/runtime/engine/RimeUserDictImporter;Lkotlinx/coroutines/CoroutineDispatcher;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getStatus ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun importUserDictEntries (Ljava/lang/Iterable;Ljava/lang/String;Ldev/duoime/embed/KeyboardController;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun importUserDictEntries$default (Ldev/duoime/runtime/engine/DuoImeEngineSessionFactory;Ljava/lang/Iterable;Ljava/lang/String;Ldev/duoime/embed/KeyboardController;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun importUserDictFile (Ljava/io/File;Ljava/lang/String;Ldev/duoime/embed/KeyboardController;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun importUserDictFile$default (Ldev/duoime/runtime/engine/DuoImeEngineSessionFactory;Ljava/io/File;Ljava/lang/String;Ldev/duoime/embed/KeyboardController;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun importUserDictText (Ljava/lang/String;Ljava/lang/String;Ldev/duoime/embed/KeyboardController;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun importUserDictText$default (Ldev/duoime/runtime/engine/DuoImeEngineSessionFactory;Ljava/lang/String;Ljava/lang/String;Ldev/duoime/embed/KeyboardController;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun prepare (Ldev/duoime/runtime/settings/DuoImeSettings;)Ldev/duoime/runtime/engine/EngineBootstrapPlan;
+	public final fun resetStatus ()V
+	public final fun syncUiState (Ldev/duoime/embed/KeyboardUiState;)V
+}
+
+public final class dev/duoime/runtime/engine/DuoImeEngineSessionFactory$Companion {
+}
+
+public final class dev/duoime/runtime/engine/DuoImeEngineSessionFactoryKt {
+	public static final field TAG_FALLBACK_LITE Ljava/lang/String;
+	public static final field TAG_FALLBACK_PASSTHROUGH_PREFIX Ljava/lang/String;
+	public static final fun resolveInitialSchemaId (Ldev/duoime/runtime/settings/DuoImeSettings;)Ljava/lang/String;
+	public static final fun resolveModeSchemaIds (Ldev/duoime/runtime/settings/DuoImeSettings;)Ljava/util/Map;
+	public static final fun resolveSelectedRimeSchemaId (Ldev/duoime/runtime/settings/DuoImeSettings;)Ljava/lang/String;
+	public static final fun resolveStatusFromUiState (Ldev/duoime/runtime/engine/ActiveEngineStatus;Ldev/duoime/runtime/settings/EngineBackend;ZZLjava/lang/String;)Ldev/duoime/runtime/engine/ActiveEngineStatus;
+}
+
+public final class dev/duoime/runtime/engine/EngineBootstrapPlan {
+	public fun <init> (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V
+	public final fun component1 ()Lkotlin/jvm/functions/Function1;
+	public final fun component2 ()Lkotlin/jvm/functions/Function1;
+	public final fun copy (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ldev/duoime/runtime/engine/EngineBootstrapPlan;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/engine/EngineBootstrapPlan;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Ldev/duoime/runtime/engine/EngineBootstrapPlan;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFallbackFactory ()Lkotlin/jvm/functions/Function1;
+	public final fun getPrimaryFactory ()Lkotlin/jvm/functions/Function1;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/duoime/runtime/engine/RimeUserDictImporter {
+	public abstract fun importEntries (Ljava/lang/String;Ljava/lang/Iterable;)Ldev/duoime/engine/rime/RimeUserDictImportResult;
+	public abstract fun importFile (Ljava/lang/String;Ljava/io/File;)Ldev/duoime/engine/rime/RimeUserDictImportResult;
+	public abstract fun importText (Ljava/lang/String;Ljava/lang/String;)Ldev/duoime/engine/rime/RimeUserDictImportResult;
+}
+
+public final class dev/duoime/runtime/handwriting/HandwritingBusyOp : java/lang/Enum {
+	public static final field IMPORTING Ldev/duoime/runtime/handwriting/HandwritingBusyOp;
+	public static final field RESETTING Ldev/duoime/runtime/handwriting/HandwritingBusyOp;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/runtime/handwriting/HandwritingBusyOp;
+	public static fun values ()[Ldev/duoime/runtime/handwriting/HandwritingBusyOp;
+}
+
+public final class dev/duoime/runtime/handwriting/HandwritingPickedDocument {
+	public fun <init> (Ljava/lang/String;JLkotlin/jvm/functions/Function0;)V
+	public synthetic fun <init> (Ljava/lang/String;JLkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()J
+	public final fun component3 ()Lkotlin/jvm/functions/Function0;
+	public final fun copy (Ljava/lang/String;JLkotlin/jvm/functions/Function0;)Ldev/duoime/runtime/handwriting/HandwritingPickedDocument;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/handwriting/HandwritingPickedDocument;Ljava/lang/String;JLkotlin/jvm/functions/Function0;ILjava/lang/Object;)Ldev/duoime/runtime/handwriting/HandwritingPickedDocument;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDisplayName ()Ljava/lang/String;
+	public final fun getOpenStream ()Lkotlin/jvm/functions/Function0;
+	public final fun getSizeBytes ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/handwriting/HandwritingS2tConverter {
+	public static final field INSTANCE Ldev/duoime/runtime/handwriting/HandwritingS2tConverter;
+	public final fun getTransform ()Lkotlin/jvm/functions/Function1;
+	public final fun toTraditional (Ljava/lang/String;)Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/handwriting/HandwritingSafImporter {
+	public static final field INSTANCE Ldev/duoime/runtime/handwriting/HandwritingSafImporter;
+	public final fun getIMPORT_MIME_TYPES ()Ljava/util/List;
+	public final fun importMimeTypes ()[Ljava/lang/String;
+	public final fun stageDocumentStream (Ljava/io/InputStream;Ljava/io/File;Ljava/io/File;)Ldev/duoime/engine/handwriting/HandwritingStagingResult;
+	public final fun stageDocumentUri (Landroid/content/Context;Landroid/net/Uri;Ljava/io/File;Ljava/io/File;)Ldev/duoime/engine/handwriting/HandwritingStagingResult;
+	public final fun stageDocumentUris (Landroid/content/Context;Ljava/util/List;Ljava/io/File;Ljava/io/File;)Ldev/duoime/engine/handwriting/HandwritingStagingResult;
+	public final fun stagePickedDocuments (Ljava/util/List;Ljava/io/File;Ljava/io/File;)Ldev/duoime/engine/handwriting/HandwritingStagingResult;
+	public final fun stageZipStream (Ljava/io/InputStream;Ljava/io/File;Ljava/io/File;J)Ldev/duoime/engine/handwriting/HandwritingStagingResult;
+	public static synthetic fun stageZipStream$default (Ldev/duoime/runtime/handwriting/HandwritingSafImporter;Ljava/io/InputStream;Ljava/io/File;Ljava/io/File;JILjava/lang/Object;)Ldev/duoime/engine/handwriting/HandwritingStagingResult;
+}
+
+public final class dev/duoime/runtime/handwriting/HandwritingVersionMetadata {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/duoime/runtime/handwriting/HandwritingVersionMetadata;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/handwriting/HandwritingVersionMetadata;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/duoime/runtime/handwriting/HandwritingVersionMetadata;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDisplayName ()Ljava/lang/String;
+	public final fun getLicenseId ()Ljava/lang/String;
+	public final fun getModelId ()Ljava/lang/String;
+	public final fun getVersion ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/handwriting/HandwritingWorkspaceCoordinator : java/lang/AutoCloseable {
+	public fun <init> (Landroid/content/Context;)V
+	public fun <init> (Landroid/content/Context;Lkotlinx/coroutines/CoroutineScope;)V
+	public final fun attachController (Ldev/duoime/embed/KeyboardController;)V
+	public fun close ()V
+	public final fun createRecognizer ()Ldev/duoime/core/handwriting/HandwritingRecognizer;
+	public final fun detachController (Ldev/duoime/embed/KeyboardController;)V
+	public final fun getS2tTransform ()Lkotlin/jvm/functions/Function1;
+	public final fun getUiState ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun importDocument (Landroid/net/Uri;)V
+	public final fun importDocuments (Ljava/util/List;)V
+	public final fun installDownloadedFiles (Ljava/io/File;Ljava/io/File;Ldev/duoime/runtime/handwriting/HandwritingVersionMetadata;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun installLocalFiles (Ljava/io/File;Ljava/io/File;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun refreshStatus ()V
+	public final fun resetToBundled ()V
+	public final fun withWorkspaceReadLock (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/duoime/runtime/handwriting/HandwritingWorkspaceCoordinatorEngine {
+	public fun <init> ()V
+	public fun <init> (Lkotlinx/coroutines/CoroutineDispatcher;)V
+	public synthetic fun <init> (Lkotlinx/coroutines/CoroutineDispatcher;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getUiState ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun importStaged (Ldev/duoime/runtime/handwriting/HandwritingWorkspaceHost;Ldev/duoime/runtime/handwriting/HandwritingVersionMetadata;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun importStaged$default (Ldev/duoime/runtime/handwriting/HandwritingWorkspaceCoordinatorEngine;Ldev/duoime/runtime/handwriting/HandwritingWorkspaceHost;Ldev/duoime/runtime/handwriting/HandwritingVersionMetadata;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun refreshStatus (Ldev/duoime/runtime/handwriting/HandwritingWorkspaceHost;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun resetToBundled (Ldev/duoime/runtime/handwriting/HandwritingWorkspaceHost;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun withWorkspaceReadLock (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class dev/duoime/runtime/handwriting/HandwritingWorkspaceFeedback {
+}
+
+public final class dev/duoime/runtime/handwriting/HandwritingWorkspaceFeedback$Failed : dev/duoime/runtime/handwriting/HandwritingWorkspaceFeedback {
+	public fun <init> (Ldev/duoime/engine/handwriting/HandwritingImportFailureReason;Ljava/lang/String;Z)V
+	public final fun component1 ()Ldev/duoime/engine/handwriting/HandwritingImportFailureReason;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Z
+	public final fun copy (Ldev/duoime/engine/handwriting/HandwritingImportFailureReason;Ljava/lang/String;Z)Ldev/duoime/runtime/handwriting/HandwritingWorkspaceFeedback$Failed;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/handwriting/HandwritingWorkspaceFeedback$Failed;Ldev/duoime/engine/handwriting/HandwritingImportFailureReason;Ljava/lang/String;ZILjava/lang/Object;)Ldev/duoime/runtime/handwriting/HandwritingWorkspaceFeedback$Failed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDetail ()Ljava/lang/String;
+	public final fun getReason ()Ldev/duoime/engine/handwriting/HandwritingImportFailureReason;
+	public final fun getRolledBack ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/handwriting/HandwritingWorkspaceFeedback$Imported : dev/duoime/runtime/handwriting/HandwritingWorkspaceFeedback {
+	public fun <init> (JI)V
+	public final fun component1 ()J
+	public final fun component2 ()I
+	public final fun copy (JI)Ldev/duoime/runtime/handwriting/HandwritingWorkspaceFeedback$Imported;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/handwriting/HandwritingWorkspaceFeedback$Imported;JIILjava/lang/Object;)Ldev/duoime/runtime/handwriting/HandwritingWorkspaceFeedback$Imported;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDictLineCount ()I
+	public final fun getModelSizeBytes ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/handwriting/HandwritingWorkspaceFeedback$ResetComplete : dev/duoime/runtime/handwriting/HandwritingWorkspaceFeedback {
+	public static final field INSTANCE Ldev/duoime/runtime/handwriting/HandwritingWorkspaceFeedback$ResetComplete;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/duoime/runtime/handwriting/HandwritingWorkspaceHost {
+	public abstract fun ensureFallbackDictionaryFile ()Ljava/io/File;
+	public abstract fun notifyLiveRecognizerReload ()V
+	public abstract fun resolveActiveModel ()Ldev/duoime/engine/handwriting/HandwritingModelInfo;
+	public abstract fun userModelDir ()Ljava/io/File;
+	public abstract fun validateModel (Ljava/io/File;Ljava/io/File;)Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/handwriting/HandwritingWorkspaceUiState {
+	public fun <init> ()V
+	public fun <init> (Ldev/duoime/engine/handwriting/HandwritingModelSource;JIZZLdev/duoime/runtime/handwriting/HandwritingBusyOp;Ldev/duoime/runtime/handwriting/HandwritingWorkspaceFeedback;)V
+	public synthetic fun <init> (Ldev/duoime/engine/handwriting/HandwritingModelSource;JIZZLdev/duoime/runtime/handwriting/HandwritingBusyOp;Ldev/duoime/runtime/handwriting/HandwritingWorkspaceFeedback;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/duoime/engine/handwriting/HandwritingModelSource;
+	public final fun component2 ()J
+	public final fun component3 ()I
+	public final fun component4 ()Z
+	public final fun component5 ()Z
+	public final fun component6 ()Ldev/duoime/runtime/handwriting/HandwritingBusyOp;
+	public final fun component7 ()Ldev/duoime/runtime/handwriting/HandwritingWorkspaceFeedback;
+	public final fun copy (Ldev/duoime/engine/handwriting/HandwritingModelSource;JIZZLdev/duoime/runtime/handwriting/HandwritingBusyOp;Ldev/duoime/runtime/handwriting/HandwritingWorkspaceFeedback;)Ldev/duoime/runtime/handwriting/HandwritingWorkspaceUiState;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/handwriting/HandwritingWorkspaceUiState;Ldev/duoime/engine/handwriting/HandwritingModelSource;JIZZLdev/duoime/runtime/handwriting/HandwritingBusyOp;Ldev/duoime/runtime/handwriting/HandwritingWorkspaceFeedback;ILjava/lang/Object;)Ldev/duoime/runtime/handwriting/HandwritingWorkspaceUiState;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBusyOp ()Ldev/duoime/runtime/handwriting/HandwritingBusyOp;
+	public final fun getDictLineCount ()I
+	public final fun getFeedback ()Ldev/duoime/runtime/handwriting/HandwritingWorkspaceFeedback;
+	public final fun getHasBundledModel ()Z
+	public final fun getHasCustomModel ()Z
+	public final fun getLoaded ()Z
+	public final fun getModelSizeBytes ()J
+	public final fun getModelSource ()Ldev/duoime/engine/handwriting/HandwritingModelSource;
+	public fun hashCode ()I
+	public final fun isBusy ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/duoime/runtime/host/DuoImeFileShareHost {
+	public abstract fun contentUriForFile (Ljava/io/File;)Ljava/lang/String;
+	public abstract fun revokeReadUriPermission (Ljava/lang/String;)V
+	public abstract fun shareContentUri (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z
+}
+
+public final class dev/duoime/runtime/host/DuoImeFileShareHost$DefaultImpls {
+	public static fun revokeReadUriPermission (Ldev/duoime/runtime/host/DuoImeFileShareHost;Ljava/lang/String;)V
+	public static fun shareContentUri (Ldev/duoime/runtime/host/DuoImeFileShareHost;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z
+	public static synthetic fun shareContentUri$default (Ldev/duoime/runtime/host/DuoImeFileShareHost;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Z
+}
+
+public final class dev/duoime/runtime/host/DuoImeHostBridges {
+	public fun <init> ()V
+	public fun <init> (Ldev/duoime/runtime/host/DuoImeSafPickerHost;Ldev/duoime/runtime/host/DuoImeFileShareHost;Lkotlin/jvm/functions/Function0;)V
+	public synthetic fun <init> (Ldev/duoime/runtime/host/DuoImeSafPickerHost;Ldev/duoime/runtime/host/DuoImeFileShareHost;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/duoime/runtime/host/DuoImeSafPickerHost;
+	public final fun component2 ()Ldev/duoime/runtime/host/DuoImeFileShareHost;
+	public final fun component3 ()Lkotlin/jvm/functions/Function0;
+	public final fun copy (Ldev/duoime/runtime/host/DuoImeSafPickerHost;Ldev/duoime/runtime/host/DuoImeFileShareHost;Lkotlin/jvm/functions/Function0;)Ldev/duoime/runtime/host/DuoImeHostBridges;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/host/DuoImeHostBridges;Ldev/duoime/runtime/host/DuoImeSafPickerHost;Ldev/duoime/runtime/host/DuoImeFileShareHost;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Ldev/duoime/runtime/host/DuoImeHostBridges;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFileShareHost ()Ldev/duoime/runtime/host/DuoImeFileShareHost;
+	public final fun getOpenSettings ()Lkotlin/jvm/functions/Function0;
+	public final fun getSafPickerHost ()Ldev/duoime/runtime/host/DuoImeSafPickerHost;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/host/DuoImeSafPickKind : java/lang/Enum {
+	public static final field BACKUP_EXPORT Ldev/duoime/runtime/host/DuoImeSafPickKind;
+	public static final field BACKUP_IMPORT Ldev/duoime/runtime/host/DuoImeSafPickKind;
+	public static final field HANDWRITING_MODEL Ldev/duoime/runtime/host/DuoImeSafPickKind;
+	public static final field RIME_FOLDER Ldev/duoime/runtime/host/DuoImeSafPickKind;
+	public static final field RIME_USER_DICT_TEXT Ldev/duoime/runtime/host/DuoImeSafPickKind;
+	public static final field RIME_ZIP Ldev/duoime/runtime/host/DuoImeSafPickKind;
+	public static final field SKETCH_BACKGROUND_PHOTO Ldev/duoime/runtime/host/DuoImeSafPickKind;
+	public static final field VOICE_MODEL Ldev/duoime/runtime/host/DuoImeSafPickKind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/runtime/host/DuoImeSafPickKind;
+	public static fun values ()[Ldev/duoime/runtime/host/DuoImeSafPickKind;
+}
+
+public abstract interface class dev/duoime/runtime/host/DuoImeSafPickerHost {
+	public abstract fun requestPick (Ldev/duoime/runtime/host/DuoImeSafPickKind;)Z
+}
+
 public final class dev/duoime/runtime/input/BackKeyAction : java/lang/Enum {
 	public static final field CLOSE_DRAWER Ldev/duoime/runtime/input/BackKeyAction;
 	public static final field CLOSE_PANEL Ldev/duoime/runtime/input/BackKeyAction;
@@ -355,6 +728,166 @@ public final class dev/duoime/runtime/input/HardwareKeyResolver {
 	public static final field INSTANCE Ldev/duoime/runtime/input/HardwareKeyResolver;
 	public final fun resolveBackKeyAction (ILdev/duoime/runtime/input/HardwareBackKeyState;)Ldev/duoime/runtime/input/BackKeyAction;
 	public final fun resolveCandidatePageDirection (ILdev/duoime/runtime/input/HardwareCandidatePagingState;)Ljava/lang/Boolean;
+}
+
+public final class dev/duoime/runtime/rime/RimeSafImporter {
+	public static final field INSTANCE Ldev/duoime/runtime/rime/RimeSafImporter;
+	public static final field MAX_TREE_DEPTH I
+	public final fun getZIP_MIME_TYPES ()Ljava/util/List;
+	public final fun stageTreeNodes (Ljava/lang/String;Ldev/duoime/runtime/rime/SafTreeNodeSource;Ljava/io/File;)Ldev/duoime/engine/rime/RimeStagingResult;
+	public final fun stageTreeUri (Landroid/content/Context;Landroid/net/Uri;Ljava/io/File;)Ldev/duoime/engine/rime/RimeStagingResult;
+	public final fun stageZipStream (Ljava/io/InputStream;Ljava/io/File;)Ldev/duoime/engine/rime/RimeStagingResult;
+	public final fun stageZipUri (Landroid/content/Context;Landroid/net/Uri;Ljava/io/File;)Ldev/duoime/engine/rime/RimeStagingResult;
+	public final fun validateSafDisplayName (Ljava/lang/String;)Ljava/lang/String;
+	public final fun zipMimeTypes ()[Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/rime/RimeWorkspaceBusyOp : java/lang/Enum {
+	public static final field DEPLOYING Ldev/duoime/runtime/rime/RimeWorkspaceBusyOp;
+	public static final field IMPORTING Ldev/duoime/runtime/rime/RimeWorkspaceBusyOp;
+	public static final field RESETTING Ldev/duoime/runtime/rime/RimeWorkspaceBusyOp;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/runtime/rime/RimeWorkspaceBusyOp;
+	public static fun values ()[Ldev/duoime/runtime/rime/RimeWorkspaceBusyOp;
+}
+
+public final class dev/duoime/runtime/rime/RimeWorkspaceCoordinator : java/lang/AutoCloseable {
+	public fun <init> (Landroid/content/Context;Ldev/duoime/runtime/settings/DuoImeSettingsStore;Ljava/lang/String;Ljava/io/File;)V
+	public synthetic fun <init> (Landroid/content/Context;Ldev/duoime/runtime/settings/DuoImeSettingsStore;Ljava/lang/String;Ljava/io/File;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Landroid/content/Context;Ldev/duoime/runtime/settings/DuoImeSettingsStore;Lkotlinx/coroutines/CoroutineScope;Ljava/lang/String;Ljava/io/File;)V
+	public synthetic fun <init> (Landroid/content/Context;Ldev/duoime/runtime/settings/DuoImeSettingsStore;Lkotlinx/coroutines/CoroutineScope;Ljava/lang/String;Ljava/io/File;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun attachController (Ldev/duoime/embed/KeyboardController;)V
+	public fun close ()V
+	public final fun detachController (Ldev/duoime/embed/KeyboardController;)V
+	public final fun getUiState ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun importTree (Landroid/net/Uri;)V
+	public final fun importUserDictEntries (Ljava/lang/Iterable;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun importUserDictEntries$default (Ldev/duoime/runtime/rime/RimeWorkspaceCoordinator;Ljava/lang/Iterable;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun importUserDictFile (Ljava/io/File;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun importUserDictFile$default (Ldev/duoime/runtime/rime/RimeWorkspaceCoordinator;Ljava/io/File;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun importUserDictText (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun importUserDictText$default (Ldev/duoime/runtime/rime/RimeWorkspaceCoordinator;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun importZip (Landroid/net/Uri;)V
+	public final fun redeployWorkspace ()V
+	public final fun refreshSchemas ()V
+	public final fun resetWorkspace ()V
+	public final fun restoreUserDirectory (Ljava/io/File;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun selectSchema (Ljava/lang/String;)V
+	public final fun snapshotUserDirectory (Ljava/io/File;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/duoime/runtime/rime/RimeWorkspaceCoordinatorEngine {
+	public fun <init> ()V
+	public fun <init> (Lkotlinx/coroutines/CoroutineDispatcher;)V
+	public synthetic fun <init> (Lkotlinx/coroutines/CoroutineDispatcher;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getUiState ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun importStaged (Ldev/duoime/runtime/rime/RimeWorkspaceHost;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun redeployWorkspace (Ldev/duoime/runtime/rime/RimeWorkspaceHost;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun refreshSchemas (Ldev/duoime/runtime/rime/RimeWorkspaceHost;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun resetWorkspace (Ldev/duoime/runtime/rime/RimeWorkspaceHost;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun restoreUserDirectory (Ldev/duoime/runtime/rime/RimeWorkspaceHost;Ljava/io/File;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun snapshotUserDirectory (Ldev/duoime/runtime/rime/RimeWorkspaceHost;Ljava/io/File;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun withOperationLock (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class dev/duoime/runtime/rime/RimeWorkspaceFeedback {
+}
+
+public final class dev/duoime/runtime/rime/RimeWorkspaceFeedback$Deployed : dev/duoime/runtime/rime/RimeWorkspaceFeedback {
+	public static final field INSTANCE Ldev/duoime/runtime/rime/RimeWorkspaceFeedback$Deployed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/rime/RimeWorkspaceFeedback$Failed : dev/duoime/runtime/rime/RimeWorkspaceFeedback {
+	public fun <init> (Ldev/duoime/engine/rime/RimeImportFailureReason;Ljava/lang/String;Z)V
+	public final fun component1 ()Ldev/duoime/engine/rime/RimeImportFailureReason;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Z
+	public final fun copy (Ldev/duoime/engine/rime/RimeImportFailureReason;Ljava/lang/String;Z)Ldev/duoime/runtime/rime/RimeWorkspaceFeedback$Failed;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/rime/RimeWorkspaceFeedback$Failed;Ldev/duoime/engine/rime/RimeImportFailureReason;Ljava/lang/String;ZILjava/lang/Object;)Ldev/duoime/runtime/rime/RimeWorkspaceFeedback$Failed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDetail ()Ljava/lang/String;
+	public final fun getReason ()Ldev/duoime/engine/rime/RimeImportFailureReason;
+	public final fun getRolledBack ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/rime/RimeWorkspaceFeedback$Imported : dev/duoime/runtime/rime/RimeWorkspaceFeedback {
+	public fun <init> (II)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun copy (II)Ldev/duoime/runtime/rime/RimeWorkspaceFeedback$Imported;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/rime/RimeWorkspaceFeedback$Imported;IIILjava/lang/Object;)Ldev/duoime/runtime/rime/RimeWorkspaceFeedback$Imported;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCustomSchemaCount ()I
+	public final fun getFileCount ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/rime/RimeWorkspaceFeedback$ResetComplete : dev/duoime/runtime/rime/RimeWorkspaceFeedback {
+	public static final field INSTANCE Ldev/duoime/runtime/rime/RimeWorkspaceFeedback$ResetComplete;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/duoime/runtime/rime/RimeWorkspaceHost {
+	public abstract fun ensureWorkspacePaths (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun listLiveSchemas (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun runQuiesced (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun runTransaction (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun selectSchemaPreference (Ljava/lang/String;)V
+}
+
+public final class dev/duoime/runtime/rime/RimeWorkspaceHost$DefaultImpls {
+	public static fun runQuiesced (Ldev/duoime/runtime/rime/RimeWorkspaceHost;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/duoime/runtime/rime/RimeWorkspaceUiState {
+	public fun <init> ()V
+	public fun <init> (Ljava/util/List;ZLdev/duoime/runtime/rime/RimeWorkspaceBusyOp;Ldev/duoime/runtime/rime/RimeWorkspaceFeedback;)V
+	public synthetic fun <init> (Ljava/util/List;ZLdev/duoime/runtime/rime/RimeWorkspaceBusyOp;Ldev/duoime/runtime/rime/RimeWorkspaceFeedback;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()Z
+	public final fun component3 ()Ldev/duoime/runtime/rime/RimeWorkspaceBusyOp;
+	public final fun component4 ()Ldev/duoime/runtime/rime/RimeWorkspaceFeedback;
+	public final fun copy (Ljava/util/List;ZLdev/duoime/runtime/rime/RimeWorkspaceBusyOp;Ldev/duoime/runtime/rime/RimeWorkspaceFeedback;)Ldev/duoime/runtime/rime/RimeWorkspaceUiState;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/rime/RimeWorkspaceUiState;Ljava/util/List;ZLdev/duoime/runtime/rime/RimeWorkspaceBusyOp;Ldev/duoime/runtime/rime/RimeWorkspaceFeedback;ILjava/lang/Object;)Ldev/duoime/runtime/rime/RimeWorkspaceUiState;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBusyOp ()Ldev/duoime/runtime/rime/RimeWorkspaceBusyOp;
+	public final fun getFeedback ()Ldev/duoime/runtime/rime/RimeWorkspaceFeedback;
+	public final fun getHasCustomFiles ()Z
+	public final fun getSchemas ()Ljava/util/List;
+	public fun hashCode ()I
+	public final fun isBusy ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/rime/SafDocumentNode {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;ZJ)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Z
+	public final fun component4 ()J
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;ZJ)Ldev/duoime/runtime/rime/SafDocumentNode;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/rime/SafDocumentNode;Ljava/lang/String;Ljava/lang/String;ZJILjava/lang/Object;)Ldev/duoime/runtime/rime/SafDocumentNode;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDisplayName ()Ljava/lang/String;
+	public final fun getDocumentId ()Ljava/lang/String;
+	public final fun getSizeBytes ()J
+	public fun hashCode ()I
+	public final fun isDirectory ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/duoime/runtime/rime/SafTreeNodeSource {
+	public abstract fun listChildren (Ljava/lang/String;)Ljava/util/List;
+	public abstract fun openStream (Ljava/lang/String;)Ljava/io/InputStream;
 }
 
 public final class dev/duoime/runtime/settings/AppLanguage : java/lang/Enum {

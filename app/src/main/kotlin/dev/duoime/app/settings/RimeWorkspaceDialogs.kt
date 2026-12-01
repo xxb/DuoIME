@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import dev.duoime.app.R
 import dev.duoime.engine.rime.RimeImportFailureReason
+import dev.duoime.runtime.rime.RimeWorkspaceFeedback
 
 internal enum class RimeImportPickerTarget {
     ZIP,

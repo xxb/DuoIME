@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 DuoIME Contributors
-package dev.duoime.app.settings
+package dev.duoime.runtime.rime
 
 import android.content.ContentResolver
 import android.content.Context
@@ -18,33 +18,42 @@ import java.io.InputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 
-internal data class SafDocumentNode(
-    val documentId: String,
-    val displayName: String,
-    val isDirectory: Boolean,
-    val sizeBytes: Long = -1L
+/**
+ * Pure-JVM representation of a Storage Access Framework (SAF) document tree node.
+ */
+public data class SafDocumentNode(
+    public val documentId: String,
+    public val displayName: String,
+    public val isDirectory: Boolean,
+    public val sizeBytes: Long = -1L
 )
 
-internal interface SafTreeNodeSource {
-    fun listChildren(parentDocumentId: String): List<SafDocumentNode>
+/**
+ * Pure-JVM traversal seam over an Android SAF document tree (`DocumentsContract`).
+ */
+public interface SafTreeNodeSource {
+    public fun listChildren(parentDocumentId: String): List<SafDocumentNode>
 
-    fun openStream(documentId: String): InputStream?
+    public fun openStream(documentId: String): InputStream?
 }
 
 /**
  * Pure framework-SAF (zero `androidx.documentfile`, zero storage permissions) importer streaming
- * user-selected `.zip` archives and `DocumentsContract` folder trees into Phase 1 staging.
+ * user-selected `.zip` archives and `DocumentsContract` folder trees into Phase 1 Rime staging.
  */
-internal object RimeSafImporter {
-    internal const val MAX_TREE_DEPTH: Int = 16
-    internal val ZIP_MIME_TYPES: Array<String> = arrayOf(
+public object RimeSafImporter {
+    public const val MAX_TREE_DEPTH: Int = 16
+
+    public val ZIP_MIME_TYPES: List<String> = listOf(
         "application/zip",
         "application/x-zip-compressed",
         "application/octet-stream"
     )
 
+    public fun zipMimeTypes(): Array<String> = ZIP_MIME_TYPES.toTypedArray()
+
     @Suppress("TooGenericExceptionCaught")
-    fun stageZipUri(context: Context, uri: Uri, stageDir: File): RimeStagingResult {
+    public fun stageZipUri(context: Context, uri: Uri, stageDir: File): RimeStagingResult {
         return try {
             val stream = context.contentResolver.openInputStream(uri)
                 ?: return RimeStagingResult.Failure(
@@ -63,7 +72,7 @@ internal object RimeSafImporter {
     }
 
     @Suppress("TooGenericExceptionCaught")
-    fun stageTreeUri(context: Context, treeUri: Uri, stageDir: File): RimeStagingResult {
+    public fun stageTreeUri(context: Context, treeUri: Uri, stageDir: File): RimeStagingResult {
         return try {
             val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
             if (rootDocId.isNullOrBlank()) {
@@ -80,7 +89,7 @@ internal object RimeSafImporter {
     }
 
     @Suppress("TooGenericExceptionCaught")
-    internal fun stageZipStream(inputStream: InputStream, stageDir: File): RimeStagingResult = try {
+    public fun stageZipStream(inputStream: InputStream, stageDir: File): RimeStagingResult = try {
         ZipInputStream(BufferedInputStream(inputStream)).use { zis ->
             val entries = sequence {
                 while (true) {
@@ -107,7 +116,7 @@ internal object RimeSafImporter {
         )
     }
 
-    internal fun stageTreeNodes(rootDocumentId: String, source: SafTreeNodeSource, stageDir: File): RimeStagingResult {
+    public fun stageTreeNodes(rootDocumentId: String, source: SafTreeNodeSource, stageDir: File): RimeStagingResult {
         val collected = ArrayList<RimeImportEntry>()
         val walkError = collectTreeEntries(
             rootDocumentId = rootDocumentId,
@@ -118,6 +127,13 @@ internal object RimeSafImporter {
             return walkError
         }
         return RimeWorkspaceManager.stageEntries(collected.asSequence(), stageDir)
+    }
+
+    public fun validateSafDisplayName(rawName: String?): String? {
+        val name = rawName?.trim().orEmpty()
+        if (name.isEmpty() || name == "." || name == "..") return null
+        if (name.contains('/') || name.contains('\\') || name.indexOf('\u0000') >= 0) return null
+        return name
     }
 
     private class TreeWalkState(
@@ -198,13 +214,6 @@ internal object RimeSafImporter {
             state.stack.addLast(TreeFrame(docId, relPath, nextDepth))
         }
         return null
-    }
-
-    internal fun validateSafDisplayName(rawName: String?): String? {
-        val name = rawName?.trim().orEmpty()
-        if (name.isEmpty() || name == "." || name == "..") return null
-        if (name.contains('/') || name.contains('\\') || name.indexOf('\u0000') >= 0) return null
-        return name
     }
 
     private data class TreeFrame(
