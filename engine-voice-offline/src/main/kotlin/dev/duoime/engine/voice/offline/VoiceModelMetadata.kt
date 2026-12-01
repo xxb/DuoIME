@@ -335,7 +335,7 @@ public data class VoiceOnnxMetadata(
         private fun parseCmvnPair(map: Map<String, String>, expectedDim: Int): Pair<FloatArray, FloatArray>? {
             val negMean = parseFloatVector(map["neg_mean"]) ?: return null
             val invStddev = parseFloatVector(map["inv_stddev"]) ?: return null
-            val validSize = negMean.size == invStddev.size && (negMean.isEmpty() || negMean.size == expectedDim)
+            val validSize = negMean.size == expectedDim && invStddev.size == expectedDim
             return if (validSize) negMean to invStddev else null
         }
 

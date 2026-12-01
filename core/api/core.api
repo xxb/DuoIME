@@ -1422,6 +1422,244 @@ public final class dev/duoime/core/model/WindowCandidateItem {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class dev/duoime/core/model/catalog/HandwritingAdapterParams {
+	public static final field Companion Ldev/duoime/core/model/catalog/HandwritingAdapterParams$Companion;
+	public fun <init> (IIZI)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()Z
+	public final fun component4 ()I
+	public final fun copy (IIZI)Ldev/duoime/core/model/catalog/HandwritingAdapterParams;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/catalog/HandwritingAdapterParams;IIZIILjava/lang/Object;)Ldev/duoime/core/model/catalog/HandwritingAdapterParams;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBlankIndex ()I
+	public final fun getDictLineCount ()I
+	public final fun getInputHeight ()I
+	public final fun getPostSoftmax ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public synthetic class dev/duoime/core/model/catalog/HandwritingAdapterParams$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/duoime/core/model/catalog/HandwritingAdapterParams$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/duoime/core/model/catalog/HandwritingAdapterParams;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/duoime/core/model/catalog/HandwritingAdapterParams;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/duoime/core/model/catalog/HandwritingAdapterParams$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/duoime/core/model/catalog/InstalledModelManifest {
+	public static final field CURRENT_SCHEMA_VERSION I
+	public static final field Companion Ldev/duoime/core/model/catalog/InstalledModelManifest$Companion;
+	public fun <init> (ILjava/lang/String;Ljava/lang/String;Ldev/duoime/core/model/catalog/ModelCapability;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JJLdev/duoime/core/model/catalog/HandwritingAdapterParams;Ldev/duoime/core/model/catalog/VoiceAdapterParams;)V
+	public synthetic fun <init> (ILjava/lang/String;Ljava/lang/String;Ldev/duoime/core/model/catalog/ModelCapability;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JJLdev/duoime/core/model/catalog/HandwritingAdapterParams;Ldev/duoime/core/model/catalog/VoiceAdapterParams;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component10 ()J
+	public final fun component11 ()Ldev/duoime/core/model/catalog/HandwritingAdapterParams;
+	public final fun component12 ()Ldev/duoime/core/model/catalog/VoiceAdapterParams;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ldev/duoime/core/model/catalog/ModelCapability;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Ljava/lang/String;
+	public final fun component9 ()J
+	public final fun copy (ILjava/lang/String;Ljava/lang/String;Ldev/duoime/core/model/catalog/ModelCapability;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JJLdev/duoime/core/model/catalog/HandwritingAdapterParams;Ldev/duoime/core/model/catalog/VoiceAdapterParams;)Ldev/duoime/core/model/catalog/InstalledModelManifest;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/catalog/InstalledModelManifest;ILjava/lang/String;Ljava/lang/String;Ldev/duoime/core/model/catalog/ModelCapability;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JJLdev/duoime/core/model/catalog/HandwritingAdapterParams;Ldev/duoime/core/model/catalog/VoiceAdapterParams;ILjava/lang/Object;)Ldev/duoime/core/model/catalog/InstalledModelManifest;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAdapterId ()Ljava/lang/String;
+	public final fun getCapability ()Ldev/duoime/core/model/catalog/ModelCapability;
+	public final fun getDisplayName ()Ljava/lang/String;
+	public final fun getHandwritingParams ()Ldev/duoime/core/model/catalog/HandwritingAdapterParams;
+	public final fun getInstalledAtEpochMs ()J
+	public final fun getLicenseId ()Ljava/lang/String;
+	public final fun getModelId ()Ljava/lang/String;
+	public final fun getModelSizeBytes ()J
+	public final fun getSchemaVersion ()I
+	public final fun getSha256 ()Ljava/lang/String;
+	public final fun getVersion ()Ljava/lang/String;
+	public final fun getVoiceParams ()Ldev/duoime/core/model/catalog/VoiceAdapterParams;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public synthetic class dev/duoime/core/model/catalog/InstalledModelManifest$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/duoime/core/model/catalog/InstalledModelManifest$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/duoime/core/model/catalog/InstalledModelManifest;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/duoime/core/model/catalog/InstalledModelManifest;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/duoime/core/model/catalog/InstalledModelManifest$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/duoime/core/model/catalog/InstalledModelManifestValidator {
+	public static final field INSTANCE Ldev/duoime/core/model/catalog/InstalledModelManifestValidator;
+	public final fun encodeJson (Ldev/duoime/core/model/catalog/InstalledModelManifest;)Ljava/lang/String;
+	public final fun parseAndValidate (Ljava/lang/String;Ldev/duoime/core/model/catalog/ModelCapability;)Ldev/duoime/core/model/catalog/ModelManifestValidationResult;
+	public static synthetic fun parseAndValidate$default (Ldev/duoime/core/model/catalog/InstalledModelManifestValidator;Ljava/lang/String;Ldev/duoime/core/model/catalog/ModelCapability;ILjava/lang/Object;)Ldev/duoime/core/model/catalog/ModelManifestValidationResult;
+	public final fun validate (Ldev/duoime/core/model/catalog/InstalledModelManifest;Ldev/duoime/core/model/catalog/ModelCapability;)Ldev/duoime/core/model/catalog/ModelManifestValidationResult;
+	public static synthetic fun validate$default (Ldev/duoime/core/model/catalog/InstalledModelManifestValidator;Ldev/duoime/core/model/catalog/InstalledModelManifest;Ldev/duoime/core/model/catalog/ModelCapability;ILjava/lang/Object;)Ldev/duoime/core/model/catalog/ModelManifestValidationResult;
+}
+
+public final class dev/duoime/core/model/catalog/ModelArtifactSpec {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JJ)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()J
+	public final fun component5 ()J
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JJ)Ldev/duoime/core/model/catalog/ModelArtifactSpec;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/catalog/ModelArtifactSpec;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JJILjava/lang/Object;)Ldev/duoime/core/model/catalog/ModelArtifactSpec;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getExpectedSizeBytes ()J
+	public final fun getMaxBytes ()J
+	public final fun getSha256Hex ()Ljava/lang/String;
+	public final fun getTargetFileName ()Ljava/lang/String;
+	public final fun getUrl ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/catalog/ModelCapability : java/lang/Enum {
+	public static final field HANDWRITING Ldev/duoime/core/model/catalog/ModelCapability;
+	public static final field VOICE_OFFLINE Ldev/duoime/core/model/catalog/ModelCapability;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/model/catalog/ModelCapability;
+	public static fun values ()[Ldev/duoime/core/model/catalog/ModelCapability;
+}
+
+public final class dev/duoime/core/model/catalog/ModelCatalog {
+	public static final field ADAPTER_HANDWRITING_PPOCRV5 Ljava/lang/String;
+	public static final field ADAPTER_VOICE_PARAFORMER Ljava/lang/String;
+	public static final field ADAPTER_VOICE_SENSEVOICE_CTC Ljava/lang/String;
+	public static final field INSTANCE Ldev/duoime/core/model/catalog/ModelCatalog;
+	public static final field LICENSE_APACHE_2_0 Ljava/lang/String;
+	public static final field LICENSE_FUNASR_V1_1 Ljava/lang/String;
+	public static final field SCHEMA_VERSION I
+	public final fun entriesFor (Ldev/duoime/core/model/catalog/ModelCapability;)Ljava/util/List;
+	public final fun find (Ljava/lang/String;Ljava/lang/String;)Ldev/duoime/core/model/catalog/ModelCatalogEntry;
+	public final fun findById (Ljava/lang/String;)Ldev/duoime/core/model/catalog/ModelCatalogEntry;
+	public final fun getEntries ()Ljava/util/List;
+	public final fun getPARAFORMER_ZH ()Ldev/duoime/core/model/catalog/ModelCatalogEntry;
+	public final fun getPPOCRV5_HANDWRITING ()Ldev/duoime/core/model/catalog/ModelCatalogEntry;
+	public final fun getSENSE_VOICE_SMALL ()Ldev/duoime/core/model/catalog/ModelCatalogEntry;
+	public final fun getSUPPORTED_ADAPTER_IDS ()Ljava/util/Set;
+}
+
+public final class dev/duoime/core/model/catalog/ModelCatalogEntry {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/duoime/core/model/catalog/ModelCapability;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;ZLjava/util/List;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ldev/duoime/core/model/catalog/ModelCapability;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()J
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Z
+	public final fun component9 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ldev/duoime/core/model/catalog/ModelCapability;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;ZLjava/util/List;)Ldev/duoime/core/model/catalog/ModelCatalogEntry;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/catalog/ModelCatalogEntry;Ljava/lang/String;Ljava/lang/String;Ldev/duoime/core/model/catalog/ModelCapability;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;ZLjava/util/List;ILjava/lang/Object;)Ldev/duoime/core/model/catalog/ModelCatalogEntry;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAdapterId ()Ljava/lang/String;
+	public final fun getArtifacts ()Ljava/util/List;
+	public final fun getCapability ()Ldev/duoime/core/model/catalog/ModelCapability;
+	public final fun getDisplayName ()Ljava/lang/String;
+	public final fun getLicenseId ()Ljava/lang/String;
+	public final fun getModelId ()Ljava/lang/String;
+	public final fun getRequiresUpfrontConsent ()Z
+	public final fun getSizeBytes ()J
+	public final fun getVersion ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/duoime/core/model/catalog/ModelManifestValidationResult {
+}
+
+public final class dev/duoime/core/model/catalog/ModelManifestValidationResult$IncompatibleAdapter : dev/duoime/core/model/catalog/ModelManifestValidationResult {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Ldev/duoime/core/model/catalog/ModelManifestValidationResult$IncompatibleAdapter;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/catalog/ModelManifestValidationResult$IncompatibleAdapter;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/duoime/core/model/catalog/ModelManifestValidationResult$IncompatibleAdapter;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAdapterId ()Ljava/lang/String;
+	public final fun getDetail ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/catalog/ModelManifestValidationResult$Invalid : dev/duoime/core/model/catalog/ModelManifestValidationResult {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/duoime/core/model/catalog/ModelManifestValidationResult$Invalid;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/catalog/ModelManifestValidationResult$Invalid;Ljava/lang/String;ILjava/lang/Object;)Ldev/duoime/core/model/catalog/ModelManifestValidationResult$Invalid;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDetail ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/catalog/ModelManifestValidationResult$Valid : dev/duoime/core/model/catalog/ModelManifestValidationResult {
+	public fun <init> (Ldev/duoime/core/model/catalog/InstalledModelManifest;)V
+	public final fun component1 ()Ldev/duoime/core/model/catalog/InstalledModelManifest;
+	public final fun copy (Ldev/duoime/core/model/catalog/InstalledModelManifest;)Ldev/duoime/core/model/catalog/ModelManifestValidationResult$Valid;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/catalog/ModelManifestValidationResult$Valid;Ldev/duoime/core/model/catalog/InstalledModelManifest;ILjava/lang/Object;)Ldev/duoime/core/model/catalog/ModelManifestValidationResult$Valid;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getManifest ()Ldev/duoime/core/model/catalog/InstalledModelManifest;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/catalog/VoiceAdapterParams {
+	public static final field Companion Ldev/duoime/core/model/catalog/VoiceAdapterParams$Companion;
+	public fun <init> (IIIIZ)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun component5 ()Z
+	public final fun copy (IIIIZ)Ldev/duoime/core/model/catalog/VoiceAdapterParams;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/catalog/VoiceAdapterParams;IIIIZILjava/lang/Object;)Ldev/duoime/core/model/catalog/VoiceAdapterParams;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHasCmvn ()Z
+	public final fun getLfrWindowShift ()I
+	public final fun getLfrWindowSize ()I
+	public final fun getMelBins ()I
+	public final fun getVocabSize ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public synthetic class dev/duoime/core/model/catalog/VoiceAdapterParams$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/duoime/core/model/catalog/VoiceAdapterParams$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/duoime/core/model/catalog/VoiceAdapterParams;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/duoime/core/model/catalog/VoiceAdapterParams;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/duoime/core/model/catalog/VoiceAdapterParams$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
 public final class dev/duoime/core/policy/DisplayCandidate {
 	public fun <init> (ILdev/duoime/core/policy/DisplayKind;ZII)V
 	public synthetic fun <init> (ILdev/duoime/core/policy/DisplayKind;ZIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
