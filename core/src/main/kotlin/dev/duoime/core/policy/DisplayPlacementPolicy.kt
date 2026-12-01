@@ -28,16 +28,16 @@ data class DisplayCandidate(
 
 /**
  * Immutable input snapshot evaluated by [DisplayPlacementPolicy.resolve].
- * Note: [isPasswordField] is retained for caller/snapshot compatibility; password fields remain
- * eligible for opposite-display overlays (and fall back cleanly via [PlacementReason.OVERLAY_HIDDEN_BY_HOST]
- * when a host restricts overlays, while password privacy lockouts are enforced via `EditorContext`).
+ * Password fields remain eligible for opposite-display overlays (and fall back cleanly via
+ * [PlacementReason.OVERLAY_HIDDEN_BY_HOST], [PlacementReason.PER_APP_INLINE_OVERRIDE], or
+ * [PlacementReason.USER_SWAPPED_TO_SAME_SCREEN]), while password privacy lockouts are enforced
+ * via `EditorContext`.
  */
 data class DisplayPlacementInput(
     val displays: List<DisplayCandidate>,
     val sourceDisplayId: Int,
     val hasOverlayPermission: Boolean,
     val systemImePin: Boolean? = null,
-    val isPasswordField: Boolean = false,
     val perAppInlineOverride: Boolean = false,
     val swapToSameScreen: Boolean = false,
     val overlayHiddenByHost: Boolean = false,
@@ -53,7 +53,6 @@ enum class PlacementReason {
     API_BELOW_30,
     NO_OVERLAY_PERMISSION,
     SYSTEM_IME_PIN_ACTIVE,
-    PASSWORD_FIELD,
     PER_APP_INLINE_OVERRIDE,
     USER_SWAPPED_TO_SAME_SCREEN,
     OVERLAY_HIDDEN_BY_HOST,

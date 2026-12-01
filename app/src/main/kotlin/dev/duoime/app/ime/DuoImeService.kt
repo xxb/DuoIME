@@ -1042,16 +1042,12 @@ private fun buildDuoImePlacementSnapshot(
     val detectedPin = SystemImePinDetector.readSystemImePin(context.contentResolver)
     val effectivePin = SystemImePinDetector.resolveEffectivePin(detectedPin, settings.manualSystemImePin)
     val pkgName = lastEditorInfo?.packageName
-    val isPassword = lastEditorInfo?.let {
-        EditorInfoMapper.fromEditorInfo(it, userIncognito = false).isPassword
-    } ?: false
     return PlacementEvaluationSnapshot(
         input = DisplayPlacementInput(
             displays = candidates,
             sourceDisplayId = sourceDisplayId,
             hasOverlayPermission = hasOverlayPerm,
             systemImePin = effectivePin,
-            isPasswordField = isPassword,
             perAppInlineOverride = pkgName != null && pkgName in settings.perAppInlinePackages,
             swapToSameScreen = settings.swapToSameScreen,
             overlayHiddenByHost = overlayHiddenByHost,
