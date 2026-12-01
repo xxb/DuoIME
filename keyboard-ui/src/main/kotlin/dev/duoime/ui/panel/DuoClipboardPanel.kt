@@ -56,7 +56,7 @@ import dev.duoime.ui.theme.disabledTextColor
  * Immutable render state for [DuoClipboardPanel].
  */
 @Immutable
-data class DuoClipboardPanelState(
+internal data class DuoClipboardPanelState(
     val clipboard: ClipboardState,
     val panelLocked: Boolean
 )
@@ -65,7 +65,7 @@ data class DuoClipboardPanelState(
  * Pure-JVM action metadata & preview helpers for [DuoClipboardPanel] verified by
  * zero-duplication invariant and unit tests.
  */
-object DuoClipboardPanelMeta {
+internal object DuoClipboardPanelMeta {
     fun bottomBarActions(): List<KeyAction> = listOf(
         KeyAction.ClosePanel,
         KeyAction.TogglePanelLock,
@@ -87,7 +87,7 @@ object DuoClipboardPanelMeta {
  * - Fixed `46.dp` bottom bar: `[返回]` `[🔒]` `[清空记录/清空全部]`.
  */
 @Composable
-fun DuoClipboardPanel(
+internal fun DuoClipboardPanel(
     state: DuoClipboardPanelState,
     onAction: (KeyAction) -> Unit,
     modifier: Modifier = Modifier,

@@ -22,7 +22,7 @@ internal const val VOICE_WAVEFORM_BAR_COUNT: Int = 24
  * compact inline heights (`40%–95%`), and opposite-screen overlays without clipping.
  */
 @Immutable
-data class VoicePanelLayoutMetrics(
+internal data class VoicePanelLayoutMetrics(
     val topStripHeightDp: Float,
     val bottomBarHeightDp: Float,
     val rowSpacingDp: Float,
@@ -210,7 +210,7 @@ internal class VoiceMicGestureMachine(
 /**
  * Resolves the tap-to-toggle accessibility click action (TalkBack / Switch Access) for `VoiceMicPad`.
  */
-fun resolveVoiceMicAccessibilityAction(phase: VoicePhase, enabled: Boolean): VoiceUiAction? {
+internal fun resolveVoiceMicAccessibilityAction(phase: VoicePhase, enabled: Boolean): VoiceUiAction? {
     if (!enabled) return null
     return when (phase) {
         VoicePhase.IDLE, VoicePhase.ERROR -> VoiceUiAction.StartRecording
@@ -222,7 +222,7 @@ fun resolveVoiceMicAccessibilityAction(phase: VoicePhase, enabled: Boolean): Voi
 /**
  * Pure-JVM presentation kind for the adaptive Enter/Action button in [DuoVoicePanel].
  */
-enum class VoiceEnterActionKind {
+internal enum class VoiceEnterActionKind {
     SEND,
     SEARCH,
     GO,
@@ -239,7 +239,7 @@ enum class VoiceEnterActionKind {
 /**
  * Maps an editor's [EnterBehavior] to a localized [VoiceEnterActionKind] without touching Android APIs.
  */
-fun resolveVoiceEnterActionKind(enterBehavior: EnterBehavior): VoiceEnterActionKind = when (enterBehavior) {
+internal fun resolveVoiceEnterActionKind(enterBehavior: EnterBehavior): VoiceEnterActionKind = when (enterBehavior) {
     EnterBehavior.Newline -> VoiceEnterActionKind.NEWLINE
     is EnterBehavior.EditorAction -> when (enterBehavior.actionId) {
         EditorContext.IME_ACTION_SEND -> VoiceEnterActionKind.SEND

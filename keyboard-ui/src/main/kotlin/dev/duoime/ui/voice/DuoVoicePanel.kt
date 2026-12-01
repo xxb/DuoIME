@@ -90,7 +90,7 @@ import kotlinx.coroutines.launch
 /**
  * Pure-JVM action metadata for [DuoVoicePanel] verified by zero-duplication invariant tests.
  */
-object DuoVoicePanelMeta {
+internal object DuoVoicePanelMeta {
     fun visibleActions(): List<KeyAction> = listOf(KeyAction.ClosePanel, KeyAction.Newline, KeyAction.Enter)
 }
 
@@ -114,7 +114,7 @@ private data class VoiceWaveformDisplay(
  */
 @Suppress("LongParameterList")
 @Composable
-fun DuoVoicePanel(
+internal fun DuoVoicePanel(
     state: VoicePanelState,
     onVoiceAction: (VoiceUiAction) -> Unit,
     modifier: Modifier = Modifier,

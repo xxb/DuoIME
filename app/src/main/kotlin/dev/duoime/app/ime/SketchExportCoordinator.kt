@@ -137,6 +137,7 @@ internal class SketchExportCoordinator(
                 SketchExportTarget.COMMIT_CONTENT -> exportCommitContent(rendered, context)
                 SketchExportTarget.CLIPBOARD_PNG -> exportClipboardPng(rendered, context)
                 SketchExportTarget.SAVE_GALLERY -> exportGalleryOrShare(rendered)
+                SketchExportTarget.PNG_BYTES -> exportCommitContent(rendered, context)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled

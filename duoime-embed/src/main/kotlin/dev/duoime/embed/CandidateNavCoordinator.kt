@@ -24,37 +24,37 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
 /** Mirrored Android `InputDevice.SOURCE_CLASS_JOYSTICK` bit (`0x10`) for pure-JVM testing. */
-const val INPUT_SOURCE_CLASS_JOYSTICK: Int = 0x00000010
+public const val INPUT_SOURCE_CLASS_JOYSTICK: Int = 0x00000010
 
 /**
  * Returns `true` when [source] originates from an analog joystick / trigger class device
  * (`InputDevice.SOURCE_CLASS_JOYSTICK`) whose `MotionEvent`s should pass straight through to the
  * host app without IME consumption.
  */
-fun isJoystickMotionSource(source: Int): Boolean = (source and INPUT_SOURCE_CLASS_JOYSTICK) != 0
+public fun isJoystickMotionSource(source: Int): Boolean = (source and INPUT_SOURCE_CLASS_JOYSTICK) != 0
 
 /**
  * Immutable routing inputs evaluated by [GamepadKeySessionTracker.onKeyDown].
  */
 @Immutable
-data class GamepadRoutingState(
-    val isSelectionActive: Boolean,
-    val keymap: GamepadKeymap = GamepadKeymap.DEFAULT,
-    val passthrough: Boolean = false
+public data class GamepadRoutingState(
+    public val isSelectionActive: Boolean,
+    public val keymap: GamepadKeymap = GamepadKeymap.DEFAULT,
+    public val passthrough: Boolean = false
 )
 
 /**
  * Decision produced by [GamepadKeySessionTracker.onKeyDown] for a hardware/gamepad key-down event.
  */
-sealed interface GamepadKeyDownDecision {
+public sealed interface GamepadKeyDownDecision {
     /** Key was not handled by DuoIME; let the host/system handle both down and matching up. */
-    data object PassThrough : GamepadKeyDownDecision
+    public data object PassThrough : GamepadKeyDownDecision
 
     /** Key was consumed as a repeat of a non-repeatable/already-settled key without re-dispatching. */
-    data object ConsumedNoOp : GamepadKeyDownDecision
+    public data object ConsumedNoOp : GamepadKeyDownDecision
 
     /** Key was consumed and mapped to [action] for dispatch to [KeyboardController.dispatchNav]. */
-    data class DispatchNav(val action: CandidateNavAction) : GamepadKeyDownDecision
+    public data class DispatchNav(public val action: CandidateNavAction) : GamepadKeyDownDecision
 }
 
 /**
@@ -69,10 +69,15 @@ sealed interface GamepadKeyDownDecision {
  *   and non-repeatable actions (`CommitHighlighted`, `Cancel`, `ToggleExpand`, etc.) stay consumed
  *   as [GamepadKeyDownDecision.ConsumedNoOp] while held instead of firing repeatedly.
  */
-class GamepadKeySessionTracker {
+public class GamepadKeySessionTracker {
     private val consumedKeys = HashSet<Long>()
 
-    fun onKeyDown(deviceId: Int, keyCode: Int, repeatCount: Int, state: GamepadRoutingState): GamepadKeyDownDecision {
+    public fun onKeyDown(
+        deviceId: Int,
+        keyCode: Int,
+        repeatCount: Int,
+        state: GamepadRoutingState
+    ): GamepadKeyDownDecision {
         val packed = packKey(deviceId, keyCode)
         if (repeatCount > 0) {
             if (packed !in consumedKeys) return GamepadKeyDownDecision.PassThrough
@@ -93,18 +98,18 @@ class GamepadKeySessionTracker {
     }
 
     /** Records an externally consumed key-down (such as `KEYCODE_BACK`) for symmetrical key-up pairing. */
-    fun recordExternalConsumed(deviceId: Int, keyCode: Int) {
+    public fun recordExternalConsumed(deviceId: Int, keyCode: Int) {
         consumedKeys.add(packKey(deviceId, keyCode))
     }
 
     /** Returns `true` if `(deviceId, keyCode)` is currently tracked as consumed. */
-    fun isConsumed(deviceId: Int, keyCode: Int): Boolean = packKey(deviceId, keyCode) in consumedKeys
+    public fun isConsumed(deviceId: Int, keyCode: Int): Boolean = packKey(deviceId, keyCode) in consumedKeys
 
     /** Consumes and clears the matching `(deviceId, keyCode)` down record, returning `true` iff consumed. */
-    fun onKeyUp(deviceId: Int, keyCode: Int): Boolean = consumedKeys.remove(packKey(deviceId, keyCode))
+    public fun onKeyUp(deviceId: Int, keyCode: Int): Boolean = consumedKeys.remove(packKey(deviceId, keyCode))
 
     /** Clears all tracked down keys (call on input session start/finish or window hide). */
-    fun clear() {
+    public fun clear() {
         consumedKeys.clear()
     }
 

@@ -33,80 +33,96 @@ internal const val HOLD_SNAP_REVERT_DRAG_NORM = 0.025f
  * Interactive stroke lifecycle hooks emitted by [SketchBoardState] so `KeyboardController` can
  * drive debounced offline handwriting recognition without coupling `:keyboard-ui` to coroutines.
  */
-interface SketchStrokeListener {
-    fun onStrokeStarted(mode: SketchMode) = Unit
+public interface SketchStrokeListener {
+    public fun onStrokeStarted(mode: SketchMode) {}
 
-    fun onStrokesChanged(mode: SketchMode) = Unit
+    public fun onStrokesChanged(mode: SketchMode) {}
+
+    public fun onShapeSnapped(kind: SketchShapeKind) {}
 }
 
 /**
  * Hoisted, Compose-observable state holder for DuoIME's unified handwriting & whiteboard canvas.
  *
- * Lives outside `ComposeView` inside `KeyboardController` so Display 2 Overlay <-> Display 0
- * Inline swaps preserve active strokes seamlessly.
+ * Lives outside `ComposeView` inside `KeyboardController` (or owned directly by an embedding host)
+ * so Display swaps preserve active strokes seamlessly. Pass [pinnedMode] to lock an instance
+ * strictly to [SketchMode.HANDWRITING] or [SketchMode.WHITEBOARD] so external whiteboard boards
+ * can never be flipped into handwriting mode or wiped by handwriting scratchpad resets.
  */
 @Stable
-class SketchBoardState {
-    var mode by mutableStateOf(SketchMode.HANDWRITING)
-    var activeTool by mutableStateOf(SketchTool.PEN)
-    var activeColor by mutableStateOf(SketchColorId.INK_PRIMARY)
-    val strokes = mutableStateListOf<SketchStroke>()
-    var activeStroke by mutableStateOf<SketchStroke?>(null)
+public class SketchBoardState(
+    public val pinnedMode: SketchMode? = null
+) {
+    private var mutableMode by mutableStateOf(pinnedMode ?: SketchMode.HANDWRITING)
+
+    public var mode: SketchMode
+        get() = pinnedMode ?: mutableMode
+        set(value) {
+            if (pinnedMode == null) {
+                mutableMode = value
+            }
+        }
+
+    public var activeTool: SketchTool by mutableStateOf(SketchTool.PEN)
+    public var activeColor: SketchColorId by mutableStateOf(SketchColorId.INK_PRIMARY)
+    public val strokes: androidx.compose.runtime.snapshots.SnapshotStateList<SketchStroke> = mutableStateListOf()
+    public var activeStroke: SketchStroke? by mutableStateOf(null)
         internal set
-    var backgroundImageBitmap by mutableStateOf<ImageBitmap?>(null)
+    public var backgroundImageBitmap: ImageBitmap? by mutableStateOf(null)
         internal set
-    var backgroundBitmap: Bitmap? = null
+    public var backgroundBitmap: Bitmap? = null
         private set
-    var backgroundWidthPx by mutableIntStateOf(0)
+    public var backgroundWidthPx: Int by mutableIntStateOf(0)
         internal set
-    var backgroundHeightPx by mutableIntStateOf(0)
+    public var backgroundHeightPx: Int by mutableIntStateOf(0)
         internal set
-    var lastCanvasAspect by mutableFloatStateOf(DEFAULT_SKETCH_ASPECT)
+    public var lastCanvasAspect: Float by mutableFloatStateOf(DEFAULT_SKETCH_ASPECT)
         internal set
-    var blankCanvasAspect by mutableStateOf<Float?>(null)
+    public var blankCanvasAspect: Float? by mutableStateOf(null)
         internal set
-    var statusCode by mutableStateOf<SketchStatusCode?>(null)
+    public var statusCode: SketchStatusCode? by mutableStateOf(null)
         internal set
-    var statusArg by mutableIntStateOf(0)
+    public var statusArg: Int by mutableIntStateOf(0)
         internal set
-    var statusIsError by mutableStateOf(false)
+    public var statusIsError: Boolean by mutableStateOf(false)
         internal set
-    var statusNonce: Long by mutableLongStateOf(0L)
+    public var statusNonce: Long by mutableLongStateOf(0L)
         private set
-    var boardResetGeneration: Long = 0L
+    public var boardResetGeneration: Long = 0L
         private set
-    var eraserCursorNorm by mutableStateOf<SketchPoint?>(null)
+    public var eraserCursorNorm: SketchPoint? by mutableStateOf(null)
         internal set
-    var lassoPreviewPoints by mutableStateOf<List<SketchPoint>>(emptyList())
+    public var lassoPreviewPoints: List<SketchPoint> by mutableStateOf(emptyList())
         internal set
-    var canUndo by mutableStateOf(false)
+    public var canUndo: Boolean by mutableStateOf(false)
         internal set
 
-    val effectiveTool: SketchTool
+    public val effectiveTool: SketchTool
         get() = if (mode == SketchMode.HANDWRITING) SketchTool.PEN else activeTool
 
-    val effectiveColorId: SketchColorId
+    public val effectiveColorId: SketchColorId
         get() = if (mode == SketchMode.HANDWRITING) SketchColorId.INK_PRIMARY else activeColor
 
-    val hasBackgroundImage: Boolean
+    public val hasBackgroundImage: Boolean
         get() = backgroundImageBitmap != null && backgroundWidthPx > 0 && backgroundHeightPx > 0
 
-    val hasContent: Boolean
+    public val hasContent: Boolean
         get() = strokes.isNotEmpty() || activeStroke != null || hasBackgroundImage
 
-    val hasHandwritingStrokes: Boolean
+    public val hasHandwritingStrokes: Boolean
         get() = strokes.any { it.originMode == SketchMode.HANDWRITING }
 
-    var strokeListener: SketchStrokeListener? = null
+    public var strokeListener: SketchStrokeListener? = null
 
-    fun handwritingStrokesSnapshot(): List<SketchStroke> = strokes.filter { it.originMode == SketchMode.HANDWRITING }
+    public fun handwritingStrokesSnapshot(): List<SketchStroke> =
+        strokes.filter { it.originMode == SketchMode.HANDWRITING }
 
     /**
      * Attaches or clears the whiteboard background image using a decoded software [Bitmap].
      *
      * Never recycles the previous or incoming bitmap so Compose never renders a recycled backing.
      */
-    fun setBackgroundBitmap(bitmap: Bitmap?) {
+    public fun setBackgroundBitmap(bitmap: Bitmap?) {
         boardResetGeneration++
         if (bitmap == null || bitmap.width <= 0 || bitmap.height <= 0 || bitmap.isRecycled) {
             backgroundBitmap = null
@@ -129,13 +145,13 @@ class SketchBoardState {
      * Captures an immutable whiteboard snapshot (filtering out transient handwriting strokes)
      * for off-Main-thread PNG export via [SketchBitmapExporter].
      */
-    fun exportSnapshot(): SketchExportSnapshot = SketchExportSnapshot(
+    public fun exportSnapshot(): SketchExportSnapshot = SketchExportSnapshot(
         strokes = strokes.filter { it.originMode == SketchMode.WHITEBOARD },
         backgroundBitmap = backgroundBitmap?.takeUnless { it.isRecycled },
         aspectRatio = resolveExportAspect()
     )
 
-    fun resolveExportAspect(): Float = blankCanvasAspect ?: lastCanvasAspect
+    public fun resolveExportAspect(): Float = blankCanvasAspect ?: lastCanvasAspect
 
     private val undoHistory = SketchUndoHistory(DEFAULT_SKETCH_UNDO_LIMIT)
     private var nextStrokeId: Long = 1L
@@ -156,7 +172,7 @@ class SketchBoardState {
         }
     }
 
-    fun beginStroke(normPoint: SketchPoint, contentWidthPx: Float = 0f, contentHeightPx: Float = 0f) {
+    public fun beginStroke(normPoint: SketchPoint, contentWidthPx: Float = 0f, contentHeightPx: Float = 0f) {
         resetHoldSnapState()
         activeContentWidthPx = contentWidthPx
         activeContentHeightPx = contentHeightPx
@@ -191,7 +207,7 @@ class SketchBoardState {
         strokeListener?.onStrokeStarted(mode)
     }
 
-    fun moveStroke(normPoint: SketchPoint, contentWidthPx: Float = 0f, contentHeightPx: Float = 0f) {
+    public fun moveStroke(normPoint: SketchPoint, contentWidthPx: Float = 0f, contentHeightPx: Float = 0f) {
         if (contentWidthPx > 0f && contentHeightPx > 0f) {
             activeContentWidthPx = contentWidthPx
             activeContentHeightPx = contentHeightPx
@@ -244,10 +260,11 @@ class SketchBoardState {
             shapeKind = recognized.kind
         )
         showShapeSnappedStatus(recognized.kind)
+        strokeListener?.onShapeSnapped(recognized.kind)
         return recognized.kind
     }
 
-    fun finishStroke() {
+    public fun finishStroke() {
         when (effectiveTool) {
             SketchTool.ERASER -> finishEraserGesture()
             SketchTool.LASSO -> finishLassoGesture()
@@ -262,7 +279,7 @@ class SketchBoardState {
         strokeListener?.onStrokesChanged(mode)
     }
 
-    fun undo() {
+    public fun undo() {
         cancelLiveGesture()
         val restored = undoHistory.popSnapshot()
         if (restored != null) {
@@ -287,7 +304,7 @@ class SketchBoardState {
      * Undoes ONLY the most recent [SketchMode.HANDWRITING] stroke while keeping all
      * [SketchMode.WHITEBOARD] strokes untouched. Returns `true` if a handwriting stroke was removed.
      */
-    fun undoLastHandwritingStroke(): Boolean {
+    public fun undoLastHandwritingStroke(): Boolean {
         cancelLiveGesture()
         val lastHwIdx = strokes.indexOfLast { it.originMode == SketchMode.HANDWRITING }
         if (lastHwIdx < 0) return false
@@ -314,14 +331,14 @@ class SketchBoardState {
      * [SketchMode.HANDWRITING] strokes while preserving any [SketchMode.WHITEBOARD] art, shows the
      * cleared status banner, and notifies [strokeListener].
      */
-    fun clearHandwritingStrokesInteractive() {
+    public fun clearHandwritingStrokesInteractive() {
         if (!hasHandwritingStrokes && activeStroke == null) return
         clearHandwritingStrokesSilent()
         showStatus(SketchStatusCode.BOARD_CLEARED)
         strokeListener?.onStrokesChanged(SketchMode.HANDWRITING)
     }
 
-    fun clearBoard() {
+    public fun clearBoard() {
         boardResetGeneration++
         cancelLiveGesture()
         if (strokes.isNotEmpty()) {
@@ -347,7 +364,7 @@ class SketchBoardState {
      * out of [SketchUndoHistory] as well while preserving all [SketchMode.WHITEBOARD] art and
      * background images intact.
      */
-    fun clearHandwritingStrokesSilent() {
+    public fun clearHandwritingStrokesSilent() {
         cancelLiveGesture()
         strokes.removeAll { it.originMode == SketchMode.HANDWRITING }
         if (strokes.isEmpty() && !hasBackgroundImage) {
@@ -365,7 +382,7 @@ class SketchBoardState {
     /**
      * Silently clears strokes, undo stack, live gesture state, and status banners.
      */
-    fun clearStrokesSilent() {
+    public fun clearStrokesSilent() {
         cancelLiveGesture()
         strokes.clear()
         undoHistory.clear()
@@ -379,7 +396,7 @@ class SketchBoardState {
     /**
      * Silently clears both strokes and any attached background image (used on fresh editor entry).
      */
-    fun clearAllSilent() {
+    public fun clearAllSilent() {
         boardResetGeneration++
         backgroundBitmap = null
         backgroundImageBitmap = null
@@ -388,14 +405,19 @@ class SketchBoardState {
         clearStrokesSilent()
     }
 
-    fun showStatus(code: SketchStatusCode, arg: Int = 0, isError: Boolean = false) {
+    /** Cancels any in-flight stroke/eraser/lasso gesture without committing or modifying saved strokes. */
+    public fun cancelActiveGesture() {
+        cancelLiveGesture()
+    }
+
+    public fun showStatus(code: SketchStatusCode, arg: Int = 0, isError: Boolean = false) {
         statusCode = code
         statusArg = arg
         statusIsError = isError
         statusNonce++
     }
 
-    fun clearStatus() {
+    public fun clearStatus() {
         statusCode = null
         statusArg = 0
         statusIsError = false

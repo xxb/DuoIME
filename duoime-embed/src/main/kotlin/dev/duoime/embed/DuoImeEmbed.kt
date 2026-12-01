@@ -16,6 +16,7 @@ import dev.duoime.core.engine.InputSink
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.resolveEffectiveLangKeyPlacement
 import dev.duoime.core.policy.DisplayPlacementPolicy
+import dev.duoime.core.sketch.SketchMode
 import dev.duoime.core.voice.VoiceUiAction
 import dev.duoime.engine.lite.LiteEngineMetadata
 import dev.duoime.ui.DuoKeyboardCallbacks
@@ -29,8 +30,8 @@ import dev.duoime.ui.theme.DuoThemePreset
 /**
  * Public embed metadata for `:duoime-embed`.
  */
-object DuoImeEmbed {
-    val defaultEngineId: String = LiteEngineMetadata.ENGINE_ID
+public object DuoImeEmbed {
+    public val defaultEngineId: String = LiteEngineMetadata.ENGINE_ID
 }
 
 /**
@@ -38,7 +39,7 @@ object DuoImeEmbed {
  * third-party Compose apps. Renders pure Compose Foundation + [DuoTheme] (zero Material 3).
  */
 @Composable
-fun DuoImeKeyboard(
+public fun DuoImeKeyboard(
     controller: KeyboardController,
     sink: InputSink,
     modifier: Modifier = Modifier,
@@ -65,7 +66,7 @@ fun DuoImeKeyboard(
  * with [DuoImeTextInputHost] when [sink] is omitted, or accepts an explicit custom [sink]).
  */
 @Composable
-fun DuoImeKeyboard(
+public fun DuoImeKeyboard(
     state: DuoImeState,
     modifier: Modifier = Modifier,
     sink: InputSink? = null,
@@ -102,7 +103,7 @@ fun DuoImeKeyboard(
  */
 @Suppress("LongParameterList")
 @Composable
-fun DuoImeKeyboard(
+public fun DuoImeKeyboard(
     controller: KeyboardController,
     sink: InputSink,
     darkTheme: Boolean,
@@ -195,13 +196,18 @@ private fun DuoImeKeyboardContent(
     val hasRequestExport = hostChrome.onRequestSketchExport != null
     val hasPasteBg = hostChrome.onPasteSketchBackground != null
     val hasPickBg = hostChrome.onPickSketchBackground != null
+    val hasShapeSnapped = hostChrome.onSketchShapeSnapped != null
+    val hasExportBytes = hostChrome.onExportSketchPngBytes != null
     val sketchCallbacks = remember(
         hasOpenSettings,
         hasRequestExport,
         hasPasteBg,
         hasPickBg,
+        hasShapeSnapped,
+        hasExportBytes,
         hostChrome.canCommitSketchImage,
-        hostChrome.allowSketchSendFallback
+        hostChrome.allowSketchSendFallback,
+        hostChrome.sketchHostActions
     ) {
         DuoSketchCallbacks(
             onRequestExport = if (hasRequestExport) {
@@ -225,6 +231,17 @@ private fun DuoImeKeyboardContent(
                 { currentHostChrome.value.onOpenSettings?.invoke() }
             } else {
                 null
+            },
+            hostActions = hostChrome.sketchHostActions,
+            onShapeSnapped = if (hasShapeSnapped) {
+                { kind -> currentHostChrome.value.onSketchShapeSnapped?.invoke(kind) }
+            } else {
+                null
+            },
+            onExportPngBytes = if (hasExportBytes) {
+                { bytes -> currentHostChrome.value.onExportSketchPngBytes?.invoke(bytes) }
+            } else {
+                null
             }
         )
     }
@@ -245,7 +262,7 @@ private fun DuoImeKeyboardContent(
         DuoKeyboardSurface(
             state = surfaceState,
             callbacks = callbacks,
-            sketchBoardState = controller.sketchBoardState,
+            sketchBoardState = controller.activeSketchBoardState(state.derived.sketchMode),
             sketchCallbacks = sketchCallbacks,
             modifier = modifier
         )
@@ -306,7 +323,8 @@ internal fun buildSurfaceState(
         voiceState = hostChrome.voiceState,
         canInsertNewline = state.editorContext.supportsNewline(derived.fieldKind),
         enterBehavior = state.editorContext.resolveEnterBehavior(),
-        hostOwnsHeight = chromePolicy.hostOwnsHeight
+        hostOwnsHeight = chromePolicy.hostOwnsHeight,
+        sketchInputEnabled = if (derived.sketchMode == SketchMode.WHITEBOARD) hostChrome.sketchInputEnabled else true
     )
 }
 
@@ -412,7 +430,7 @@ private fun dispatchKeyActionWithSync(
  * Lightweight status banner host kept for bootstrap launcher screens until M1-5 onboarding lands.
  */
 @Composable
-fun DuoImeEmbedHost(modifier: Modifier = Modifier, darkTheme: Boolean = true) {
+public fun DuoImeEmbedHost(modifier: Modifier = Modifier, darkTheme: Boolean = true) {
     DuoTheme(darkTheme = darkTheme) {
         DuoKeyboardPlaceholder(
             statusLabel = "DuoIME Embed Ready (${DuoImeEmbed.defaultEngineId})",

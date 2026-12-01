@@ -1,0 +1,659 @@
+public final class dev/duoime/ui/DuoKeyboardCallbacks {
+	public static final field $stable I
+	public fun <init> (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V
+	public synthetic fun <init> (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lkotlin/jvm/functions/Function1;
+	public final fun component10 ()Lkotlin/jvm/functions/Function0;
+	public final fun component11 ()Lkotlin/jvm/functions/Function1;
+	public final fun component12 ()Lkotlin/jvm/functions/Function1;
+	public final fun component2 ()Lkotlin/jvm/functions/Function1;
+	public final fun component3 ()Lkotlin/jvm/functions/Function1;
+	public final fun component4 ()Lkotlin/jvm/functions/Function1;
+	public final fun component5 ()Lkotlin/jvm/functions/Function1;
+	public final fun component6 ()Lkotlin/jvm/functions/Function1;
+	public final fun component7 ()Lkotlin/jvm/functions/Function1;
+	public final fun component8 ()Lkotlin/jvm/functions/Function0;
+	public final fun component9 ()Lkotlin/jvm/functions/Function1;
+	public final fun copy (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ldev/duoime/ui/DuoKeyboardCallbacks;
+	public static synthetic fun copy$default (Ldev/duoime/ui/DuoKeyboardCallbacks;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Ldev/duoime/ui/DuoKeyboardCallbacks;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getOnDismissEngineError ()Lkotlin/jvm/functions/Function0;
+	public final fun getOnExtensionButton ()Lkotlin/jvm/functions/Function1;
+	public final fun getOnKeyAction ()Lkotlin/jvm/functions/Function1;
+	public final fun getOnKeyPressDown ()Lkotlin/jvm/functions/Function1;
+	public final fun getOnKeyRepeat ()Lkotlin/jvm/functions/Function1;
+	public final fun getOnLoadMoreCandidates ()Lkotlin/jvm/functions/Function0;
+	public final fun getOnPage ()Lkotlin/jvm/functions/Function1;
+	public final fun getOnSelectCandidate ()Lkotlin/jvm/functions/Function1;
+	public final fun getOnSelectSyllable ()Lkotlin/jvm/functions/Function1;
+	public final fun getOnSelectWindowCandidate ()Lkotlin/jvm/functions/Function1;
+	public final fun getOnUnlockSyllablesFrom ()Lkotlin/jvm/functions/Function1;
+	public final fun getOnVoiceAction ()Lkotlin/jvm/functions/Function1;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/ui/DuoKeyboardPlaceholderKt {
+	public static final fun DuoKeyboardPlaceholder (Ljava/lang/String;Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;II)V
+}
+
+public final class dev/duoime/ui/DuoKeyboardSurfaceKt {
+	public static final fun DuoKeyboardSurface (Ldev/duoime/ui/DuoKeyboardSurfaceState;Ldev/duoime/ui/DuoKeyboardCallbacks;Landroidx/compose/ui/Modifier;Ldev/duoime/ui/sketch/SketchBoardState;Ldev/duoime/ui/sketch/DuoSketchCallbacks;Landroidx/compose/runtime/Composer;II)V
+}
+
+public final class dev/duoime/ui/DuoKeyboardSurfaceState {
+	public static final field $stable I
+	public static final field Companion Ldev/duoime/ui/DuoKeyboardSurfaceState$Companion;
+	public fun <init> (Ldev/duoime/core/model/EngineSnapshot;Ldev/duoime/core/layout/LayoutSpec;ZFZLjava/util/List;Ljava/lang/String;ZLdev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/FieldKind;ZZZZZZZLdev/duoime/core/model/CandidatePaging;Ljava/util/List;ZLjava/util/List;Ldev/duoime/core/model/ToolbarMode;Ldev/duoime/core/model/LangKeyPlacement;ZZLdev/duoime/core/model/ClipboardState;ZLdev/duoime/core/sketch/SketchMode;ZLdev/duoime/core/handwriting/HandwritingStatus;ZLdev/duoime/core/voice/VoicePanelState;ZLdev/duoime/core/model/EnterBehavior;ZZ)V
+	public synthetic fun <init> (Ldev/duoime/core/model/EngineSnapshot;Ldev/duoime/core/layout/LayoutSpec;ZFZLjava/util/List;Ljava/lang/String;ZLdev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/FieldKind;ZZZZZZZLdev/duoime/core/model/CandidatePaging;Ljava/util/List;ZLjava/util/List;Ldev/duoime/core/model/ToolbarMode;Ldev/duoime/core/model/LangKeyPlacement;ZZLdev/duoime/core/model/ClipboardState;ZLdev/duoime/core/sketch/SketchMode;ZLdev/duoime/core/handwriting/HandwritingStatus;ZLdev/duoime/core/voice/VoicePanelState;ZLdev/duoime/core/model/EnterBehavior;ZZIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/duoime/core/model/EngineSnapshot;
+	public final fun component10 ()Ldev/duoime/core/model/Language;
+	public final fun component11 ()Ldev/duoime/core/model/KeyboardPanel;
+	public final fun component12 ()Z
+	public final fun component13 ()Ldev/duoime/core/model/SymbolTabId;
+	public final fun component14 ()Ldev/duoime/core/model/FieldKind;
+	public final fun component15 ()Z
+	public final fun component16 ()Z
+	public final fun component17 ()Z
+	public final fun component18 ()Z
+	public final fun component19 ()Z
+	public final fun component2 ()Ldev/duoime/core/layout/LayoutSpec;
+	public final fun component20 ()Z
+	public final fun component21 ()Z
+	public final fun component22 ()Ldev/duoime/core/model/CandidatePaging;
+	public final fun component23 ()Ljava/util/List;
+	public final fun component24 ()Z
+	public final fun component25 ()Ljava/util/List;
+	public final fun component26 ()Ldev/duoime/core/model/ToolbarMode;
+	public final fun component27 ()Ldev/duoime/core/model/LangKeyPlacement;
+	public final fun component28 ()Z
+	public final fun component29 ()Z
+	public final fun component3 ()Z
+	public final fun component30 ()Ldev/duoime/core/model/ClipboardState;
+	public final fun component31 ()Z
+	public final fun component32 ()Ldev/duoime/core/sketch/SketchMode;
+	public final fun component33 ()Z
+	public final fun component34 ()Ldev/duoime/core/handwriting/HandwritingStatus;
+	public final fun component35 ()Z
+	public final fun component36 ()Ldev/duoime/core/voice/VoicePanelState;
+	public final fun component37 ()Z
+	public final fun component38 ()Ldev/duoime/core/model/EnterBehavior;
+	public final fun component39 ()Z
+	public final fun component4 ()F
+	public final fun component40 ()Z
+	public final fun component5 ()Z
+	public final fun component6 ()Ljava/util/List;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Z
+	public final fun component9 ()Ldev/duoime/core/model/ChineseScheme;
+	public final fun copy (Ldev/duoime/core/model/EngineSnapshot;Ldev/duoime/core/layout/LayoutSpec;ZFZLjava/util/List;Ljava/lang/String;ZLdev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/FieldKind;ZZZZZZZLdev/duoime/core/model/CandidatePaging;Ljava/util/List;ZLjava/util/List;Ldev/duoime/core/model/ToolbarMode;Ldev/duoime/core/model/LangKeyPlacement;ZZLdev/duoime/core/model/ClipboardState;ZLdev/duoime/core/sketch/SketchMode;ZLdev/duoime/core/handwriting/HandwritingStatus;ZLdev/duoime/core/voice/VoicePanelState;ZLdev/duoime/core/model/EnterBehavior;ZZ)Ldev/duoime/ui/DuoKeyboardSurfaceState;
+	public static synthetic fun copy$default (Ldev/duoime/ui/DuoKeyboardSurfaceState;Ldev/duoime/core/model/EngineSnapshot;Ldev/duoime/core/layout/LayoutSpec;ZFZLjava/util/List;Ljava/lang/String;ZLdev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/FieldKind;ZZZZZZZLdev/duoime/core/model/CandidatePaging;Ljava/util/List;ZLjava/util/List;Ldev/duoime/core/model/ToolbarMode;Ldev/duoime/core/model/LangKeyPlacement;ZZLdev/duoime/core/model/ClipboardState;ZLdev/duoime/core/sketch/SketchMode;ZLdev/duoime/core/handwriting/HandwritingStatus;ZLdev/duoime/core/voice/VoicePanelState;ZLdev/duoime/core/model/EnterBehavior;ZZIILjava/lang/Object;)Ldev/duoime/ui/DuoKeyboardSurfaceState;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getActiveChineseScheme ()Ldev/duoime/core/model/ChineseScheme;
+	public final fun getActivePanel ()Ldev/duoime/core/model/KeyboardPanel;
+	public final fun getCanInsertNewline ()Z
+	public final fun getCanSwapScreen ()Z
+	public final fun getCanSwitchIme ()Z
+	public final fun getCanToggleIncognito ()Z
+	public final fun getCanToggleLanguage ()Z
+	public final fun getCanUseClipboard ()Z
+	public final fun getCanUseVoice ()Z
+	public final fun getCandidatePaging ()Ldev/duoime/core/model/CandidatePaging;
+	public final fun getCandidatesExpanded ()Z
+	public final fun getClipboardState ()Ldev/duoime/core/model/ClipboardState;
+	public final fun getDrawerOpen ()Z
+	public final fun getEffectiveLanguage ()Ldev/duoime/core/model/Language;
+	public final fun getEngineIssueTag ()Ljava/lang/String;
+	public final fun getEnterBehavior ()Ldev/duoime/core/model/EnterBehavior;
+	public final fun getExtensionButtons ()Ljava/util/List;
+	public final fun getFieldKind ()Ldev/duoime/core/model/FieldKind;
+	public final fun getHandwritingStatus ()Ldev/duoime/core/handwriting/HandwritingStatus;
+	public final fun getHasMoreWindowCandidates ()Z
+	public final fun getHeightFraction ()F
+	public final fun getHostOwnsHeight ()Z
+	public final fun getIncludeNumberRow ()Z
+	public final fun getLangKeyPlacement ()Ldev/duoime/core/model/LangKeyPlacement;
+	public final fun getLayout ()Ldev/duoime/core/layout/LayoutSpec;
+	public final fun getPanelLocked ()Z
+	public final fun getReverseFlickDirection ()Z
+	public final fun getShowDismiss ()Z
+	public final fun getSketchExpanded ()Z
+	public final fun getSketchInputEnabled ()Z
+	public final fun getSketchMode ()Ldev/duoime/core/sketch/SketchMode;
+	public final fun getSnapshot ()Ldev/duoime/core/model/EngineSnapshot;
+	public final fun getSymbolTab ()Ldev/duoime/core/model/SymbolTabId;
+	public final fun getToolbarMode ()Ldev/duoime/core/model/ToolbarMode;
+	public final fun getToolbarPins ()Ljava/util/List;
+	public final fun getVoiceState ()Ldev/duoime/core/voice/VoicePanelState;
+	public final fun getWindowCandidates ()Ljava/util/List;
+	public fun hashCode ()I
+	public final fun isIncognito ()Z
+	public final fun isOverlayMode ()Z
+	public final fun isReady ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/ui/DuoKeyboardSurfaceState$Companion {
+	public final fun getDEFAULT_SURFACE_TOOLBAR_PINS ()Ljava/util/List;
+}
+
+public final class dev/duoime/ui/bar/ComposableSingletons$DuoToolbarKt {
+	public static final field INSTANCE Ldev/duoime/ui/bar/ComposableSingletons$DuoToolbarKt;
+	public static field lambda-1 Lkotlin/jvm/functions/Function3;
+	public static field lambda-2 Lkotlin/jvm/functions/Function3;
+	public static field lambda-3 Lkotlin/jvm/functions/Function3;
+	public static field lambda-4 Lkotlin/jvm/functions/Function3;
+	public static field lambda-5 Lkotlin/jvm/functions/Function3;
+	public static field lambda-6 Lkotlin/jvm/functions/Function3;
+	public static field lambda-7 Lkotlin/jvm/functions/Function3;
+	public fun <init> ()V
+	public final fun getLambda-1$keyboard_ui_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-2$keyboard_ui_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-3$keyboard_ui_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-4$keyboard_ui_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-5$keyboard_ui_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-6$keyboard_ui_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-7$keyboard_ui_release ()Lkotlin/jvm/functions/Function3;
+}
+
+public final class dev/duoime/ui/feedback/BandInstrumentConfig {
+	public static final field $stable I
+	public fun <init> ()V
+	public fun <init> (Ldev/duoime/ui/feedback/KeySoundStyle;Ldev/duoime/ui/feedback/KeySoundStyle;Ldev/duoime/ui/feedback/KeySoundStyle;Ldev/duoime/ui/feedback/KeySoundStyle;)V
+	public synthetic fun <init> (Ldev/duoime/ui/feedback/KeySoundStyle;Ldev/duoime/ui/feedback/KeySoundStyle;Ldev/duoime/ui/feedback/KeySoundStyle;Ldev/duoime/ui/feedback/KeySoundStyle;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/duoime/ui/feedback/KeySoundStyle;
+	public final fun component2 ()Ldev/duoime/ui/feedback/KeySoundStyle;
+	public final fun component3 ()Ldev/duoime/ui/feedback/KeySoundStyle;
+	public final fun component4 ()Ldev/duoime/ui/feedback/KeySoundStyle;
+	public final fun copy (Ldev/duoime/ui/feedback/KeySoundStyle;Ldev/duoime/ui/feedback/KeySoundStyle;Ldev/duoime/ui/feedback/KeySoundStyle;Ldev/duoime/ui/feedback/KeySoundStyle;)Ldev/duoime/ui/feedback/BandInstrumentConfig;
+	public static synthetic fun copy$default (Ldev/duoime/ui/feedback/BandInstrumentConfig;Ldev/duoime/ui/feedback/KeySoundStyle;Ldev/duoime/ui/feedback/KeySoundStyle;Ldev/duoime/ui/feedback/KeySoundStyle;Ldev/duoime/ui/feedback/KeySoundStyle;ILjava/lang/Object;)Ldev/duoime/ui/feedback/BandInstrumentConfig;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFunctionInstrument ()Ldev/duoime/ui/feedback/KeySoundStyle;
+	public final fun getLetterInstrument ()Ldev/duoime/ui/feedback/KeySoundStyle;
+	public final fun getNumberInstrument ()Ldev/duoime/ui/feedback/KeySoundStyle;
+	public final fun getSymbolInstrument ()Ldev/duoime/ui/feedback/KeySoundStyle;
+	public fun hashCode ()I
+	public final fun sanitized ()Ldev/duoime/ui/feedback/BandInstrumentConfig;
+	public final fun styleFor (Ldev/duoime/ui/feedback/KeyInstrumentZone;)Ldev/duoime/ui/feedback/KeySoundStyle;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/ui/feedback/KeyFeedbackController {
+	public static final field $stable I
+	public fun <init> (Landroid/content/Context;Landroid/view/View;)V
+	public synthetic fun <init> (Landroid/content/Context;Landroid/view/View;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun attachFallbackView (Landroid/view/View;)V
+	public final fun isSystemRingerMuted ()Z
+	public final fun onInputHidden ()V
+	public final fun onKeyPress (Ldev/duoime/core/model/FeedbackKey;Ldev/duoime/ui/feedback/KeyFeedbackOptions;)V
+	public final fun onKeyRepeat (Ldev/duoime/core/model/FeedbackKey;Ldev/duoime/ui/feedback/KeyFeedbackOptions;)V
+	public final fun playPreview (Ldev/duoime/ui/feedback/KeySoundStyle;FLdev/duoime/ui/feedback/BandInstrumentConfig;IZ)V
+	public static synthetic fun playPreview$default (Ldev/duoime/ui/feedback/KeyFeedbackController;Ldev/duoime/ui/feedback/KeySoundStyle;FLdev/duoime/ui/feedback/BandInstrumentConfig;IZILjava/lang/Object;)V
+	public final fun previewHapticStrength (I)V
+	public final fun release ()V
+}
+
+public final class dev/duoime/ui/feedback/KeyFeedbackControllerKt {
+	public static final fun rememberKeyFeedbackController (Landroidx/compose/runtime/Composer;I)Ldev/duoime/ui/feedback/KeyFeedbackController;
+}
+
+public final class dev/duoime/ui/feedback/KeyFeedbackModelsKt {
+	public static final fun sanitizeBandZoneInstrument (Ldev/duoime/ui/feedback/KeySoundStyle;Ldev/duoime/ui/feedback/KeySoundStyle;)Ldev/duoime/ui/feedback/KeySoundStyle;
+}
+
+public final class dev/duoime/ui/feedback/KeyFeedbackOptions {
+	public static final field $stable I
+	public static final field Companion Ldev/duoime/ui/feedback/KeyFeedbackOptions$Companion;
+	public static final field DEFAULT_HAPTIC_STRENGTH I
+	public static final field DEFAULT_SOUND_VOLUME F
+	public static final field MAX_HAPTIC_STRENGTH I
+	public static final field MAX_SOUND_VOLUME F
+	public static final field MIN_ACTIVE_HAPTIC_STRENGTH I
+	public static final field MIN_HAPTIC_STRENGTH I
+	public static final field MIN_SOUND_VOLUME F
+	public fun <init> ()V
+	public fun <init> (ZIZFLdev/duoime/ui/feedback/KeySoundStyle;ZLdev/duoime/ui/feedback/BandInstrumentConfig;)V
+	public synthetic fun <init> (ZIZFLdev/duoime/ui/feedback/KeySoundStyle;ZLdev/duoime/ui/feedback/BandInstrumentConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun clamped ()Ldev/duoime/ui/feedback/KeyFeedbackOptions;
+	public final fun component1 ()Z
+	public final fun component2 ()I
+	public final fun component3 ()Z
+	public final fun component4 ()F
+	public final fun component5 ()Ldev/duoime/ui/feedback/KeySoundStyle;
+	public final fun component6 ()Z
+	public final fun component7 ()Ldev/duoime/ui/feedback/BandInstrumentConfig;
+	public final fun copy (ZIZFLdev/duoime/ui/feedback/KeySoundStyle;ZLdev/duoime/ui/feedback/BandInstrumentConfig;)Ldev/duoime/ui/feedback/KeyFeedbackOptions;
+	public static synthetic fun copy$default (Ldev/duoime/ui/feedback/KeyFeedbackOptions;ZIZFLdev/duoime/ui/feedback/KeySoundStyle;ZLdev/duoime/ui/feedback/BandInstrumentConfig;ILjava/lang/Object;)Ldev/duoime/ui/feedback/KeyFeedbackOptions;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBandConfig ()Ldev/duoime/ui/feedback/BandInstrumentConfig;
+	public final fun getFollowSystemRingerMode ()Z
+	public final fun getHapticEnabled ()Z
+	public final fun getHapticStrength ()I
+	public final fun getSoundEnabled ()Z
+	public final fun getSoundStyle ()Ldev/duoime/ui/feedback/KeySoundStyle;
+	public final fun getSoundVolume ()F
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/ui/feedback/KeyFeedbackOptions$Companion {
+	public final fun clampHapticStrength (I)I
+	public final fun clampSoundVolume (F)F
+}
+
+public final class dev/duoime/ui/feedback/KeyInstrumentZone : java/lang/Enum {
+	public static final field FUNCTION Ldev/duoime/ui/feedback/KeyInstrumentZone;
+	public static final field LETTER Ldev/duoime/ui/feedback/KeyInstrumentZone;
+	public static final field NUMBER Ldev/duoime/ui/feedback/KeyInstrumentZone;
+	public static final field SYMBOL Ldev/duoime/ui/feedback/KeyInstrumentZone;
+	public final fun getDisplayLabel ()Ljava/lang/String;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/ui/feedback/KeyInstrumentZone;
+	public static fun values ()[Ldev/duoime/ui/feedback/KeyInstrumentZone;
+}
+
+public final class dev/duoime/ui/feedback/KeySoundStyle : java/lang/Enum {
+	public static final field ACOUSTIC_DRUM_KIT Ldev/duoime/ui/feedback/KeySoundStyle;
+	public static final field ARCADE_COMBO Ldev/duoime/ui/feedback/KeySoundStyle;
+	public static final field BAND_ENSEMBLE Ldev/duoime/ui/feedback/KeySoundStyle;
+	public static final field BRONZE_CHIME_JADE Ldev/duoime/ui/feedback/KeySoundStyle;
+	public static final field Companion Ldev/duoime/ui/feedback/KeySoundStyle$Companion;
+	public static final field GRAND_PIANO Ldev/duoime/ui/feedback/KeySoundStyle;
+	public static final field GUZHENG Ldev/duoime/ui/feedback/KeySoundStyle;
+	public static final field HARP_NYLON Ldev/duoime/ui/feedback/KeySoundStyle;
+	public static final field JAZZ_RHODES Ldev/duoime/ui/feedback/KeySoundStyle;
+	public static final field KALIMBA_MUSIC_BOX Ldev/duoime/ui/feedback/KeySoundStyle;
+	public static final field MARIMBA_HANDPAN Ldev/duoime/ui/feedback/KeySoundStyle;
+	public static final field MECHANICAL Ldev/duoime/ui/feedback/KeySoundStyle;
+	public static final field RETRO_8BIT Ldev/duoime/ui/feedback/KeySoundStyle;
+	public static final field SCIFI_SYNTH Ldev/duoime/ui/feedback/KeySoundStyle;
+	public final fun getDisplayLabel ()Ljava/lang/String;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun isBandMode ()Z
+	public final fun isMelodyInstrument ()Z
+	public final fun isMusical ()Z
+	public final fun isTactile ()Z
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/ui/feedback/KeySoundStyle;
+	public static fun values ()[Ldev/duoime/ui/feedback/KeySoundStyle;
+}
+
+public final class dev/duoime/ui/feedback/KeySoundStyle$Companion {
+	public final fun fromNameOrDefault (Ljava/lang/String;Ldev/duoime/ui/feedback/KeySoundStyle;)Ldev/duoime/ui/feedback/KeySoundStyle;
+	public static synthetic fun fromNameOrDefault$default (Ldev/duoime/ui/feedback/KeySoundStyle$Companion;Ljava/lang/String;Ldev/duoime/ui/feedback/KeySoundStyle;ILjava/lang/Object;)Ldev/duoime/ui/feedback/KeySoundStyle;
+}
+
+public final class dev/duoime/ui/sketch/DuoSketchCallbacks {
+	public static final field $stable I
+	public static final field Companion Ldev/duoime/ui/sketch/DuoSketchCallbacks$Companion;
+	public fun <init> ()V
+	public fun <init> (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;ZZLkotlin/jvm/functions/Function0;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V
+	public synthetic fun <init> (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;ZZLkotlin/jvm/functions/Function0;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lkotlin/jvm/functions/Function1;
+	public final fun component2 ()Lkotlin/jvm/functions/Function0;
+	public final fun component3 ()Lkotlin/jvm/functions/Function0;
+	public final fun component4 ()Z
+	public final fun component5 ()Z
+	public final fun component6 ()Lkotlin/jvm/functions/Function0;
+	public final fun component7 ()Ljava/util/List;
+	public final fun component8 ()Lkotlin/jvm/functions/Function1;
+	public final fun component9 ()Lkotlin/jvm/functions/Function1;
+	public final fun copy (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;ZZLkotlin/jvm/functions/Function0;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ldev/duoime/ui/sketch/DuoSketchCallbacks;
+	public static synthetic fun copy$default (Ldev/duoime/ui/sketch/DuoSketchCallbacks;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;ZZLkotlin/jvm/functions/Function0;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Ldev/duoime/ui/sketch/DuoSketchCallbacks;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAllowSendFallback ()Z
+	public final fun getCanCommitImage ()Z
+	public final fun getCanExport ()Z
+	public final fun getCanExportPngBytes ()Z
+	public final fun getCanPasteBackground ()Z
+	public final fun getCanPickBackground ()Z
+	public final fun getHostActions ()Ljava/util/List;
+	public final fun getOnExportPngBytes ()Lkotlin/jvm/functions/Function1;
+	public final fun getOnOpenHandwritingSettings ()Lkotlin/jvm/functions/Function0;
+	public final fun getOnPasteBackground ()Lkotlin/jvm/functions/Function0;
+	public final fun getOnPickBackground ()Lkotlin/jvm/functions/Function0;
+	public final fun getOnRequestExport ()Lkotlin/jvm/functions/Function1;
+	public final fun getOnShapeSnapped ()Lkotlin/jvm/functions/Function1;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/ui/sketch/DuoSketchCallbacks$Companion {
+	public final fun getNONE ()Ldev/duoime/ui/sketch/DuoSketchCallbacks;
+}
+
+public final class dev/duoime/ui/sketch/DuoSketchPalette {
+	public static final field $stable I
+	public synthetic fun <init> (JJJJJJJJZLdev/duoime/ui/sketch/DuoSketchPalette;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JJJJJJJJZLdev/duoime/ui/sketch/DuoSketchPalette;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun colorFor-vNxB06k (Ldev/duoime/core/sketch/SketchColorId;)J
+	public final fun component1-0d7_KjU ()J
+	public final fun component10 ()Ldev/duoime/ui/sketch/DuoSketchPalette;
+	public final fun component2-0d7_KjU ()J
+	public final fun component3-0d7_KjU ()J
+	public final fun component4-0d7_KjU ()J
+	public final fun component5-0d7_KjU ()J
+	public final fun component6-0d7_KjU ()J
+	public final fun component7-0d7_KjU ()J
+	public final fun component8-0d7_KjU ()J
+	public final fun component9 ()Z
+	public final fun copy-hxWaLQE (JJJJJJJJZLdev/duoime/ui/sketch/DuoSketchPalette;)Ldev/duoime/ui/sketch/DuoSketchPalette;
+	public static synthetic fun copy-hxWaLQE$default (Ldev/duoime/ui/sketch/DuoSketchPalette;JJJJJJJJZLdev/duoime/ui/sketch/DuoSketchPalette;ILjava/lang/Object;)Ldev/duoime/ui/sketch/DuoSketchPalette;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAccentAmber-0d7_KjU ()J
+	public final fun getAccentCyan-0d7_KjU ()J
+	public final fun getAccentRed-0d7_KjU ()J
+	public final fun getCanvasBackground-0d7_KjU ()J
+	public final fun getContentFrameBorder-0d7_KjU ()J
+	public final fun getExportPalette ()Ldev/duoime/ui/sketch/DuoSketchPalette;
+	public final fun getGridLine-0d7_KjU ()J
+	public final fun getInkPrimary-0d7_KjU ()J
+	public final fun getToolOverlayAccent-0d7_KjU ()J
+	public fun hashCode ()I
+	public final fun isEink ()Z
+	public final fun resolvedExportPalette ()Ldev/duoime/ui/sketch/DuoSketchPalette;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/ui/sketch/DuoSketchPanelKt {
+	public static final fun DuoSketchPanel (Ldev/duoime/ui/sketch/DuoSketchPanelState;Ldev/duoime/ui/sketch/SketchBoardState;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Ldev/duoime/ui/sketch/DuoSketchCallbacks;Lkotlin/jvm/functions/Function1;Ldev/duoime/ui/sketch/SketchChrome;ZLandroidx/compose/runtime/Composer;II)V
+}
+
+public final class dev/duoime/ui/sketch/DuoSketchPanelState {
+	public static final field $stable I
+	public fun <init> ()V
+	public fun <init> (Ldev/duoime/core/sketch/SketchMode;ZLdev/duoime/core/handwriting/HandwritingStatus;)V
+	public synthetic fun <init> (Ldev/duoime/core/sketch/SketchMode;ZLdev/duoime/core/handwriting/HandwritingStatus;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/duoime/core/sketch/SketchMode;
+	public final fun component2 ()Z
+	public final fun component3 ()Ldev/duoime/core/handwriting/HandwritingStatus;
+	public final fun copy (Ldev/duoime/core/sketch/SketchMode;ZLdev/duoime/core/handwriting/HandwritingStatus;)Ldev/duoime/ui/sketch/DuoSketchPanelState;
+	public static synthetic fun copy$default (Ldev/duoime/ui/sketch/DuoSketchPanelState;Ldev/duoime/core/sketch/SketchMode;ZLdev/duoime/core/handwriting/HandwritingStatus;ILjava/lang/Object;)Ldev/duoime/ui/sketch/DuoSketchPanelState;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getExpanded ()Z
+	public final fun getHandwritingStatus ()Ldev/duoime/core/handwriting/HandwritingStatus;
+	public final fun getMode ()Ldev/duoime/core/sketch/SketchMode;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/ui/sketch/RenderedSketchPng {
+	public static final field $stable I
+	public fun <init> ([BII)V
+	public final fun getHeightPx ()I
+	public final fun getPngBytes ()[B
+	public final fun getWidthPx ()I
+}
+
+public final class dev/duoime/ui/sketch/SketchBitmapExporter {
+	public static final field $stable I
+	public static final field DEFAULT_MAX_EXPORT_DIM_PX I
+	public static final field INSTANCE Ldev/duoime/ui/sketch/SketchBitmapExporter;
+	public final fun exportBoardPngBytes (Ldev/duoime/ui/sketch/SketchBoardState;Ldev/duoime/ui/sketch/DuoSketchPalette;I)[B
+	public final fun exportBoardPngBytes (Ldev/duoime/ui/sketch/SketchBoardState;Ldev/duoime/ui/theme/DuoThemePreset;I)[B
+	public static synthetic fun exportBoardPngBytes$default (Ldev/duoime/ui/sketch/SketchBitmapExporter;Ldev/duoime/ui/sketch/SketchBoardState;Ldev/duoime/ui/sketch/DuoSketchPalette;IILjava/lang/Object;)[B
+	public static synthetic fun exportBoardPngBytes$default (Ldev/duoime/ui/sketch/SketchBitmapExporter;Ldev/duoime/ui/sketch/SketchBoardState;Ldev/duoime/ui/theme/DuoThemePreset;IILjava/lang/Object;)[B
+	public final fun renderWhiteboardBitmap (Ldev/duoime/ui/sketch/SketchExportSnapshot;Ldev/duoime/ui/sketch/DuoSketchPalette;I)Landroid/graphics/Bitmap;
+	public final fun renderWhiteboardBitmap (Ldev/duoime/ui/sketch/SketchExportSnapshot;Ldev/duoime/ui/theme/DuoThemePreset;I)Landroid/graphics/Bitmap;
+	public static synthetic fun renderWhiteboardBitmap$default (Ldev/duoime/ui/sketch/SketchBitmapExporter;Ldev/duoime/ui/sketch/SketchExportSnapshot;Ldev/duoime/ui/sketch/DuoSketchPalette;IILjava/lang/Object;)Landroid/graphics/Bitmap;
+	public static synthetic fun renderWhiteboardBitmap$default (Ldev/duoime/ui/sketch/SketchBitmapExporter;Ldev/duoime/ui/sketch/SketchExportSnapshot;Ldev/duoime/ui/theme/DuoThemePreset;IILjava/lang/Object;)Landroid/graphics/Bitmap;
+	public final fun renderWhiteboardPng (Ldev/duoime/ui/sketch/SketchExportSnapshot;Ldev/duoime/ui/sketch/DuoSketchPalette;I)Ldev/duoime/ui/sketch/RenderedSketchPng;
+	public final fun renderWhiteboardPng (Ldev/duoime/ui/sketch/SketchExportSnapshot;Ldev/duoime/ui/theme/DuoThemePreset;I)Ldev/duoime/ui/sketch/RenderedSketchPng;
+	public static synthetic fun renderWhiteboardPng$default (Ldev/duoime/ui/sketch/SketchBitmapExporter;Ldev/duoime/ui/sketch/SketchExportSnapshot;Ldev/duoime/ui/sketch/DuoSketchPalette;IILjava/lang/Object;)Ldev/duoime/ui/sketch/RenderedSketchPng;
+	public static synthetic fun renderWhiteboardPng$default (Ldev/duoime/ui/sketch/SketchBitmapExporter;Ldev/duoime/ui/sketch/SketchExportSnapshot;Ldev/duoime/ui/theme/DuoThemePreset;IILjava/lang/Object;)Ldev/duoime/ui/sketch/RenderedSketchPng;
+	public final fun renderWhiteboardPngBytes (Ldev/duoime/ui/sketch/SketchExportSnapshot;Ldev/duoime/ui/sketch/DuoSketchPalette;I)[B
+	public final fun renderWhiteboardPngBytes (Ldev/duoime/ui/sketch/SketchExportSnapshot;Ldev/duoime/ui/theme/DuoThemePreset;I)[B
+	public static synthetic fun renderWhiteboardPngBytes$default (Ldev/duoime/ui/sketch/SketchBitmapExporter;Ldev/duoime/ui/sketch/SketchExportSnapshot;Ldev/duoime/ui/sketch/DuoSketchPalette;IILjava/lang/Object;)[B
+	public static synthetic fun renderWhiteboardPngBytes$default (Ldev/duoime/ui/sketch/SketchBitmapExporter;Ldev/duoime/ui/sketch/SketchExportSnapshot;Ldev/duoime/ui/theme/DuoThemePreset;IILjava/lang/Object;)[B
+}
+
+public final class dev/duoime/ui/sketch/SketchBoardState {
+	public static final field $stable I
+	public fun <init> ()V
+	public fun <init> (Ldev/duoime/core/sketch/SketchMode;)V
+	public synthetic fun <init> (Ldev/duoime/core/sketch/SketchMode;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun beginStroke (Ldev/duoime/core/sketch/SketchPoint;FF)V
+	public static synthetic fun beginStroke$default (Ldev/duoime/ui/sketch/SketchBoardState;Ldev/duoime/core/sketch/SketchPoint;FFILjava/lang/Object;)V
+	public final fun cancelActiveGesture ()V
+	public final fun clearAllSilent ()V
+	public final fun clearBoard ()V
+	public final fun clearHandwritingStrokesInteractive ()V
+	public final fun clearHandwritingStrokesSilent ()V
+	public final fun clearStatus ()V
+	public final fun clearStrokesSilent ()V
+	public final fun exportSnapshot ()Ldev/duoime/ui/sketch/SketchExportSnapshot;
+	public final fun finishStroke ()V
+	public final fun getActiveColor ()Ldev/duoime/core/sketch/SketchColorId;
+	public final fun getActiveStroke ()Ldev/duoime/core/sketch/SketchStroke;
+	public final fun getActiveTool ()Ldev/duoime/core/sketch/SketchTool;
+	public final fun getBackgroundBitmap ()Landroid/graphics/Bitmap;
+	public final fun getBackgroundHeightPx ()I
+	public final fun getBackgroundImageBitmap ()Landroidx/compose/ui/graphics/ImageBitmap;
+	public final fun getBackgroundWidthPx ()I
+	public final fun getBlankCanvasAspect ()Ljava/lang/Float;
+	public final fun getBoardResetGeneration ()J
+	public final fun getCanUndo ()Z
+	public final fun getEffectiveColorId ()Ldev/duoime/core/sketch/SketchColorId;
+	public final fun getEffectiveTool ()Ldev/duoime/core/sketch/SketchTool;
+	public final fun getEraserCursorNorm ()Ldev/duoime/core/sketch/SketchPoint;
+	public final fun getHasBackgroundImage ()Z
+	public final fun getHasContent ()Z
+	public final fun getHasHandwritingStrokes ()Z
+	public final fun getLassoPreviewPoints ()Ljava/util/List;
+	public final fun getLastCanvasAspect ()F
+	public final fun getMode ()Ldev/duoime/core/sketch/SketchMode;
+	public final fun getPinnedMode ()Ldev/duoime/core/sketch/SketchMode;
+	public final fun getStatusArg ()I
+	public final fun getStatusCode ()Ldev/duoime/core/sketch/SketchStatusCode;
+	public final fun getStatusIsError ()Z
+	public final fun getStatusNonce ()J
+	public final fun getStrokeListener ()Ldev/duoime/ui/sketch/SketchStrokeListener;
+	public final fun getStrokes ()Landroidx/compose/runtime/snapshots/SnapshotStateList;
+	public final fun handwritingStrokesSnapshot ()Ljava/util/List;
+	public final fun moveStroke (Ldev/duoime/core/sketch/SketchPoint;FF)V
+	public static synthetic fun moveStroke$default (Ldev/duoime/ui/sketch/SketchBoardState;Ldev/duoime/core/sketch/SketchPoint;FFILjava/lang/Object;)V
+	public final fun resolveExportAspect ()F
+	public final fun setActiveColor (Ldev/duoime/core/sketch/SketchColorId;)V
+	public final fun setActiveTool (Ldev/duoime/core/sketch/SketchTool;)V
+	public final fun setBackgroundBitmap (Landroid/graphics/Bitmap;)V
+	public final fun setMode (Ldev/duoime/core/sketch/SketchMode;)V
+	public final fun setStrokeListener (Ldev/duoime/ui/sketch/SketchStrokeListener;)V
+	public final fun showStatus (Ldev/duoime/core/sketch/SketchStatusCode;IZ)V
+	public static synthetic fun showStatus$default (Ldev/duoime/ui/sketch/SketchBoardState;Ldev/duoime/core/sketch/SketchStatusCode;IZILjava/lang/Object;)V
+	public final fun undo ()V
+	public final fun undoLastHandwritingStroke ()Z
+}
+
+public final class dev/duoime/ui/sketch/SketchCanvasKt {
+	public static final fun SketchCanvas (Ldev/duoime/ui/sketch/SketchBoardState;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function1;ZLandroidx/compose/runtime/Composer;II)V
+}
+
+public final class dev/duoime/ui/sketch/SketchChrome : java/lang/Enum {
+	public static final field FULLSCREEN Ldev/duoime/ui/sketch/SketchChrome;
+	public static final field KEYBOARD Ldev/duoime/ui/sketch/SketchChrome;
+	public static final field STRIP Ldev/duoime/ui/sketch/SketchChrome;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/ui/sketch/SketchChrome;
+	public static fun values ()[Ldev/duoime/ui/sketch/SketchChrome;
+}
+
+public final class dev/duoime/ui/sketch/SketchExportSnapshot {
+	public static final field $stable I
+	public fun <init> (Ljava/util/List;Landroid/graphics/Bitmap;F)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()Landroid/graphics/Bitmap;
+	public final fun component3 ()F
+	public final fun copy (Ljava/util/List;Landroid/graphics/Bitmap;F)Ldev/duoime/ui/sketch/SketchExportSnapshot;
+	public static synthetic fun copy$default (Ldev/duoime/ui/sketch/SketchExportSnapshot;Ljava/util/List;Landroid/graphics/Bitmap;FILjava/lang/Object;)Ldev/duoime/ui/sketch/SketchExportSnapshot;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAspectRatio ()F
+	public final fun getBackgroundBitmap ()Landroid/graphics/Bitmap;
+	public final fun getStrokes ()Ljava/util/List;
+	public fun hashCode ()I
+	public final fun isEmpty ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/ui/sketch/SketchHostAction {
+	public static final field $stable I
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;ZZLjava/lang/String;Lkotlin/jvm/functions/Function0;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZZLjava/lang/String;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Z
+	public final fun component4 ()Z
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Lkotlin/jvm/functions/Function0;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;ZZLjava/lang/String;Lkotlin/jvm/functions/Function0;)Ldev/duoime/ui/sketch/SketchHostAction;
+	public static synthetic fun copy$default (Ldev/duoime/ui/sketch/SketchHostAction;Ljava/lang/String;Ljava/lang/String;ZZLjava/lang/String;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Ldev/duoime/ui/sketch/SketchHostAction;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getContentDescription ()Ljava/lang/String;
+	public final fun getEnabled ()Z
+	public final fun getHighlighted ()Z
+	public final fun getId ()Ljava/lang/String;
+	public final fun getLabel ()Ljava/lang/String;
+	public final fun getOnClick ()Lkotlin/jvm/functions/Function0;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/duoime/ui/sketch/SketchStrokeListener {
+	public abstract fun onShapeSnapped (Ldev/duoime/core/sketch/SketchShapeKind;)V
+	public abstract fun onStrokeStarted (Ldev/duoime/core/sketch/SketchMode;)V
+	public abstract fun onStrokesChanged (Ldev/duoime/core/sketch/SketchMode;)V
+}
+
+public final class dev/duoime/ui/sketch/SketchStrokeListener$DefaultImpls {
+	public static fun onShapeSnapped (Ldev/duoime/ui/sketch/SketchStrokeListener;Ldev/duoime/core/sketch/SketchShapeKind;)V
+	public static fun onStrokeStarted (Ldev/duoime/ui/sketch/SketchStrokeListener;Ldev/duoime/core/sketch/SketchMode;)V
+	public static fun onStrokesChanged (Ldev/duoime/ui/sketch/SketchStrokeListener;Ldev/duoime/core/sketch/SketchMode;)V
+}
+
+public final class dev/duoime/ui/sketch/SketchThemeTokensKt {
+	public static final fun getDuoDarkSketchPalette ()Ldev/duoime/ui/sketch/DuoSketchPalette;
+	public static final fun getDuoEinkSketchPalette ()Ldev/duoime/ui/sketch/DuoSketchPalette;
+	public static final fun getDuoLightSketchPalette ()Ldev/duoime/ui/sketch/DuoSketchPalette;
+	public static final fun getLocalDuoSketchPalette ()Landroidx/compose/runtime/ProvidableCompositionLocal;
+	public static final fun toSketchPalette (Ldev/duoime/ui/theme/DuoThemePreset;)Ldev/duoime/ui/sketch/DuoSketchPalette;
+}
+
+public final class dev/duoime/ui/theme/DuoColorTokens {
+	public static final field $stable I
+	public synthetic fun <init> (JJJJJJJJJJJJJJJJJJJJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-0d7_KjU ()J
+	public final fun component10-0d7_KjU ()J
+	public final fun component11-0d7_KjU ()J
+	public final fun component12-0d7_KjU ()J
+	public final fun component13-0d7_KjU ()J
+	public final fun component14-0d7_KjU ()J
+	public final fun component15-0d7_KjU ()J
+	public final fun component16-0d7_KjU ()J
+	public final fun component17-0d7_KjU ()J
+	public final fun component18-0d7_KjU ()J
+	public final fun component19-0d7_KjU ()J
+	public final fun component2-0d7_KjU ()J
+	public final fun component20-0d7_KjU ()J
+	public final fun component21-0d7_KjU ()J
+	public final fun component3-0d7_KjU ()J
+	public final fun component4-0d7_KjU ()J
+	public final fun component5-0d7_KjU ()J
+	public final fun component6-0d7_KjU ()J
+	public final fun component7-0d7_KjU ()J
+	public final fun component8-0d7_KjU ()J
+	public final fun component9-0d7_KjU ()J
+	public final fun copy-NcbPQeo (JJJJJJJJJJJJJJJJJJJJJ)Ldev/duoime/ui/theme/DuoColorTokens;
+	public static synthetic fun copy-NcbPQeo$default (Ldev/duoime/ui/theme/DuoColorTokens;JJJJJJJJJJJJJJJJJJJJJILjava/lang/Object;)Ldev/duoime/ui/theme/DuoColorTokens;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAccentKeyBackground-0d7_KjU ()J
+	public final fun getAccentKeyPressedBackground-0d7_KjU ()J
+	public final fun getAccentKeyText-0d7_KjU ()J
+	public final fun getActionKeyBackground-0d7_KjU ()J
+	public final fun getActionKeyPressedBackground-0d7_KjU ()J
+	public final fun getBarBackground-0d7_KjU ()J
+	public final fun getChipBackground-0d7_KjU ()J
+	public final fun getChipSelectedBackground-0d7_KjU ()J
+	public final fun getChipSelectedText-0d7_KjU ()J
+	public final fun getChipText-0d7_KjU ()J
+	public final fun getDisabledScrim-0d7_KjU ()J
+	public final fun getDivider-0d7_KjU ()J
+	public final fun getKeyBackground-0d7_KjU ()J
+	public final fun getKeyBorder-0d7_KjU ()J
+	public final fun getKeyPressedBackground-0d7_KjU ()J
+	public final fun getKeySecondaryText-0d7_KjU ()J
+	public final fun getKeyText-0d7_KjU ()J
+	public final fun getKeyboardBackground-0d7_KjU ()J
+	public final fun getPreeditText-0d7_KjU ()J
+	public final fun getWarningBackground-0d7_KjU ()J
+	public final fun getWarningText-0d7_KjU ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/ui/theme/DuoDimensionTokens {
+	public static final field $stable I
+	public synthetic fun <init> (FFFFFFFFILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (FFFFFFFFLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-D9Ej5fM ()F
+	public final fun component2-D9Ej5fM ()F
+	public final fun component3-D9Ej5fM ()F
+	public final fun component4-D9Ej5fM ()F
+	public final fun component5-D9Ej5fM ()F
+	public final fun component6-D9Ej5fM ()F
+	public final fun component7-D9Ej5fM ()F
+	public final fun component8-D9Ej5fM ()F
+	public final fun copy-ka4v4c8 (FFFFFFFF)Ldev/duoime/ui/theme/DuoDimensionTokens;
+	public static synthetic fun copy-ka4v4c8$default (Ldev/duoime/ui/theme/DuoDimensionTokens;FFFFFFFFILjava/lang/Object;)Ldev/duoime/ui/theme/DuoDimensionTokens;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBarButtonFontSp ()F
+	public final fun getCandidateBarHeight-D9Ej5fM ()F
+	public final fun getCandidateFontSp ()F
+	public final fun getGridHorizontalPadding-D9Ej5fM ()F
+	public final fun getGridVerticalPadding-D9Ej5fM ()F
+	public final fun getKeyCornerRadius-D9Ej5fM ()F
+	public final fun getKeyHorizontalGap-D9Ej5fM ()F
+	public final fun getKeyVerticalGap-D9Ej5fM ()F
+	public final fun getPreeditFontSp ()F
+	public final fun getSyllableBarHeight-D9Ej5fM ()F
+	public final fun getSyllableFontSp ()F
+	public final fun getToolbarFontSp ()F
+	public final fun getToolbarHeight-D9Ej5fM ()F
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/ui/theme/DuoThemeKt {
+	public static final fun DuoTheme (Ldev/duoime/ui/theme/DuoThemePreset;Ldev/duoime/ui/theme/DuoColorTokens;Ldev/duoime/ui/theme/DuoDimensionTokens;Ldev/duoime/ui/sketch/DuoSketchPalette;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
+	public static final fun DuoTheme (ZLdev/duoime/ui/theme/DuoColorTokens;Ldev/duoime/ui/theme/DuoDimensionTokens;Ldev/duoime/ui/sketch/DuoSketchPalette;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
+	public static final fun getDuoDarkColors ()Ldev/duoime/ui/theme/DuoColorTokens;
+	public static final fun getDuoDefaultDimensions ()Ldev/duoime/ui/theme/DuoDimensionTokens;
+	public static final fun getDuoEinkColors ()Ldev/duoime/ui/theme/DuoColorTokens;
+	public static final fun getDuoLightColors ()Ldev/duoime/ui/theme/DuoColorTokens;
+	public static final fun getLocalDuoColors ()Landroidx/compose/runtime/ProvidableCompositionLocal;
+	public static final fun getLocalDuoDimensions ()Landroidx/compose/runtime/ProvidableCompositionLocal;
+	public static final fun getLocalDuoThemePreset ()Landroidx/compose/runtime/ProvidableCompositionLocal;
+}
+
+public final class dev/duoime/ui/theme/DuoThemePreset : java/lang/Enum {
+	public static final field Companion Ldev/duoime/ui/theme/DuoThemePreset$Companion;
+	public static final field DARK Ldev/duoime/ui/theme/DuoThemePreset;
+	public static final field EINK Ldev/duoime/ui/theme/DuoThemePreset;
+	public static final field LIGHT Ldev/duoime/ui/theme/DuoThemePreset;
+	public final fun getDefaultPagedCandidates ()Z
+	public final fun getDisableAnimations ()Z
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun toColorTokens ()Ldev/duoime/ui/theme/DuoColorTokens;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/ui/theme/DuoThemePreset;
+	public static fun values ()[Ldev/duoime/ui/theme/DuoThemePreset;
+}
+
+public final class dev/duoime/ui/theme/DuoThemePreset$Companion {
+	public final fun fromNameOrDefault (Ljava/lang/String;Ldev/duoime/ui/theme/DuoThemePreset;)Ldev/duoime/ui/theme/DuoThemePreset;
+	public static synthetic fun fromNameOrDefault$default (Ldev/duoime/ui/theme/DuoThemePreset$Companion;Ljava/lang/String;Ldev/duoime/ui/theme/DuoThemePreset;ILjava/lang/Object;)Ldev/duoime/ui/theme/DuoThemePreset;
+}
+
+public final class dev/duoime/ui/voice/ComposableSingletons$DuoVoicePanelKt {
+	public static final field INSTANCE Ldev/duoime/ui/voice/ComposableSingletons$DuoVoicePanelKt;
+	public static field lambda-1 Lkotlin/jvm/functions/Function3;
+	public fun <init> ()V
+	public final fun getLambda-1$keyboard_ui_release ()Lkotlin/jvm/functions/Function3;
+}
+

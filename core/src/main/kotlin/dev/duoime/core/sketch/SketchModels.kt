@@ -111,7 +111,8 @@ public enum class SketchMode {
 public enum class SketchExportTarget {
     COMMIT_CONTENT,
     CLIPBOARD_PNG,
-    SAVE_GALLERY
+    SAVE_GALLERY,
+    PNG_BYTES
 }
 
 /**

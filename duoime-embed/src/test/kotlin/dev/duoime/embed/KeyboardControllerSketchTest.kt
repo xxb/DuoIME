@@ -7,16 +7,22 @@ import dev.duoime.core.model.FieldKind
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyboardPanel
 import dev.duoime.core.model.KeyboardPrefs
+import dev.duoime.core.model.LangKeyPlacement
 import dev.duoime.core.policy.DisplayPlacementPolicy
 import dev.duoime.core.sketch.SketchMode
 import dev.duoime.core.sketch.SketchPoint
 import dev.duoime.engine.lite.LiteInputEngine
+import dev.duoime.ui.sketch.SketchBoardState
+import dev.duoime.ui.sketch.SketchHostAction
+import dev.duoime.ui.sketch.SketchStrokeListener
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -294,6 +300,138 @@ class KeyboardControllerSketchTest {
         assertEquals(1, controller.sketchBoardState.strokes.size)
         assertEquals(whiteboardStrokeId, controller.sketchBoardState.strokes.single().id)
         assertEquals(SketchMode.WHITEBOARD, controller.sketchBoardState.strokes.single().originMode)
+        controller.close()
+    }
+
+    @Test
+    fun externalWhiteboardBoardIsStrictlyIsolatedFromHandwritingAndSessionResets() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val externalWb = SketchBoardState(pinnedMode = SketchMode.WHITEBOARD)
+        val hostListener = object : SketchStrokeListener {
+            var strokesChanged = 0
+            override fun onStrokesChanged(mode: SketchMode) {
+                strokesChanged++
+            }
+        }
+        externalWb.strokeListener = hostListener
+        externalWb.beginStroke(SketchPoint(0.1f, 0.2f))
+        externalWb.moveStroke(SketchPoint(0.8f, 0.2f))
+        externalWb.finishStroke()
+        val wbStrokeId = externalWb.strokes.single().id
+        val initialHostCallbacks = hostListener.strokesChanged
+
+        val controller = KeyboardController(
+            scope = this,
+            config = KeyboardControllerConfig(
+                engineDispatcher = dispatcher,
+                sinkDispatcher = dispatcher,
+                externalWhiteboardBoard = externalWb
+            ),
+            engineFactory = { LiteInputEngine.createDefault() }
+        )
+        advanceUntilIdle()
+
+        assertNotSame(externalWb, controller.handwritingBoardState)
+        assertEquals(SketchMode.HANDWRITING, controller.handwritingBoardState.pinnedMode)
+        assertSame(externalWb, controller.whiteboardBoardState)
+        assertSame(externalWb, controller.activeSketchBoardState(SketchMode.WHITEBOARD))
+        assertSame(controller.handwritingBoardState, controller.activeSketchBoardState(SketchMode.HANDWRITING))
+        assertSame(
+            "Controller must never overwrite the host listener on externalWhiteboardBoard",
+            hostListener,
+            externalWb.strokeListener
+        )
+
+        // Open SKETCH in WHITEBOARD, then switch to HANDWRITING and draw a transient stroke
+        controller.dispatchKeyAction(KeyAction.OpenPanel(KeyboardPanel.SKETCH))
+        controller.dispatchKeyAction(KeyAction.SetSketchMode(SketchMode.WHITEBOARD))
+        advanceUntilIdle()
+        assertEquals(SketchMode.HANDWRITING, controller.handwritingBoardState.mode)
+        assertEquals(SketchMode.WHITEBOARD, externalWb.mode)
+
+        controller.dispatchKeyAction(KeyAction.SetSketchMode(SketchMode.HANDWRITING))
+        advanceUntilIdle()
+        controller.handwritingBoardState.beginStroke(SketchPoint(0.3f, 0.4f))
+        controller.handwritingBoardState.moveStroke(SketchPoint(0.6f, 0.7f))
+        controller.handwritingBoardState.finishStroke()
+        assertEquals(1, controller.handwritingBoardState.strokes.size)
+
+        // Close SKETCH -> clears internal handwriting only, never external whiteboard
+        controller.dispatchKeyAction(KeyAction.ClosePanel)
+        advanceUntilIdle()
+        assertTrue(controller.handwritingBoardState.strokes.isEmpty())
+        assertEquals(listOf(wbStrokeId), externalWb.strokes.map { it.id })
+        assertEquals(0L, externalWb.boardResetGeneration)
+
+        // Draw handwriting again, trigger reset() and fresh editor entry -> external whiteboard untouched
+        controller.dispatchKeyAction(KeyAction.OpenPanel(KeyboardPanel.SKETCH))
+        advanceUntilIdle()
+        controller.handwritingBoardState.beginStroke(SketchPoint(0.2f, 0.5f))
+        controller.handwritingBoardState.moveStroke(SketchPoint(0.7f, 0.5f))
+        controller.handwritingBoardState.finishStroke()
+
+        controller.reset()
+        controller.updateEditorContext(EditorContext(packageName = "dev.example.fresh"), restarting = false)
+        advanceUntilIdle()
+
+        assertTrue(controller.handwritingBoardState.strokes.isEmpty())
+        assertEquals(listOf(wbStrokeId), externalWb.strokes.map { it.id })
+        assertEquals(0L, externalWb.boardResetGeneration)
+        assertEquals(SketchMode.WHITEBOARD, externalWb.mode)
+        assertSame(hostListener, externalWb.strokeListener)
+        assertEquals(initialHostCallbacks, hostListener.strokesChanged)
+        controller.close()
+    }
+
+    @Test
+    fun singleActiveEditorSketchInputEnabledGatesWhiteboardWithoutDisablingHandwriting() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val controller = KeyboardController(
+            scope = this,
+            config = KeyboardControllerConfig(engineDispatcher = dispatcher, sinkDispatcher = dispatcher),
+            engineFactory = { LiteInputEngine.createDefault() }
+        )
+        advanceUntilIdle()
+
+        val gatedChrome = HostChrome(
+            sketchHostActions = listOf(SketchHostAction(id = "expand", label = "Full", onClick = {})),
+            onSketchShapeSnapped = {},
+            onExportSketchPngBytes = {},
+            sketchInputEnabled = false
+        )
+
+        // HANDWRITING remains interactive even when external whiteboard input is gated by host
+        controller.dispatchKeyAction(KeyAction.OpenPanel(KeyboardPanel.SKETCH))
+        advanceUntilIdle()
+        val hwState = buildSurfaceState(
+            controller.uiState.value,
+            ChromePolicy(),
+            gatedChrome,
+            LangKeyPlacement.TOOLBAR
+        )
+        assertEquals(SketchMode.HANDWRITING, hwState.sketchMode)
+        assertTrue(hwState.sketchInputEnabled)
+
+        // WHITEBOARD honors hostChrome.sketchInputEnabled == false for single-active-editor gating
+        controller.dispatchKeyAction(KeyAction.SetSketchMode(SketchMode.WHITEBOARD))
+        advanceUntilIdle()
+        val wbState = buildSurfaceState(
+            controller.uiState.value,
+            ChromePolicy(),
+            gatedChrome,
+            LangKeyPlacement.TOOLBAR
+        )
+        assertEquals(SketchMode.WHITEBOARD, wbState.sketchMode)
+        assertFalse(wbState.sketchInputEnabled)
+
+        // Default HostChrome leaves WHITEBOARD input enabled
+        val enabledState = buildSurfaceState(
+            controller.uiState.value,
+            ChromePolicy(),
+            HostChrome(),
+            LangKeyPlacement.TOOLBAR
+        )
+        assertTrue(enabledState.sketchInputEnabled)
         controller.close()
     }
 }

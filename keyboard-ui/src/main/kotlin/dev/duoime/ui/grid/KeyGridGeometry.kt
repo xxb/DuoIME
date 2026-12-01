@@ -15,7 +15,7 @@ import kotlin.math.min
  * (such as T9's Col-0 vertical rail `t9_left_slot`).
  */
 @Immutable
-data class KeySlotRect(
+internal data class KeySlotRect(
     val left: Float,
     val top: Float,
     val right: Float,
@@ -31,7 +31,7 @@ data class KeySlotRect(
  * Embedded widget slots (`KeySpec.isSlot == true`) are recorded in [slots] and excluded from
  * [keys]/[rects] so [KeyGrid] never draws or hit-tests over them.
  */
-class KeyGridHitMap(
+internal class KeyGridHitMap(
     val keys: List<KeySpec>,
     val rects: FloatArray,
     val widthPx: Float,
@@ -61,7 +61,7 @@ class KeyGridHitMap(
  * and track-aligned multi-row grids (`columnWeights != null`, e.g. 5×4 T9 and Numpad) with
  * `rowSpan >= 2` and embedded `isSlot` rectangles with zero inter-column drift.
  */
-object KeyGridGeometry {
+internal object KeyGridGeometry {
     private const val TRACK_EPSILON: Float = 1e-3f
 
     private class HitMapBuilder(
@@ -478,13 +478,13 @@ object KeyGridGeometry {
 /**
  * Vertical draw positions computed for a key's primary and optional secondary labels.
  */
-data class KeyLabelVerticalPlacement(val primaryTop: Float, val secondaryTop: Float?)
+internal data class KeyLabelVerticalPlacement(val primaryTop: Float, val secondaryTop: Float?)
 
 /**
  * Pure-JVM multi-touch pointer tracker keyed by `pointerId` for single-`pointerInput` key grids.
  * Supports true two-thumb rollover and clean pointer cancellation without leaking stuck press states.
  */
-class MultiTouchPointerTracker {
+internal class MultiTouchPointerTracker {
     private val activePointers = HashMap<Long, Int>(8)
     private var pressedCounts = IntArray(0)
 

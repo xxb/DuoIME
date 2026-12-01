@@ -47,7 +47,7 @@ import dev.duoime.ui.theme.LocalDuoThemePreset
  * Immutable render state for [T9LeftRail] mounted inside `t9_left_slot` (Col 0, Rows 0–2).
  */
 @Immutable
-data class T9LeftRailState(
+internal data class T9LeftRailState(
     val isComposing: Boolean,
     val syllables: List<String>,
     val selectedSyllableIndex: Int,
@@ -197,7 +197,7 @@ private data class T9RailDispatch(
  */
 @Suppress("LongParameterList")
 @Composable
-fun T9LeftRail(
+internal fun T9LeftRail(
     state: T9LeftRailState,
     onKeyAction: (KeyAction) -> Unit,
     onSelectSyllable: (Int) -> Unit,

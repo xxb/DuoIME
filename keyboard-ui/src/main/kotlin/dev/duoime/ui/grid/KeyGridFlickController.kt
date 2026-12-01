@@ -10,7 +10,7 @@ import kotlin.math.abs
 /**
  * Physical vertical flick direction detected relative to a pointer's `DOWN` origin.
  */
-enum class KeyFlickDirection {
+internal enum class KeyFlickDirection {
     NONE,
     UP,
     DOWN
@@ -19,7 +19,7 @@ enum class KeyFlickDirection {
 /**
  * Semantic popup layer shown above an origin key during long-press or bidirectional vertical flick.
  */
-enum class KeyPopupVariant {
+internal enum class KeyPopupVariant {
     SECONDARY,
     TERTIARY
 }
@@ -28,7 +28,7 @@ enum class KeyPopupVariant {
  * Live preview popup state rendered above [keyIndex] without allocating in `DrawScope`.
  */
 @Immutable
-data class KeyFlickPopupState(
+internal data class KeyFlickPopupState(
     val keyIndex: Int,
     val variant: KeyPopupVariant,
     val label: String
@@ -37,7 +37,7 @@ data class KeyFlickPopupState(
 /**
  * Immutable context passed into [KeyGridFlickController.onPointerMove].
  */
-data class KeyFlickContext(
+internal data class KeyFlickContext(
     val hitMap: KeyGridHitMap,
     val density: Float,
     val reverseFlickDirection: Boolean = false
@@ -46,7 +46,7 @@ data class KeyFlickContext(
 /**
  * Side-effect summary returned from [KeyGridFlickController.onPointerMove].
  */
-data class KeyFlickMoveResult(
+internal data class KeyFlickMoveResult(
     val cancelHold: Boolean = false,
     val newlyAborted: Boolean = false,
     val visualChanged: Boolean = false
@@ -55,7 +55,7 @@ data class KeyFlickMoveResult(
 /**
  * Release outcome resolved by [KeyGridFlickController.onPointerUp].
  */
-sealed interface KeyFlickUpOutcome {
+internal sealed interface KeyFlickUpOutcome {
     data object NotTracked : KeyFlickUpOutcome
 
     data object Aborted : KeyFlickUpOutcome
@@ -77,7 +77,7 @@ sealed interface KeyFlickUpOutcome {
  * - Aborts cleanly on far sideways slide (`!repeatable && armed == NONE && abs(dx) > keyWidth * 1.25f`)
  *   so the caller immediately clears the pressed highlight and hold timer without firing any neighbor key.
  */
-class KeyGridFlickController {
+internal class KeyGridFlickController {
     private class PointerFlickState(
         val originIdx: Int,
         val downX: Float,

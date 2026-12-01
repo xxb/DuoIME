@@ -74,7 +74,7 @@ import dev.duoime.ui.toFeedbackKeyBounds
 /**
  * Default priority pins rendered in [DuoToolbar] after host [ExtensionToolbarButton]s.
  */
-val DEFAULT_TOOLBAR_PINS: List<QuickPin> = listOf(
+internal val DEFAULT_TOOLBAR_PINS: List<QuickPin> = listOf(
     QuickPin.SKETCH,
     QuickPin.SCHEME_SWITCH,
     QuickPin.SWAP_SCREEN
@@ -83,13 +83,13 @@ val DEFAULT_TOOLBAR_PINS: List<QuickPin> = listOf(
 /**
  * Semantic keyboard height preset tier (`S`/`M`/`L` in English, `矮`/`中`/`高` in Chinese).
  */
-enum class HeightPresetTier {
+internal enum class HeightPresetTier {
     COMPACT,
     STANDARD,
     TALL
 }
 
-fun resolveHeightPresetTier(heightFraction: Float): HeightPresetTier = when {
+internal fun resolveHeightPresetTier(heightFraction: Float): HeightPresetTier = when {
     heightFraction < 0.625f -> HeightPresetTier.COMPACT
     heightFraction <= 0.825f -> HeightPresetTier.STANDARD
     else -> HeightPresetTier.TALL
@@ -99,7 +99,7 @@ fun resolveHeightPresetTier(heightFraction: Float): HeightPresetTier = when {
  * Immutable state bundle for the slim priority-slotted [DuoToolbar].
  */
 @Immutable
-data class DuoToolbarState(
+internal data class DuoToolbarState(
     val activeChineseScheme: ChineseScheme = ChineseScheme.PINYIN_26,
     val effectiveLanguage: Language = Language.CHINESE,
     val variant: ChineseVariant = ChineseVariant.SIMPLIFIED,
@@ -139,7 +139,7 @@ private fun DuoToolbarState.effectivePins(): List<QuickPin> {
 /**
  * Pure-JVM action metadata for [DuoToolbar] verified by zero-duplication invariant tests.
  */
-object DuoToolbarMeta {
+internal object DuoToolbarMeta {
     fun visibleActions(state: DuoToolbarState): List<KeyAction> = buildList {
         add(KeyAction.ToggleDrawer)
         if (!state.drawerOpen) {
@@ -216,7 +216,7 @@ private data class ToolbarIconDescriptions(
  */
 @Suppress("LongParameterList")
 @Composable
-fun DuoToolbar(
+internal fun DuoToolbar(
     state: DuoToolbarState,
     onAction: (KeyAction) -> Unit,
     onExtensionButton: (ExtensionToolbarButton) -> Unit,

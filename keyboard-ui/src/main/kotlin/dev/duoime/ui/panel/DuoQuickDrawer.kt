@@ -108,7 +108,7 @@ internal fun heightTrackRatio(fraction: Float): Float {
  * Immutable render state for the slim [DuoQuickDrawer] mounted in-place over the keypad area.
  */
 @Immutable
-data class DuoQuickDrawerState(
+internal data class DuoQuickDrawerState(
     val activeChineseScheme: ChineseScheme,
     val variant: ChineseVariant,
     val includeNumberRow: Boolean,
@@ -140,7 +140,7 @@ internal fun DuoQuickDrawerState.showsVoiceTile(): Boolean =
 /**
  * Pure-JVM action metadata for [DuoQuickDrawer] verified by zero-duplication invariant tests.
  */
-object DuoQuickDrawerMeta {
+internal object DuoQuickDrawerMeta {
     fun visibleActions(state: DuoQuickDrawerState): List<KeyAction> = buildList {
         if (state.showsLanguageControls() && state.canToggleLanguage) {
             if (state.langKeyPlacement == LangKeyPlacement.GRID) {
@@ -180,7 +180,7 @@ object DuoQuickDrawerMeta {
  * - Mounts [DuoHeightResizeControl] for live continuous height adjustment (`40%..95%`) + utility tiles.
  */
 @Composable
-fun DuoQuickDrawer(
+internal fun DuoQuickDrawer(
     state: DuoQuickDrawerState,
     onAction: (KeyAction) -> Unit,
     modifier: Modifier = Modifier,

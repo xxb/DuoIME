@@ -23,13 +23,14 @@ import dev.duoime.core.model.SessionState
 import dev.duoime.core.model.WindowCandidateItem
 import dev.duoime.core.model.deriveKeyboardState
 import dev.duoime.core.policy.DisplayPlacementPolicy
+import dev.duoime.ui.sketch.SketchBoardState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 
 /**
  * Lifecycle classification for engine warnings surfaced in [KeyboardUiState.engineIssue].
  */
-enum class EngineIssueKind {
+public enum class EngineIssueKind {
     /** Per-event exception recovery; clears automatically on the next successful input event. */
     TRANSIENT,
 
@@ -41,9 +42,9 @@ enum class EngineIssueKind {
  * Structured engine status issue surfaced to the toolbar warning chip.
  */
 @Immutable
-data class EngineIssue(
-    val kind: EngineIssueKind,
-    val tag: String
+public data class EngineIssue(
+    public val kind: EngineIssueKind,
+    public val tag: String
 )
 
 /**
@@ -51,47 +52,53 @@ data class EngineIssue(
  * without losing composition, layout mode, or height settings.
  */
 @Immutable
-data class KeyboardUiState(
-    val isEngineReady: Boolean = false,
-    val engineIssue: EngineIssue? = null,
-    val isUsingFallbackEngine: Boolean = false,
-    val snapshot: EngineSnapshot = EngineSnapshot.EMPTY,
-    val activeLayout: LayoutSpec = BuiltInLayouts.qwerty(),
-    val shifted: Boolean = false,
-    val includeNumberRow: Boolean = false,
-    val heightFraction: Float = DisplayPlacementPolicy.DEFAULT_HEIGHT_FRACTION,
-    val isOverlayMode: Boolean = false,
-    val editorContext: EditorContext = EditorContext(),
-    val prefs: KeyboardPrefs = KeyboardPrefs(),
-    val session: SessionState = SessionState(),
-    val constraints: InputConstraints = InputConstraints(),
-    val derived: DerivedKeyboardState = deriveKeyboardState(prefs, session, constraints),
-    val windowCandidates: List<WindowCandidateItem> = emptyList(),
-    val hasMoreWindowCandidates: Boolean = false,
-    val clipboardState: ClipboardState = ClipboardState(),
-    val handwritingStatus: HandwritingStatus = HandwritingStatus.READY,
-    val isSelectionActive: Boolean = false,
-    val hostModifiers: HostModifiers = HostModifiers.NONE
+public data class KeyboardUiState(
+    public val isEngineReady: Boolean = false,
+    public val engineIssue: EngineIssue? = null,
+    public val isUsingFallbackEngine: Boolean = false,
+    public val snapshot: EngineSnapshot = EngineSnapshot.EMPTY,
+    public val activeLayout: LayoutSpec = BuiltInLayouts.qwerty(),
+    public val shifted: Boolean = false,
+    public val includeNumberRow: Boolean = false,
+    public val heightFraction: Float = DisplayPlacementPolicy.DEFAULT_HEIGHT_FRACTION,
+    public val isOverlayMode: Boolean = false,
+    public val editorContext: EditorContext = EditorContext(),
+    public val prefs: KeyboardPrefs = KeyboardPrefs(),
+    public val session: SessionState = SessionState(),
+    public val constraints: InputConstraints = InputConstraints(),
+    public val derived: DerivedKeyboardState = deriveKeyboardState(prefs, session, constraints),
+    public val windowCandidates: List<WindowCandidateItem> = emptyList(),
+    public val hasMoreWindowCandidates: Boolean = false,
+    public val clipboardState: ClipboardState = ClipboardState(),
+    public val handwritingStatus: HandwritingStatus = HandwritingStatus.READY,
+    public val isSelectionActive: Boolean = false,
+    public val hostModifiers: HostModifiers = HostModifiers.NONE
 )
 
 /**
  * Configuration for [KeyboardController] dispatchers, backend schema mapping, initial user
- * preferences, per-host language memory key, and presentation state.
+ * preferences, per-host language memory key, presentation state, and optional isolated external
+ * whiteboard board.
+ *
+ * When [externalWhiteboardBoard] is supplied, [KeyboardController] strictly isolates its internal
+ * handwriting scratchpad (`pinnedMode = SketchMode.HANDWRITING`) from [externalWhiteboardBoard]
+ * so session resets (`clearAllSilent`), panel closes, and `controller.reset()` never clobber or
+ * wipe the host-owned whiteboard.
  *
  * **Threading:** [sinkDispatcher] defaults to [Dispatchers.Main.immediate] because Android
  * `InputConnection` and host sinks expect main-thread invocation. Pure-JVM callers and unit tests
  * must override [sinkDispatcher] explicitly (e.g. with a `TestDispatcher`).
  */
-data class KeyboardControllerConfig(
-    val engineDispatcher: CoroutineDispatcher = Dispatchers.Default,
-    val sinkDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
-    val initialHeightFraction: Float = DisplayPlacementPolicy.DEFAULT_HEIGHT_FRACTION,
-    val initialOverlayMode: Boolean = false,
-    val modeSchemaIds: Map<InputMode, String> = EngineSchemas.DEFAULT_MODE_MAP,
-    val chineseSchemeSchemaIds: Map<ChineseScheme, String> = DEFAULT_CHINESE_SCHEME_SCHEMA_IDS,
-    val initialPrefs: KeyboardPrefs = KeyboardPrefs(),
-    val languageMemoryKey: String? = null,
-    val handwritingRecognizerFactory: (suspend () -> HandwritingRecognizer)? = null,
+public data class KeyboardControllerConfig(
+    public val engineDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    public val sinkDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    public val initialHeightFraction: Float = DisplayPlacementPolicy.DEFAULT_HEIGHT_FRACTION,
+    public val initialOverlayMode: Boolean = false,
+    public val modeSchemaIds: Map<InputMode, String> = EngineSchemas.DEFAULT_MODE_MAP,
+    public val chineseSchemeSchemaIds: Map<ChineseScheme, String> = DEFAULT_CHINESE_SCHEME_SCHEMA_IDS,
+    public val initialPrefs: KeyboardPrefs = KeyboardPrefs(),
+    public val languageMemoryKey: String? = null,
+    public val handwritingRecognizerFactory: (suspend () -> HandwritingRecognizer)? = null,
     /**
      * Optional controller-layer Simplified-to-Traditional transform for handwriting candidates.
      *
@@ -100,14 +107,15 @@ data class KeyboardControllerConfig(
      * (e.g. `OnnxHandwritingRecognizer` via `HandwritingRuntimeBridge`), otherwise non-idempotent
      * OpenCC `s2t` mappings (such as `"咸阳" -> "咸陽"` or `"干扰" -> "干擾"`) would be double-converted.
      */
-    val handwritingS2tTransform: ((String) -> String)? = null,
-    val handwritingDebounceMs: Long = DEFAULT_HANDWRITING_DEBOUNCE_MS,
-    val gamepadKeymap: GamepadKeymap = GamepadKeymap.DEFAULT
+    public val handwritingS2tTransform: ((String) -> String)? = null,
+    public val handwritingDebounceMs: Long = DEFAULT_HANDWRITING_DEBOUNCE_MS,
+    public val gamepadKeymap: GamepadKeymap = GamepadKeymap.DEFAULT,
+    public val externalWhiteboardBoard: SketchBoardState? = null
 ) {
-    companion object {
-        const val DEFAULT_HANDWRITING_DEBOUNCE_MS: Long = 500L
+    public companion object {
+        public const val DEFAULT_HANDWRITING_DEBOUNCE_MS: Long = 500L
 
-        val DEFAULT_CHINESE_SCHEME_SCHEMA_IDS: Map<ChineseScheme, String> = mapOf(
+        public val DEFAULT_CHINESE_SCHEME_SCHEMA_IDS: Map<ChineseScheme, String> = mapOf(
             ChineseScheme.XIAOHE_SHUANGPIN to EngineSchemas.DOUBLE_PINYIN_FLYPY
         )
     }
@@ -117,16 +125,16 @@ data class KeyboardControllerConfig(
  * Host-level callbacks invoked by [KeyboardController] for system/window-level actions.
  */
 @Immutable
-data class KeyboardHostCallbacks(
-    val onSwapScreenRequested: () -> Unit = {},
-    val onSwitchImeRequested: () -> Unit = {},
-    val onDismissRequested: () -> Unit = {},
-    val onHeightFractionChanged: (Float) -> Unit = {},
-    val onPrefsChanged: (KeyboardPrefs) -> Unit = {},
-    val onFeedbackKey: (FeedbackKey) -> Unit = {},
-    val onRepeatFeedbackKey: (FeedbackKey) -> Unit = {},
-    val onToggleClipboardPin: (String) -> Unit = {},
-    val onDeleteClipboardEntry: (String) -> Unit = {},
-    val onClearClipboard: (Boolean) -> Unit = {},
-    val readDirectPasteText: () -> String? = { null }
+public data class KeyboardHostCallbacks(
+    public val onSwapScreenRequested: () -> Unit = {},
+    public val onSwitchImeRequested: () -> Unit = {},
+    public val onDismissRequested: () -> Unit = {},
+    public val onHeightFractionChanged: (Float) -> Unit = {},
+    public val onPrefsChanged: (KeyboardPrefs) -> Unit = {},
+    public val onFeedbackKey: (FeedbackKey) -> Unit = {},
+    public val onRepeatFeedbackKey: (FeedbackKey) -> Unit = {},
+    public val onToggleClipboardPin: (String) -> Unit = {},
+    public val onDeleteClipboardEntry: (String) -> Unit = {},
+    public val onClearClipboard: (Boolean) -> Unit = {},
+    public val readDirectPasteText: () -> String? = { null }
 )

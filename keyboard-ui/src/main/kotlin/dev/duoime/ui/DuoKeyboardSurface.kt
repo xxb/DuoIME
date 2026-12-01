@@ -91,47 +91,52 @@ import kotlin.math.roundToInt
  * Immutable render state passed into [DuoKeyboardSurface].
  */
 @Immutable
-data class DuoKeyboardSurfaceState(
-    val snapshot: EngineSnapshot,
-    val layout: LayoutSpec,
-    val isReady: Boolean,
-    val heightFraction: Float,
-    val isOverlayMode: Boolean,
-    val extensionButtons: List<ExtensionToolbarButton> = emptyList(),
-    val engineIssueTag: String? = null,
-    val canToggleLanguage: Boolean = true,
-    val activeChineseScheme: ChineseScheme = ChineseScheme.PINYIN_26,
-    val effectiveLanguage: Language = Language.CHINESE,
-    val activePanel: KeyboardPanel = layout.panel,
-    val panelLocked: Boolean = false,
-    val symbolTab: SymbolTabId = SymbolTabId.COMMON,
-    val fieldKind: FieldKind = FieldKind.TEXT,
-    val drawerOpen: Boolean = false,
-    val candidatesExpanded: Boolean = false,
-    val includeNumberRow: Boolean = false,
-    val reverseFlickDirection: Boolean = false,
-    val canSwapScreen: Boolean = true,
-    val canSwitchIme: Boolean = true,
-    val showDismiss: Boolean = true,
-    val candidatePaging: CandidatePaging = CandidatePaging.SCROLL,
-    val windowCandidates: List<WindowCandidateItem> = emptyList(),
-    val hasMoreWindowCandidates: Boolean = false,
-    val toolbarPins: List<QuickPin> = DEFAULT_TOOLBAR_PINS,
-    val toolbarMode: ToolbarMode = ToolbarMode.FULL,
-    val langKeyPlacement: LangKeyPlacement = LangKeyPlacement.TOOLBAR,
-    val isIncognito: Boolean = false,
-    val canToggleIncognito: Boolean = true,
-    val clipboardState: ClipboardState = ClipboardState(),
-    val canUseClipboard: Boolean = false,
-    val sketchMode: SketchMode = SketchMode.HANDWRITING,
-    val sketchExpanded: Boolean = false,
-    val handwritingStatus: HandwritingStatus = HandwritingStatus.READY,
-    val canUseVoice: Boolean = false,
-    val voiceState: VoicePanelState = VoicePanelState.UNAVAILABLE,
-    val canInsertNewline: Boolean = true,
-    val enterBehavior: EnterBehavior = EnterBehavior.Newline,
-    val hostOwnsHeight: Boolean = false
-)
+public data class DuoKeyboardSurfaceState(
+    public val snapshot: EngineSnapshot,
+    public val layout: LayoutSpec,
+    public val isReady: Boolean,
+    public val heightFraction: Float,
+    public val isOverlayMode: Boolean,
+    public val extensionButtons: List<ExtensionToolbarButton> = emptyList(),
+    public val engineIssueTag: String? = null,
+    public val canToggleLanguage: Boolean = true,
+    public val activeChineseScheme: ChineseScheme = ChineseScheme.PINYIN_26,
+    public val effectiveLanguage: Language = Language.CHINESE,
+    public val activePanel: KeyboardPanel = layout.panel,
+    public val panelLocked: Boolean = false,
+    public val symbolTab: SymbolTabId = SymbolTabId.COMMON,
+    public val fieldKind: FieldKind = FieldKind.TEXT,
+    public val drawerOpen: Boolean = false,
+    public val candidatesExpanded: Boolean = false,
+    public val includeNumberRow: Boolean = false,
+    public val reverseFlickDirection: Boolean = false,
+    public val canSwapScreen: Boolean = true,
+    public val canSwitchIme: Boolean = true,
+    public val showDismiss: Boolean = true,
+    public val candidatePaging: CandidatePaging = CandidatePaging.SCROLL,
+    public val windowCandidates: List<WindowCandidateItem> = emptyList(),
+    public val hasMoreWindowCandidates: Boolean = false,
+    public val toolbarPins: List<QuickPin> = DEFAULT_SURFACE_TOOLBAR_PINS,
+    public val toolbarMode: ToolbarMode = ToolbarMode.FULL,
+    public val langKeyPlacement: LangKeyPlacement = LangKeyPlacement.TOOLBAR,
+    public val isIncognito: Boolean = false,
+    public val canToggleIncognito: Boolean = true,
+    public val clipboardState: ClipboardState = ClipboardState(),
+    public val canUseClipboard: Boolean = false,
+    public val sketchMode: SketchMode = SketchMode.HANDWRITING,
+    public val sketchExpanded: Boolean = false,
+    public val handwritingStatus: HandwritingStatus = HandwritingStatus.READY,
+    public val canUseVoice: Boolean = false,
+    public val voiceState: VoicePanelState = VoicePanelState.UNAVAILABLE,
+    public val canInsertNewline: Boolean = true,
+    public val enterBehavior: EnterBehavior = EnterBehavior.Newline,
+    public val hostOwnsHeight: Boolean = false,
+    public val sketchInputEnabled: Boolean = true
+) {
+    public companion object {
+        public val DEFAULT_SURFACE_TOOLBAR_PINS: List<QuickPin> = DEFAULT_TOOLBAR_PINS
+    }
+}
 
 /**
  * Lightweight mutable holder updated inside `onGloballyPositioned` without triggering Compose
@@ -202,7 +207,7 @@ internal fun DuoKeyboardSurfaceState.resolveHeaderSlotMode(): HeaderSlotMode {
  * Pure-JVM mapping from [DuoKeyboardSurfaceState] to [DuoToolbarState], shared by
  * [DuoKeyboardSurface] and invariant tests to prevent drift between UI and test state wiring.
  */
-fun DuoKeyboardSurfaceState.toToolbarState(): DuoToolbarState = DuoToolbarState(
+internal fun DuoKeyboardSurfaceState.toToolbarState(): DuoToolbarState = DuoToolbarState(
     activeChineseScheme = activeChineseScheme,
     effectiveLanguage = effectiveLanguage,
     variant = snapshot.variant,
@@ -237,7 +242,7 @@ internal fun DuoKeyboardSurfaceState.showsExpandedCandidates(): Boolean = !drawe
  * Pure-JVM mapping from [DuoKeyboardSurfaceState] to [CandidateBarState], shared by
  * [DuoKeyboardSurface] and invariant tests to prevent drift between UI and test state wiring.
  */
-fun DuoKeyboardSurfaceState.toCandidateBarState(): CandidateBarState = CandidateBarState(
+internal fun DuoKeyboardSurfaceState.toCandidateBarState(): CandidateBarState = CandidateBarState(
     snapshot = snapshot,
     windowCandidates = windowCandidates,
     hasMoreWindowCandidates = hasMoreWindowCandidates,
@@ -249,7 +254,7 @@ fun DuoKeyboardSurfaceState.toCandidateBarState(): CandidateBarState = Candidate
  * Pure-JVM mapping from [DuoKeyboardSurfaceState] to [DuoQuickDrawerState], shared by
  * [DuoKeyboardSurface] and invariant tests to prevent drift between UI and test state wiring.
  */
-fun DuoKeyboardSurfaceState.toQuickDrawerState(): DuoQuickDrawerState = DuoQuickDrawerState(
+internal fun DuoKeyboardSurfaceState.toQuickDrawerState(): DuoQuickDrawerState = DuoQuickDrawerState(
     activeChineseScheme = activeChineseScheme,
     variant = snapshot.variant,
     includeNumberRow = includeNumberRow,
@@ -271,19 +276,19 @@ fun DuoKeyboardSurfaceState.toQuickDrawerState(): DuoQuickDrawerState = DuoQuick
  * Immutable callbacks bundle passed into [DuoKeyboardSurface].
  */
 @Immutable
-data class DuoKeyboardCallbacks(
-    val onKeyAction: (KeyAction) -> Unit,
-    val onSelectCandidate: (Int) -> Unit,
-    val onSelectSyllable: (Int) -> Unit,
-    val onPage: (Boolean) -> Unit,
-    val onExtensionButton: (ExtensionToolbarButton) -> Unit = {},
-    val onKeyPressDown: (FeedbackKey) -> Unit = {},
-    val onKeyRepeat: (FeedbackKey) -> Unit = {},
-    val onDismissEngineError: () -> Unit = {},
-    val onSelectWindowCandidate: (Int) -> Unit = onSelectCandidate,
-    val onLoadMoreCandidates: () -> Unit = {},
-    val onUnlockSyllablesFrom: (Int) -> Unit = { onSelectSyllable(-1) },
-    val onVoiceAction: (VoiceUiAction) -> Unit = {}
+public data class DuoKeyboardCallbacks(
+    public val onKeyAction: (KeyAction) -> Unit,
+    public val onSelectCandidate: (Int) -> Unit,
+    public val onSelectSyllable: (Int) -> Unit,
+    public val onPage: (Boolean) -> Unit,
+    public val onExtensionButton: (ExtensionToolbarButton) -> Unit = {},
+    public val onKeyPressDown: (FeedbackKey) -> Unit = {},
+    public val onKeyRepeat: (FeedbackKey) -> Unit = {},
+    public val onDismissEngineError: () -> Unit = {},
+    public val onSelectWindowCandidate: (Int) -> Unit = onSelectCandidate,
+    public val onLoadMoreCandidates: () -> Unit = {},
+    public val onUnlockSyllablesFrom: (Int) -> Unit = { onSelectSyllable(-1) },
+    public val onVoiceAction: (VoiceUiAction) -> Unit = {}
 )
 
 /**
@@ -296,7 +301,7 @@ data class DuoKeyboardCallbacks(
  * Depends solely on `:core` models and pure Compose Foundation (zero Material 3).
  */
 @Composable
-fun DuoKeyboardSurface(
+public fun DuoKeyboardSurface(
     state: DuoKeyboardSurfaceState,
     callbacks: DuoKeyboardCallbacks,
     modifier: Modifier = Modifier,
@@ -450,7 +455,9 @@ private fun SurfaceBody(
         state.activePanel == KeyboardPanel.SKETCH -> {
             val boardState = sketchBoardState ?: remember { SketchBoardState() }
             LaunchedEffect(boardState, state.sketchMode) {
-                boardState.mode = state.sketchMode
+                if (boardState.pinnedMode == null) {
+                    boardState.mode = state.sketchMode
+                }
             }
             DuoSketchPanel(
                 state = DuoSketchPanelState(
@@ -462,6 +469,7 @@ private fun SurfaceBody(
                 onAction = callbacks.onKeyAction,
                 callbacks = sketchCallbacks,
                 onKeyPressDown = callbacks.onKeyPressDown,
+                inputEnabled = state.sketchInputEnabled,
                 modifier = modifier
             )
         }

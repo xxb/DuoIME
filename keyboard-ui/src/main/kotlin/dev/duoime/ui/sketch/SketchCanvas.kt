@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -50,15 +51,46 @@ private val SKETCH_SNAP_FEEDBACK_KEY = FeedbackKey(
 /**
  * Pure Compose Foundation drawing canvas for DuoIME's unified Handwriting & Whiteboard panel.
  *
- * Consumes pointer events directly via [awaitEachGesture] without stealing editor focus.
- * Hold-to-snap geometric recognition is gated strictly to
- * `boardState.mode == SketchMode.WHITEBOARD && boardState.effectiveTool == SketchTool.PEN`.
+ * Consumes pointer events directly via [awaitEachGesture] without stealing editor focus when
+ * [inputEnabled] is `true`. Setting [inputEnabled] to `false` cancels any in-flight gesture and
+ * renders the board read-only for single-active-editor gating. Hold-to-snap geometric recognition
+ * is gated strictly to `boardState.mode == SketchMode.WHITEBOARD && boardState.effectiveTool == SketchTool.PEN`.
  */
 @Composable
-fun SketchCanvas(boardState: SketchBoardState, onKeyPressDown: (FeedbackKey) -> Unit, modifier: Modifier = Modifier) {
+public fun SketchCanvas(
+    boardState: SketchBoardState,
+    onKeyPressDown: (FeedbackKey) -> Unit = {},
+    modifier: Modifier = Modifier,
+    onShapeSnapped: ((SketchShapeKind) -> Unit)? = null,
+    inputEnabled: Boolean = true
+) {
     val palette = LocalDuoSketchPalette.current
     val currentOnKeyPressDown by rememberUpdatedState(onKeyPressDown)
-    val onSnapHaptic = { currentOnKeyPressDown(SKETCH_SNAP_FEEDBACK_KEY) }
+    val currentOnShapeSnapped by rememberUpdatedState(onShapeSnapped)
+    val onSnapFeedback: (SketchShapeKind) -> Unit = { snappedKind ->
+        currentOnKeyPressDown(SKETCH_SNAP_FEEDBACK_KEY)
+        currentOnShapeSnapped?.invoke(snappedKind)
+    }
+
+    LaunchedEffect(boardState, inputEnabled) {
+        if (!inputEnabled) {
+            boardState.cancelActiveGesture()
+        }
+    }
+
+    val pointerModifier = if (inputEnabled) {
+        Modifier.pointerInput(boardState) {
+            awaitEachGesture {
+                trackSketchGesture(
+                    boardState = boardState,
+                    onSnapFeedback = onSnapFeedback,
+                    canvasSizeProvider = { size }
+                )
+            }
+        }
+    } else {
+        Modifier
+    }
 
     Canvas(
         modifier = modifier
@@ -75,15 +107,7 @@ fun SketchCanvas(boardState: SketchBoardState, onKeyPressDown: (FeedbackKey) -> 
                     boardState.lastCanvasAspect = canvasSize.width.toFloat() / canvasSize.height.toFloat()
                 }
             }
-            .pointerInput(boardState) {
-                awaitEachGesture {
-                    trackSketchGesture(
-                        boardState = boardState,
-                        onSnapHaptic = onSnapHaptic,
-                        canvasSizeProvider = { size }
-                    )
-                }
-            }
+            .then(pointerModifier)
     ) {
         if (size.width <= 1f || size.height <= 1f) return@Canvas
 
@@ -154,7 +178,7 @@ private fun resolveCanvasPointAndRect(
 
 private suspend fun AwaitPointerEventScope.trackSketchGesture(
     boardState: SketchBoardState,
-    onSnapHaptic: () -> Unit,
+    onSnapFeedback: (SketchShapeKind) -> Unit,
     canvasSizeProvider: () -> IntSize
 ) {
     val down = awaitFirstDown(requireUnconsumed = false)
@@ -178,13 +202,13 @@ private suspend fun AwaitPointerEventScope.trackSketchGesture(
                 awaitPointerEvent()
             }
             if (event == null) {
-                attemptHoldSnap(boardState, hold, onSnapHaptic)
+                attemptHoldSnap(boardState, hold, onSnapFeedback)
                 continue
             }
             val change = event.changes.firstOrNull { it.id == down.id } ?: break
             change.consume()
             if (change.pressed) {
-                processGestureMove(boardState, change, hold, onSnapHaptic, canvasSizeProvider())
+                processGestureMove(boardState, change, hold, onSnapFeedback, canvasSizeProvider())
             } else {
                 processGestureRelease(boardState, change, canvasSizeProvider())
                 break
@@ -195,11 +219,13 @@ private suspend fun AwaitPointerEventScope.trackSketchGesture(
     }
 }
 
-private fun attemptHoldSnap(boardState: SketchBoardState, hold: GestureHoldAnchor, onSnapHaptic: () -> Unit) {
+private fun attemptHoldSnap(
+    boardState: SketchBoardState,
+    hold: GestureHoldAnchor,
+    onSnapFeedback: (SketchShapeKind) -> Unit
+) {
     hold.evaluatedAtAnchor = true
-    if (boardState.tryHoldSnapActiveStroke(boardState.resolveExportAspect()) != null) {
-        onSnapHaptic()
-    }
+    boardState.tryHoldSnapActiveStroke(boardState.resolveExportAspect())?.let(onSnapFeedback)
 }
 
 internal fun processGestureRelease(boardState: SketchBoardState, releasePosition: Offset, curSize: IntSize) {
@@ -220,7 +246,7 @@ private fun processGestureMove(
     boardState: SketchBoardState,
     change: PointerInputChange,
     hold: GestureHoldAnchor,
-    onSnapHaptic: () -> Unit,
+    onSnapFeedback: (SketchShapeKind) -> Unit,
     curSize: IntSize
 ) {
     val (curNorm, curRect) = resolveCanvasPointAndRect(
@@ -231,7 +257,7 @@ private fun processGestureMove(
     )
     hold.updatePosition(curNorm)
     if (hold.canScheduleSnap(boardState) && hold.evaluateHoldElapsed()) {
-        attemptHoldSnap(boardState, hold, onSnapHaptic)
+        attemptHoldSnap(boardState, hold, onSnapFeedback)
     }
     boardState.moveStroke(curNorm, curRect.width, curRect.height)
 }

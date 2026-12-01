@@ -15,7 +15,7 @@ internal const val DEFAULT_SKETCH_UNDO_LIMIT = 30
  * aspect ratio active at that point in history.
  */
 @Immutable
-data class SketchUndoSnapshot(
+internal data class SketchUndoSnapshot(
     val strokes: List<SketchStroke>,
     val blankCanvasAspect: Float? = null
 )
@@ -23,7 +23,7 @@ data class SketchUndoSnapshot(
 /**
  * Bounded multi-step undo stack storing immutable [SketchUndoSnapshot] entries.
  */
-class SketchUndoHistory(
+internal class SketchUndoHistory(
     private val maxDepth: Int = DEFAULT_SKETCH_UNDO_LIMIT
 ) {
     private val snapshots = ArrayDeque<SketchUndoSnapshot>()

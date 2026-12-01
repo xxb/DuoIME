@@ -24,33 +24,45 @@ import kotlinx.coroutines.flow.asStateFlow
  * [DuoImeKeyboard].
  */
 @Stable
-class DuoImeState(val controller: KeyboardController) {
+public class DuoImeState(public val controller: KeyboardController) {
     private val _isInputSessionActive = MutableStateFlow(false)
     private val activeSinkRef = AtomicReference<InputSink?>(null)
 
     @Volatile
     private var externalResetPending: Boolean = false
 
-    val uiState: StateFlow<KeyboardUiState>
+    public val uiState: StateFlow<KeyboardUiState>
         get() = controller.uiState
 
-    val isSelectionActive: StateFlow<Boolean>
+    public val isSelectionActive: StateFlow<Boolean>
         get() = controller.isSelectionActive
 
-    val isInputSessionActive: StateFlow<Boolean> = _isInputSessionActive.asStateFlow()
+    public val isInputSessionActive: StateFlow<Boolean> = _isInputSessionActive.asStateFlow()
 
-    fun dispatchNav(action: CandidateNavAction, onPassThrough: () -> Unit = {}) =
+    public fun dispatchNav(action: CandidateNavAction, onPassThrough: () -> Unit = {}) {
         controller.dispatchNav(action, onPassThrough)
+    }
 
-    fun dispatchGamepadKey(keyCode: Int, keymap: GamepadKeymap? = null, onPassThrough: () -> Unit = {}) =
+    public fun dispatchGamepadKey(keyCode: Int, keymap: GamepadKeymap? = null, onPassThrough: () -> Unit = {}) {
         controller.dispatchGamepadKey(keyCode, keymap, onPassThrough)
+    }
 
-    fun setGamepadKeymap(keymap: GamepadKeymap) = controller.setGamepadKeymap(keymap)
+    public fun setGamepadKeymap(keymap: GamepadKeymap) {
+        controller.setGamepadKeymap(keymap)
+    }
 
-    fun setHostModifiers(ctrl: Boolean = false, alt: Boolean = false, shift: Boolean = false, meta: Boolean = false) =
+    public fun setHostModifiers(
+        ctrl: Boolean = false,
+        alt: Boolean = false,
+        shift: Boolean = false,
+        meta: Boolean = false
+    ) {
         controller.setHostModifiers(ctrl = ctrl, alt = alt, shift = shift, meta = meta)
+    }
 
-    fun setHostModifiers(modifiers: HostModifiers) = controller.setHostModifiers(modifiers)
+    public fun setHostModifiers(modifiers: HostModifiers) {
+        controller.setHostModifiers(modifiers)
+    }
 
     internal val activeSink: InputSink?
         get() = activeSinkRef.get()
@@ -110,7 +122,7 @@ class DuoImeState(val controller: KeyboardController) {
         return false
     }
 
-    fun close() {
+    public fun close() {
         externalResetPending = false
         val sink = activeSinkRef.getAndSet(null)
         (sink as? EmbedInputConnectionSink)?.finishComposingOnDisconnect()
@@ -151,7 +163,7 @@ internal fun createForwardingHostCallbacks(provider: () -> KeyboardHostCallbacks
  * immediately without recreating the controller.
  */
 @Composable
-fun rememberDuoImeState(
+public fun rememberDuoImeState(
     config: KeyboardControllerConfig = KeyboardControllerConfig(),
     hostCallbacks: KeyboardHostCallbacks = KeyboardHostCallbacks()
 ): DuoImeState {

@@ -22,51 +22,53 @@ import java.io.ByteArrayOutputStream
  * [backgroundBitmap] is a software [Bitmap] reference that must never be mutated or recycled by
  * the exporter while Compose may still render the matching `ImageBitmap`.
  */
-data class SketchExportSnapshot(
-    val strokes: List<SketchStroke>,
-    val backgroundBitmap: Bitmap?,
-    val aspectRatio: Float
+public data class SketchExportSnapshot(
+    public val strokes: List<SketchStroke>,
+    public val backgroundBitmap: Bitmap?,
+    public val aspectRatio: Float
 ) {
-    val isEmpty: Boolean
+    public val isEmpty: Boolean
         get() = strokes.isEmpty() && backgroundBitmap == null
 }
 
 /**
  * Compressed PNG output produced off the Main thread by [SketchBitmapExporter].
  */
-class RenderedSketchPng(
-    val pngBytes: ByteArray,
-    val widthPx: Int,
-    val heightPx: Int
+public class RenderedSketchPng(
+    public val pngBytes: ByteArray,
+    public val widthPx: Int,
+    public val heightPx: Int
 )
 
 /**
  * Off-Main-thread pure-Android software [Bitmap] compositor for whiteboard PNG export.
  *
  * Mirrors [SketchCanvas] stroke geometry, color tokens, snapped shapes, and arrow heads against
- * the active [DuoThemePreset] palette while preserving aspect ratio and letterbox margin strokes.
+ * the active [DuoThemePreset] or [DuoSketchPalette] (respecting [DuoSketchPalette.exportPalette])
+ * while preserving aspect ratio and letterbox margin strokes.
  */
-object SketchBitmapExporter {
+public object SketchBitmapExporter {
+    public const val DEFAULT_MAX_EXPORT_DIM_PX: Int = MAX_EXPORT_DIM_PX
 
     internal fun computeExportStrokeWidthPx(contentRect: SketchRect, strokeWidthFraction: Float): Float {
         val baseDim = minOf(contentRect.width, contentRect.height).coerceAtLeast(1f)
         return (baseDim * strokeWidthFraction).coerceIn(2.5f, 12f)
     }
 
-    fun renderWhiteboardBitmap(
+    public fun renderWhiteboardBitmap(
         snapshot: SketchExportSnapshot,
         themePreset: DuoThemePreset,
-        maxDimPx: Int = MAX_EXPORT_DIM_PX
+        maxDimPx: Int = DEFAULT_MAX_EXPORT_DIM_PX
     ): Bitmap? = renderWhiteboardBitmap(
         snapshot = snapshot,
         palette = themePreset.toSketchPalette(),
         maxDimPx = maxDimPx
     )
 
-    fun renderWhiteboardBitmap(
+    public fun renderWhiteboardBitmap(
         snapshot: SketchExportSnapshot,
         palette: DuoSketchPalette,
-        maxDimPx: Int = MAX_EXPORT_DIM_PX
+        maxDimPx: Int = DEFAULT_MAX_EXPORT_DIM_PX
     ): Bitmap? {
         if (snapshot.isEmpty) return null
         val bg = snapshot.backgroundBitmap?.takeUnless { it.isRecycled }
@@ -93,20 +95,20 @@ object SketchBitmapExporter {
         return output
     }
 
-    fun renderWhiteboardPng(
+    public fun renderWhiteboardPng(
         snapshot: SketchExportSnapshot,
         themePreset: DuoThemePreset,
-        maxDimPx: Int = MAX_EXPORT_DIM_PX
+        maxDimPx: Int = DEFAULT_MAX_EXPORT_DIM_PX
     ): RenderedSketchPng? = renderWhiteboardPng(
         snapshot = snapshot,
         palette = themePreset.toSketchPalette(),
         maxDimPx = maxDimPx
     )
 
-    fun renderWhiteboardPng(
+    public fun renderWhiteboardPng(
         snapshot: SketchExportSnapshot,
         palette: DuoSketchPalette,
-        maxDimPx: Int = MAX_EXPORT_DIM_PX
+        maxDimPx: Int = DEFAULT_MAX_EXPORT_DIM_PX
     ): RenderedSketchPng? {
         val bitmap = renderWhiteboardBitmap(snapshot, palette, maxDimPx) ?: return null
         return try {
@@ -124,6 +126,34 @@ object SketchBitmapExporter {
             bitmap.recycle()
         }
     }
+
+    /** Renders [snapshot] off the Main thread directly into an in-process PNG [ByteArray]. */
+    public fun renderWhiteboardPngBytes(
+        snapshot: SketchExportSnapshot,
+        themePreset: DuoThemePreset,
+        maxDimPx: Int = DEFAULT_MAX_EXPORT_DIM_PX
+    ): ByteArray? = renderWhiteboardPng(snapshot, themePreset, maxDimPx)?.pngBytes
+
+    /** Renders [snapshot] off the Main thread directly into an in-process PNG [ByteArray]. */
+    public fun renderWhiteboardPngBytes(
+        snapshot: SketchExportSnapshot,
+        palette: DuoSketchPalette,
+        maxDimPx: Int = DEFAULT_MAX_EXPORT_DIM_PX
+    ): ByteArray? = renderWhiteboardPng(snapshot, palette, maxDimPx)?.pngBytes
+
+    /** Captures [boardState.exportSnapshot] and renders it directly into a PNG [ByteArray]. */
+    public fun exportBoardPngBytes(
+        boardState: SketchBoardState,
+        themePreset: DuoThemePreset,
+        maxDimPx: Int = DEFAULT_MAX_EXPORT_DIM_PX
+    ): ByteArray? = renderWhiteboardPngBytes(boardState.exportSnapshot(), themePreset, maxDimPx)
+
+    /** Captures [boardState.exportSnapshot] and renders it directly into a PNG [ByteArray]. */
+    public fun exportBoardPngBytes(
+        boardState: SketchBoardState,
+        palette: DuoSketchPalette,
+        maxDimPx: Int = DEFAULT_MAX_EXPORT_DIM_PX
+    ): ByteArray? = renderWhiteboardPngBytes(boardState.exportSnapshot(), palette, maxDimPx)
 
     private fun drawBackgroundBitmap(canvas: Canvas, bg: Bitmap, contentRect: SketchRect) {
         val isHardware = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && bg.config == Bitmap.Config.HARDWARE

@@ -2348,6 +2348,7 @@ public final class dev/duoime/core/sketch/SketchColorId : java/lang/Enum {
 public final class dev/duoime/core/sketch/SketchExportTarget : java/lang/Enum {
 	public static final field CLIPBOARD_PNG Ldev/duoime/core/sketch/SketchExportTarget;
 	public static final field COMMIT_CONTENT Ldev/duoime/core/sketch/SketchExportTarget;
+	public static final field PNG_BYTES Ldev/duoime/core/sketch/SketchExportTarget;
 	public static final field SAVE_GALLERY Ldev/duoime/core/sketch/SketchExportTarget;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/sketch/SketchExportTarget;

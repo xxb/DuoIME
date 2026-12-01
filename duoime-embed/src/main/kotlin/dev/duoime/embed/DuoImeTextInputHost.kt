@@ -92,7 +92,7 @@ private suspend fun monitorSessionSelectionWhileComposing(
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun DuoImeTextInputHost(state: DuoImeState, enabled: Boolean = true, content: @Composable () -> Unit) {
+public fun DuoImeTextInputHost(state: DuoImeState, enabled: Boolean = true, content: @Composable () -> Unit) {
     val interceptor = remember(state, enabled) {
         PlatformTextInputInterceptor { request, nextHandler ->
             interceptDuoTextInputSession(

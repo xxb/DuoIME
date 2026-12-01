@@ -82,7 +82,7 @@ private const val CENTER_DOT_RADIUS_RATIO: Float = 0.055f
  * bottom-row `cursor_pad` key.
  */
 @Immutable
-data class CursorPadOverlayRect(
+internal data class CursorPadOverlayRect(
     val leftPx: Int,
     val topPx: Int,
     val widthPx: Int,
@@ -97,7 +97,7 @@ data class CursorPadOverlayRect(
  * Optional bottom-row cursor D-pad expansion callbacks wired into [KeyGrid].
  */
 @Immutable
-data class KeyGridCursorCallbacks(
+internal data class KeyGridCursorCallbacks(
     val expanded: Boolean = false,
     val onExpandPad: () -> Unit = {},
     val onDismissPad: () -> Unit = {}

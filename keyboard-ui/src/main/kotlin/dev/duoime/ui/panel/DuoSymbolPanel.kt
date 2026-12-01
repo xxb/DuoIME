@@ -58,7 +58,7 @@ import dev.duoime.ui.theme.LocalDuoThemePreset
  * Immutable render state for [DuoSymbolPanel].
  */
 @Immutable
-data class DuoSymbolPanelState(
+internal data class DuoSymbolPanelState(
     val activeTab: SymbolTabId,
     val fieldKind: FieldKind,
     val language: Language,
@@ -68,7 +68,7 @@ data class DuoSymbolPanelState(
 /**
  * Pure-JVM action metadata for [DuoSymbolPanel] verified by zero-duplication invariant tests.
  */
-object DuoSymbolPanelMeta {
+internal object DuoSymbolPanelMeta {
     val BACKSPACE_KEY_SPEC: KeySpec = KeySpec(
         id = "sym_backspace",
         label = "⌫",
@@ -96,7 +96,7 @@ object DuoSymbolPanelMeta {
  * - Bottom bar: `[返回]` `[123]` `[🔒]` `[空格]` `[⌫]` (with press-hold auto-repeat on `⌫`)
  */
 @Composable
-fun DuoSymbolPanel(
+internal fun DuoSymbolPanel(
     state: DuoSymbolPanelState,
     onAction: (KeyAction) -> Unit,
     modifier: Modifier = Modifier,

@@ -111,7 +111,7 @@ internal fun resolveScrollTargetIndex(items: List<WindowCandidateItem>, pageInde
  * Immutable render state for the distraction-free [CandidateBar].
  */
 @Immutable
-data class CandidateBarState(
+internal data class CandidateBarState(
     val snapshot: EngineSnapshot,
     val windowCandidates: List<WindowCandidateItem> = emptyList(),
     val hasMoreWindowCandidates: Boolean = false,
@@ -123,7 +123,7 @@ data class CandidateBarState(
  * Pure-JVM action metadata for [CandidateBar] verified by zero-duplication invariant tests.
  * The distraction-free candidate strip exposes no navigation/mode switches.
  */
-object CandidateBarMeta {
+internal object CandidateBarMeta {
     @Suppress("UnusedParameter")
     fun visibleActions(state: CandidateBarState): List<KeyAction> = emptyList()
 }
@@ -132,7 +132,7 @@ object CandidateBarMeta {
  * Immutable callbacks for [CandidateBar].
  */
 @Immutable
-data class CandidateBarCallbacks(
+internal data class CandidateBarCallbacks(
     val onSelectCandidate: (Int) -> Unit,
     val onSelectWindowCandidate: (Int) -> Unit,
     val onLoadMoreCandidates: () -> Unit,
@@ -148,7 +148,7 @@ data class CandidateBarCallbacks(
  * - Expanded: full-width preedit + right-side collapse button (hiding redundant single-row chips).
  */
 @Composable
-fun CandidateBar(state: CandidateBarState, callbacks: CandidateBarCallbacks, modifier: Modifier = Modifier) {
+internal fun CandidateBar(state: CandidateBarState, callbacks: CandidateBarCallbacks, modifier: Modifier = Modifier) {
     val colors = LocalDuoColors.current
     val dimensions = LocalDuoDimensions.current
     val snapshot = state.snapshot
