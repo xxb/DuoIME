@@ -108,12 +108,24 @@ class VoiceDecoderAndRecognizerTest {
         assertFalse(svMeta.normalizeSamples)
 
         val pfMeta = VoiceOnnxMetadata.parse(
-            customMetadata = mapOf("model_type" to "paraformer"),
+            customMetadata = mapOf(
+                "model_type" to "paraformer",
+                "neg_mean" to negMeanCsv,
+                "inv_stddev" to invStdSpace
+            ),
             inputNames = setOf("speech", "speech_lengths"),
             tokens = tokens
         )
         assertNotNull(pfMeta)
         assertEquals(VoiceModelArchitecture.PARAFORMER, pfMeta!!.architecture)
+        assertTrue(pfMeta.hasCmvn)
+
+        val missingCmvn = VoiceOnnxMetadata.parse(
+            customMetadata = mapOf("model_type" to "paraformer"),
+            inputNames = setOf("speech", "speech_lengths"),
+            tokens = tokens
+        )
+        assertNull(missingCmvn)
 
         val badCmvn = VoiceOnnxMetadata.parse(
             customMetadata = mapOf("model_type" to "paraformer", "neg_mean" to "1.0,2.0", "inv_stddev" to "1.0,2.0"),
