@@ -4,7 +4,7 @@ package dev.duoime.app.voice
 
 import android.content.Context
 import androidx.compose.runtime.Immutable
-import dev.duoime.app.settings.VoiceWorkspaceCoordinator
+import dev.duoime.app.DuoImeAppRuntime
 import dev.duoime.engine.voice.offline.VoiceModelImportFailureReason
 import dev.duoime.engine.voice.offline.VoiceModelImportResult
 import dev.duoime.engine.voice.offline.VoiceModelInstaller
@@ -12,6 +12,10 @@ import dev.duoime.engine.voice.online.VoiceDownloadFailureReason
 import dev.duoime.engine.voice.online.VoiceDownloadResult
 import dev.duoime.engine.voice.online.VoiceDownloadableModelId
 import dev.duoime.engine.voice.online.VoiceModelHttpsDownloader
+import dev.duoime.runtime.download.ModelDownloadFailureKind
+import dev.duoime.runtime.download.ModelDownloadFeedback
+import dev.duoime.runtime.download.ModelDownloadPhase
+import dev.duoime.runtime.download.ModelDownloadUiState
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -67,6 +71,8 @@ internal object VoiceOnlineDownloadCoordinator {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _uiState = MutableStateFlow(VoiceDownloadUiState())
     val uiState: StateFlow<VoiceDownloadUiState> = _uiState.asStateFlow()
+    private val _runtimeUiState = MutableStateFlow(ModelDownloadUiState())
+    val runtimeUiState: StateFlow<ModelDownloadUiState> = _runtimeUiState.asStateFlow()
 
     private val lock = Any()
     private var activeJob: Job? = null
@@ -74,24 +80,29 @@ internal object VoiceOnlineDownloadCoordinator {
     fun startDownload(context: Context, modelId: VoiceDownloadableModelId, licenseConsentAccepted: Boolean = false) {
         val appContext = context.applicationContext
         val entry = VoiceModelHttpsDownloader.catalogEntry(modelId)
+        val runtime = DuoImeAppRuntime.get(appContext)
         synchronized(lock) {
-            if (activeJob?.isActive == true || VoiceWorkspaceCoordinator.uiState.value.isBusy) return
+            if (activeJob?.isActive == true || runtime.voiceWorkspace.uiState.value.isBusy) return
             if (entry.requiresFunAsrLicenseConsent && !licenseConsentAccepted) {
-                _uiState.value = VoiceDownloadUiState(
-                    activeModelId = null,
-                    phase = VoiceDownloadPhase.IDLE,
-                    feedback = VoiceDownloadUiFeedback.DownloadFailed(VoiceDownloadFailureReason.CONSENT_REQUIRED)
+                setUiStateLocked(
+                    VoiceDownloadUiState(
+                        activeModelId = null,
+                        phase = VoiceDownloadPhase.IDLE,
+                        feedback = VoiceDownloadUiFeedback.DownloadFailed(VoiceDownloadFailureReason.CONSENT_REQUIRED)
+                    )
                 )
                 return
             }
             val retiringJob = activeJob
-            _uiState.value = VoiceDownloadUiState(
-                activeModelId = modelId,
-                phase = VoiceDownloadPhase.DOWNLOADING,
-                bytesDownloaded = 0L,
-                totalBytes = entry.totalExpectedBytes,
-                fraction = 0f,
-                feedback = null
+            setUiStateLocked(
+                VoiceDownloadUiState(
+                    activeModelId = modelId,
+                    phase = VoiceDownloadPhase.DOWNLOADING,
+                    bytesDownloaded = 0L,
+                    totalBytes = entry.totalExpectedBytes,
+                    fraction = 0f,
+                    feedback = null
+                )
             )
             activeJob = scope.launch {
                 val myJob = currentCoroutineContext().job
@@ -201,8 +212,7 @@ internal object VoiceOnlineDownloadCoordinator {
                 updateStateIfCurrent(myJob) { cur ->
                     cur.copy(phase = VoiceDownloadPhase.INSTALLING, fraction = 1f)
                 }
-                val installed = VoiceWorkspaceCoordinator.installDownloadedFiles(
-                    context = appContext,
+                val installed = DuoImeAppRuntime.get(appContext).voiceWorkspace.installDownloadedFiles(
                     modelFile = result.modelFile,
                     tokensFile = result.tokensFile
                 )
@@ -218,7 +228,7 @@ internal object VoiceOnlineDownloadCoordinator {
     private fun updateStateIfCurrent(myJob: Job, transform: (VoiceDownloadUiState) -> VoiceDownloadUiState) {
         synchronized(lock) {
             if (activeJob === myJob) {
-                _uiState.value = transform(_uiState.value)
+                setUiStateLocked(transform(_uiState.value))
             }
         }
     }
@@ -226,13 +236,56 @@ internal object VoiceOnlineDownloadCoordinator {
     private fun finishStateIfCurrent(myJob: Job, feedback: VoiceDownloadUiFeedback) {
         synchronized(lock) {
             if (activeJob === myJob) {
-                _uiState.value = VoiceDownloadUiState(
-                    activeModelId = null,
-                    phase = VoiceDownloadPhase.IDLE,
-                    feedback = feedback
+                setUiStateLocked(
+                    VoiceDownloadUiState(
+                        activeModelId = null,
+                        phase = VoiceDownloadPhase.IDLE,
+                        feedback = feedback
+                    )
                 )
             }
         }
+    }
+
+    private fun setUiStateLocked(next: VoiceDownloadUiState) {
+        _uiState.value = next
+        _runtimeUiState.value = next.toRuntimeUiState()
+    }
+
+    private fun VoiceDownloadUiState.toRuntimeUiState(): ModelDownloadUiState = ModelDownloadUiState(
+        activeModelId = activeModelId?.name,
+        phase = when (phase) {
+            VoiceDownloadPhase.IDLE -> ModelDownloadPhase.IDLE
+            VoiceDownloadPhase.DOWNLOADING -> ModelDownloadPhase.DOWNLOADING
+            VoiceDownloadPhase.INSTALLING -> ModelDownloadPhase.INSTALLING
+        },
+        bytesDownloaded = bytesDownloaded,
+        totalBytes = totalBytes,
+        fraction = fraction,
+        feedback = when (val fb = feedback) {
+            null -> null
+            is VoiceDownloadUiFeedback.Installed -> ModelDownloadFeedback.Installed(fb.displayName)
+            VoiceDownloadUiFeedback.Cancelled -> ModelDownloadFeedback.Cancelled
+            is VoiceDownloadUiFeedback.DownloadFailed -> ModelDownloadFeedback.Failed(
+                kind = fb.reason.toRuntimeFailureKind(),
+                detail = fb.reason.name
+            )
+            is VoiceDownloadUiFeedback.InstallFailed -> ModelDownloadFeedback.Failed(
+                kind = ModelDownloadFailureKind.INSTALL_FAILED,
+                detail = fb.reason.name
+            )
+        }
+    )
+
+    private fun VoiceDownloadFailureReason.toRuntimeFailureKind(): ModelDownloadFailureKind = when (this) {
+        VoiceDownloadFailureReason.CONSENT_REQUIRED -> ModelDownloadFailureKind.CONSENT_REQUIRED
+        VoiceDownloadFailureReason.UNSAFE_URL -> ModelDownloadFailureKind.UNSAFE_URL
+        VoiceDownloadFailureReason.HTTP_ERROR -> ModelDownloadFailureKind.HTTP_ERROR
+        VoiceDownloadFailureReason.NETWORK_ERROR -> ModelDownloadFailureKind.NETWORK_ERROR
+        VoiceDownloadFailureReason.TIMEOUT -> ModelDownloadFailureKind.TIMEOUT
+        VoiceDownloadFailureReason.SHA256_MISMATCH -> ModelDownloadFailureKind.SHA256_MISMATCH
+        VoiceDownloadFailureReason.SIZE_LIMIT_EXCEEDED -> ModelDownloadFailureKind.SIZE_LIMIT_EXCEEDED
+        VoiceDownloadFailureReason.IO_ERROR -> ModelDownloadFailureKind.IO_ERROR
     }
 
     private fun pruneStaleDownloadDirs(parent: File, excludeName: String) {

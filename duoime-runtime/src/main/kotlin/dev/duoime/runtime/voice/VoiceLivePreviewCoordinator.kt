@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 DuoIME Contributors
-package dev.duoime.app.voice
+package dev.duoime.runtime.voice
 
 import dev.duoime.core.model.ChineseVariant
 import dev.duoime.core.voice.VoiceErrorCode
@@ -11,13 +11,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-
-internal typealias VoiceLiveAudioSnapshot = dev.duoime.runtime.voice.VoiceLiveAudioSnapshot
-internal typealias VoiceLivePreviewConfig = dev.duoime.runtime.voice.VoiceLivePreviewConfig
-internal typealias VoiceLivePreviewScheduler = dev.duoime.runtime.voice.VoiceLivePreviewScheduler
-
-internal fun formatLivePreviewDisplay(displayText: String, truncatedHead: Boolean): String =
-    dev.duoime.runtime.voice.formatLivePreviewDisplay(displayText, truncatedHead)
 
 /**
  * Host environment callbacks consumed by [VoiceLivePreviewCoordinator] during active recording.

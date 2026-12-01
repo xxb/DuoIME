@@ -12,6 +12,17 @@ import dev.duoime.core.voice.VoiceErrorCode
 import dev.duoime.core.voice.VoicePolishPreset
 import dev.duoime.core.voice.VoiceRecognitionRequest
 import dev.duoime.core.voice.VoiceRecognizerStatus
+import dev.duoime.runtime.voice.UnconfiguredVoiceRecognizer
+import dev.duoime.runtime.voice.VoiceAudioMetrics
+import dev.duoime.runtime.voice.VoiceCaptureHandle
+import dev.duoime.runtime.voice.VoiceLiveActivityTracker
+import dev.duoime.runtime.voice.VoiceLiveAudioSnapshot
+import dev.duoime.runtime.voice.VoicePermissionChannel
+import dev.duoime.runtime.voice.VoicePermissionInitAction
+import dev.duoime.runtime.voice.VoicePermissionOutcome
+import dev.duoime.runtime.voice.VoiceSilenceDetector
+import dev.duoime.runtime.voice.classifyVoicePermissionResult
+import dev.duoime.runtime.voice.resolveVoicePermissionInitAction
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -199,12 +210,12 @@ class VoiceAudioAndPermissionTest {
             )
         )
 
-        VoicePermissionBridge.clear()
-        assertFalse(VoicePermissionBridge.hasPending())
-        VoicePermissionBridge.deliver(VoicePermissionOutcome.Granted)
-        assertTrue(VoicePermissionBridge.hasPending())
-        assertEquals(VoicePermissionOutcome.Granted, VoicePermissionBridge.consumePending())
-        assertNull(VoicePermissionBridge.consumePending())
+        val permissionChannel = VoicePermissionChannel()
+        assertFalse(permissionChannel.hasPending())
+        permissionChannel.deliver(VoicePermissionOutcome.Granted)
+        assertTrue(permissionChannel.hasPending())
+        assertEquals(VoicePermissionOutcome.Granted, permissionChannel.consumePending())
+        assertNull(permissionChannel.consumePending())
 
         // VoiceCaptureHandle tracks stop/cancel synchronously before IO starts
         val stopHandle = VoiceCaptureHandle()

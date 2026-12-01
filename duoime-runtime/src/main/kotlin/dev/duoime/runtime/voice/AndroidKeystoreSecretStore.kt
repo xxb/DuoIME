@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 DuoIME Contributors
-package dev.duoime.app.voice
+package dev.duoime.runtime.voice
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
@@ -23,17 +23,17 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 /**
- * Decrypted in-memory snapshot of optional API keys for the `online` flavor.
- * Never persisted in `SharedPreferences`, logs, backups, or `DuoImeSettings`.
+ * Decrypted in-memory snapshot of optional API keys for online STT and LLM polish endpoints.
+ * Never persisted in `SharedPreferences`, logs, backups, or [dev.duoime.runtime.settings.DuoImeSettings].
  */
-internal data class VoiceOnlineSecrets(
-    val sttApiKey: String = "",
-    val polishApiKey: String = ""
+public data class VoiceOnlineSecrets(
+    public val sttApiKey: String = "",
+    public val polishApiKey: String = ""
 ) {
-    val hasSttApiKey: Boolean
+    public val hasSttApiKey: Boolean
         get() = sttApiKey.isNotEmpty()
 
-    val hasPolishApiKey: Boolean
+    public val hasPolishApiKey: Boolean
         get() = polishApiKey.isNotEmpty()
 }
 
@@ -41,30 +41,50 @@ internal data class VoiceOnlineSecrets(
  * Distinguishes a genuinely empty/loaded secret snapshot from a transient Keystore or storage
  * fault so callers fail closed instead of downgrading to unauthenticated requests.
  */
-internal sealed interface VoiceSecretReadResult {
-    data class Loaded(val secrets: VoiceOnlineSecrets) : VoiceSecretReadResult
+public sealed interface VoiceSecretReadResult {
+    public data class Loaded(public val secrets: VoiceOnlineSecrets) : VoiceSecretReadResult
 
-    data object TransientUnavailable : VoiceSecretReadResult
+    public data object TransientUnavailable : VoiceSecretReadResult
+}
+
+/**
+ * Interface abstracting encrypted online voice API key storage so offline builds and capability
+ * interfaces never need to reference [AndroidKeystoreSecretStore] directly.
+ */
+public interface DuoImeVoiceSecretStore {
+    public fun readSecretsResult(): VoiceSecretReadResult
+
+    public fun hasSttApiKey(): Boolean
+
+    public fun hasPolishApiKey(): Boolean
+
+    public fun saveSttApiKey(apiKey: String): Boolean
+
+    public fun clearSttApiKey(): Boolean
+
+    public fun savePolishApiKey(apiKey: String): Boolean
+
+    public fun clearPolishApiKey(): Boolean
 }
 
 /**
  * Pure-JVM testable AEAD cipher seam for [AndroidKeystoreSecretStore].
  */
-internal interface VoiceSecretCipher {
-    fun encrypt(plaintext: ByteArray): ByteArray
+public interface VoiceSecretCipher {
+    public fun encrypt(plaintext: ByteArray): ByteArray
 
-    fun decrypt(blob: ByteArray): ByteArray
+    public fun decrypt(blob: ByteArray): ByteArray
 
-    fun resetKey()
+    public fun resetKey()
 }
 
 /**
  * Zero-dependency AES-256-GCM cipher backed directly by platform `AndroidKeyStore` (API 26+).
  */
-internal class AndroidKeystoreAesGcmCipher(
+public class AndroidKeystoreAesGcmCipher(
     private val keyAlias: String = DEFAULT_KEY_ALIAS
 ) : VoiceSecretCipher {
-    override fun encrypt(plaintext: ByteArray): ByteArray {
+    public override fun encrypt(plaintext: ByteArray): ByteArray {
         val secretKey = getOrCreateSecretKey()
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, secretKey)
@@ -77,7 +97,7 @@ internal class AndroidKeystoreAesGcmCipher(
         }
     }
 
-    override fun decrypt(blob: ByteArray): ByteArray {
+    public override fun decrypt(blob: ByteArray): ByteArray {
         if (blob.size <= GCM_IV_BYTES + GCM_TAG_BYTES) {
             throw GeneralSecurityException("Encrypted secret payload is truncated")
         }
@@ -90,7 +110,7 @@ internal class AndroidKeystoreAesGcmCipher(
         return cipher.doFinal(ciphertext)
     }
 
-    override fun resetKey() {
+    public override fun resetKey() {
         runCatching {
             val ks = loadKeyStore()
             if (ks.containsAlias(keyAlias)) {
@@ -124,14 +144,14 @@ internal class AndroidKeystoreAesGcmCipher(
         load(null)
     }
 
-    companion object {
+    public companion object {
         private const val ANDROID_KEYSTORE_PROVIDER: String = "AndroidKeyStore"
         private const val TRANSFORMATION: String = "AES/GCM/NoPadding"
         private const val KEY_SIZE_BITS: Int = 256
-        internal const val GCM_IV_BYTES: Int = 12
-        internal const val GCM_TAG_BITS: Int = 128
-        internal const val GCM_TAG_BYTES: Int = GCM_TAG_BITS / 8
-        internal const val DEFAULT_KEY_ALIAS: String = "duoime_voice_secrets_v1"
+        public const val GCM_IV_BYTES: Int = 12
+        public const val GCM_TAG_BITS: Int = 128
+        public const val GCM_TAG_BYTES: Int = GCM_TAG_BITS / 8
+        public const val DEFAULT_KEY_ALIAS: String = "duoime_voice_secrets_v1"
     }
 }
 
@@ -142,46 +162,60 @@ private data class SecretStorePayload(
 )
 
 /**
- * Hardware/OS-backed encrypted store for optional online STT / LLM API keys.
+ * Host-owned, hardware/OS-backed encrypted store for optional online STT / LLM API keys.
  *
  * Writes `Base64(12B IV || AES-256-GCM ciphertext)` atomically into
  * `noBackupFilesDir/duoime/voice/secrets.enc` with owner-only (`0600`) file permissions set before
  * writing secret bytes. Recovers cleanly from permanent crypto/format corruption while preserving
  * stored keys across transient I/O or keystore daemon faults.
+ *
+ * Offline isolation: offline builds and [dev.duoime.runtime.DuoImeRuntime] do not reference this
+ * class directly; online hosts instantiate it inside their [DuoImeOnlineVoiceCapability] wiring so
+ * R8 strips it completely from offline release APKs.
  */
-internal class AndroidKeystoreSecretStore internal constructor(
+public class AndroidKeystoreSecretStore public constructor(
     private val secretFile: File,
     private val cipher: VoiceSecretCipher
-) {
+) : DuoImeVoiceSecretStore {
+
+    public constructor(
+        context: Context,
+        keyAlias: String = AndroidKeystoreAesGcmCipher.DEFAULT_KEY_ALIAS
+    ) : this(
+        secretFile = defaultSecretFile(context),
+        cipher = AndroidKeystoreAesGcmCipher(keyAlias)
+    )
+
     private val lock = Any()
     private val json = Json { ignoreUnknownKeys = true }
     private var cachedSecrets: VoiceOnlineSecrets? = null
 
-    fun readSecretsResult(): VoiceSecretReadResult = synchronized(lock) {
+    public override fun readSecretsResult(): VoiceSecretReadResult = synchronized(lock) {
         cachedSecrets?.let { return@synchronized VoiceSecretReadResult.Loaded(it) }
         readSecretsUnlocked()
     }
 
-    fun hasSttApiKey(): Boolean = (readSecretsResult() as? VoiceSecretReadResult.Loaded)?.secrets?.hasSttApiKey == true
+    public override fun hasSttApiKey(): Boolean =
+        (readSecretsResult() as? VoiceSecretReadResult.Loaded)?.secrets?.hasSttApiKey == true
 
-    fun hasPolishApiKey(): Boolean =
+    public override fun hasPolishApiKey(): Boolean =
         (readSecretsResult() as? VoiceSecretReadResult.Loaded)?.secrets?.hasPolishApiKey == true
 
-    fun saveSttApiKey(apiKey: String): Boolean {
+    public override fun saveSttApiKey(apiKey: String): Boolean {
         val trimmed = apiKey.trim()
         if (hasDisallowedControlChars(trimmed)) return false
         return updateSecrets { current -> current.copy(sttApiKey = trimmed) }
     }
 
-    fun clearSttApiKey(): Boolean = updateSecrets { current -> current.copy(sttApiKey = "") }
+    public override fun clearSttApiKey(): Boolean = updateSecrets { current -> current.copy(sttApiKey = "") }
 
-    fun savePolishApiKey(apiKey: String): Boolean {
+    public override fun savePolishApiKey(apiKey: String): Boolean {
         val trimmed = apiKey.trim()
         if (hasDisallowedControlChars(trimmed)) return false
         return updateSecrets { current -> current.copy(polishApiKey = trimmed) }
     }
 
-    fun clearPolishApiKey(): Boolean = updateSecrets { current -> current.copy(polishApiKey = "") }
+    public override fun clearPolishApiKey(): Boolean = updateSecrets { current -> current.copy(polishApiKey = "") }
 
     @Suppress("TooGenericExceptionCaught")
     private fun updateSecrets(transform: (VoiceOnlineSecrets) -> VoiceOnlineSecrets): Boolean = synchronized(lock) {
@@ -329,17 +363,10 @@ internal class AndroidKeystoreSecretStore internal constructor(
         }
     }
 
-    companion object {
-        private const val SECRET_RELATIVE_PATH: String = "duoime/voice/secrets.enc"
+    public companion object {
+        public const val SECRET_RELATIVE_PATH: String = "duoime/voice/secrets.enc"
 
-        @Volatile
-        private var instance: AndroidKeystoreSecretStore? = null
-
-        fun get(context: Context): AndroidKeystoreSecretStore = instance ?: synchronized(this) {
-            instance ?: AndroidKeystoreSecretStore(
-                secretFile = File(context.applicationContext.noBackupFilesDir, SECRET_RELATIVE_PATH),
-                cipher = AndroidKeystoreAesGcmCipher()
-            ).also { instance = it }
-        }
+        public fun defaultSecretFile(context: Context): File =
+            File((context.applicationContext ?: context).noBackupFilesDir, SECRET_RELATIVE_PATH)
     }
 }

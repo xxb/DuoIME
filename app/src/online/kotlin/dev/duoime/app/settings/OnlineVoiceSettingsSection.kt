@@ -31,13 +31,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.duoime.app.DuoImeAppRuntime
 import dev.duoime.app.R
-import dev.duoime.app.voice.AndroidKeystoreSecretStore
 import dev.duoime.app.voice.VoiceDownloadPhase
 import dev.duoime.app.voice.VoiceDownloadUiFeedback
 import dev.duoime.app.voice.VoiceDownloadUiState
+import dev.duoime.app.voice.VoiceFlavorBridge
 import dev.duoime.app.voice.VoiceOnlineDownloadCoordinator
-import dev.duoime.app.voice.VoiceSecretReadResult
 import dev.duoime.core.voice.VoiceErrorCode
 import dev.duoime.core.voice.VoicePolishPreset
 import dev.duoime.engine.voice.offline.VoiceModelArchitecture
@@ -50,6 +50,8 @@ import dev.duoime.engine.voice.online.VoiceDownloadFailureReason
 import dev.duoime.engine.voice.online.VoiceDownloadableModelId
 import dev.duoime.engine.voice.online.VoiceEndpointPolicy
 import dev.duoime.engine.voice.online.VoiceEndpointValidation
+import dev.duoime.runtime.voice.DuoImeVoiceSecretStore
+import dev.duoime.runtime.voice.VoiceSecretReadResult
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -146,7 +148,8 @@ internal fun resolveOnlineModelButtonPresentation(
 private fun OnlineModelDownloadSection() {
     val context = LocalContext.current
     val dlState by VoiceOnlineDownloadCoordinator.uiState.collectAsState()
-    val workspaceState by VoiceWorkspaceCoordinator.uiState.collectAsState()
+    val voiceWorkspace = remember(context) { DuoImeAppRuntime.get(context).voiceWorkspace }
+    val workspaceState by voiceWorkspace.uiState.collectAsState()
     var showSenseVoiceConsent by remember { mutableStateOf(false) }
 
     if (showSenseVoiceConsent) {
@@ -311,17 +314,17 @@ private enum class KeystoreKeySlot {
     STT,
     POLISH;
 
-    fun hasKey(store: AndroidKeystoreSecretStore): Boolean = when (this) {
+    fun hasKey(store: DuoImeVoiceSecretStore): Boolean = when (this) {
         STT -> store.hasSttApiKey()
         POLISH -> store.hasPolishApiKey()
     }
 
-    fun saveKey(store: AndroidKeystoreSecretStore, key: String): Boolean = when (this) {
+    fun saveKey(store: DuoImeVoiceSecretStore, key: String): Boolean = when (this) {
         STT -> store.saveSttApiKey(key)
         POLISH -> store.savePolishApiKey(key)
     }
 
-    fun clearKey(store: AndroidKeystoreSecretStore): Boolean = when (this) {
+    fun clearKey(store: DuoImeVoiceSecretStore): Boolean = when (this) {
         STT -> store.clearSttApiKey()
         POLISH -> store.clearPolishApiKey()
     }
@@ -331,7 +334,7 @@ private enum class KeystoreKeySlot {
 private fun OnlineSttConfigSection(settings: DuoImeSettings, onSettingsChanged: (DuoImeSettings) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val secretStore = remember(context) { AndroidKeystoreSecretStore.get(context) }
+    val secretStore = remember(context) { VoiceFlavorBridge.getSecretStore(context) }
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<VoiceConnectionTestResult?>(null) }
 
@@ -451,7 +454,7 @@ private fun OnlineSttPresetButtons(onPresetSelected: (OnlineSttPreset) -> Unit) 
 private fun OnlinePolishConfigSection(settings: DuoImeSettings, onSettingsChanged: (DuoImeSettings) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val secretStore = remember(context) { AndroidKeystoreSecretStore.get(context) }
+    val secretStore = remember(context) { VoiceFlavorBridge.getSecretStore(context) }
     val prefs = remember(context) { DuoImePreferences(context) }
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<VoiceConnectionTestResult?>(null) }
@@ -653,7 +656,7 @@ private fun EndpointUrlField(
 private fun ManagedKeystoreApiKeyEditor(slot: KeystoreKeySlot, onKeyMutated: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val secretStore = remember(context) { AndroidKeystoreSecretStore.get(context) }
+    val secretStore = remember(context) { VoiceFlavorBridge.getSecretStore(context) }
     var hasSavedKey by remember(secretStore, slot) { mutableStateOf(false) }
     var keyDraft by remember(slot) { mutableStateOf("") }
     var busy by remember(slot) { mutableStateOf(false) }

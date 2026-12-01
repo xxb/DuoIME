@@ -9,71 +9,16 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
-import java.util.concurrent.atomic.AtomicReference
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
-
-internal enum class VoicePermissionInitAction {
-    ALREADY_GRANTED,
-    LAUNCH_REQUEST,
-    WAIT_FOR_RESULT
-}
-
-internal fun resolveVoicePermissionInitAction(
-    launchedRequest: Boolean,
-    alreadyGranted: Boolean
-): VoicePermissionInitAction = when {
-    alreadyGranted -> VoicePermissionInitAction.ALREADY_GRANTED
-    !launchedRequest -> VoicePermissionInitAction.LAUNCH_REQUEST
-    else -> VoicePermissionInitAction.WAIT_FOR_RESULT
-}
-
-internal sealed interface VoicePermissionOutcome {
-    data object Granted : VoicePermissionOutcome
-
-    data object Denied : VoicePermissionOutcome
-
-    data object PermanentlyDenied : VoicePermissionOutcome
-}
-
-internal fun classifyVoicePermissionResult(
-    granted: Boolean,
-    shouldShowRationaleBefore: Boolean,
-    shouldShowRationaleAfter: Boolean,
-    hadPriorPrompt: Boolean = false
-): VoicePermissionOutcome = when {
-    granted -> VoicePermissionOutcome.Granted
-    shouldShowRationaleAfter -> VoicePermissionOutcome.Denied
-    shouldShowRationaleBefore || hadPriorPrompt -> VoicePermissionOutcome.PermanentlyDenied
-    else -> VoicePermissionOutcome.Denied
-}
-
-/**
- * App-local in-process delivery channel between [VoicePermissionActivity] and [VoiceImeSessionHelper].
- */
-internal object VoicePermissionBridge {
-    private val pendingRef = AtomicReference<VoicePermissionOutcome?>(null)
-    private val _signals = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    val signals: SharedFlow<Unit> = _signals.asSharedFlow()
-
-    fun deliver(outcome: VoicePermissionOutcome) {
-        pendingRef.set(outcome)
-        _signals.tryEmit(Unit)
-    }
-
-    fun hasPending(): Boolean = pendingRef.get() != null
-
-    fun consumePending(): VoicePermissionOutcome? = pendingRef.getAndSet(null)
-
-    fun clear() {
-        pendingRef.set(null)
-    }
-}
+import dev.duoime.app.DuoImeAppRuntime
+import dev.duoime.runtime.voice.VoicePermissionInitAction
+import dev.duoime.runtime.voice.VoicePermissionOutcome
+import dev.duoime.runtime.voice.classifyVoicePermissionResult
+import dev.duoime.runtime.voice.resolveVoicePermissionInitAction
 
 /**
  * Translucent, non-exported trampoline activity requesting runtime `RECORD_AUDIO` permission on
- * behalf of `DuoImeService`.
+ * behalf of `DuoImeService`, delivering outcomes into [DuoImeAppRuntime]'s instance-scoped
+ * [dev.duoime.runtime.voice.VoicePermissionChannel].
  *
  * Mirrors M3-3 `SketchPhotoPickerActivity` lifecycle hardening:
  * - `exported="false"`, `excludeFromRecents="true"`, `finishOnTaskLaunch="true"`, `taskAffinity=""`
@@ -98,7 +43,7 @@ class VoicePermissionActivity : ComponentActivity() {
             shouldShowRationaleAfter = showRationaleAfter,
             hadPriorPrompt = hadPriorPrompt
         )
-        VoicePermissionBridge.deliver(outcome)
+        DuoImeAppRuntime.get(this).voicePermissionChannel.deliver(outcome)
         finish()
     }
 
@@ -114,7 +59,7 @@ class VoicePermissionActivity : ComponentActivity() {
         ) == PackageManager.PERMISSION_GRANTED
         when (resolveVoicePermissionInitAction(launchedRequest, alreadyGranted)) {
             VoicePermissionInitAction.ALREADY_GRANTED -> {
-                VoicePermissionBridge.deliver(VoicePermissionOutcome.Granted)
+                DuoImeAppRuntime.get(this).voicePermissionChannel.deliver(VoicePermissionOutcome.Granted)
                 finish()
             }
             VoicePermissionInitAction.LAUNCH_REQUEST -> {
@@ -126,7 +71,7 @@ class VoicePermissionActivity : ComponentActivity() {
                 runCatching {
                     requestPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                 }.onFailure {
-                    VoicePermissionBridge.deliver(VoicePermissionOutcome.Denied)
+                    DuoImeAppRuntime.get(this).voicePermissionChannel.deliver(VoicePermissionOutcome.Denied)
                     finish()
                 }
             }

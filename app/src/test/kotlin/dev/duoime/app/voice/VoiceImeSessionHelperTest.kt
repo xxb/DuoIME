@@ -28,7 +28,17 @@ import dev.duoime.core.voice.VoiceUiAction
 import dev.duoime.embed.KeyboardController
 import dev.duoime.embed.KeyboardControllerConfig
 import dev.duoime.engine.lite.LiteInputEngine
+import dev.duoime.runtime.voice.VoiceAudioCapture
+import dev.duoime.runtime.voice.VoiceCaptureHandle
+import dev.duoime.runtime.voice.VoiceCaptureProgress
 import dev.duoime.runtime.voice.VoiceCaptureResult
+import dev.duoime.runtime.voice.VoiceImeSessionHelper
+import dev.duoime.runtime.voice.VoiceLiveAudioSnapshot
+import dev.duoime.runtime.voice.VoicePermissionChannel
+import dev.duoime.runtime.voice.VoicePermissionOutcome
+import dev.duoime.runtime.voice.VoiceSessionCallbacks
+import dev.duoime.runtime.voice.VoiceSessionPlatform
+import dev.duoime.runtime.voice.VoiceStopReason
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -245,7 +255,8 @@ class VoiceImeSessionHelperTest {
         var settings: DuoImeSettings,
         var editorContext: EditorContext?,
         var sessionToken: Long,
-        var inputViewActive: Boolean
+        var inputViewActive: Boolean,
+        val permissionChannel: VoicePermissionChannel = VoicePermissionChannel()
     )
 
     private class Harness(
@@ -256,6 +267,8 @@ class VoiceImeSessionHelperTest {
         val helper: VoiceImeSessionHelper,
         private val env: HarnessEnv
     ) {
+        val permissionChannel: VoicePermissionChannel
+            get() = env.permissionChannel
         var settings: DuoImeSettings
             get() = env.settings
             set(value) {
@@ -323,7 +336,8 @@ class VoiceImeSessionHelperTest {
                 isInputViewActiveProvider = { env.inputViewActive },
                 s2tTransform = nonIdempotentS2t,
                 computeDispatcher = dispatcher,
-                monotonicClockMs = monotonicClockMs
+                monotonicClockMs = monotonicClockMs,
+                permissionChannel = env.permissionChannel
             ),
             mainDispatcher = dispatcher
         )
@@ -539,7 +553,6 @@ class VoiceImeSessionHelperTest {
     @Suppress("DEPRECATION")
     @Test
     fun permissionFlowAndTrimMemoryBehaveDeterministically() = runTest {
-        VoicePermissionBridge.clear()
         val h = createHarness(hasPermission = false)
 
         // Opening voice without permission shows NO_PERMISSION and requests once
@@ -550,13 +563,13 @@ class VoiceImeSessionHelperTest {
         assertEquals(1, h.platform.permissionRequests)
 
         // Permanent denial surfaces PERMISSION_PERMANENTLY_DENIED
-        VoicePermissionBridge.deliver(VoicePermissionOutcome.PermanentlyDenied)
+        h.permissionChannel.deliver(VoicePermissionOutcome.PermanentlyDenied)
         advanceUntilIdle()
         assertEquals(VoiceErrorCode.PERMISSION_PERMANENTLY_DENIED, h.helper.state.value.errorCode)
 
         // Granting permission auto-starts recording when panel & session are active
         h.platform.hasPermission = true
-        VoicePermissionBridge.deliver(VoicePermissionOutcome.Granted)
+        h.permissionChannel.deliver(VoicePermissionOutcome.Granted)
         advanceUntilIdle()
         assertEquals(VoicePhase.RECORDING, h.helper.state.value.phase)
 
@@ -576,7 +589,6 @@ class VoiceImeSessionHelperTest {
 
     @Test
     fun permissionActivityFocusLossRoundTripReopensVoicePanelOnlyForSameUnlockedEditor() = runTest {
-        VoicePermissionBridge.clear()
         val h = createHarness(hasPermission = false)
         val notesCtx = EditorContext(packageName = "dev.example.notes", fieldKind = FieldKind.TEXT)
         h.editorContext = notesCtx
@@ -593,12 +605,12 @@ class VoiceImeSessionHelperTest {
         h.sessionToken++
         h.helper.abortActiveSession(clearUndo = true)
 
-        // 3) User taps Allow -> bridge delivers Granted WHILE IME is still hidden!
+        // 3) User taps Allow -> channel delivers Granted WHILE IME is still hidden!
         h.platform.hasPermission = true
-        VoicePermissionBridge.deliver(VoicePermissionOutcome.Granted)
+        h.permissionChannel.deliver(VoicePermissionOutcome.Granted)
         advanceUntilIdle()
         // Outcome MUST NOT have been dropped while hidden!
-        assertTrue(VoicePermissionBridge.hasPending())
+        assertTrue(h.permissionChannel.hasPending())
         assertEquals(0, h.audio.recordCalls)
 
         // 4) Target app regains focus -> onStartInput(restarting=false) bumps token & resets panel to PRIMARY
@@ -613,10 +625,10 @@ class VoiceImeSessionHelperTest {
         assertEquals(VoicePhase.RECORDING, h.helper.state.value.phase)
         assertEquals(1, h.audio.recordCalls)
 
-        // 5) Returning from App Settings after permanent denial clears stale error with no bridge event
+        // 5) Returning from App Settings after permanent denial clears stale error with no channel event
         h.helper.abortActiveSession(clearUndo = true)
         h.platform.hasPermission = false
-        VoicePermissionBridge.deliver(VoicePermissionOutcome.PermanentlyDenied)
+        h.permissionChannel.deliver(VoicePermissionOutcome.PermanentlyDenied)
         advanceUntilIdle()
         assertEquals(VoiceErrorCode.PERMISSION_PERMANENTLY_DENIED, h.helper.state.value.errorCode)
 
@@ -634,7 +646,7 @@ class VoiceImeSessionHelperTest {
         h.inputViewActive = false
         h.sessionToken++
         h.platform.hasPermission = true
-        VoicePermissionBridge.deliver(VoicePermissionOutcome.Granted)
+        h.permissionChannel.deliver(VoicePermissionOutcome.Granted)
         advanceUntilIdle()
         h.sessionToken++
         val otherApp = EditorContext(packageName = "dev.other.bank", fieldKind = FieldKind.TEXT)

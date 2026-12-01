@@ -55,6 +55,7 @@ dependencies {
     api(project(":duoime-embed"))
     api(project(":engine-rime"))
     api(project(":engine-handwriting"))
+    api(project(":engine-voice-offline"))
     implementation(project(":engine-lite"))
 
     implementation(libs.androidx.core.ktx)

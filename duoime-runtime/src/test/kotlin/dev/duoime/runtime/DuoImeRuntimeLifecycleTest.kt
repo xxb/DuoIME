@@ -10,12 +10,16 @@ import dev.duoime.core.handwriting.HandwritingResult
 import dev.duoime.core.handwriting.HandwritingStatus
 import dev.duoime.core.model.EngineSnapshot
 import dev.duoime.core.model.KeyProcessResult
+import dev.duoime.core.voice.VoiceEngineKind
+import dev.duoime.core.voice.VoicePolishPreset
+import dev.duoime.core.voice.VoiceRecognizer
 import dev.duoime.engine.rime.RimeUserDictEntry
 import dev.duoime.engine.rime.RimeUserDictImportResult
 import dev.duoime.runtime.clipboard.ClipCandidate
 import dev.duoime.runtime.clipboard.ClipboardHistoryStore
 import dev.duoime.runtime.clipboard.InMemoryClipSignatureStore
 import dev.duoime.runtime.clipboard.extractClipSignature
+import dev.duoime.runtime.download.DuoImeModelDownloadCapabilities
 import dev.duoime.runtime.engine.ActiveEngineRuntime
 import dev.duoime.runtime.engine.DuoImeEngineSessionFactory
 import dev.duoime.runtime.engine.RimeUserDictImporter
@@ -30,6 +34,13 @@ import dev.duoime.runtime.rime.RimeWorkspaceCoordinatorConfig
 import dev.duoime.runtime.settings.DuoImeSettings
 import dev.duoime.runtime.settings.DuoImeSettingsStore
 import dev.duoime.runtime.settings.EngineBackend
+import dev.duoime.runtime.voice.DuoImeOnlineVoiceCapability
+import dev.duoime.runtime.voice.DuoImeVoiceCapabilities
+import dev.duoime.runtime.voice.UnconfiguredVoiceRecognizer
+import dev.duoime.runtime.voice.VoicePermissionChannel
+import dev.duoime.runtime.voice.VoicePermissionOutcome
+import dev.duoime.runtime.voice.VoiceWorkspaceCoordinator
+import dev.duoime.runtime.voice.VoiceWorkspaceCoordinatorConfig
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -93,7 +104,8 @@ class DuoImeRuntimeLifecycleTest {
         ownsScope: Boolean,
         dispatcher: kotlinx.coroutines.CoroutineDispatcher,
         bridges: DuoImeHostBridges = DuoImeHostBridges(),
-        offlineImporter: RimeUserDictImporter? = null
+        offlineImporter: RimeUserDictImporter? = null,
+        voiceCapabilities: DuoImeVoiceCapabilities = DuoImeVoiceCapabilities()
     ): DuoImeRuntime {
         val wsRoot = File(tempFolder.root, "rime_ws_${System.nanoTime()}").apply { mkdirs() }
         val clipFile = File(tempFolder.root, "clip_${System.nanoTime()}.json")
@@ -125,6 +137,14 @@ class DuoImeRuntimeLifecycleTest {
                 recognizerFactory = { StubRecognizer() }
             )
         )
+        val voicePermissionChannel = VoicePermissionChannel()
+        val voiceWorkspace = VoiceWorkspaceCoordinator(
+            VoiceWorkspaceCoordinatorConfig(
+                appContext = null,
+                coordinatorScope = runtimeScope,
+                ownsScope = false
+            )
+        )
         return DuoImeRuntime(
             DuoImeRuntimeComponents(
                 appContext = null,
@@ -132,7 +152,9 @@ class DuoImeRuntimeLifecycleTest {
                     distributionVersion = "1.2.3",
                     rimeWorkspaceRoot = wsRoot,
                     clipboardStorageFile = clipFile,
-                    hostBridges = bridges
+                    hostBridges = bridges,
+                    voiceCapabilities = voiceCapabilities,
+                    modelDownloadCapabilities = DuoImeModelDownloadCapabilities()
                 ),
                 settingsStore = settingsStore,
                 clipboardStore = clipboardStore,
@@ -140,6 +162,8 @@ class DuoImeRuntimeLifecycleTest {
                 engineSessionFactory = sessionFactory,
                 rimeWorkspace = rimeWorkspace,
                 handwritingWorkspace = hwWorkspace,
+                voicePermissionChannel = voicePermissionChannel,
+                voiceWorkspace = voiceWorkspace,
                 runtimeScope = runtimeScope,
                 ownsScope = ownsScope
             )
@@ -287,5 +311,43 @@ class DuoImeRuntimeLifecycleTest {
         // Post-close clipboard mutation never throws RejectedExecutionException.
         runtime.clipboardStore.addClip("after-close-safe")
         assertFalse(runtime.openHostSettings())
+    }
+
+    @Test
+    fun voiceCapabilitiesAndPermissionChannelCleanUpOnRuntimeClose() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        var onlineClosed = 0
+        val onlineCap = object : DuoImeOnlineVoiceCapability {
+            override fun createRecognizer(settings: DuoImeSettings): VoiceRecognizer =
+                UnconfiguredVoiceRecognizer(VoiceEngineKind.ONLINE)
+
+            override fun close() {
+                onlineClosed++
+            }
+        }
+        val runtime = buildTestRuntime(
+            runtimeScope = scope,
+            ownsScope = true,
+            dispatcher = dispatcher,
+            voiceCapabilities = DuoImeVoiceCapabilities(onlineCapability = onlineCap)
+        )
+        assertTrue(runtime.isOnlineVoiceSupported)
+        assertEquals(VoiceEngineKind.ONLINE, runtime.voiceCapabilities.resolveEffectiveEngine(VoiceEngineKind.ONLINE))
+        assertEquals(
+            VoicePolishPreset.CLEAN,
+            runtime.voiceCapabilities.resolveEffectivePolishPreset(VoicePolishPreset.CLEAN)
+        )
+        assertNull(runtime.modelDownloadCapabilities.handwritingDownloader)
+        assertNull(runtime.modelDownloadCapabilities.voiceDownloader)
+
+        runtime.voicePermissionChannel.deliver(VoicePermissionOutcome.Granted)
+        assertTrue(runtime.voicePermissionChannel.hasPending())
+
+        runtime.close()
+        runtime.close()
+        assertFalse(runtime.voicePermissionChannel.hasPending())
+        assertEquals(1, onlineClosed)
+        assertFalse(scope.isActive)
     }
 }
