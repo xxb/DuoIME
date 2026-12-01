@@ -24,6 +24,7 @@ echo "==> Running PII & license hygiene gates..."
 bash scripts/pii_check.sh
 bash scripts/license_check.sh
 python3 scripts/test_generate_rime_starter_assets.py
+python3 scripts/test_prune_static_maven_repo.py
 
 CXX_TEST_BIN="$(command -v clang++ || command -v g++ || true)"
 if [[ -n "$CXX_TEST_BIN" ]]; then

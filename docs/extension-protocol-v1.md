@@ -126,7 +126,27 @@ override fun performPrivateCommand(action: String?, data: Bundle?): Boolean {
 - **Zero network code** (`:engine-voice-online` is never included in `:duoime-embed`)
 - **Zero non-skippable restartable Compose functions**
 
-### 2.2 Publishing Locally via `publishToMavenLocal`
+### 2.2 Public Static Maven Repository & Local Development
+
+Released artifacts (`dev.duoime:core`, `dev.duoime:engine-lite`, `dev.duoime:keyboard-ui`, and `dev.duoime:duoime-embed`) are published to an unauthenticated GitHub Pages Maven repository (with a portable `DuoIME-vX.Y.Z-maven-repo.zip` attached to every GitHub Release):
+
+```kotlin
+// settings.gradle.kts
+dependencyResolutionManagement {
+    repositories {
+        maven {
+            url = uri("https://xxb.github.io/duoime-maven")
+            content {
+                includeGroup("dev.duoime")
+            }
+        }
+        google()
+        mavenCentral()
+    }
+}
+```
+
+For local co-development, you can either use Gradle composite builds (`includeBuild(...)` with `dependencySubstitution`) or publish locally to `~/.m2/repository`:
 
 ```bash
 # Publish :core, :engine-lite, :keyboard-ui, and :duoime-embed to ~/.m2/repository
@@ -138,11 +158,11 @@ override fun performPrivateCommand(action: String?, data: Bundle?): Boolean {
   -PduoimeVersion=0.1.0-SNAPSHOT
 ```
 
-Then consume in another Gradle project with `mavenLocal()` enabled:
+Then declare the dependency in your app module:
 
 ```kotlin
 dependencies {
-    implementation("dev.duoime:duoime-embed:0.1.0-SNAPSHOT")
+    implementation("dev.duoime:duoime-embed:0.2.0")
 }
 ```
 

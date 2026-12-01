@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-pipeline
   cancel-in-progress: false
 
 jobs:
@@ -48,6 +48,7 @@ jobs:
           STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          MAVEN_DEPLOY_KEY: ${{ secrets.DUOIME_MAVEN_DEPLOY_KEY }}
         run: |
           if [[ "$EVENT_NAME" == "push" ]]; then
             RELEASE_TAG="$REF_NAME"
@@ -82,6 +83,11 @@ jobs:
 
           if [[ -z "$KEYSTORE_B64" || -z "$STORE_PASS" || -z "$KEY_ALIAS" || -z "$KEY_PASS" ]]; then
             echo "ERROR: Official releases require all 4 signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD)." >&2
+            exit 1
+          fi
+
+          if [[ -z "$MAVEN_DEPLOY_KEY" ]]; then
+            echo "ERROR: Official releases require DUOIME_MAVEN_DEPLOY_KEY for static Maven repository publishing." >&2
             exit 1
           fi
 
@@ -201,7 +207,12 @@ jobs:
             :engine-rime:assembleRelease \
             :engine-handwriting:assembleRelease \
             :engine-voice-offline:assembleRelease \
+            :core:publishAllPublicationsToStaticRepoRepository \
+            :engine-lite:publishAllPublicationsToStaticRepoRepository \
+            :keyboard-ui:publishAllPublicationsToStaticRepoRepository \
+            :duoime-embed:publishAllPublicationsToStaticRepoRepository \
             -PduoimeVersion="${VERSION_NAME}" \
+            -Pduoime.mavenRepoDir="${RUNNER_TEMP}/release-maven-staging" \
             -PappVersionName="${VERSION_NAME}" \
             -Pduoime.rimePrebuiltDir="${RUNNER_TEMP}/rime-prebuilt" \
             -PrequireRimeNative=true \
@@ -212,16 +223,88 @@ jobs:
       - name: Verify signed offline & online Release APKs, 16 KB libs, models, permissions & AAR hygiene
         run: bash scripts/verify_artifacts.sh --flavor both --require-release-signed --require-rime-native --require-handwriting-model
 
+      - name: Prune and verify staged Maven artifacts
+        run: |
+          STAGING_DIR="${RUNNER_TEMP}/release-maven-staging"
+          python3 scripts/prune_static_maven_repo.py --repo-dir "$STAGING_DIR" --keep 20
+          ./gradlew -p scripts/consumer-smoke verifyConsumer \
+            -PduoimeMavenUrl="file://${STAGING_DIR}" \
+            -PduoimeVersion="${VERSION_NAME}" \
+            --refresh-dependencies
+
       - name: Stage release assets and checksums
         run: |
           ASSET_DIR="${RUNNER_TEMP}/release-assets"
+          STAGING_DIR="${RUNNER_TEMP}/release-maven-staging"
+          MAVEN_ZIP="${ASSET_DIR}/DuoIME-${RELEASE_TAG}-maven-repo.zip"
           mkdir -p "$ASSET_DIR"
           cp "app/build/outputs/apk/offline/release/app-offline-release.apk" \
             "${ASSET_DIR}/DuoIME-${RELEASE_TAG}-offline-arm64-v8a.apk"
           cp "app/build/outputs/apk/online/release/app-online-release.apk" \
             "${ASSET_DIR}/DuoIME-${RELEASE_TAG}-online-arm64-v8a.apk"
-          (cd "$ASSET_DIR" && sha256sum *.apk > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
+          python3 - "$STAGING_DIR" "$MAVEN_ZIP" <<'PY'
+          import os, sys, zipfile
+          src_dir, zip_path = sys.argv[1], sys.argv[2]
+          with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+              for root, _, files in os.walk(src_dir):
+                  for name in sorted(files):
+                      full = os.path.join(root, name)
+                      zf.write(full, os.path.relpath(full, src_dir))
+          PY
+          (cd "$ASSET_DIR" && sha256sum *.apk *.zip > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
           ls -lh "$ASSET_DIR"
+
+      - name: Checkout static Maven repository
+        uses: actions/checkout@v4
+        with:
+          repository: xxb/duoime-maven
+          ref: main
+          path: build/duoime-maven-pages
+          ssh-key: ${{ secrets.DUOIME_MAVEN_DEPLOY_KEY }}
+          persist-credentials: true
+          fetch-depth: 1
+
+      - name: Publish artifacts to xxb/duoime-maven
+        run: |
+          STAGING_DIR="${RUNNER_TEMP}/release-maven-staging"
+          PAGES_DIR="${GITHUB_WORKSPACE}/build/duoime-maven-pages"
+          mkdir -p "${PAGES_DIR}/dev"
+          cp -a "${STAGING_DIR}/dev/." "${PAGES_DIR}/dev/"
+          python3 scripts/prune_static_maven_repo.py --repo-dir "$PAGES_DIR" --keep 20
+          git -C "$PAGES_DIR" config user.name "github-actions[bot]"
+          git -C "$PAGES_DIR" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "$PAGES_DIR" checkout --orphan latest-pages
+          git -C "$PAGES_DIR" add -A
+          git -C "$PAGES_DIR" commit -m "chore(maven): publish dev.duoime ${VERSION_NAME}"
+          git -C "$PAGES_DIR" push --force origin HEAD:main
+
+      - name: Clean up temporary static Maven checkout
+        if: always()
+        run: rm -rf "${GITHUB_WORKSPACE}/build/duoime-maven-pages"
+
+      - name: Wait for GitHub Pages and verify anonymous Maven consumer
+        run: |
+          META_URL="https://xxb.github.io/duoime-maven/dev/duoime/engine-lite/maven-metadata.xml"
+          FOUND=0
+          for attempt in $(seq 1 60); do
+            if curl -fsSL "$META_URL" | grep -Fq "<version>${VERSION_NAME}</version>"; then
+              FOUND=1
+              break
+            fi
+            echo "Waiting for GitHub Pages to serve engine-lite ${VERSION_NAME} (attempt ${attempt}/60)..."
+            sleep 10
+          done
+          if [[ "$FOUND" -ne 1 ]]; then
+            echo "ERROR: Timed out waiting for ${META_URL} to expose <version>${VERSION_NAME}</version>." >&2
+            exit 1
+          fi
+          for artifact in core engine-lite keyboard-ui duoime-embed; do
+            curl -fsSL "https://xxb.github.io/duoime-maven/dev/duoime/${artifact}/maven-metadata.xml" | grep -Fq "<version>${VERSION_NAME}</version>"
+          done
+          ./gradlew -p scripts/consumer-smoke verifyConsumer \
+            -PduoimeMavenUrl="https://xxb.github.io/duoime-maven" \
+            -PduoimeVersion="${VERSION_NAME}" \
+            --refresh-dependencies
 
       - name: Prepare release notes and publish GitHub Release
         env:
@@ -238,6 +321,10 @@ jobs:
           - **\`DuoIME-${RELEASE_TAG}-offline-arm64-v8a.apk\`**: Zero \`INTERNET\` permission. Full local Rime + Lua + OpenCC, offline PP-OCRv5 handwriting + whiteboard, and offline ONNX ASR (import model via SAF).
           - **\`DuoIME-${RELEASE_TAG}-online-arm64-v8a.apk\`**: Opt-in \`INTERNET\` permission strictly for user-configured OpenAI-compatible STT/LLM endpoints and verified HTTPS offline model downloads.
 
+          ### Library Packages (Unauthenticated Static Maven & Portable Archive)
+          - Public Maven repository: \`https://xxb.github.io/duoime-maven\` (\`dev.duoime:{core,engine-lite,keyboard-ui,duoime-embed}:${VERSION_NAME}\`)
+          - Portable offline repository archive: \`DuoIME-${RELEASE_TAG}-maven-repo.zip\`
+
           ### Highlights
           - Opposite-display overlay keyboard (40%–95% height), one-tap screen swap, and automatic inline fallback when hosts restrict overlays.
           - Rime T9/26-key/Xiaohe Shuangpin + SAF custom schema import + lightweight Kotlin fallback engine.
@@ -246,7 +333,7 @@ jobs:
           - Local SAF Backup & Restore for settings, Rime user schemas/userdb, and imported offline models.
 
           ### Integrity & Verification
-          Verify downloaded APKs against \`SHA256SUMS.txt\` before installing:
+          Verify downloaded APKs and archives against \`SHA256SUMS.txt\` before installing:
           \`\`\`bash
           sha256sum -c SHA256SUMS.txt
           \`\`\`
@@ -256,6 +343,7 @@ jobs:
             "$RELEASE_TAG"
             "${ASSET_DIR}/DuoIME-${RELEASE_TAG}-offline-arm64-v8a.apk"
             "${ASSET_DIR}/DuoIME-${RELEASE_TAG}-online-arm64-v8a.apk"
+            "${ASSET_DIR}/DuoIME-${RELEASE_TAG}-maven-repo.zip"
             "${ASSET_DIR}/SHA256SUMS.txt"
             --target "${GITHUB_SHA}"
             --title "DuoIME ${RELEASE_TAG}"
