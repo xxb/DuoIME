@@ -75,6 +75,8 @@ internal interface RimeWorkspaceHost {
 
     suspend fun <T> runTransaction(block: (RimeWorkspacePaths, RimeWorkspaceDeployer) -> T): T
 
+    suspend fun <T> runQuiesced(block: (File) -> T): T = block(ensureWorkspacePaths().userDir)
+
     fun selectSchemaPreference(schemaId: String?)
 }
 
@@ -268,8 +270,8 @@ internal class RimeWorkspaceCoordinatorEngine(
         }
     }
 
-    suspend fun snapshotUserDirectory(userDir: File, targetDir: File): Boolean = operationMutex.withLock {
-        withContext(ioDispatcher) {
+    suspend fun snapshotUserDirectory(host: RimeWorkspaceHost, targetDir: File): Boolean = operationMutex.withLock {
+        host.runQuiesced { userDir ->
             RimeWorkspaceManager.snapshotUserDirectory(userDir, targetDir)
         }
     }
@@ -394,10 +396,8 @@ internal object RimeWorkspaceCoordinator {
         return engine.restoreUserDirectory(AndroidRimeWorkspaceHost(appContext), stagedUserDir)
     }
 
-    suspend fun snapshotUserDirectory(context: Context, targetDir: File): Boolean {
-        val userDir = File(RimeWorkspaceInstaller.defaultWorkspaceRoot(context.applicationContext), "user")
-        return engine.snapshotUserDirectory(userDir, targetDir)
-    }
+    suspend fun snapshotUserDirectory(context: Context, targetDir: File): Boolean =
+        engine.snapshotUserDirectory(AndroidRimeWorkspaceHost(context.applicationContext), targetDir)
 
     fun selectSchema(context: Context, schemaId: String) {
         DuoImePreferences(context.applicationContext).updateRimeSchemaSelection(schemaId)
@@ -447,6 +447,28 @@ internal object RimeWorkspaceCoordinator {
             }
         }
 
+        override suspend fun <T> runQuiesced(block: (File) -> T): T {
+            val liveFirst = tryRunQuiescedOnLiveController(block)
+            if (liveFirst is LiveAttempt.Ran) {
+                @Suppress("UNCHECKED_CAST")
+                return liveFirst.value as T
+            }
+            val userDir = File(RimeWorkspaceInstaller.defaultWorkspaceRoot(appContext), "user")
+            return try {
+                withContext(Dispatchers.IO) {
+                    RimeNativeExecutor.runWhileOfflineQuiesced { block(userDir) }
+                }
+            } catch (busy: RimeWorkspaceBusyException) {
+                val liveRetry = tryRunQuiescedOnLiveController(block)
+                if (liveRetry is LiveAttempt.Ran) {
+                    @Suppress("UNCHECKED_CAST")
+                    liveRetry.value as T
+                } else {
+                    throw busy
+                }
+            }
+        }
+
         private suspend fun <T> tryRunOnLiveController(
             block: (RimeWorkspacePaths, RimeWorkspaceDeployer) -> T
         ): LiveAttempt {
@@ -455,6 +477,22 @@ internal object RimeWorkspaceCoordinator {
                 controller.withActiveEngine { activeEngine ->
                     if (activeEngine is RimeInputEngine) {
                         LiveAttempt.Ran(activeEngine.runWorkspaceTransaction(block))
+                    } else {
+                        LiveAttempt.NotRime
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                if (!currentCoroutineContext().isActive) throw cancelled
+                LiveAttempt.NotRime
+            }
+        }
+
+        private suspend fun <T> tryRunQuiescedOnLiveController(block: (File) -> T): LiveAttempt {
+            val controller = activeControllerRef.get() ?: return LiveAttempt.NotRime
+            return try {
+                controller.withActiveEngine { activeEngine ->
+                    if (activeEngine is RimeInputEngine) {
+                        LiveAttempt.Ran(activeEngine.runQuiescedWorkspaceAction { txPaths -> block(txPaths.userDir) })
                     } else {
                         LiveAttempt.NotRime
                     }

@@ -4,6 +4,7 @@ package dev.duoime.app.settings
 
 import android.content.Context
 import android.net.Uri
+import dev.duoime.app.voice.VoiceFlavorBridge
 import dev.duoime.engine.handwriting.HandwritingEngineMetadata
 import dev.duoime.engine.handwriting.HandwritingImportResult
 import dev.duoime.engine.handwriting.HandwritingModelSource
@@ -49,6 +50,56 @@ internal data class BackupUiState(
 ) {
     val isBusy: Boolean
         get() = busyOp != null
+}
+
+internal data class RestoredEndpointGuardResult(
+    val effectiveSettings: DuoImeSettings,
+    val clearedSttKey: Boolean,
+    val clearedPolishKey: Boolean,
+    val credentialClearFailed: Boolean
+)
+
+internal fun sanitizeRestoredVoiceEndpoints(
+    previous: DuoImeSettings,
+    restored: DuoImeSettings,
+    clearKeys: (clearStt: Boolean, clearPolish: Boolean) -> Boolean
+): RestoredEndpointGuardResult {
+    val lanHttpEnabled = restored.voiceAllowLanHttp && !previous.voiceAllowLanHttp
+    val sttUrlChanged = restored.voiceSttBaseUrl.trim() != previous.voiceSttBaseUrl.trim()
+    val polishUrlChanged = restored.voicePolishBaseUrl.trim() != previous.voicePolishBaseUrl.trim()
+    val polishSwitchedToOwnKey = !restored.voicePolishReuseStt && previous.voicePolishReuseStt
+    val clearStt = sttUrlChanged || lanHttpEnabled
+    val clearPolish = polishUrlChanged || polishSwitchedToOwnKey || lanHttpEnabled
+    if (!clearStt && !clearPolish) {
+        return RestoredEndpointGuardResult(
+            effectiveSettings = restored,
+            clearedSttKey = false,
+            clearedPolishKey = false,
+            credentialClearFailed = false
+        )
+    }
+    if (clearKeys(clearStt, clearPolish)) {
+        return RestoredEndpointGuardResult(
+            effectiveSettings = restored,
+            clearedSttKey = clearStt,
+            clearedPolishKey = clearPolish,
+            credentialClearFailed = false
+        )
+    }
+    // Fail closed: if stored keys could not be cleared (e.g., transient Keystore fault),
+    // preserve previous endpoint routing & LAN HTTP flags so saved keys cannot be disclosed.
+    val safeSettings = restored.copy(
+        voiceSttBaseUrl = previous.voiceSttBaseUrl,
+        voicePolishBaseUrl = previous.voicePolishBaseUrl,
+        voicePolishReuseStt = previous.voicePolishReuseStt,
+        voiceAllowLanHttp = previous.voiceAllowLanHttp
+    )
+    return RestoredEndpointGuardResult(
+        effectiveSettings = safeSettings,
+        clearedSttKey = false,
+        clearedPolishKey = false,
+        credentialClearFailed = true
+    )
 }
 
 /**
@@ -166,14 +217,23 @@ internal object DuoImeBackupCoordinator {
         val voiceRestored = restoreVoiceIfPresent(appContext, backup.voiceUserDir, warnings)
         val hwRestored = restoreHandwritingIfPresent(appContext, backup.handwritingUserDir, warnings)
 
-        withContext(Dispatchers.IO) {
-            DuoImePreferences(appContext).save(backup.settings)
+        val guardResult = withContext(Dispatchers.IO) {
+            val prefs = DuoImePreferences(appContext)
+            val previous = prefs.load()
+            val guarded = sanitizeRestoredVoiceEndpoints(previous, backup.settings) { clearStt, clearPolish ->
+                VoiceFlavorBridge.clearOnlineApiKeysOnRestore(appContext, clearStt, clearPolish)
+            }
+            prefs.save(guarded.effectiveSettings)
+            guarded
+        }
+        if (guardResult.credentialClearFailed) {
+            warnings += "Online voice endpoints kept unchanged because saved API keys could not be cleared"
         }
         RimeWorkspaceCoordinator.refreshSchemas(appContext)
         VoiceWorkspaceCoordinator.refreshStatus(appContext)
         HandwritingWorkspaceCoordinator.refreshStatus(appContext)
         withContext(Dispatchers.Main) {
-            onSettingsRestored(backup.settings)
+            onSettingsRestored(guardResult.effectiveSettings)
         }
         return BackupFeedback.Imported(
             rimeRestored = rimeRestored,
