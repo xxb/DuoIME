@@ -16,8 +16,9 @@ import dev.duoime.core.model.EditorContext
  * 3. Password, terminal, and editor-side `noLearning` contexts remain voice-capable while
  *    background dictionary learning and clipboard history stay disabled.
  */
-fun resolveVoiceLockoutReason(derived: DerivedKeyboardState, editorContext: EditorContext?): VoiceLockoutReason = when {
-    derived.userIncognito -> VoiceLockoutReason.INCOGNITO
-    editorContext?.extension?.allowVoice == false -> VoiceLockoutReason.HOST_DISABLED
-    else -> VoiceLockoutReason.NONE
-}
+public fun resolveVoiceLockoutReason(derived: DerivedKeyboardState, editorContext: EditorContext?): VoiceLockoutReason =
+    when {
+        derived.userIncognito -> VoiceLockoutReason.INCOGNITO
+        editorContext?.extension?.allowVoice == false -> VoiceLockoutReason.HOST_DISABLED
+        else -> VoiceLockoutReason.NONE
+    }

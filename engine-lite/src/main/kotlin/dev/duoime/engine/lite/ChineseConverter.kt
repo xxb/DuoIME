@@ -14,12 +14,12 @@ import java.io.InputStreamReader
  * Lightweight Simplified -> Traditional Chinese converter using phrase-first greedy matching
  * backed by OpenCC-derived `s2t.tsv`.
  */
-class ChineseConverter(
+public class ChineseConverter(
     private val charMap: Map<Char, String> = emptyMap(),
     private val phraseMap: Map<String, String> = emptyMap(),
     private val maxPhraseLen: Int = 4
 ) {
-    fun toTraditional(simplified: String): String {
+    public fun toTraditional(simplified: String): String {
         if (simplified.isEmpty() || (charMap.isEmpty() && phraseMap.isEmpty())) return simplified
         phraseMap[simplified]?.let { return it }
 
@@ -50,8 +50,8 @@ class ChineseConverter(
         return 0
     }
 
-    companion object {
-        fun fromStream(inputStream: InputStream): ChineseConverter {
+    public companion object {
+        public fun fromStream(inputStream: InputStream): ChineseConverter {
             val chars = HashMap<Char, String>(2600)
             val phrases = HashMap<String, String>(1024)
             var maxLen = 2

@@ -5,33 +5,33 @@ package dev.duoime.core.layout
 /**
  * Pure-JVM keycode constants (matching Android `KeyEvent.KEYCODE_*`) and X11/Rime keysym helpers.
  */
-object KeyCodes {
-    const val KEYCODE_BACK: Int = 4
-    const val KEYCODE_DPAD_UP: Int = 19
-    const val KEYCODE_DPAD_DOWN: Int = 20
-    const val KEYCODE_DPAD_LEFT: Int = 21
-    const val KEYCODE_DPAD_RIGHT: Int = 22
-    const val KEYCODE_TAB: Int = 61
-    const val KEYCODE_SPACE: Int = 62
-    const val KEYCODE_ENTER: Int = 66
-    const val KEYCODE_DEL: Int = 67
-    const val KEYCODE_ESCAPE: Int = 111
+public object KeyCodes {
+    public const val KEYCODE_BACK: Int = 4
+    public const val KEYCODE_DPAD_UP: Int = 19
+    public const val KEYCODE_DPAD_DOWN: Int = 20
+    public const val KEYCODE_DPAD_LEFT: Int = 21
+    public const val KEYCODE_DPAD_RIGHT: Int = 22
+    public const val KEYCODE_TAB: Int = 61
+    public const val KEYCODE_SPACE: Int = 62
+    public const val KEYCODE_ENTER: Int = 66
+    public const val KEYCODE_DEL: Int = 67
+    public const val KEYCODE_ESCAPE: Int = 111
 
-    const val KEYSYM_NO_SYMBOL: Int = 0
-    const val KEYSYM_SPACE: Int = 0x0020
-    const val KEYSYM_APOSTROPHE: Int = 0x0027
-    const val KEYSYM_BACKSPACE: Int = 0xff08
-    const val KEYSYM_TAB: Int = 0xff09
-    const val KEYSYM_RETURN: Int = 0xff0d
-    const val KEYSYM_ESCAPE: Int = 0xff1b
+    public const val KEYSYM_NO_SYMBOL: Int = 0
+    public const val KEYSYM_SPACE: Int = 0x0020
+    public const val KEYSYM_APOSTROPHE: Int = 0x0027
+    public const val KEYSYM_BACKSPACE: Int = 0xff08
+    public const val KEYSYM_TAB: Int = 0xff09
+    public const val KEYSYM_RETURN: Int = 0xff0d
+    public const val KEYSYM_ESCAPE: Int = 0xff1b
 
     /** Mirrored X11 / librime key event modifier and release mask bits. */
-    const val MASK_SHIFT: Int = 1
-    const val MASK_LOCK: Int = 1 shl 1
-    const val MASK_CONTROL: Int = 1 shl 2
-    const val MASK_ALT: Int = 1 shl 3
-    const val MASK_SUPER: Int = 1 shl 26
-    const val MASK_RELEASE: Int = 1 shl 30
+    public const val MASK_SHIFT: Int = 1
+    public const val MASK_LOCK: Int = 1 shl 1
+    public const val MASK_CONTROL: Int = 1 shl 2
+    public const val MASK_ALT: Int = 1 shl 3
+    public const val MASK_SUPER: Int = 1 shl 26
+    public const val MASK_RELEASE: Int = 1 shl 30
 
     private const val ASCII_MIN: Int = 0x20
     private const val ASCII_MAX: Int = 0x7e
@@ -45,7 +45,7 @@ object KeyCodes {
      * Printable ASCII (`0x20..0x7E`) and X11 Latin-1 (`0xA0..0xFF`) pass through directly;
      * `'\u0000'` maps safely to [KEYSYM_NO_SYMBOL]; other Unicode BMP chars use `0x01000000 | code`.
      */
-    fun keysymForChar(ch: Char): Int {
+    public fun keysymForChar(ch: Char): Int {
         val code = ch.code
         return when {
             code == 0 -> KEYSYM_NO_SYMBOL
@@ -61,7 +61,7 @@ object KeyCodes {
      * Converts a printable ASCII, X11 Latin-1 (`0xA0..0xFF`), or Unicode BMP keysym back to a
      * [Char], or `null` for non-character / invalid / NUL keysyms.
      */
-    fun charForKeysym(keysym: Int): Char? = when {
+    public fun charForKeysym(keysym: Int): Char? = when {
         keysym in ASCII_MIN..ASCII_MAX || keysym in LATIN1_MIN..LATIN1_MAX -> keysym.toChar()
         keysym > UNICODE_KEYSYM_OFFSET && (keysym - UNICODE_KEYSYM_OFFSET) <= MAX_BMP_CHAR ->
             (keysym - UNICODE_KEYSYM_OFFSET).toChar()

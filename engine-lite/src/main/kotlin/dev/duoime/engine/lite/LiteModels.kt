@@ -8,14 +8,20 @@ package dev.duoime.engine.lite
 
 import dev.duoime.core.model.ChineseVariant
 
-enum class LiteSchemaMode {
+/**
+ * Input mode supported by [LocalChineseInputEngine].
+ */
+public enum class LiteSchemaMode {
     ENGLISH,
     QUANPIN,
     XIAOHE_SHUANGPIN,
     T9_PINYIN
 }
 
-data class LiteCandidate(
+/**
+ * Single candidate produced by [LocalChineseInputEngine] or [PinyinDictionary].
+ */
+public data class LiteCandidate(
     val text: String,
     val simplifiedText: String,
     val consumedRawLength: Int,
@@ -26,12 +32,12 @@ data class LiteCandidate(
     val skipUserLearning: Boolean = false
 )
 
-const val CANDIDATE_COLS_PER_ROW = 5
-const val CANDIDATE_DEFAULT_WINDOW_ROWS = 1
-const val CANDIDATE_EXPANDED_ROWS = 4
-const val CANDIDATE_PAGE_SIZE = 5
+public const val CANDIDATE_COLS_PER_ROW: Int = 5
+public const val CANDIDATE_DEFAULT_WINDOW_ROWS: Int = 1
+public const val CANDIDATE_EXPANDED_ROWS: Int = 4
+public const val CANDIDATE_PAGE_SIZE: Int = 5
 
-data class LiteEngineSnapshot(
+public data class LiteEngineSnapshot(
     val mode: LiteSchemaMode = LiteSchemaMode.ENGLISH,
     val variant: ChineseVariant = ChineseVariant.SIMPLIFIED,
     val rawBuffer: String = "",
@@ -108,64 +114,64 @@ data class LiteEngineSnapshot(
         }
 }
 
-sealed interface LiteKeyResult {
-    data object Consumed : LiteKeyResult
+public sealed interface LiteKeyResult {
+    public data object Consumed : LiteKeyResult
 
-    data class CommitText(val text: String) : LiteKeyResult
+    public data class CommitText(val text: String) : LiteKeyResult
 
-    data class PassThrough(val text: String) : LiteKeyResult
+    public data class PassThrough(val text: String) : LiteKeyResult
 }
 
 /**
  * Rich offline local input engine contract ported from ShellDeck `:ime-core`.
  * Wrapped by [LiteInputEngine] to implement `:core`'s [dev.duoime.core.engine.InputEngine].
  */
-interface LiteLocalEngine {
-    val snapshot: LiteEngineSnapshot
+public interface LiteLocalEngine {
+    public val snapshot: LiteEngineSnapshot
 
-    fun setMode(mode: LiteSchemaMode)
+    public fun setMode(mode: LiteSchemaMode)
 
-    fun toggleChineseEnglish(): LiteSchemaMode
+    public fun toggleChineseEnglish(): LiteSchemaMode
 
-    fun setChineseVariant(variant: ChineseVariant)
+    public fun setChineseVariant(variant: ChineseVariant)
 
-    fun toggleChineseVariant(): ChineseVariant
+    public fun toggleChineseVariant(): ChineseVariant
 
-    fun setLearningEnabled(enabled: Boolean) {}
+    public fun setLearningEnabled(enabled: Boolean) {}
 
-    fun onCharacter(ch: Char): LiteKeyResult
+    public fun onCharacter(ch: Char): LiteKeyResult
 
-    fun onReplaceLastCharacter(replacement: Char): LiteKeyResult?
+    public fun onReplaceLastCharacter(replacement: Char): LiteKeyResult?
 
-    fun onBackspace(): Boolean
+    public fun onBackspace(): Boolean
 
-    fun onSpace(): LiteKeyResult
+    public fun onSpace(): LiteKeyResult
 
-    fun onEnter(): LiteKeyResult
+    public fun onEnter(): LiteKeyResult
 
-    fun selectCandidate(index: Int): LiteKeyResult?
+    public fun selectCandidate(index: Int): LiteKeyResult?
 
-    fun nextCandidatePage(): Boolean = false
+    public fun nextCandidatePage(): Boolean = false
 
-    fun prevCandidatePage(): Boolean = false
+    public fun prevCandidatePage(): Boolean = false
 
-    fun nextCandidateSubPage(): Boolean = nextCandidatePage()
+    public fun nextCandidateSubPage(): Boolean = nextCandidatePage()
 
-    fun prevCandidateSubPage(): Boolean = prevCandidatePage()
+    public fun prevCandidateSubPage(): Boolean = prevCandidatePage()
 
-    fun setCompactSingleRowPaging(enabled: Boolean) {}
+    public fun setCompactSingleRowPaging(enabled: Boolean) {}
 
-    fun setCandidateWindowRows(rows: Int): Boolean = false
+    public fun setCandidateWindowRows(rows: Int): Boolean = false
 
-    fun setCandidateRowWidthBudget(collapsedMaxUnits: Float? = null, expandedMaxUnits: Float? = null) {}
+    public fun setCandidateRowWidthBudget(collapsedMaxUnits: Float? = null, expandedMaxUnits: Float? = null) {}
 
-    fun moveCandidateHighlightHorizontal(forward: Boolean): Boolean = false
+    public fun moveCandidateHighlightHorizontal(forward: Boolean): Boolean = false
 
-    fun moveCandidateHighlightVertical(down: Boolean): Boolean = false
+    public fun moveCandidateHighlightVertical(down: Boolean): Boolean = false
 
-    fun selectSyllableFilter(syllable: String?): Boolean = false
+    public fun selectSyllableFilter(syllable: String?): Boolean = false
 
-    fun unlockT9SyllablesFrom(index: Int): Boolean = false
+    public fun unlockT9SyllablesFrom(index: Int): Boolean = false
 
-    fun clearPreEdit()
+    public fun clearPreEdit()
 }

@@ -170,6 +170,8 @@ jobs:
       - name: Run unit tests, Android Lint, Maven Local publish, and assemble signed Release APKs (offline + online) & AARs
         run: |
           ./gradlew \
+            :core:apiCheck \
+            :engine-lite:apiCheck \
             :core:test \
             :engine-lite:test \
             :engine-voice-online:test \

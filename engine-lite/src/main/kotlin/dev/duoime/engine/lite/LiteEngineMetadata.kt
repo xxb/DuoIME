@@ -9,7 +9,7 @@ import dev.duoime.core.DuoImeCoreInfo
 /**
  * Bootstrap descriptor for `:engine-lite` (pure-JVM fallback and M1 input engine).
  */
-object LiteEngineMetadata {
-    const val ENGINE_ID: String = "lite"
-    val protocolKey: String = DuoImeCoreInfo.EXTENSION_SCHEMA_KEY
+public object LiteEngineMetadata {
+    public const val ENGINE_ID: String = "lite"
+    public val protocolKey: String = DuoImeCoreInfo.EXTENSION_SCHEMA_KEY
 }

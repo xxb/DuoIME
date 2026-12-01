@@ -25,7 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * [createDefault] triggers blocking dictionary I/O (~100–300 ms on Android) and must never run
  * on the main thread.
  */
-class LiteInputEngine(
+public class LiteInputEngine(
     private val localEngine: LocalChineseInputEngine,
     initialSchemaId: String = SCHEMA_PINYIN_26
 ) : InputEngine {
@@ -37,7 +37,7 @@ class LiteInputEngine(
     private val _state = MutableStateFlow(toCoreSnapshot(localEngine.snapshot))
     override val state: StateFlow<EngineSnapshot> = _state.asStateFlow()
 
-    val localSnapshot: LiteEngineSnapshot
+    public val localSnapshot: LiteEngineSnapshot
         get() = localEngine.snapshot
 
     init {
@@ -125,25 +125,25 @@ class LiteInputEngine(
         publishSnapshot()
     }
 
-    fun selectT9Syllable(syllable: String?): Boolean {
+    public fun selectT9Syllable(syllable: String?): Boolean {
         val changed = localEngine.selectSyllableFilter(syllable)
         if (changed) publishSnapshot()
         return changed
     }
 
-    fun unlockT9SyllablesFrom(index: Int): Boolean {
+    public fun unlockT9SyllablesFrom(index: Int): Boolean {
         val changed = localEngine.unlockT9SyllablesFrom(index)
         if (changed) publishSnapshot()
         return changed
     }
 
-    fun setCandidateWindowRows(rows: Int): Boolean {
+    public fun setCandidateWindowRows(rows: Int): Boolean {
         val changed = localEngine.setCandidateWindowRows(rows)
         if (changed) publishSnapshot()
         return changed
     }
 
-    fun setCandidateRowWidthBudget(collapsedMaxUnits: Float? = null, expandedMaxUnits: Float? = null) {
+    public fun setCandidateRowWidthBudget(collapsedMaxUnits: Float? = null, expandedMaxUnits: Float? = null) {
         localEngine.setCandidateRowWidthBudget(collapsedMaxUnits, expandedMaxUnits)
         publishSnapshot()
     }
@@ -223,22 +223,22 @@ class LiteInputEngine(
         )
     }
 
-    companion object {
+    public companion object {
         private const val PASSTHROUGH_MODIFIER_MASK: Int =
             KeyCodes.MASK_CONTROL or KeyCodes.MASK_ALT or KeyCodes.MASK_SUPER
 
-        const val SCHEMA_PINYIN_26: String = EngineSchemas.PINYIN_26
-        const val SCHEMA_T9_PINYIN: String = EngineSchemas.T9_PINYIN
-        const val SCHEMA_XIAOHE: String = EngineSchemas.DOUBLE_PINYIN_FLYPY
-        const val SCHEMA_ENGLISH: String = EngineSchemas.ENGLISH
+        public const val SCHEMA_PINYIN_26: String = EngineSchemas.PINYIN_26
+        public const val SCHEMA_T9_PINYIN: String = EngineSchemas.T9_PINYIN
+        public const val SCHEMA_XIAOHE: String = EngineSchemas.DOUBLE_PINYIN_FLYPY
+        public const val SCHEMA_ENGLISH: String = EngineSchemas.ENGLISH
 
-        const val OPTION_TRADITIONALIZATION: String = EngineOptions.TRADITIONALIZATION
-        const val OPTION_ASCII_MODE: String = EngineOptions.ASCII_MODE
-        const val OPTION_INCOGNITO: String = EngineOptions.INCOGNITO
-        const val OPTION_DISABLE_USER_DICT: String = EngineOptions.DISABLE_USER_DICT
-        const val OPTION_COMPACT_SINGLE_ROW_PAGING: String = "compact_single_row_paging"
+        public const val OPTION_TRADITIONALIZATION: String = EngineOptions.TRADITIONALIZATION
+        public const val OPTION_ASCII_MODE: String = EngineOptions.ASCII_MODE
+        public const val OPTION_INCOGNITO: String = EngineOptions.INCOGNITO
+        public const val OPTION_DISABLE_USER_DICT: String = EngineOptions.DISABLE_USER_DICT
+        public const val OPTION_COMPACT_SINGLE_ROW_PAGING: String = "compact_single_row_paging"
 
-        fun canonicalSchemaId(id: String): String? = when (id.trim().lowercase()) {
+        public fun canonicalSchemaId(id: String): String? = when (id.trim().lowercase()) {
             "pinyin_26", "pinyin", "quanpin" -> SCHEMA_PINYIN_26
             "t9_pinyin", "t9" -> SCHEMA_T9_PINYIN
             "double_pinyin_flypy", "xiaohe", "xiaohe_shuangpin" -> SCHEMA_XIAOHE
@@ -253,7 +253,7 @@ class LiteInputEngine(
          * (~100–300 ms on Android). **Never call on the main thread** — prewarm on `Dispatchers.Default`
          * and confine subsequent calls on the returned instance to a single thread.
          */
-        fun createDefault(
+        public fun createDefault(
             learningStore: UserLearningStore? = null,
             initialSchemaId: String = SCHEMA_PINYIN_26,
             initialVariant: ChineseVariant = ChineseVariant.SIMPLIFIED,

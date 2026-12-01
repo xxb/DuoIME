@@ -8,7 +8,7 @@ import dev.duoime.core.sketch.SketchMode
 /**
  * Logical input language orthogonal to [ChineseScheme] and [KeyboardPanel].
  */
-enum class Language {
+public enum class Language {
     CHINESE,
     ENGLISH
 }
@@ -16,7 +16,7 @@ enum class Language {
 /**
  * Chinese input scheme orthogonal to [Language] (`T9 -> EN -> CN` preserves `PINYIN_T9`).
  */
-enum class ChineseScheme {
+public enum class ChineseScheme {
     PINYIN_26,
     PINYIN_T9,
     XIAOHE_SHUANGPIN
@@ -25,7 +25,7 @@ enum class ChineseScheme {
 /**
  * Active keyboard surface panel orthogonal to [Language] and [ChineseScheme].
  */
-enum class KeyboardPanel {
+public enum class KeyboardPanel {
     PRIMARY,
     NUMBER,
     SYMBOL,
@@ -38,7 +38,7 @@ enum class KeyboardPanel {
  * Semantic editor field classification derived from `EditorInfo.inputType` and sandboxed
  * host [dev.duoime.core.protocol.ExtensionConfig].
  */
-enum class FieldKind {
+public enum class FieldKind {
     TEXT,
     NUMBER,
     DECIMAL,
@@ -54,7 +54,7 @@ enum class FieldKind {
 /**
  * Symbol panel category tabs.
  */
-enum class SymbolTabId {
+public enum class SymbolTabId {
     COMMON,
     CHINESE,
     CLI,
@@ -69,7 +69,7 @@ enum class SymbolTabId {
 /**
  * Candidate bar browsing style preference/override.
  */
-enum class CandidatePaging {
+public enum class CandidatePaging {
     SCROLL,
     PAGED
 }
@@ -77,7 +77,7 @@ enum class CandidatePaging {
 /**
  * Placement preference/override for the language toggle key.
  */
-enum class LangKeyPlacement {
+public enum class LangKeyPlacement {
     GRID,
     HOST,
     TOOLBAR
@@ -86,7 +86,7 @@ enum class LangKeyPlacement {
 /**
  * Top bar display mode.
  */
-enum class ToolbarMode {
+public enum class ToolbarMode {
     FULL,
     CANDIDATE_ONLY,
     NONE
@@ -97,7 +97,7 @@ enum class ToolbarMode {
  * When [LangKeyPlacement.TOOLBAR] is requested while [toolbarMode] is not [ToolbarMode.FULL],
  * falls back safely to [LangKeyPlacement.GRID] so the language toggle remains reachable.
  */
-fun resolveEffectiveLangKeyPlacement(requested: LangKeyPlacement, toolbarMode: ToolbarMode): LangKeyPlacement =
+public fun resolveEffectiveLangKeyPlacement(requested: LangKeyPlacement, toolbarMode: ToolbarMode): LangKeyPlacement =
     if (requested == LangKeyPlacement.TOOLBAR && toolbarMode != ToolbarMode.FULL) {
         LangKeyPlacement.GRID
     } else {
@@ -107,7 +107,7 @@ fun resolveEffectiveLangKeyPlacement(requested: LangKeyPlacement, toolbarMode: T
 /**
  * Quick-pin actions configurable in the toolbar/drawer.
  */
-enum class QuickPin {
+public enum class QuickPin {
     SKETCH,
     VOICE,
     SCHEME_SWITCH,
@@ -122,7 +122,7 @@ enum class QuickPin {
 /**
  * Shift modifier state for alphabetic layouts.
  */
-enum class ShiftState {
+public enum class ShiftState {
     OFF,
     ONCE,
     LOCKED
@@ -132,7 +132,7 @@ enum class ShiftState {
  * Layer 1 (Persisted User Preferences): orthogonal user preferences never silently clobbered
  * by temporary panels, password editors, or constrained fields.
  */
-data class KeyboardPrefs(
+public data class KeyboardPrefs(
     val language: Language = Language.CHINESE,
     val chineseScheme: ChineseScheme = ChineseScheme.PINYIN_26,
     val variant: ChineseVariant = ChineseVariant.SIMPLIFIED,
@@ -146,7 +146,7 @@ data class KeyboardPrefs(
  * Layer 2 (Transient Editor Session State): ephemeral panel, lock, tab, shift, drawer, and
  * per-editor language override state.
  */
-data class SessionState(
+public data class SessionState(
     val panel: KeyboardPanel = KeyboardPanel.PRIMARY,
     val panelLocked: Boolean = false,
     val symbolTab: SymbolTabId = SymbolTabId.COMMON,
@@ -162,7 +162,7 @@ data class SessionState(
  * Layer 3 (Editor/Host Constraints): immutable constraints derived from the active editor and
  * host extension config; clamps derived state without mutating [KeyboardPrefs].
  */
-data class InputConstraints(
+public data class InputConstraints(
     val kind: FieldKind = FieldKind.TEXT,
     val allowChinese: Boolean = true,
     val forcedPanel: KeyboardPanel? = null,
@@ -178,7 +178,7 @@ data class InputConstraints(
  * Single source of truth derived purely from [KeyboardPrefs], [SessionState], and
  * [InputConstraints].
  */
-data class DerivedKeyboardState(
+public data class DerivedKeyboardState(
     val effectiveLanguage: Language,
     val effectiveChineseScheme: ChineseScheme,
     val activeMode: InputMode,
@@ -206,7 +206,7 @@ data class DerivedKeyboardState(
 /**
  * Pure transition result produced by [KeyboardNavReducer].
  */
-data class KeyboardNavUpdate(
+public data class KeyboardNavUpdate(
     val prefs: KeyboardPrefs,
     val session: SessionState
 )
@@ -214,7 +214,7 @@ data class KeyboardNavUpdate(
 /**
  * Pure derivation function computing [DerivedKeyboardState] from the 3 orthogonal state layers.
  */
-fun deriveKeyboardState(
+public fun deriveKeyboardState(
     prefs: KeyboardPrefs,
     session: SessionState,
     constraints: InputConstraints = InputConstraints(),
@@ -311,8 +311,12 @@ private fun resolveActiveSchemaId(
  * Pure reducer enforcing DuoIME's orthogonal navigation invariants across [KeyboardPrefs],
  * [SessionState], and [InputConstraints].
  */
-object KeyboardNavReducer {
-    fun toggleLanguage(prefs: KeyboardPrefs, session: SessionState, constraints: InputConstraints): KeyboardNavUpdate {
+public object KeyboardNavReducer {
+    public fun toggleLanguage(
+        prefs: KeyboardPrefs,
+        session: SessionState,
+        constraints: InputConstraints
+    ): KeyboardNavUpdate {
         if (!constraints.allowChinese) {
             return KeyboardNavUpdate(prefs, session)
         }
@@ -321,7 +325,7 @@ object KeyboardNavReducer {
         return setLanguage(prefs, session, constraints, targetLanguage)
     }
 
-    fun setLanguage(
+    public fun setLanguage(
         prefs: KeyboardPrefs,
         session: SessionState,
         constraints: InputConstraints,
@@ -348,7 +352,7 @@ object KeyboardNavReducer {
         return KeyboardNavUpdate(nextPrefs, nextSession)
     }
 
-    fun selectChineseScheme(
+    public fun selectChineseScheme(
         prefs: KeyboardPrefs,
         session: SessionState,
         constraints: InputConstraints,
@@ -376,7 +380,7 @@ object KeyboardNavReducer {
         return KeyboardNavUpdate(nextPrefs, nextSession)
     }
 
-    fun cycleChineseScheme(
+    public fun cycleChineseScheme(
         prefs: KeyboardPrefs,
         session: SessionState,
         constraints: InputConstraints
@@ -386,7 +390,7 @@ object KeyboardNavReducer {
         return selectChineseScheme(prefs, session, constraints, nextScheme)
     }
 
-    fun openPanel(
+    public fun openPanel(
         prefs: KeyboardPrefs,
         session: SessionState,
         constraints: InputConstraints,
@@ -425,7 +429,11 @@ object KeyboardNavReducer {
         )
     }
 
-    fun closePanel(prefs: KeyboardPrefs, session: SessionState, constraints: InputConstraints): KeyboardNavUpdate {
+    public fun closePanel(
+        prefs: KeyboardPrefs,
+        session: SessionState,
+        constraints: InputConstraints
+    ): KeyboardNavUpdate {
         val basePanel = constraints.forcedPanel ?: KeyboardPanel.PRIMARY
         return KeyboardNavUpdate(
             prefs = prefs,
@@ -439,7 +447,7 @@ object KeyboardNavReducer {
         )
     }
 
-    fun setSketchMode(prefs: KeyboardPrefs, session: SessionState, mode: SketchMode): KeyboardNavUpdate =
+    public fun setSketchMode(prefs: KeyboardPrefs, session: SessionState, mode: SketchMode): KeyboardNavUpdate =
         KeyboardNavUpdate(
             prefs = prefs.copy(preferredSketchMode = mode),
             session = session.copy(
@@ -448,7 +456,7 @@ object KeyboardNavReducer {
             )
         )
 
-    fun toggleSketchExpand(
+    public fun toggleSketchExpand(
         prefs: KeyboardPrefs,
         session: SessionState,
         constraints: InputConstraints,
@@ -462,7 +470,11 @@ object KeyboardNavReducer {
         return KeyboardNavUpdate(prefs, session.copy(sketchExpanded = nextExpanded))
     }
 
-    fun togglePanelLock(prefs: KeyboardPrefs, session: SessionState, constraints: InputConstraints): KeyboardNavUpdate {
+    public fun togglePanelLock(
+        prefs: KeyboardPrefs,
+        session: SessionState,
+        constraints: InputConstraints
+    ): KeyboardNavUpdate {
         val currentPanel = deriveKeyboardState(prefs, session, constraints).panel
         if (currentPanel == KeyboardPanel.PRIMARY) {
             return KeyboardNavUpdate(prefs, session.copy(panelLocked = false))
@@ -470,10 +482,10 @@ object KeyboardNavReducer {
         return KeyboardNavUpdate(prefs, session.copy(panelLocked = !session.panelLocked))
     }
 
-    fun selectSymbolTab(prefs: KeyboardPrefs, session: SessionState, tab: SymbolTabId): KeyboardNavUpdate =
+    public fun selectSymbolTab(prefs: KeyboardPrefs, session: SessionState, tab: SymbolTabId): KeyboardNavUpdate =
         KeyboardNavUpdate(prefs, session.copy(symbolTab = tab))
 
-    fun toggleDrawer(prefs: KeyboardPrefs, session: SessionState): KeyboardNavUpdate {
+    public fun toggleDrawer(prefs: KeyboardPrefs, session: SessionState): KeyboardNavUpdate {
         val nextDrawerOpen = !session.drawerOpen
         return KeyboardNavUpdate(
             prefs,
@@ -485,7 +497,7 @@ object KeyboardNavReducer {
         )
     }
 
-    fun toggleCandidateExpand(
+    public fun toggleCandidateExpand(
         prefs: KeyboardPrefs,
         session: SessionState,
         constraints: InputConstraints
@@ -497,17 +509,20 @@ object KeyboardNavReducer {
         return KeyboardNavUpdate(prefs, session.copy(candidatesExpanded = !session.candidatesExpanded))
     }
 
-    fun collapseCandidates(prefs: KeyboardPrefs, session: SessionState): KeyboardNavUpdate =
+    public fun collapseCandidates(prefs: KeyboardPrefs, session: SessionState): KeyboardNavUpdate =
         if (session.candidatesExpanded) {
             KeyboardNavUpdate(prefs, session.copy(candidatesExpanded = false))
         } else {
             KeyboardNavUpdate(prefs, session)
         }
 
-    fun toggleIncognito(prefs: KeyboardPrefs, session: SessionState, constraints: InputConstraints): KeyboardNavUpdate =
-        setIncognito(prefs, session, constraints, enabled = !prefs.incognito)
+    public fun toggleIncognito(
+        prefs: KeyboardPrefs,
+        session: SessionState,
+        constraints: InputConstraints
+    ): KeyboardNavUpdate = setIncognito(prefs, session, constraints, enabled = !prefs.incognito)
 
-    fun setIncognito(
+    public fun setIncognito(
         prefs: KeyboardPrefs,
         session: SessionState,
         constraints: InputConstraints,
@@ -519,19 +534,19 @@ object KeyboardNavReducer {
         return KeyboardNavUpdate(prefs.copy(incognito = enabled), session)
     }
 
-    fun toggleShift(prefs: KeyboardPrefs, session: SessionState): KeyboardNavUpdate {
+    public fun toggleShift(prefs: KeyboardPrefs, session: SessionState): KeyboardNavUpdate {
         val nextShift = if (session.shiftState == ShiftState.OFF) ShiftState.ONCE else ShiftState.OFF
         return KeyboardNavUpdate(prefs, session.copy(shiftState = nextShift))
     }
 
-    fun consumeOneShotShift(prefs: KeyboardPrefs, session: SessionState): KeyboardNavUpdate =
+    public fun consumeOneShotShift(prefs: KeyboardPrefs, session: SessionState): KeyboardNavUpdate =
         if (session.shiftState == ShiftState.ONCE) {
             KeyboardNavUpdate(prefs, session.copy(shiftState = ShiftState.OFF))
         } else {
             KeyboardNavUpdate(prefs, session)
         }
 
-    fun enterEditor(
+    public fun enterEditor(
         prefs: KeyboardPrefs,
         session: SessionState,
         constraints: InputConstraints,

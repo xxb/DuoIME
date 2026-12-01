@@ -20,7 +20,7 @@ import kotlinx.serialization.json.intOrNull
  * Explicit sandboxed action types permitted for host-declared extension toolbar keys.
  * Extension payloads can never invoke clipboard, filesystem, or network operations.
  */
-enum class ExtensionActionType {
+public enum class ExtensionActionType {
     SEND_TEXT,
     SEND_KEY,
     HOST_COMMAND
@@ -29,7 +29,7 @@ enum class ExtensionActionType {
 /**
  * Validated host-declared custom toolbar button.
  */
-data class ExtensionToolbarButton(
+public data class ExtensionToolbarButton(
     val id: String,
     val label: String,
     val actionType: ExtensionActionType,
@@ -44,7 +44,7 @@ data class ExtensionToolbarButton(
  * or wrong-typed, while unknown top-level keys are ignored and unsupported `"version"` values fail
  * closed to `null`.
  */
-data class ExtensionConfig(
+public data class ExtensionConfig(
     val schemaVersion: Int = SUPPORTED_SCHEMA_VERSION,
     val hostName: String? = null,
     val toolbarButtons: List<ExtensionToolbarButton> = emptyList(),
@@ -58,8 +58,8 @@ data class ExtensionConfig(
     val noLearning: Boolean? = null,
     val allowVoice: Boolean? = null
 ) {
-    companion object {
-        const val SUPPORTED_SCHEMA_VERSION: Int = 1
+    public companion object {
+        public const val SUPPORTED_SCHEMA_VERSION: Int = 1
     }
 }
 
@@ -73,14 +73,14 @@ data class ExtensionConfig(
  * `candidatePaging`, `noLearning`) fall back per-field to `null` without discarding the rest of
  * the valid configuration.
  */
-object ExtensionConfigParser {
-    const val MAX_RAW_JSON_BYTES: Int = 8_192
-    const val MAX_TOOLBAR_BUTTONS: Int = 12
-    const val MAX_ID_LENGTH: Int = 48
-    const val MAX_LABEL_LENGTH: Int = 16
-    const val MAX_VALUE_LENGTH: Int = 64
-    const val MAX_HOST_NAME_LENGTH: Int = 48
-    const val MAX_IMAGE_MIMES: Int = 8
+public object ExtensionConfigParser {
+    public const val MAX_RAW_JSON_BYTES: Int = 8_192
+    public const val MAX_TOOLBAR_BUTTONS: Int = 12
+    public const val MAX_ID_LENGTH: Int = 48
+    public const val MAX_LABEL_LENGTH: Int = 16
+    public const val MAX_VALUE_LENGTH: Int = 64
+    public const val MAX_HOST_NAME_LENGTH: Int = 48
+    public const val MAX_IMAGE_MIMES: Int = 8
 
     private val safeIdRegex = Regex("""^[A-Za-z0-9._-]{1,48}$""")
     private val imageMimeRegex = Regex("""^image/[a-z0-9.+-]{1,48}$""")
@@ -94,7 +94,7 @@ object ExtensionConfigParser {
      * Parses and sanitizes [rawJson]. Returns `null` for null, blank, oversized,
      * malformed, wrong-typed core fields, or unsupported-version payloads without throwing.
      */
-    fun parse(rawJson: String?): ExtensionConfig? {
+    public fun parse(rawJson: String?): ExtensionConfig? {
         if (rawJson.isNullOrBlank()) return null
         if (rawJson.toByteArray(Charsets.UTF_8).size > MAX_RAW_JSON_BYTES) return null
 

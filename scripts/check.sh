@@ -93,8 +93,8 @@ if [[ -n "$SDK_DIR" && -d "$SDK_DIR" ]]; then
 fi
 
 if [[ "$MODE" == "--ci-fast" ]]; then
-    echo "==> Running fast static checks (ktlintCheck detekt :duoime-embed:verifyNoMaterial3)..."
-    ./gradlew ktlintCheck detekt :duoime-embed:verifyNoMaterial3 "${GRADLE_ARGS[@]}"
+    echo "==> Running fast static checks (ktlintCheck detekt apiCheck :duoime-embed:verifyNoMaterial3)..."
+    ./gradlew ktlintCheck detekt :core:apiCheck :engine-lite:apiCheck :duoime-embed:verifyNoMaterial3 "${GRADLE_ARGS[@]}"
     exit 0
 fi
 
@@ -177,6 +177,8 @@ if (( HAS_JAVA == 1 && HAS_ANDROID_SDK == 1 )); then
     ./gradlew \
         ktlintCheck \
         detekt \
+        :core:apiCheck \
+        :engine-lite:apiCheck \
         :duoime-embed:verifyNoMaterial3 \
         :core:test \
         :engine-lite:test \
@@ -205,8 +207,8 @@ if (( HAS_JAVA == 1 && HAS_ANDROID_SDK == 1 )); then
 elif (( HAS_JAVA == 1 )); then
     echo "==> Notice: Android SDK not found locally; running pure-JVM checks (:core :engine-lite :engine-voice-online)..."
     ./gradlew \
-        :core:ktlintCheck :core:detekt :core:test \
-        :engine-lite:ktlintCheck :engine-lite:detekt :engine-lite:test \
+        :core:ktlintCheck :core:detekt :core:apiCheck :core:test \
+        :engine-lite:ktlintCheck :engine-lite:detekt :engine-lite:apiCheck :engine-lite:test \
         :engine-voice-online:ktlintCheck :engine-voice-online:detekt :engine-voice-online:test \
         "${GRADLE_ARGS[@]}"
 else

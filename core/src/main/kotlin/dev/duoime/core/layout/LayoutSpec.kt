@@ -15,7 +15,7 @@ import dev.duoime.core.model.Language
  * Immutable descriptor for a single key (or embedded widget slot when [isSlot] is `true`) in a
  * keyboard row.
  */
-data class KeySpec(
+public data class KeySpec(
     val id: String,
     val label: String,
     val secondaryLabel: String? = null,
@@ -37,7 +37,7 @@ data class KeySpec(
      * disabled ([enabled] == `false`), long-press/secondary is disabled
      * ([allowLongPress] == `false`), or no secondary symbol/action is configured.
      */
-    fun resolveSecondaryAction(): KeyAction? {
+    public fun resolveSecondaryAction(): KeyAction? {
         if (!enabled || !allowLongPress) return null
         return secondaryAction ?: secondaryLabel?.let { KeyAction.Text(it) }
     }
@@ -46,7 +46,7 @@ data class KeySpec(
      * Resolves the action triggered by a downward (or reversed upward) flick on this key, or
      * `null` if disabled ([enabled] == `false`) or no tertiary symbol/action is configured.
      */
-    fun resolveTertiaryAction(): KeyAction? {
+    public fun resolveTertiaryAction(): KeyAction? {
         if (!enabled) return null
         return tertiaryAction ?: tertiaryLabel?.let { KeyAction.Text(it) }
     }
@@ -55,7 +55,7 @@ data class KeySpec(
 /**
  * Immutable horizontal row of keys sized proportionally by [KeySpec.weight].
  */
-data class KeyRowSpec(val keys: List<KeySpec>) {
+public data class KeyRowSpec(val keys: List<KeySpec>) {
     val totalWeight: Float
         get() = keys.fold(0f) { acc, key -> acc + key.weight }
 }
@@ -67,7 +67,7 @@ data class KeyRowSpec(val keys: List<KeySpec>) {
  * When [columnWeights] is non-null (e.g. 5×4 T9 and Numpad), keys align onto shared column tracks
  * supporting multi-row spans ([KeySpec.rowSpan]) and embedded widget slots ([KeySpec.isSlot]).
  */
-data class LayoutSpec(
+public data class LayoutSpec(
     val id: String,
     val mode: InputMode,
     val rows: List<KeyRowSpec>,
@@ -79,9 +79,9 @@ data class LayoutSpec(
  * Built-in zero-duplication keyboard layout definitions (26-key QWERTY with left `中/英`,
  * 5×4 T9 with Col-0 vertical rail slot, shared 5×4 field-aware Numpad, and Symbols fallback).
  */
-object BuiltInLayouts {
-    const val T9_LEFT_SLOT_ID: String = "t9_left_slot"
-    const val CURSOR_PAD_KEY_ID: String = "cursor_pad"
+public object BuiltInLayouts {
+    public const val T9_LEFT_SLOT_ID: String = "t9_left_slot"
+    public const val CURSOR_PAD_KEY_ID: String = "cursor_pad"
 
     private val fiveColumnTracks = listOf(1f, 1f, 1f, 1f, 1f)
     private val digitsRow = listOf('1', '2', '3', '4', '5', '6', '7', '8', '9', '0')
@@ -94,7 +94,7 @@ object BuiltInLayouts {
     private val symbolsRow3 = listOf("*", "\"", "'", ":", ";", "!", "?", "~", "_")
 
     @Suppress("LongParameterList")
-    fun qwerty(
+    public fun qwerty(
         includeNumberRow: Boolean = false,
         shifted: Boolean = false,
         englishMode: Boolean = false,
@@ -172,7 +172,7 @@ object BuiltInLayouts {
     }
 
     @Suppress("LongParameterList")
-    fun t9(
+    public fun t9(
         isComposing: Boolean = false,
         variant: ChineseVariant = ChineseVariant.SIMPLIFIED,
         canToggleLanguage: Boolean = true,
@@ -334,7 +334,7 @@ object BuiltInLayouts {
         add(enterKey(weight = 1f, rowSpan = 1))
     }
 
-    fun numberPad(fieldKind: FieldKind = FieldKind.TEXT, mode: InputMode = InputMode.ENGLISH): LayoutSpec {
+    public fun numberPad(fieldKind: FieldKind = FieldKind.TEXT, mode: InputMode = InputMode.ENGLISH): LayoutSpec {
         val (op0, op1, op2, col4Punct) = when (fieldKind) {
             FieldKind.PHONE -> NumberPadOperators("+", "*", "#", "(")
             FieldKind.DATETIME -> NumberPadOperators(":", "-", "/", ".")
@@ -413,9 +413,9 @@ object BuiltInLayouts {
         )
     }
 
-    fun numberPadV0(mode: InputMode = InputMode.ENGLISH): LayoutSpec = numberPad(FieldKind.TEXT, mode)
+    public fun numberPadV0(mode: InputMode = InputMode.ENGLISH): LayoutSpec = numberPad(FieldKind.TEXT, mode)
 
-    fun symbolsV0(mode: InputMode = InputMode.PINYIN_26): LayoutSpec = LayoutSpec(
+    public fun symbolsV0(mode: InputMode = InputMode.PINYIN_26): LayoutSpec = LayoutSpec(
         id = "symbols_v0_${mode.name.lowercase()}",
         mode = mode,
         panel = KeyboardPanel.SYMBOL,
@@ -452,7 +452,7 @@ object BuiltInLayouts {
         )
     )
 
-    fun defaultToolbarKeys(): List<KeySpec> = listOf(
+    public fun defaultToolbarKeys(): List<KeySpec> = listOf(
         KeySpec(id = "tb_drawer", label = "☰", action = KeyAction.ToggleDrawer, zone = FeedbackZone.TOOLBAR),
         KeySpec(id = "tb_swap", label = "换屏", action = KeyAction.SwapScreen, zone = FeedbackZone.TOOLBAR),
         KeySpec(id = "tb_dismiss", label = "收起", action = KeyAction.Dismiss, zone = FeedbackZone.TOOLBAR)

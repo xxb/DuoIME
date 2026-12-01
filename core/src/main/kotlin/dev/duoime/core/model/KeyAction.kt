@@ -8,92 +8,92 @@ import dev.duoime.core.sketch.SketchMode
 /**
  * Semantic actions emitted by keyboard views and toolbars to the input controller.
  */
-sealed interface KeyAction {
-    data class Text(val text: String) : KeyAction
+public sealed interface KeyAction {
+    public data class Text(val text: String) : KeyAction
 
-    data class Code(val keyCode: Int, val metaState: Int = 0) : KeyAction
+    public data class Code(val keyCode: Int, val metaState: Int = 0) : KeyAction
 
-    data class Engine(val keysym: Int, val mask: Int = 0) : KeyAction
+    public data class Engine(val keysym: Int, val mask: Int = 0) : KeyAction
 
-    data class Custom(val id: String) : KeyAction
+    public data class Custom(val id: String) : KeyAction
 
-    data object Backspace : KeyAction
+    public data object Backspace : KeyAction
 
-    data object Enter : KeyAction
+    public data object Enter : KeyAction
 
-    data object Newline : KeyAction
+    public data object Newline : KeyAction
 
-    data object Space : KeyAction
+    public data object Space : KeyAction
 
-    data object ToggleCursorPad : KeyAction
+    public data object ToggleCursorPad : KeyAction
 
-    data object Shift : KeyAction
+    public data object Shift : KeyAction
 
-    data class SwitchMode(val targetMode: InputMode) : KeyAction
+    public data class SwitchMode(val targetMode: InputMode) : KeyAction
 
-    data object ToggleLanguage : KeyAction
+    public data object ToggleLanguage : KeyAction
 
-    data class SelectChineseScheme(val scheme: ChineseScheme) : KeyAction
+    public data class SelectChineseScheme(val scheme: ChineseScheme) : KeyAction
 
-    data class OpenPanel(val panel: KeyboardPanel, val tab: SymbolTabId? = null) : KeyAction
+    public data class OpenPanel(val panel: KeyboardPanel, val tab: SymbolTabId? = null) : KeyAction
 
-    data object ClosePanel : KeyAction
+    public data object ClosePanel : KeyAction
 
-    data object TogglePanelLock : KeyAction
+    public data object TogglePanelLock : KeyAction
 
-    data object ClearPreedit : KeyAction
+    public data object ClearPreedit : KeyAction
 
-    data object ToggleCandidateExpand : KeyAction
+    public data object ToggleCandidateExpand : KeyAction
 
-    data object CollapseCandidates : KeyAction
+    public data object CollapseCandidates : KeyAction
 
-    data class SelectSyllable(val index: Int) : KeyAction
+    public data class SelectSyllable(val index: Int) : KeyAction
 
-    data class UnlockSyllablesFrom(val fromIndex: Int) : KeyAction
+    public data class UnlockSyllablesFrom(val fromIndex: Int) : KeyAction
 
-    data object ToggleDrawer : KeyAction
+    public data object ToggleDrawer : KeyAction
 
-    data object ToggleIncognito : KeyAction
+    public data object ToggleIncognito : KeyAction
 
-    data object ToggleNumberRow : KeyAction
+    public data object ToggleNumberRow : KeyAction
 
-    data object ToggleReverseFlick : KeyAction
+    public data object ToggleReverseFlick : KeyAction
 
-    data class SelectSymbolTab(val tab: SymbolTabId) : KeyAction
+    public data class SelectSymbolTab(val tab: SymbolTabId) : KeyAction
 
-    data class CommitPanelSymbol(val text: String, val keepOpen: Boolean = false) : KeyAction
+    public data class CommitPanelSymbol(val text: String, val keepOpen: Boolean = false) : KeyAction
 
-    data class CommitClipboardEntry(val id: String, val text: String, val keepOpen: Boolean = false) : KeyAction
+    public data class CommitClipboardEntry(val id: String, val text: String, val keepOpen: Boolean = false) : KeyAction
 
-    data object PasteLatestClipboard : KeyAction
+    public data object PasteLatestClipboard : KeyAction
 
-    data class ToggleClipboardPin(val id: String) : KeyAction
+    public data class ToggleClipboardPin(val id: String) : KeyAction
 
-    data class DeleteClipboardEntry(val id: String) : KeyAction
+    public data class DeleteClipboardEntry(val id: String) : KeyAction
 
-    data class ClearClipboard(val includePinned: Boolean = false) : KeyAction
+    public data class ClearClipboard(val includePinned: Boolean = false) : KeyAction
 
-    data object SwitchVariant : KeyAction
+    public data object SwitchVariant : KeyAction
 
-    data object SwapScreen : KeyAction
+    public data object SwapScreen : KeyAction
 
-    data object CycleHeight : KeyAction
+    public data object CycleHeight : KeyAction
 
-    data class SetHeightFraction(val fraction: Float, val persist: Boolean = true) : KeyAction
+    public data class SetHeightFraction(val fraction: Float, val persist: Boolean = true) : KeyAction
 
-    data object ToggleToolbar : KeyAction
+    public data object ToggleToolbar : KeyAction
 
-    data object SwitchIme : KeyAction
+    public data object SwitchIme : KeyAction
 
-    data object Dismiss : KeyAction
+    public data object Dismiss : KeyAction
 
-    data class SetSketchMode(val mode: SketchMode) : KeyAction
+    public data class SetSketchMode(val mode: SketchMode) : KeyAction
 
-    data class ToggleSketchExpand(val expanded: Boolean? = null) : KeyAction
+    public data class ToggleSketchExpand(val expanded: Boolean? = null) : KeyAction
 
-    data class RequestSketchExport(val target: SketchExportTarget) : KeyAction
+    public data class RequestSketchExport(val target: SketchExportTarget) : KeyAction
 
-    data object PasteSketchBackground : KeyAction
+    public data object PasteSketchBackground : KeyAction
 
-    data object PickSketchBackground : KeyAction
+    public data object PickSketchBackground : KeyAction
 }

@@ -11,6 +11,21 @@ plugins {
     alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.ktlint) apply false
     alias(libs.plugins.detekt) apply false
+    alias(libs.plugins.binary.compatibility.validator)
+}
+
+apiValidation {
+    ignoredProjects.addAll(
+        listOf(
+            "app",
+            "keyboard-ui",
+            "duoime-embed",
+            "engine-rime",
+            "engine-handwriting",
+            "engine-voice-offline",
+            "engine-voice-online"
+        )
+    )
 }
 
 subprojects {
