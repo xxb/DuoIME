@@ -151,6 +151,8 @@ if [[ "$MODE" == "--test-signing" ]]; then
         :app:assembleOfflineRelease \
         :app:assembleOnlineRelease \
         :duoime-embed:assembleRelease \
+        :duoime-runtime:assembleRelease \
+        :duoime-settings:assembleRelease \
         :engine-rime:assembleRelease \
         :engine-handwriting:assembleRelease \
         :engine-voice-offline:assembleRelease \
@@ -201,6 +203,8 @@ if (( HAS_JAVA == 1 && HAS_ANDROID_SDK == 1 )); then
         :app:assembleOfflineRelease \
         :app:assembleOnlineRelease \
         :duoime-embed:assembleRelease \
+        :duoime-runtime:assembleRelease \
+        :duoime-settings:assembleRelease \
         :engine-rime:assembleRelease \
         :engine-handwriting:assembleRelease \
         :engine-voice-offline:assembleRelease \
@@ -209,6 +213,8 @@ if (( HAS_JAVA == 1 && HAS_ANDROID_SDK == 1 )); then
         :engine-lite:publishToMavenLocal \
         :keyboard-ui:publishToMavenLocal \
         :duoime-embed:publishToMavenLocal \
+        :duoime-runtime:publishToMavenLocal \
+        :duoime-settings:publishToMavenLocal \
         :engine-rime:publishToMavenLocal \
         :engine-handwriting:publishToMavenLocal \
         :engine-voice-offline:publishToMavenLocal \

@@ -194,6 +194,12 @@ jobs:
             :core:apiCheck \
             :model-download:apiCheck \
             :engine-lite:apiCheck \
+            :keyboard-ui:apiCheck \
+            :duoime-embed:apiCheck \
+            :duoime-runtime:apiCheck \
+            :duoime-settings:apiCheck \
+            :duoime-embed:verifyNoMaterial3 \
+            :duoime-runtime:verifyNoMaterial3 \
             :core:test \
             :model-download:test \
             :engine-lite:test \
@@ -206,6 +212,8 @@ jobs:
             :app:assembleOfflineRelease \
             :app:assembleOnlineRelease \
             :duoime-embed:assembleRelease \
+            :duoime-runtime:assembleRelease \
+            :duoime-settings:assembleRelease \
             :engine-rime:assembleRelease \
             :engine-handwriting:assembleRelease \
             :engine-voice-offline:assembleRelease \
@@ -214,6 +222,8 @@ jobs:
             :engine-lite:publishAllPublicationsToStaticRepoRepository \
             :keyboard-ui:publishAllPublicationsToStaticRepoRepository \
             :duoime-embed:publishAllPublicationsToStaticRepoRepository \
+            :duoime-runtime:publishAllPublicationsToStaticRepoRepository \
+            :duoime-settings:publishAllPublicationsToStaticRepoRepository \
             :engine-rime:publishAllPublicationsToStaticRepoRepository \
             :engine-handwriting:publishAllPublicationsToStaticRepoRepository \
             :engine-voice-offline:publishAllPublicationsToStaticRepoRepository \
@@ -306,7 +316,7 @@ jobs:
             echo "ERROR: Timed out waiting for ${META_URL} to expose <version>${VERSION_NAME}</version>." >&2
             exit 1
           fi
-          for artifact in core model-download engine-lite keyboard-ui duoime-embed engine-rime engine-handwriting engine-voice-offline engine-voice-online; do
+          for artifact in core model-download engine-lite keyboard-ui duoime-embed duoime-runtime duoime-settings engine-rime engine-handwriting engine-voice-offline engine-voice-online; do
             curl -fsSL "https://xxb.github.io/duoime-maven/dev/duoime/${artifact}/maven-metadata.xml" | grep -Fq "<version>${VERSION_NAME}</version>"
           done
           ./gradlew -p scripts/consumer-smoke verifyConsumer \
@@ -331,7 +341,7 @@ jobs:
           - **\`DuoIME-${RELEASE_TAG}-online-arm64-v8a.apk\`**: Opt-in \`INTERNET\` permission strictly for user-configured OpenAI-compatible STT/LLM endpoints and one-tap SHA-256-verified HTTPS downloads (with HTTP Range resume) for both offline ASR and PP-OCRv5 handwriting models.
 
           ### Library Packages (Unauthenticated Static Maven & Portable Archive)
-          - Public Maven repository: \`https://xxb.github.io/duoime-maven\` (\`dev.duoime:{core,model-download,engine-lite,keyboard-ui,duoime-embed,engine-rime,engine-handwriting,engine-voice-offline,engine-voice-online}:${VERSION_NAME}\`)
+          - Public Maven repository: \`https://xxb.github.io/duoime-maven\` (\`dev.duoime:{core,model-download,engine-lite,keyboard-ui,duoime-embed,duoime-runtime,duoime-settings,engine-rime,engine-handwriting,engine-voice-offline,engine-voice-online}:${VERSION_NAME}\`)
           - Portable offline repository archive: \`DuoIME-${RELEASE_TAG}-maven-repo.zip\`
 
           ### Highlights

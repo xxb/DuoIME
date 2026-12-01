@@ -5,7 +5,7 @@ An open-source, dual-screen-first Android input method editor (IME) built with *
 ## Highlights
 
 - **Dual-Screen Native UX**: Zero-height local IME window paired with an opposite-display overlay keyboard (40%–95% adjustable height), one-tap screen swap, and automatic inline fallback when overlay permission is absent, the opposite screen is off, or a host window restricts overlays (e.g., banking apps using `setHideOverlayWindows`).
-- **Single Codebase, Dual Output**: `:app` depends directly on `:duoime-embed`, so third-party Compose apps can embed the exact same keyboard (zero `.so`, zero Material 3, zero permissions) via `publishToMavenLocal`.
+- **Single Codebase, Dual Output (3-Layer SDK)**: `:app` is a thin system IME + dual-screen overlay shell built directly on DuoIME's 3-layer embeddable SDK (`:duoime-embed` -> `:duoime-runtime` -> `:duoime-settings`), so third-party Compose apps can adopt just the zero-M3 keyboard/sketch UI, add full Rime/handwriting/voice runtime orchestration, or mount ready-made Material 3 settings cards from the static Maven repository or local `includeBuild`.
 - **Privacy & Permissive License First**:
   - **100% BSD-3-Clause** repository and default binaries (with MIT / Apache-2.0 / BSL-1.0 / BSD-2-Clause notices preserved for integrated permissive components).
   - **Strict Flavor Isolation**:
@@ -17,16 +17,18 @@ An open-source, dual-screen-first Android input method editor (IME) built with *
 
 | Module | Type | Responsibility |
 |---|---|---|
-| `:core` | Pure JVM | Domain models, `InputEngine`, `InputSink`, keyboard layouts, `DisplayPlacementPolicy`, `ModelCatalog` / `InstalledModelManifest` / `VersionedModelStore`, voice contracts/lockout policy, `dev.duoime.ext.v1` parser |
-| `:model-download` | Pure JVM (`online` flavor / host opt-in) | HTTPS-only resumable model downloader (`Range` + `If-Range`, streaming SHA-256 verification, byte caps, cooperative cancellation) |
-| `:engine-lite` | Pure JVM | Lightweight pure-Kotlin input engine (M1 brain & permanent fallback) |
-| `:keyboard-ui` | Android Library (Compose) | Theme tokens (Dark/Light/E-Ink), single-pointer `KeyGrid`, `CandidateBar`, toolbar, feedback, sketch/whiteboard & voice panels |
-| `:duoime-embed` | Android Library (AAR) | Pure-Kotlin Jetpack Compose embed API wrapping `:keyboard-ui` + `:engine-lite` (zero native `.so`, zero Material 3, zero permissions) |
+| `:core` | Pure JVM (`explicitApi`, BCV) | Domain models, `InputEngine`, `InputSink`, keyboard layouts, `CandidateNavAction`, `GamepadKeymap`, `HostModifiers`, `DisplayPlacementPolicy`, `ModelCatalog` / `InstalledModelManifest` / `VersionedModelStore`, voice contracts/lockout policy, `dev.duoime.ext.v1` parser |
+| `:model-download` | Pure JVM (`explicitApi`, BCV, opt-in) | HTTPS-only resumable model downloader (`Range` + `If-Range`, streaming SHA-256 verification, byte caps, cooperative cancellation) |
+| `:engine-lite` | Pure JVM (`explicitApi`, BCV) | Lightweight pure-Kotlin input engine (M1 brain & permanent fallback) |
+| `:keyboard-ui` | Android Library (Compose, `explicitApi`, BCV) | Decoupled `DuoThemePreset` + custom `DuoColorTokens` / `DuoDimensionTokens` / `DuoSketchPalette` (with `exportPalette`), single-pointer `KeyGrid` with `FeedbackKeyBounds`, `CandidateBar`, toolbar, feedback, standalone `DuoSketchPanel` (`KEYBOARD` / `STRIP` / `FULLSCREEN` chrome, in-process PNG `ByteArray` export) & voice panels |
+| `:duoime-embed` | Android Library (AAR, `explicitApi`, BCV) | Layer 1 SDK: Pure-Kotlin Jetpack Compose embed API (`KeyboardController`, `DuoImeState`, `DuoImeKeyboard`, `DuoImeTextInputHost`, `externalWhiteboardBoard` isolation, `GamepadKeymap`, `HostModifiers`, `ChromePolicy.hostOwnsHeight`; zero `.so`, zero Material 3, zero permissions/manifest components) |
+| `:duoime-runtime` | Android Library (AAR, `explicitApi`, BCV) | Layer 2 SDK: Host-owned lifecycle-scoped `DuoImeRuntime` (`AutoCloseable`), Rime/Lite engine session factory, Rime/Handwriting/Voice workspace coordinators, settings store, clipboard history & monitor, sketch importer/cache, `VoiceImeSessionHelper`, `AndroidVoiceAudioRecorder`, opt-in `AndroidKeystoreSecretStore` & backup codec (zero `.so`, zero Material 3, zero network deps, zero manifest components/permissions) |
+| `:duoime-settings` | Android Library (AAR, `explicitApi`, BCV) | Layer 3 SDK: Capability-gated Material 3 settings cards & dialogs (`DuoImeSettingsSections`), `DuoImeBackupCoordinator`, host-owned control toggles (`showThemePresetSelector`, `showHeightControl`), 5-locale `duoime_`-prefixed string parity (zero `.so`, zero network deps, zero manifest components/permissions) |
 | `:engine-rime` | Android Library | Clean-room BSD-3 JNI consumer over self-built 16 KB-aligned `librime` + `librime-lua` + OpenCC (automatic fallback to `:engine-lite`) |
 | `:engine-handwriting` | Android Library (zero-weights AAR) | Offline PP-OCRv5 handwriting recognizer on ONNX Runtime `1.23.2` (versioned workspace + SAF/resumable install, zero bundled weights in AAR) |
 | `:engine-voice-offline` | Android Library (zero-weights AAR) | Offline ONNX ASR frontend (pure-Kotlin Kaldi Fbank/LFR/CMVN + SenseVoice-Small / Paraformer-zh decoders + versioned workspace manager) |
-| `:engine-voice-online` | Pure JVM (`online` flavor only) | Zero-OkHttp `HttpURLConnection` OpenAI-compatible STT, Stage-2 LLM text polisher, `VoiceEndpointPolicy`, and resumable HTTPS voice model downloader |
-| `:app` | Android Application | System `InputMethodService`, dual-screen overlay & inline hosts, `offline` (bundled PP-OCRv5, zero `INTERNET`) / `online` (zero-weights APKs + resumable HTTPS model downloads) flavors, `AndroidKeyStore` secret store, settings & onboarding |
+| `:engine-voice-online` | Pure JVM (`online` flavor / opt-in) | Zero-OkHttp `HttpURLConnection` OpenAI-compatible STT, Stage-2 LLM text polisher, `VoiceEndpointPolicy`, and resumable HTTPS voice model downloader |
+| `:app` | Android Application | Thin system `InputMethodService` + dual-screen overlay/inline host shell built on `:duoime-embed` / `:duoime-runtime` / `:duoime-settings`, shipping `offline` (bundled PP-OCRv5, zero `INTERNET`) and `online` (opt-in HTTPS model downloads + cloud STT/LLM) flavors |
 
 ## Milestone Status
 
@@ -34,6 +36,7 @@ An open-source, dual-screen-first Android input method editor (IME) built with *
 - **M2 — Self-Built Rime Engine**: Complete (clean-room BSD-3 JNI over `librime` + `librime-lua` + OpenCC, 16 KB aligned, S/T toggle, symbols, clipboard history, incognito, SAF dictionary import).
 - **M3 — Pen & Whiteboard**: Complete (unified Handwriting ↔ Geometry/Physics Whiteboard canvas, offline ONNX PP-OCRv5 handwriting recognition, dual-channel image export).
 - **M4 — Voice, Embed & Extension Protocol**: Complete (`offline` & `online` flavors, dual-screen Voice panel, 3-point lockout, offline ONNX SenseVoice-Small / Paraformer-zh engine, OpenAI-compatible STT + independent Stage-2 LLM polish, `AndroidKeyStore` secrets, one-tap SHA-256 HTTPS model download, `:duoime-embed` Maven publication, and [`docs/extension-protocol-v1.md`](docs/extension-protocol-v1.md)).
+- **M5 — Full 3-Layer Modular SDK (`v0.4.0`)**: Complete (`:duoime-runtime` & `:duoime-settings` extracted, host extension slots for theme tokens / `hostOwnsHeight` / `FeedbackKeyBounds` / `privateImeOptions` / `CandidateNavAction` + `GamepadKeymap` + `HostModifiers` / standalone `DuoSketchPanel` + `externalWhiteboardBoard` isolation, Kotlin `explicitApi()` + BCV `.api` stabilization across all 7 public SDK API modules, and 11-module static Maven publication).
 
 ## Build Requirements
 
@@ -55,19 +58,21 @@ bash scripts/check.sh
 ./gradlew :app:assembleOfflineRelease   # Default: ZERO INTERNET permission
 ./gradlew :app:assembleOnlineRelease    # Opt-in: OpenAI-compatible STT/LLM + verified HTTPS model downloads
 
-# Publish all 9 library packages to Maven Local
+# Publish all 11 library packages to Maven Local
 ./gradlew \
   :core:publishToMavenLocal \
   :model-download:publishToMavenLocal \
   :engine-lite:publishToMavenLocal \
   :keyboard-ui:publishToMavenLocal \
   :duoime-embed:publishToMavenLocal \
+  :duoime-runtime:publishToMavenLocal \
+  :duoime-settings:publishToMavenLocal \
   :engine-rime:publishToMavenLocal \
   :engine-handwriting:publishToMavenLocal \
   :engine-voice-offline:publishToMavenLocal \
   :engine-voice-online:publishToMavenLocal
 
-# Consume released artifacts anonymously from the static Maven repository:
+# Consume all 11 released dev.duoime:* artifacts anonymously from the static Maven repository:
 # maven { url = uri("https://xxb.github.io/duoime-maven"); content { includeGroup("dev.duoime") } }
 
 # Verify PII scanner self-tests
@@ -90,9 +95,9 @@ REQUIRE_RIME_NATIVE=1 REQUIRE_HANDWRITING_MODEL=1 \
 bash scripts/check.sh
 ```
 
-### Extension Protocol & Embedding
+### Extension Protocol & 3-Layer SDK Embedding
 
-See [`docs/extension-protocol-v1.md`](docs/extension-protocol-v1.md) for the complete `EditorInfo.extras["dev.duoime.ext.v1"]` schema, sandboxed toolbar action reference, whiteboard image delivery flow, voice lockout rules, and `:duoime-embed` Jetpack Compose integration guide.
+See [`docs/extension-protocol-v1.md`](docs/extension-protocol-v1.md) for the complete `EditorInfo.extras["dev.duoime.ext.v1"]` schema (including `privateImeOptions` fallback and `gamepadPassthrough`), sandboxed toolbar actions, whiteboard image delivery, voice lockout rules, and the 3-layer SDK guide (`:duoime-embed`, `:duoime-runtime`, `:duoime-settings`, standalone `DuoSketchPanel`, custom theme tokens, and `includeBuild` local setup).
 
 ### NixOS Notes
 
