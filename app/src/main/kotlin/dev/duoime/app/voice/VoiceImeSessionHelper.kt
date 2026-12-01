@@ -39,6 +39,7 @@ import dev.duoime.embed.GuardedEditorAction
 import dev.duoime.embed.KeyboardController
 import dev.duoime.engine.voice.offline.OnnxVoiceRecognizer
 import dev.duoime.engine.voice.offline.VoiceModelInstaller
+import dev.duoime.runtime.voice.VoiceCaptureResult
 import dev.duoime.ui.theme.DuoThemePreset
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger

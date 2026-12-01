@@ -28,6 +28,7 @@ import dev.duoime.core.voice.VoiceUiAction
 import dev.duoime.embed.KeyboardController
 import dev.duoime.embed.KeyboardControllerConfig
 import dev.duoime.engine.lite.LiteInputEngine
+import dev.duoime.runtime.voice.VoiceCaptureResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch

@@ -12,93 +12,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-/**
- * Thread-safe bounded PCM16 audio snapshot captured mid-turn for offline in-panel live preview.
- */
-internal data class VoiceLiveAudioSnapshot(
-    val pcm16: ShortArray,
-    val totalSamplesCaptured: Int,
-    val truncatedHead: Boolean
-) {
-    override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (other !is VoiceLiveAudioSnapshot) return false
-        return pcm16.contentEquals(other.pcm16) &&
-            totalSamplesCaptured == other.totalSamplesCaptured &&
-            truncatedHead == other.truncatedHead
-    }
+internal typealias VoiceLiveAudioSnapshot = dev.duoime.runtime.voice.VoiceLiveAudioSnapshot
+internal typealias VoiceLivePreviewConfig = dev.duoime.runtime.voice.VoiceLivePreviewConfig
+internal typealias VoiceLivePreviewScheduler = dev.duoime.runtime.voice.VoiceLivePreviewScheduler
 
-    override fun hashCode(): Int {
-        var result = pcm16.contentHashCode()
-        result = 31 * result + totalSamplesCaptured
-        result = 31 * result + truncatedHead.hashCode()
-        return result
-    }
-}
-
-/**
- * Tuning thresholds governing offline rolling preview cadence, speech gating, and tail window size.
- */
-internal data class VoiceLivePreviewConfig(
-    val minFirstElapsedMs: Long = 500L,
-    val normalIntervalMs: Long = 350L,
-    val einkIntervalMs: Long = 1_200L,
-    val minNewSpeechMs: Long = 150L,
-    val pauseCatchUpSilenceMs: Long = 200L,
-    val maxWindowSamples: Int = 10 * VoiceAudioMetrics.SAMPLE_RATE_HZ
-)
-
-/**
- * Pure-JVM cadence controller deciding when to launch the next single-flight offline rolling
- * preview inference pass during active recording.
- */
-internal class VoiceLivePreviewScheduler(
-    val config: VoiceLivePreviewConfig = VoiceLivePreviewConfig()
-) {
-    private var lastSubmittedSpeechMs: Long = 0L
-    private var lastCompletedAtMs: Long = Long.MIN_VALUE
-    private var disabledForTurn: Boolean = false
-    private var inFlightTurnId: Long? = null
-
-    fun reset() {
-        lastSubmittedSpeechMs = 0L
-        lastCompletedAtMs = Long.MIN_VALUE
-        disabledForTurn = false
-        inFlightTurnId = null
-    }
-
-    fun disableForTurn() {
-        disabledForTurn = true
-    }
-
-    fun shouldLaunchPreview(progress: VoiceCaptureProgress, nowMs: Long, isEink: Boolean): Boolean {
-        if (disabledForTurn || inFlightTurnId != null) return false
-        if (!progress.speechDetected || progress.elapsedMs < config.minFirstElapsedMs) return false
-        val minIntervalMs = if (isEink) config.einkIntervalMs else config.normalIntervalMs
-        if (lastCompletedAtMs != Long.MIN_VALUE && (nowMs - lastCompletedAtMs) < minIntervalMs) {
-            return false
-        }
-        val newSpeechMs = (progress.activeSpeechMs - lastSubmittedSpeechMs).coerceAtLeast(0L)
-        return newSpeechMs >= config.minNewSpeechMs ||
-            (newSpeechMs > 0L && progress.trailingSilenceMs >= config.pauseCatchUpSilenceMs)
-    }
-
-    fun markStarted(turnId: Long, activeSpeechMs: Long) {
-        inFlightTurnId = turnId
-        lastSubmittedSpeechMs = activeSpeechMs
-    }
-
-    fun markFinished(turnId: Long, nowMs: Long) {
-        if (inFlightTurnId != turnId) return
-        inFlightTurnId = null
-        lastCompletedAtMs = nowMs
-    }
-}
-
-internal fun formatLivePreviewDisplay(displayText: String, truncatedHead: Boolean): String {
-    if (displayText.isBlank()) return ""
-    return if (truncatedHead) "… $displayText" else displayText
-}
+internal fun formatLivePreviewDisplay(displayText: String, truncatedHead: Boolean): String =
+    dev.duoime.runtime.voice.formatLivePreviewDisplay(displayText, truncatedHead)
 
 /**
  * Host environment callbacks consumed by [VoiceLivePreviewCoordinator] during active recording.

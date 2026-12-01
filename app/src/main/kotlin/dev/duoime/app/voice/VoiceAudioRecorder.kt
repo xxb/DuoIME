@@ -10,9 +10,8 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import androidx.core.content.ContextCompat
+import dev.duoime.runtime.voice.VoiceCaptureResult
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.math.log10
-import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -22,179 +21,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/**
- * Pure-JVM audio RMS dBFS and normalized meter utilities for 16 kHz mono PCM16 voice capture.
- */
-internal object VoiceAudioMetrics {
-    const val SAMPLE_RATE_HZ: Int = 16_000
-    const val CHUNK_DURATION_MS: Long = 50L
-    const val CHUNK_SAMPLES: Int = 800 // 50 ms at 16 kHz
-    const val MAX_DURATION_MS: Long = 60_000L
-    const val WARNING_DURATION_MS: Long = 50_000L
-    const val MAX_SAMPLES: Int = 960_000 // 60 s * 16_000 Hz = 1.92 MiB
-    const val SILENCE_THRESHOLD_DBFS: Float = -42f
-    const val SILENCE_AUTO_STOP_MS: Long = 2_500L
-    const val MIN_SPEECH_BEFORE_AUTO_STOP_MS: Long = 150L
-    const val LIVE_PREVIEW_SPEECH_THRESHOLD_DBFS: Float = -50f
-    const val LIVE_PREVIEW_MIN_SPEECH_MS: Long = 100L
-    private const val MIN_DBFS: Float = -60f
-    private const val METER_FLOOR_DBFS: Float = -54f
-    private const val METER_CEIL_DBFS: Float = -6f
-    private const val PCM16_FULL_SCALE: Double = 32768.0
-
-    fun computeRmsDbfs(samples: ShortArray, offset: Int = 0, length: Int = samples.size - offset): Float {
-        if (length <= 0 || offset < 0 || offset + length > samples.size) return MIN_DBFS
-        var sumSquares = 0.0
-        for (i in offset until (offset + length)) {
-            val v = samples[i].toDouble()
-            sumSquares += v * v
-        }
-        val rms = sqrt(sumSquares / length.toDouble())
-        if (rms <= 1e-6) return MIN_DBFS
-        val db = 20.0 * log10(rms / PCM16_FULL_SCALE)
-        return db.toFloat().coerceIn(MIN_DBFS, 0f)
-    }
-
-    fun dbfsToNormalizedLevel(dbfs: Float): Float {
-        if (!dbfs.isFinite()) return 0f
-        return ((dbfs - METER_FLOOR_DBFS) / (METER_CEIL_DBFS - METER_FLOOR_DBFS)).coerceIn(0f, 1f)
-    }
-
-    fun samplesToDurationMs(sampleCount: Int, sampleRateHz: Int = SAMPLE_RATE_HZ): Long {
-        if (sampleCount <= 0 || sampleRateHz <= 0) return 0L
-        return (sampleCount.toLong() * 1_000L) / sampleRateHz.toLong()
-    }
-}
-
-/**
- * Pure-JVM trailing-silence detector for optional 2.5s auto-stop in tap-to-toggle mode.
- *
- * Waits until speech (`>= silenceThresholdDbfs` for `>= minSpeechMs`) has been observed, then
- * triggers auto-stop after [silenceTimeoutMs] of continuous trailing silence — strictly disabled
- * when [autoStopEnabled] is `false` or while push-to-talk is held.
- */
-internal class VoiceSilenceDetector(
-    private val silenceThresholdDbfs: Float = VoiceAudioMetrics.SILENCE_THRESHOLD_DBFS,
-    private val silenceTimeoutMs: Long = VoiceAudioMetrics.SILENCE_AUTO_STOP_MS,
-    private val minSpeechMs: Long = VoiceAudioMetrics.MIN_SPEECH_BEFORE_AUTO_STOP_MS
-) {
-    private var consecutiveSpeechMs: Long = 0L
-    private var speechDetected: Boolean = false
-    private var trailingSilenceMs: Long = 0L
-
-    val hasDetectedSpeech: Boolean
-        get() = speechDetected
-
-    fun onFrame(dbfs: Float, frameDurationMs: Long, autoStopEnabled: Boolean, isPushToTalk: Boolean): Boolean {
-        if (frameDurationMs <= 0L) return false
-        if (dbfs >= silenceThresholdDbfs) {
-            consecutiveSpeechMs += frameDurationMs
-            if (consecutiveSpeechMs >= minSpeechMs) {
-                speechDetected = true
-            }
-            trailingSilenceMs = 0L
-            return false
-        }
-        consecutiveSpeechMs = 0L
-        if (!speechDetected || !autoStopEnabled || isPushToTalk) {
-            trailingSilenceMs = 0L
-            return false
-        }
-        trailingSilenceMs += frameDurationMs
-        return trailingSilenceMs >= silenceTimeoutMs
-    }
-
-    fun reset() {
-        consecutiveSpeechMs = 0L
-        speechDetected = false
-        trailingSilenceMs = 0L
-    }
-}
-
-/**
- * Pure-JVM speech activity tracker decoupled from [VoiceSilenceDetector] so soft-spoken or
- * normal-gain voices still trigger offline rolling preview updates reliably without triggering
- * premature silence auto-stop.
- */
-internal class VoiceLiveActivityTracker(
-    private val speechThresholdDbfs: Float = VoiceAudioMetrics.LIVE_PREVIEW_SPEECH_THRESHOLD_DBFS,
-    private val minSpeechMs: Long = VoiceAudioMetrics.LIVE_PREVIEW_MIN_SPEECH_MS
-) {
-    private var consecutiveSpeechMs: Long = 0L
-
-    var hasDetectedSpeech: Boolean = false
-        private set
-
-    var totalSpeechMs: Long = 0L
-        private set
-
-    var silenceSinceSpeechMs: Long = 0L
-        private set
-
-    fun onFrame(dbfs: Float, frameDurationMs: Long) {
-        if (frameDurationMs <= 0L) return
-        if (dbfs >= speechThresholdDbfs) {
-            totalSpeechMs += frameDurationMs
-            silenceSinceSpeechMs = 0L
-            consecutiveSpeechMs += frameDurationMs
-            if (consecutiveSpeechMs >= minSpeechMs) {
-                hasDetectedSpeech = true
-            }
-        } else {
-            consecutiveSpeechMs = 0L
-            silenceSinceSpeechMs = if (hasDetectedSpeech) silenceSinceSpeechMs + frameDurationMs else 0L
-        }
-    }
-
-    fun reset() {
-        consecutiveSpeechMs = 0L
-        hasDetectedSpeech = false
-        totalSpeechMs = 0L
-        silenceSinceSpeechMs = 0L
-    }
-}
-
-internal enum class VoiceStopReason {
-    USER_STOPPED,
-    SILENCE_TIMEOUT,
-    MAX_DURATION_REACHED
-}
-
-internal data class VoiceCaptureProgress(
-    val elapsedMs: Long,
-    val dbfs: Float,
-    val normalizedLevel: Float,
-    val speechDetected: Boolean = false,
-    val activeSpeechMs: Long = 0L,
-    val trailingSilenceMs: Long = 0L
-)
-
-internal sealed interface VoiceCaptureResult {
-    data class Completed(
-        val pcm16: ShortArray,
-        val durationMs: Long,
-        val stopReason: VoiceStopReason
-    ) : VoiceCaptureResult {
-        override fun equals(other: Any?): Boolean {
-            if (this === other) return true
-            if (other !is Completed) return false
-            return pcm16.contentEquals(other.pcm16) &&
-                durationMs == other.durationMs &&
-                stopReason == other.stopReason
-        }
-
-        override fun hashCode(): Int {
-            var result = pcm16.contentHashCode()
-            result = 31 * result + durationMs.hashCode()
-            result = 31 * result + stopReason.hashCode()
-            return result
-        }
-    }
-
-    data object Cancelled : VoiceCaptureResult
-
-    data object Unavailable : VoiceCaptureResult
-}
+internal typealias VoiceAudioMetrics = dev.duoime.runtime.voice.VoiceAudioMetrics
+internal typealias VoiceSilenceDetector = dev.duoime.runtime.voice.VoiceSilenceDetector
+internal typealias VoiceLiveActivityTracker = dev.duoime.runtime.voice.VoiceLiveActivityTracker
+internal typealias VoiceStopReason = dev.duoime.runtime.voice.VoiceStopReason
+internal typealias VoiceCaptureProgress = dev.duoime.runtime.voice.VoiceCaptureProgress
 
 /**
  * Per-turn stop/cancel control handle created synchronously on the Main thread before dispatching

@@ -94,8 +94,8 @@ if [[ -n "$SDK_DIR" && -d "$SDK_DIR" ]]; then
 fi
 
 if [[ "$MODE" == "--ci-fast" ]]; then
-    echo "==> Running fast static checks (ktlintCheck detekt apiCheck :duoime-embed:verifyNoMaterial3)..."
-    ./gradlew ktlintCheck detekt :core:apiCheck :model-download:apiCheck :engine-lite:apiCheck :duoime-embed:verifyNoMaterial3 "${GRADLE_ARGS[@]}"
+    echo "==> Running fast static checks (ktlintCheck detekt apiCheck verifyNoMaterial3)..."
+    ./gradlew ktlintCheck detekt :core:apiCheck :model-download:apiCheck :engine-lite:apiCheck :duoime-runtime:apiCheck :duoime-embed:verifyNoMaterial3 :duoime-runtime:verifyNoMaterial3 "${GRADLE_ARGS[@]}"
     exit 0
 fi
 
@@ -181,7 +181,9 @@ if (( HAS_JAVA == 1 && HAS_ANDROID_SDK == 1 )); then
         :core:apiCheck \
         :model-download:apiCheck \
         :engine-lite:apiCheck \
+        :duoime-runtime:apiCheck \
         :duoime-embed:verifyNoMaterial3 \
+        :duoime-runtime:verifyNoMaterial3 \
         :core:test \
         :model-download:test \
         :engine-lite:test \
