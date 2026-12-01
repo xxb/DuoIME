@@ -82,6 +82,39 @@ class HandwritingSafImporterAndCoordinatorTest {
             )
             assertTrue(stagedOnnx is HandwritingStagingResult.Success)
             assertEquals(128L, (stagedOnnx as HandwritingStagingResult.Success).modelSizeBytes)
+
+            // 4) Zero-weights build: standalone .onnx without fallback dictionary fails with MISSING_DICTIONARY
+            val missingDictOnnx = HandwritingSafImporter.stageDocumentStream(
+                inputStream = ByteArrayInputStream(validOnnx),
+                stageDir = File(tmp, "stage_no_dict"),
+                fallbackDictFile = null
+            )
+            assertTrue(missingDictOnnx is HandwritingStagingResult.Failure)
+            assertEquals(
+                HandwritingImportFailureReason.MISSING_DICTIONARY,
+                (missingDictOnnx as HandwritingStagingResult.Failure).reason
+            )
+
+            // 5) Paired multi-document .onnx + .txt selection succeeds without fallback dictionary
+            val paired = HandwritingSafImporter.stagePickedDocuments(
+                documents = listOf(
+                    HandwritingPickedDocument(
+                        "ppocrv5.onnx",
+                        validOnnx.size.toLong()
+                    ) { ByteArrayInputStream(validOnnx) },
+                    HandwritingPickedDocument(
+                        "ppocrv5_dict.txt",
+                        validDict.size.toLong()
+                    ) { ByteArrayInputStream(validDict) }
+                ),
+                stageDir = File(tmp, "stage_paired"),
+                fallbackDictFile = null
+            )
+            assertTrue(
+                "Expected paired .onnx + .txt staging success, got $paired",
+                paired is HandwritingStagingResult.Success
+            )
+            assertEquals(16, (paired as HandwritingStagingResult.Success).dictLineCount)
         } finally {
             tmp.deleteRecursively()
         }

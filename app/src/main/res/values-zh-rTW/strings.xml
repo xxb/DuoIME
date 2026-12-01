@@ -111,10 +111,13 @@
     <string name="hw_status_missing">目前模型：未安裝 — 請匯入 PP-OCRv5 模型（.zip）以啟用離線手寫</string>
     <string name="hw_btn_import_model">匯入模型 (.zip/.onnx)</string>
     <string name="hw_btn_reset_bundled">重設為內建模型</string>
+    <string name="hw_btn_remove_model">移除模型</string>
     <string name="hw_busy_importing">正在匯入並驗證手寫模型…</string>
     <string name="hw_busy_resetting">正在還原內建手寫模型…</string>
+    <string name="hw_busy_removing">正在移除手寫模型…</string>
     <string name="hw_feedback_imported">已成功匯入自訂手寫模型（%1$s MiB，%2$d 字表）。</string>
     <string name="hw_feedback_reset">已還原內建 PP-OCRv5 手寫模型。</string>
+    <string name="hw_feedback_removed">已移除手寫模型。</string>
     <string name="hw_feedback_failed">手寫模型操作失敗：%1$s</string>
     <string name="hw_feedback_failed_rolled_back">手寫模型匯入失敗（%1$s），已自動還原原有模型。</string>
     <string name="hw_license_dialog_title">離線手寫模型授權說明（Apache-2.0）</string>
@@ -122,6 +125,8 @@
     <string name="hw_license_dialog_confirm">選擇模型檔案</string>
     <string name="hw_reset_dialog_title">重設為內建手寫模型？</string>
     <string name="hw_reset_dialog_body">此操作將移除應用程式私有目錄中匯入的自訂手寫模型，並還原使用內建 PP-OCRv5 模型。</string>
+    <string name="hw_remove_dialog_title">移除手寫模型？</string>
+    <string name="hw_remove_dialog_body">此操作將從應用程式私有儲存空間刪除已安裝的手寫模型檔案，後續可隨時重新匯入或下載。</string>
     <string name="hw_err_empty_archive">所選檔案或壓縮檔為空</string>
     <string name="hw_err_missing_model">未找到 .onnx 手寫模型檔案</string>
     <string name="hw_err_missing_dict">缺少字表檔案（ppocrv5_dict.txt）</string>

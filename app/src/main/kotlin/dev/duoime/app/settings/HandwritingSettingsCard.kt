@@ -36,8 +36,8 @@ private const val BYTES_PER_MIB: Double = 1024.0 * 1024.0
 
 /**
  * Settings card managing DuoIME's offline PP-OCRv5 handwriting model: active status, SAF import
- * (`.zip` / `.onnx`) gated behind an upfront Apache-2.0 & offline sandbox notice dialog, and reset
- * back to the bundled model.
+ * (`.zip` or `.onnx` + `ppocrv5_dict.txt`) gated behind an upfront Apache-2.0 notice dialog,
+ * reset/removal, and optional `online`-flavor resumable model download.
  */
 @Composable
 internal fun HandwritingSettingsCard() {
@@ -46,9 +46,9 @@ internal fun HandwritingSettingsCard() {
     var showImportNotice by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
 
-    val modelLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            HandwritingWorkspaceCoordinator.importDocument(context, uri)
+    val modelLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            HandwritingWorkspaceCoordinator.importDocuments(context, uris)
         }
     }
 
@@ -68,6 +68,7 @@ internal fun HandwritingSettingsCard() {
 
     if (showResetConfirm) {
         HandwritingResetConfirmDialog(
+            hasBundledModel = state.hasBundledModel,
             onConfirm = {
                 showResetConfirm = false
                 HandwritingWorkspaceCoordinator.resetToBundled(context)
@@ -109,14 +110,23 @@ internal fun HandwritingSettingsCard() {
                     enabled = !state.isBusy && state.hasCustomModel,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text(text = stringResource(R.string.hw_btn_reset_bundled))
+                    val resetLabel = if (state.hasBundledModel) {
+                        stringResource(R.string.hw_btn_reset_bundled)
+                    } else {
+                        stringResource(R.string.hw_btn_remove_model)
+                    }
+                    Text(text = resetLabel)
                 }
             }
             state.busyOp?.let { busyOp ->
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 val busyLabel = when (busyOp) {
                     HandwritingBusyOp.IMPORTING -> stringResource(R.string.hw_busy_importing)
-                    HandwritingBusyOp.RESETTING -> stringResource(R.string.hw_busy_resetting)
+                    HandwritingBusyOp.RESETTING -> if (state.hasBundledModel) {
+                        stringResource(R.string.hw_busy_resetting)
+                    } else {
+                        stringResource(R.string.hw_busy_removing)
+                    }
                 }
                 Text(text = busyLabel, style = MaterialTheme.typography.bodySmall)
             }
@@ -127,11 +137,12 @@ internal fun HandwritingSettingsCard() {
                     MaterialTheme.colorScheme.primary
                 }
                 Text(
-                    text = formatHandwritingFeedback(feedback),
+                    text = formatHandwritingFeedback(feedback, hasBundledModel = state.hasBundledModel),
                     style = MaterialTheme.typography.bodySmall,
                     color = color
                 )
             }
+            HandwritingFlavorBridge.OnlineHandwritingDownloadSection(isWorkspaceBusy = state.isBusy)
         }
     }
 }
@@ -156,14 +167,36 @@ private fun HandwritingImportNoticeDialog(onConfirm: () -> Unit, onDismiss: () -
 }
 
 @Composable
-private fun HandwritingResetConfirmDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+private fun HandwritingResetConfirmDialog(hasBundledModel: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.hw_reset_dialog_title)) },
-        text = { Text(text = stringResource(R.string.hw_reset_dialog_body)) },
+        title = {
+            Text(
+                text = if (hasBundledModel) {
+                    stringResource(R.string.hw_reset_dialog_title)
+                } else {
+                    stringResource(R.string.hw_remove_dialog_title)
+                }
+            )
+        },
+        text = {
+            Text(
+                text = if (hasBundledModel) {
+                    stringResource(R.string.hw_reset_dialog_body)
+                } else {
+                    stringResource(R.string.hw_remove_dialog_body)
+                }
+            )
+        },
         confirmButton = {
             Button(onClick = onConfirm) {
-                Text(text = stringResource(R.string.hw_btn_reset_bundled))
+                Text(
+                    text = if (hasBundledModel) {
+                        stringResource(R.string.hw_btn_reset_bundled)
+                    } else {
+                        stringResource(R.string.hw_btn_remove_model)
+                    }
+                )
             }
         },
         dismissButton = {
@@ -188,22 +221,27 @@ private fun formatHandwritingModelStatus(state: HandwritingWorkspaceUiState): St
 }
 
 @Composable
-private fun formatHandwritingFeedback(feedback: HandwritingWorkspaceFeedback): String = when (feedback) {
-    is HandwritingWorkspaceFeedback.Imported -> stringResource(
-        R.string.hw_feedback_imported,
-        formatMiB(feedback.modelSizeBytes),
-        feedback.dictLineCount
-    )
-    HandwritingWorkspaceFeedback.ResetComplete -> stringResource(R.string.hw_feedback_reset)
-    is HandwritingWorkspaceFeedback.Failed -> {
-        val reasonText = formatHandwritingFailureReason(feedback.reason)
-        if (feedback.rolledBack) {
-            stringResource(R.string.hw_feedback_failed_rolled_back, reasonText)
+private fun formatHandwritingFeedback(feedback: HandwritingWorkspaceFeedback, hasBundledModel: Boolean): String =
+    when (feedback) {
+        is HandwritingWorkspaceFeedback.Imported -> stringResource(
+            R.string.hw_feedback_imported,
+            formatMiB(feedback.modelSizeBytes),
+            feedback.dictLineCount
+        )
+        HandwritingWorkspaceFeedback.ResetComplete -> if (hasBundledModel) {
+            stringResource(R.string.hw_feedback_reset)
         } else {
-            stringResource(R.string.hw_feedback_failed, reasonText)
+            stringResource(R.string.hw_feedback_removed)
+        }
+        is HandwritingWorkspaceFeedback.Failed -> {
+            val reasonText = formatHandwritingFailureReason(feedback.reason)
+            if (feedback.rolledBack) {
+                stringResource(R.string.hw_feedback_failed_rolled_back, reasonText)
+            } else {
+                stringResource(R.string.hw_feedback_failed, reasonText)
+            }
         }
     }
-}
 
 @Composable
 private fun formatHandwritingFailureReason(reason: HandwritingImportFailureReason): String = when (reason) {

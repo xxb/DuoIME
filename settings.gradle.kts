@@ -26,6 +26,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "DuoIME"
 include(":core")
+include(":model-download")
 include(":engine-lite")
 include(":engine-rime")
 include(":engine-handwriting")

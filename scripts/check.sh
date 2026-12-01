@@ -95,7 +95,7 @@ fi
 
 if [[ "$MODE" == "--ci-fast" ]]; then
     echo "==> Running fast static checks (ktlintCheck detekt apiCheck :duoime-embed:verifyNoMaterial3)..."
-    ./gradlew ktlintCheck detekt :core:apiCheck :engine-lite:apiCheck :duoime-embed:verifyNoMaterial3 "${GRADLE_ARGS[@]}"
+    ./gradlew ktlintCheck detekt :core:apiCheck :model-download:apiCheck :engine-lite:apiCheck :duoime-embed:verifyNoMaterial3 "${GRADLE_ARGS[@]}"
     exit 0
 fi
 
@@ -179,9 +179,11 @@ if (( HAS_JAVA == 1 && HAS_ANDROID_SDK == 1 )); then
         ktlintCheck \
         detekt \
         :core:apiCheck \
+        :model-download:apiCheck \
         :engine-lite:apiCheck \
         :duoime-embed:verifyNoMaterial3 \
         :core:test \
+        :model-download:test \
         :engine-lite:test \
         :engine-voice-online:test \
         testDebugUnitTest \
@@ -198,6 +200,7 @@ if (( HAS_JAVA == 1 && HAS_ANDROID_SDK == 1 )); then
         :engine-handwriting:assembleRelease \
         :engine-voice-offline:assembleRelease \
         :core:publishToMavenLocal \
+        :model-download:publishToMavenLocal \
         :engine-lite:publishToMavenLocal \
         :keyboard-ui:publishToMavenLocal \
         :duoime-embed:publishToMavenLocal \
@@ -206,9 +209,10 @@ if (( HAS_JAVA == 1 && HAS_ANDROID_SDK == 1 )); then
         "${GRADLE_ARGS[@]}"
     bash scripts/verify_artifacts.sh "${VERIFY_ARGS[@]}"
 elif (( HAS_JAVA == 1 )); then
-    echo "==> Notice: Android SDK not found locally; running pure-JVM checks (:core :engine-lite :engine-voice-online)..."
+    echo "==> Notice: Android SDK not found locally; running pure-JVM checks (:core :model-download :engine-lite :engine-voice-online)..."
     ./gradlew \
         :core:ktlintCheck :core:detekt :core:apiCheck :core:test \
+        :model-download:ktlintCheck :model-download:detekt :model-download:apiCheck :model-download:test \
         :engine-lite:ktlintCheck :engine-lite:detekt :engine-lite:apiCheck :engine-lite:test \
         :engine-voice-online:ktlintCheck :engine-voice-online:detekt :engine-voice-online:test \
         "${GRADLE_ARGS[@]}"

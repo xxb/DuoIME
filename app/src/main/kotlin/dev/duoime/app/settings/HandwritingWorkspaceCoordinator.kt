@@ -75,6 +75,7 @@ internal data class HandwritingWorkspaceUiState(
     val modelSource: HandwritingModelSource = HandwritingModelSource.NONE,
     val modelSizeBytes: Long = 0L,
     val dictLineCount: Int = 0,
+    val hasBundledModel: Boolean = false,
     val loaded: Boolean = false,
     val busyOp: HandwritingBusyOp? = null,
     val feedback: HandwritingWorkspaceFeedback? = null
@@ -98,6 +99,13 @@ internal interface HandwritingWorkspaceHost {
     fun notifyLiveRecognizerReload()
 }
 
+internal data class HandwritingVersionMetadata(
+    val modelId: String,
+    val version: String,
+    val displayName: String,
+    val licenseId: String
+)
+
 internal class HandwritingWorkspaceCoordinatorEngine(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
@@ -113,6 +121,7 @@ internal class HandwritingWorkspaceCoordinatorEngine(
                 modelSource = info.source,
                 modelSizeBytes = info.modelSizeBytes,
                 dictLineCount = info.dictLineCount,
+                hasBundledModel = info.hasBundledFallback,
                 loaded = true
             )
         } catch (cancelled: CancellationException) {
@@ -129,6 +138,7 @@ internal class HandwritingWorkspaceCoordinatorEngine(
     @Suppress("TooGenericExceptionCaught")
     suspend fun importStaged(
         host: HandwritingWorkspaceHost,
+        versionMetadata: HandwritingVersionMetadata? = null,
         stageToDir: suspend (stageDir: File, fallbackDict: File?) -> HandwritingStagingResult
     ): HandwritingImportResult = operationMutex.withLock {
         _uiState.value = _uiState.value.copy(busyOp = HandwritingBusyOp.IMPORTING, feedback = null)
@@ -152,11 +162,23 @@ internal class HandwritingWorkspaceCoordinatorEngine(
             }
 
             val commitResult = withContext(ioDispatcher) {
-                HandwritingWorkspaceManager.commitStagedModel(
-                    userModelDir = userDir,
-                    staged = staged as HandwritingStagingResult.Success,
-                    validator = host::validateModel
-                )
+                if (versionMetadata != null) {
+                    HandwritingWorkspaceManager.commitVersionedModel(
+                        workspaceRoot = parent,
+                        staged = staged as HandwritingStagingResult.Success,
+                        modelId = versionMetadata.modelId,
+                        version = versionMetadata.version,
+                        displayName = versionMetadata.displayName,
+                        licenseId = versionMetadata.licenseId,
+                        validator = host::validateModel
+                    )
+                } else {
+                    HandwritingWorkspaceManager.commitStagedModel(
+                        userModelDir = userDir,
+                        staged = staged as HandwritingStagingResult.Success,
+                        validator = host::validateModel
+                    )
+                }
             }
             val latestInfo = withContext(ioDispatcher) { host.resolveActiveModel() }
             when (commitResult) {
@@ -166,6 +188,7 @@ internal class HandwritingWorkspaceCoordinatorEngine(
                         modelSource = latestInfo.source,
                         modelSizeBytes = latestInfo.modelSizeBytes,
                         dictLineCount = latestInfo.dictLineCount,
+                        hasBundledModel = latestInfo.hasBundledFallback,
                         loaded = true,
                         busyOp = null,
                         feedback = HandwritingWorkspaceFeedback.Imported(
@@ -179,6 +202,7 @@ internal class HandwritingWorkspaceCoordinatorEngine(
                         modelSource = latestInfo.source,
                         modelSizeBytes = latestInfo.modelSizeBytes,
                         dictLineCount = latestInfo.dictLineCount,
+                        hasBundledModel = latestInfo.hasBundledFallback,
                         loaded = true,
                         busyOp = null,
                         feedback = HandwritingWorkspaceFeedback.Failed(
@@ -222,6 +246,7 @@ internal class HandwritingWorkspaceCoordinatorEngine(
                     modelSource = latestInfo.source,
                     modelSizeBytes = latestInfo.modelSizeBytes,
                     dictLineCount = latestInfo.dictLineCount,
+                    hasBundledModel = latestInfo.hasBundledFallback,
                     loaded = true,
                     busyOp = null,
                     feedback = HandwritingWorkspaceFeedback.ResetComplete
@@ -232,6 +257,7 @@ internal class HandwritingWorkspaceCoordinatorEngine(
                     modelSource = latestInfo.source,
                     modelSizeBytes = latestInfo.modelSizeBytes,
                     dictLineCount = latestInfo.dictLineCount,
+                    hasBundledModel = latestInfo.hasBundledFallback,
                     loaded = true,
                     busyOp = null,
                     feedback = HandwritingWorkspaceFeedback.Failed(
@@ -294,12 +320,40 @@ internal object HandwritingWorkspaceCoordinator {
         }
     }
 
-    fun importDocument(context: Context, uri: Uri) {
+    fun importDocuments(context: Context, uris: List<Uri>) {
         val appContext = context.applicationContext
         coordinatorScope.launch {
             engine.importStaged(AndroidHandwritingWorkspaceHost(appContext)) { stageDir, fallbackDict ->
-                HandwritingSafImporter.stageDocumentUri(appContext, uri, stageDir, fallbackDict)
+                HandwritingSafImporter.stageDocumentUris(appContext, uris, stageDir, fallbackDict)
             }
+        }
+    }
+
+    fun importDocument(context: Context, uri: Uri) {
+        importDocuments(context, listOf(uri))
+    }
+
+    @Suppress("LongParameterList")
+    suspend fun installDownloadedFiles(
+        context: Context,
+        modelFile: File,
+        dictFile: File,
+        modelId: String,
+        version: String,
+        displayName: String,
+        licenseId: String
+    ): HandwritingImportResult {
+        val appContext = context.applicationContext
+        return engine.importStaged(
+            host = AndroidHandwritingWorkspaceHost(appContext),
+            versionMetadata = HandwritingVersionMetadata(
+                modelId = modelId,
+                version = version,
+                displayName = displayName,
+                licenseId = licenseId
+            )
+        ) { stageDir, _ ->
+            HandwritingWorkspaceManager.stageLocalModelFiles(modelFile, dictFile, stageDir)
         }
     }
 

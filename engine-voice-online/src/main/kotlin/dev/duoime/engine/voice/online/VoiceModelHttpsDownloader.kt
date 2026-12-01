@@ -2,26 +2,16 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.engine.voice.online
 
+import dev.duoime.core.model.catalog.ModelArtifactSpec
+import dev.duoime.core.model.catalog.ModelCapability
+import dev.duoime.core.model.catalog.ModelCatalog
+import dev.duoime.core.model.catalog.ModelCatalogEntry
+import dev.duoime.model.download.ModelDownloadFailureReason
+import dev.duoime.model.download.ModelDownloadResult
+import dev.duoime.model.download.ResumableModelDownloader
 import java.io.File
-import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.SocketTimeoutException
-import java.net.URI
-import java.security.MessageDigest
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.job
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * Curated offline ONNX ASR models available for optional HTTPS download in the `online` flavor.
@@ -43,7 +33,7 @@ public data class VoiceDownloadFileSpec(
 )
 
 /**
- * Catalog entry describing a pinned 2-file offline ASR model (`model.int8.onnx` + `tokens.txt`).
+ * Catalog entry describing a pinned 2-file offline ASR model (`model.onnx` + `tokens.txt`).
  */
 public data class VoiceDownloadCatalogEntry(
     public val id: VoiceDownloadableModelId,
@@ -102,67 +92,25 @@ public sealed interface VoiceDownloadResult {
 }
 
 /**
- * Direct 2-file HTTPS-only offline model downloader (`model.int8.onnx` + `tokens.txt`) with pinned
- * Hugging Face commits, streaming SHA-256 digest verification, hard byte caps (`320 MiB` / `8 MiB`),
- * HTTPS-only redirect validation, and guaranteed cleanup on failure or cancellation.
- *
- * Cleartext `http://` is ALWAYS forbidden for model downloads, even when the user enables
- * local-network HTTP for self-hosted STT/LLM endpoints.
+ * Direct 2-file HTTPS-only offline model downloader (`model.int8.onnx` + `tokens.txt`) delegating
+ * to [ResumableModelDownloader] and code-pinned [ModelCatalog] metadata for HTTP `Range` /
+ * `If-Range` resume, streaming SHA-256 digest verification, hard byte caps, HTTPS-only redirect
+ * validation, and cooperative cancellation.
  */
 public object VoiceModelHttpsDownloader {
     public const val MAX_MODEL_BYTES: Long = 320L * 1024L * 1024L
     public const val MAX_TOKENS_BYTES: Long = 8L * 1024L * 1024L
-    private const val CONNECT_TIMEOUT_MS: Int = 15_000
-    private const val READ_TIMEOUT_MS: Int = 30_000
-    private const val MAX_REDIRECTS: Int = 5
-    private const val BUFFER_BYTES: Int = 32 * 1024
-    private const val PROGRESS_EMIT_INTERVAL_BYTES: Long = 128L * 1024L
-    private val REDIRECT_CODES: Set<Int> = setOf(301, 302, 303, 307, 308)
 
-    public val SENSE_VOICE_SMALL: VoiceDownloadCatalogEntry = VoiceDownloadCatalogEntry(
+    public val SENSE_VOICE_SMALL: VoiceDownloadCatalogEntry = fromCatalogEntry(
         id = VoiceDownloadableModelId.SENSE_VOICE_SMALL,
-        displayName = "SenseVoice-Small",
         pinnedCommit = "2365baeacb507f821a0c8120fcee3d484dba7a07",
-        requiresFunAsrLicenseConsent = true,
-        modelFile = VoiceDownloadFileSpec(
-            targetFileName = "model.onnx",
-            url = "https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17" +
-                "/resolve/2365baeacb507f821a0c8120fcee3d484dba7a07/model.int8.onnx",
-            sha256Hex = "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51",
-            expectedSizeBytes = 239_233_841L,
-            maxBytes = MAX_MODEL_BYTES
-        ),
-        tokensFile = VoiceDownloadFileSpec(
-            targetFileName = "tokens.txt",
-            url = "https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17" +
-                "/resolve/2365baeacb507f821a0c8120fcee3d484dba7a07/tokens.txt",
-            sha256Hex = "f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc",
-            expectedSizeBytes = 315_894L,
-            maxBytes = MAX_TOKENS_BYTES
-        )
+        catalogEntry = ModelCatalog.SENSE_VOICE_SMALL
     )
 
-    public val PARAFORMER_ZH: VoiceDownloadCatalogEntry = VoiceDownloadCatalogEntry(
+    public val PARAFORMER_ZH: VoiceDownloadCatalogEntry = fromCatalogEntry(
         id = VoiceDownloadableModelId.PARAFORMER_ZH,
-        displayName = "Paraformer-zh",
         pinnedCommit = "def027084691107096b5ebba69785756d63de6c5",
-        requiresFunAsrLicenseConsent = false,
-        modelFile = VoiceDownloadFileSpec(
-            targetFileName = "model.onnx",
-            url = "https://huggingface.co/csukuangfj/sherpa-onnx-paraformer-zh-2023-09-14" +
-                "/resolve/def027084691107096b5ebba69785756d63de6c5/model.int8.onnx",
-            sha256Hex = "f36a0433bcf096bd6d6f11b80a3ac8bed110bdca632fe0d731df8d1a84475945",
-            expectedSizeBytes = 243_371_218L,
-            maxBytes = MAX_MODEL_BYTES
-        ),
-        tokensFile = VoiceDownloadFileSpec(
-            targetFileName = "tokens.txt",
-            url = "https://huggingface.co/csukuangfj/sherpa-onnx-paraformer-zh-2023-09-14" +
-                "/resolve/def027084691107096b5ebba69785756d63de6c5/tokens.txt",
-            sha256Hex = "59aba8873a2ed1e122c25fee421e25f283b63290efbde85c1f01a853d83cb6e6",
-            expectedSizeBytes = 75_756L,
-            maxBytes = MAX_TOKENS_BYTES
-        )
+        catalogEntry = ModelCatalog.PARAFORMER_ZH
     )
 
     public fun catalogEntry(id: VoiceDownloadableModelId): VoiceDownloadCatalogEntry = when (id) {
@@ -175,344 +123,144 @@ public object VoiceModelHttpsDownloader {
      * Entries requiring FunASR MODEL_LICENSE v1.1 consent fail closed unless
      * [licenseConsentAccepted] is explicitly `true`.
      */
+    @Suppress("LongParameterList")
     public suspend fun downloadModelFiles(
         entry: VoiceDownloadCatalogEntry,
         destDir: File,
         licenseConsentAccepted: Boolean = false,
+        preservePartialOnInterrupt: Boolean = false,
         onProgress: (VoiceDownloadProgress) -> Unit = {},
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO
     ): VoiceDownloadResult = downloadModelFilesInternal(
         entry = entry,
         destDir = destDir,
         licenseConsentAccepted = licenseConsentAccepted,
+        preservePartialOnInterrupt = preservePartialOnInterrupt,
         onProgress = onProgress,
         ioDispatcher = ioDispatcher,
         allowLocalHttpForTesting = false
     )
 
-    @Suppress("TooGenericExceptionCaught", "LongParameterList")
+    @Suppress("LongParameterList")
     internal suspend fun downloadModelFilesInternal(
         entry: VoiceDownloadCatalogEntry,
         destDir: File,
         licenseConsentAccepted: Boolean = false,
+        preservePartialOnInterrupt: Boolean = false,
         onProgress: (VoiceDownloadProgress) -> Unit,
         ioDispatcher: CoroutineDispatcher,
         allowLocalHttpForTesting: Boolean
-    ): VoiceDownloadResult = withContext(ioDispatcher) {
-        if (entry.requiresFunAsrLicenseConsent && !licenseConsentAccepted) {
-            return@withContext VoiceDownloadResult.Failure(
-                VoiceDownloadFailureReason.CONSENT_REQUIRED,
-                "License consent is required before downloading ${entry.displayName}"
-            )
-        }
-        var succeeded = false
-        try {
-            val result = runDownloadWithCancelWatchdog(entry, destDir, onProgress, allowLocalHttpForTesting)
-            succeeded = result is VoiceDownloadResult.Success
-            result
-        } catch (_: CancellationException) {
-            VoiceDownloadResult.Cancelled
-        } catch (_: SocketTimeoutException) {
-            mapOrCancelled(VoiceDownloadFailureReason.TIMEOUT, "Download timed out")
-        } catch (err: IOException) {
-            mapOrCancelled(VoiceDownloadFailureReason.NETWORK_ERROR, err.message ?: err::class.simpleName.orEmpty())
-        } catch (err: Exception) {
-            mapOrCancelled(VoiceDownloadFailureReason.IO_ERROR, err.message ?: err::class.simpleName.orEmpty())
-        } finally {
-            if (!succeeded) {
-                withContext(NonCancellable + ioDispatcher) {
-                    if (destDir.exists()) destDir.deleteRecursively()
-                }
-            }
-        }
-    }
-
-    private suspend fun mapOrCancelled(reason: VoiceDownloadFailureReason, detail: String): VoiceDownloadResult =
-        if (!currentCoroutineContext().job.isActive) {
-            VoiceDownloadResult.Cancelled
-        } else {
-            VoiceDownloadResult.Failure(reason, detail)
-        }
-
-    private suspend fun runDownloadWithCancelWatchdog(
-        entry: VoiceDownloadCatalogEntry,
-        destDir: File,
-        onProgress: (VoiceDownloadProgress) -> Unit,
-        allowLocalHttpForTesting: Boolean
-    ): VoiceDownloadResult = coroutineScope {
-        val activeConn = AtomicReference<HttpURLConnection?>(null)
-        val cancelledFlag = AtomicBoolean(false)
-        val completedFlag = AtomicBoolean(false)
-        val cancelWatchdog = launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
-            try {
-                awaitCancellation()
-            } finally {
-                if (!completedFlag.get()) {
-                    cancelledFlag.set(true)
-                    runCatching { activeConn.get()?.disconnect() }
-                }
-            }
-        }
-        try {
-            downloadBothFiles(entry, destDir, onProgress, activeConn, cancelledFlag, allowLocalHttpForTesting)
-        } finally {
-            completedFlag.set(true)
-            cancelWatchdog.cancel()
-            runCatching { activeConn.getAndSet(null)?.disconnect() }
-        }
-    }
-
-    @Suppress("LongParameterList")
-    private suspend fun downloadBothFiles(
-        entry: VoiceDownloadCatalogEntry,
-        destDir: File,
-        onProgress: (VoiceDownloadProgress) -> Unit,
-        activeConn: AtomicReference<HttpURLConnection?>,
-        cancelledFlag: AtomicBoolean,
-        allowLocalHttpForTesting: Boolean
     ): VoiceDownloadResult {
-        if (destDir.exists()) destDir.deleteRecursively()
-        if (!destDir.mkdirs()) {
-            return VoiceDownloadResult.Failure(
-                VoiceDownloadFailureReason.IO_ERROR,
-                "Failed to create download staging directory"
-            )
-        }
-        val totalExpected = entry.totalExpectedBytes
-        val tokensOut = File(destDir, entry.tokensFile.targetFileName)
-        val modelOut = File(destDir, entry.modelFile.targetFileName)
-
-        val tokensErr = downloadSingleFile(
-            spec = entry.tokensFile,
-            targetFile = tokensOut,
-            progressCtx = FileProgressContext(1, 2, 0L, totalExpected, onProgress),
-            activeConn = activeConn,
-            cancelledFlag = cancelledFlag,
-            allowLocalHttpForTesting = allowLocalHttpForTesting
-        )
-        if (tokensErr != null) return tokensErr
-
-        val tokensSize = tokensOut.length()
-        val modelErr = downloadSingleFile(
-            spec = entry.modelFile,
-            targetFile = modelOut,
-            progressCtx = FileProgressContext(2, 2, tokensSize, totalExpected, onProgress),
-            activeConn = activeConn,
-            cancelledFlag = cancelledFlag,
-            allowLocalHttpForTesting = allowLocalHttpForTesting
-        )
-        if (modelErr != null) return modelErr
-
-        onProgress(VoiceDownloadProgress(2, 2, tokensSize + modelOut.length(), totalExpected))
-        return VoiceDownloadResult.Success(modelFile = modelOut, tokensFile = tokensOut)
-    }
-
-    @Suppress("LongParameterList")
-    private suspend fun downloadSingleFile(
-        spec: VoiceDownloadFileSpec,
-        targetFile: File,
-        progressCtx: FileProgressContext,
-        activeConn: AtomicReference<HttpURLConnection?>,
-        cancelledFlag: AtomicBoolean,
-        allowLocalHttpForTesting: Boolean
-    ): VoiceDownloadResult.Failure? {
-        val initial = VoiceEndpointPolicy.validateRequestUrl(spec.url, allowLocalHttp = allowLocalHttpForTesting)
-        if (initial !is VoiceEndpointValidation.Valid) {
-            val detail = (initial as VoiceEndpointValidation.Invalid).reason
-            return VoiceDownloadResult.Failure(VoiceDownloadFailureReason.UNSAFE_URL, detail)
-        }
-        val partFile = File(targetFile.parentFile, "${targetFile.name}.part")
-        var currentUri = initial.uri
-        var hops = 0
-
-        while (true) {
-            currentCoroutineContext().ensureActive()
-            val hop = openAndStreamOrRedirect(
-                uri = currentUri,
-                spec = spec,
-                partFile = partFile,
-                progressCtx = progressCtx,
-                activeConn = activeConn,
-                cancelledFlag = cancelledFlag
-            )
-            when (hop) {
-                is DownloadHop.Success -> {
-                    if (!partFile.renameTo(targetFile)) {
-                        partFile.copyTo(targetFile, overwrite = true)
-                        partFile.delete()
-                    }
-                    return null
-                }
-                is DownloadHop.Failed -> return hop.failure
-                is DownloadHop.Redirect -> {
-                    if (hops >= MAX_REDIRECTS) {
-                        return VoiceDownloadResult.Failure(
-                            VoiceDownloadFailureReason.NETWORK_ERROR,
-                            "Too many HTTPS redirects"
-                        )
-                    }
-                    val next = VoiceEndpointPolicy.resolveRedirectTarget(
-                        currentUri = currentUri,
-                        locationHeader = hop.location,
-                        allowLocalHttp = allowLocalHttpForTesting
-                    )
-                    if (next !is VoiceEndpointValidation.Valid) {
-                        val detail = (next as VoiceEndpointValidation.Invalid).reason
-                        return VoiceDownloadResult.Failure(VoiceDownloadFailureReason.UNSAFE_URL, detail)
-                    }
-                    currentUri = next.uri
-                    hops++
-                }
-            }
-        }
-    }
-
-    @Suppress("LongParameterList")
-    private suspend fun openAndStreamOrRedirect(
-        uri: URI,
-        spec: VoiceDownloadFileSpec,
-        partFile: File,
-        progressCtx: FileProgressContext,
-        activeConn: AtomicReference<HttpURLConnection?>,
-        cancelledFlag: AtomicBoolean
-    ): DownloadHop {
-        val conn = (uri.toURL().openConnection() as HttpURLConnection).apply {
-            instanceFollowRedirects = false
-            requestMethod = "GET"
-            connectTimeout = CONNECT_TIMEOUT_MS
-            readTimeout = READ_TIMEOUT_MS
-            useCaches = false
-            setRequestProperty("User-Agent", "DuoIME-ModelDownloader")
-        }
-        activeConn.set(conn)
-        if (cancelledFlag.get()) {
-            runCatching { conn.disconnect() }
-            activeConn.compareAndSet(conn, null)
-            throw CancellationException("Model download cancelled before I/O")
-        }
-        return try {
-            val code = conn.responseCode
-            val location = conn.getHeaderField("Location")
-            if (code in REDIRECT_CODES && !location.isNullOrBlank()) {
-                runCatching { (conn.errorStream ?: conn.inputStream)?.close() }
-                DownloadHop.Redirect(location)
-            } else if (code !in 200..299) {
-                runCatching { conn.errorStream?.close() }
-                DownloadHop.Failed(
-                    VoiceDownloadResult.Failure(VoiceDownloadFailureReason.HTTP_ERROR, "HTTP $code")
-                )
+        val modelSpec = entry.modelFile.toArtifactSpec()
+        val tokensSpec = entry.tokensFile.toArtifactSpec()
+        val catalogEntry = ModelCatalogEntry(
+            modelId = entry.id.name.lowercase(),
+            version = entry.pinnedCommit,
+            capability = ModelCapability.VOICE_OFFLINE,
+            adapterId = when (entry.id) {
+                VoiceDownloadableModelId.SENSE_VOICE_SMALL -> ModelCatalog.ADAPTER_VOICE_SENSEVOICE_CTC
+                VoiceDownloadableModelId.PARAFORMER_ZH -> ModelCatalog.ADAPTER_VOICE_PARAFORMER
+            },
+            displayName = entry.displayName,
+            sizeBytes = entry.totalExpectedBytes,
+            licenseId = if (entry.requiresFunAsrLicenseConsent) {
+                ModelCatalog.LICENSE_FUNASR_V1_1
             } else {
-                streamAndVerifyFile(conn, spec, partFile, progressCtx)
-            }
-        } finally {
-            runCatching { conn.disconnect() }
-            activeConn.compareAndSet(conn, null)
-        }
-    }
-
-    private suspend fun streamAndVerifyFile(
-        conn: HttpURLConnection,
-        spec: VoiceDownloadFileSpec,
-        partFile: File,
-        progressCtx: FileProgressContext
-    ): DownloadHop {
-        val contentLength = conn.contentLengthLong
-        if (contentLength > spec.maxBytes) {
-            return DownloadHop.Failed(
-                VoiceDownloadResult.Failure(
-                    VoiceDownloadFailureReason.SIZE_LIMIT_EXCEEDED,
-                    "${spec.targetFileName} exceeds ${spec.maxBytes} byte cap"
-                )
-            )
-        }
-        val digest = MessageDigest.getInstance("SHA-256")
-        val streamErr = conn.inputStream.use { input ->
-            partFile.outputStream().use { output ->
-                copyAndHashStream(input, output, spec, digest, progressCtx)
-            }
-        }
-        if (streamErr != null) {
-            partFile.delete()
-            return DownloadHop.Failed(streamErr)
-        }
-        val actualSha = digest.digest().toLowerHex()
-        if (!actualSha.equals(spec.sha256Hex.trim(), ignoreCase = true)) {
-            partFile.delete()
-            return DownloadHop.Failed(
-                VoiceDownloadResult.Failure(
-                    VoiceDownloadFailureReason.SHA256_MISMATCH,
-                    "SHA-256 mismatch for ${spec.targetFileName}"
-                )
-            )
-        }
-        return DownloadHop.Success
-    }
-
-    private suspend fun copyAndHashStream(
-        input: java.io.InputStream,
-        output: java.io.OutputStream,
-        spec: VoiceDownloadFileSpec,
-        digest: MessageDigest,
-        progressCtx: FileProgressContext
-    ): VoiceDownloadResult.Failure? {
-        val buffer = ByteArray(BUFFER_BYTES)
-        var written = 0L
-        var lastReported = 0L
-        while (true) {
-            currentCoroutineContext().ensureActive()
-            val read = input.read(buffer)
-            if (read < 0) break
-            written += read
-            if (written > spec.maxBytes) {
-                return VoiceDownloadResult.Failure(
-                    VoiceDownloadFailureReason.SIZE_LIMIT_EXCEEDED,
-                    "${spec.targetFileName} exceeded ${spec.maxBytes} byte cap while streaming"
-                )
-            }
-            digest.update(buffer, 0, read)
-            output.write(buffer, 0, read)
-            if (written - lastReported >= PROGRESS_EMIT_INTERVAL_BYTES) {
-                lastReported = written
-                progressCtx.emit(written)
-            }
-        }
-        progressCtx.emit(written)
-        return null
-    }
-
-    private class FileProgressContext(
-        val fileIndex: Int,
-        val totalFiles: Int,
-        val priorBytes: Long,
-        val totalExpectedBytes: Long,
-        val onProgress: (VoiceDownloadProgress) -> Unit
-    ) {
-        fun emit(currentFileBytes: Long) {
+                ModelCatalog.LICENSE_APACHE_2_0
+            },
+            requiresUpfrontConsent = entry.requiresFunAsrLicenseConsent,
+            artifacts = listOf(tokensSpec, modelSpec)
+        )
+        val forwardProgress: (dev.duoime.model.download.ModelDownloadProgress) -> Unit = { progress ->
             onProgress(
                 VoiceDownloadProgress(
-                    fileIndex = fileIndex,
-                    totalFiles = totalFiles,
-                    bytesDownloaded = priorBytes + currentFileBytes,
-                    totalBytes = totalExpectedBytes
+                    fileIndex = progress.fileIndex,
+                    totalFiles = progress.totalFiles,
+                    bytesDownloaded = progress.bytesDownloaded,
+                    totalBytes = progress.totalBytes
                 )
             )
         }
+        val result = if (allowLocalHttpForTesting) {
+            ResumableModelDownloader.downloadCatalogEntryForLoopbackTest(
+                entry = catalogEntry,
+                destDir = destDir,
+                licenseConsentAccepted = licenseConsentAccepted,
+                preservePartialOnInterrupt = preservePartialOnInterrupt,
+                onProgress = forwardProgress,
+                ioDispatcher = ioDispatcher
+            )
+        } else {
+            ResumableModelDownloader.downloadCatalogEntry(
+                entry = catalogEntry,
+                destDir = destDir,
+                licenseConsentAccepted = licenseConsentAccepted,
+                preservePartialOnInterrupt = preservePartialOnInterrupt,
+                onProgress = forwardProgress,
+                ioDispatcher = ioDispatcher
+            )
+        }
+        return when (result) {
+            is ModelDownloadResult.Success -> {
+                val modelOut = result.files[entry.modelFile.targetFileName]
+                    ?: File(destDir, entry.modelFile.targetFileName)
+                val tokensOut = result.files[entry.tokensFile.targetFileName]
+                    ?: File(destDir, entry.tokensFile.targetFileName)
+                VoiceDownloadResult.Success(modelFile = modelOut, tokensFile = tokensOut)
+            }
+            is ModelDownloadResult.Failure -> VoiceDownloadResult.Failure(
+                reason = mapFailureReason(result.reason),
+                detail = result.detail
+            )
+            ModelDownloadResult.Cancelled -> VoiceDownloadResult.Cancelled
+        }
     }
 
-    private sealed interface DownloadHop {
-        data object Success : DownloadHop
-
-        data class Redirect(val location: String) : DownloadHop
-
-        data class Failed(val failure: VoiceDownloadResult.Failure) : DownloadHop
+    private fun fromCatalogEntry(
+        id: VoiceDownloadableModelId,
+        pinnedCommit: String,
+        catalogEntry: ModelCatalogEntry
+    ): VoiceDownloadCatalogEntry {
+        val modelSpec = catalogEntry.artifacts.first { it.targetFileName == "model.onnx" }
+        val tokensSpec = catalogEntry.artifacts.first { it.targetFileName == "tokens.txt" }
+        return VoiceDownloadCatalogEntry(
+            id = id,
+            displayName = catalogEntry.displayName,
+            pinnedCommit = pinnedCommit,
+            requiresFunAsrLicenseConsent = catalogEntry.requiresUpfrontConsent,
+            modelFile = VoiceDownloadFileSpec(
+                targetFileName = modelSpec.targetFileName,
+                url = modelSpec.url,
+                sha256Hex = modelSpec.sha256Hex,
+                expectedSizeBytes = modelSpec.expectedSizeBytes,
+                maxBytes = modelSpec.maxBytes
+            ),
+            tokensFile = VoiceDownloadFileSpec(
+                targetFileName = tokensSpec.targetFileName,
+                url = tokensSpec.url,
+                sha256Hex = tokensSpec.sha256Hex,
+                expectedSizeBytes = tokensSpec.expectedSizeBytes,
+                maxBytes = tokensSpec.maxBytes
+            )
+        )
     }
-}
 
-private fun ByteArray.toLowerHex(): String = buildString(size * 2) {
-    val hex = "0123456789abcdef"
-    for (b in this@toLowerHex) {
-        val v = b.toInt() and 0xFF
-        append(hex[v ushr 4])
-        append(hex[v and 0x0F])
+    private fun VoiceDownloadFileSpec.toArtifactSpec(): ModelArtifactSpec = ModelArtifactSpec(
+        targetFileName = targetFileName,
+        url = url,
+        sha256Hex = sha256Hex,
+        expectedSizeBytes = expectedSizeBytes,
+        maxBytes = maxBytes
+    )
+
+    private fun mapFailureReason(reason: ModelDownloadFailureReason): VoiceDownloadFailureReason = when (reason) {
+        ModelDownloadFailureReason.CONSENT_REQUIRED -> VoiceDownloadFailureReason.CONSENT_REQUIRED
+        ModelDownloadFailureReason.UNSAFE_URL -> VoiceDownloadFailureReason.UNSAFE_URL
+        ModelDownloadFailureReason.NETWORK_ERROR -> VoiceDownloadFailureReason.NETWORK_ERROR
+        ModelDownloadFailureReason.HTTP_ERROR -> VoiceDownloadFailureReason.HTTP_ERROR
+        ModelDownloadFailureReason.TIMEOUT -> VoiceDownloadFailureReason.TIMEOUT
+        ModelDownloadFailureReason.SIZE_LIMIT_EXCEEDED -> VoiceDownloadFailureReason.SIZE_LIMIT_EXCEEDED
+        ModelDownloadFailureReason.SHA256_MISMATCH -> VoiceDownloadFailureReason.SHA256_MISMATCH
+        ModelDownloadFailureReason.IO_ERROR -> VoiceDownloadFailureReason.IO_ERROR
     }
 }

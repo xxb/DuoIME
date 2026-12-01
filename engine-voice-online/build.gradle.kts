@@ -26,6 +26,7 @@ kotlin {
 
 dependencies {
     api(project(":core"))
+    api(project(":model-download"))
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
 

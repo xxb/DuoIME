@@ -345,8 +345,8 @@ if [[ "$REQUIRE_RIME_NATIVE" == "1" && -f "engine-rime/build.gradle.kts" && ! -f
 fi
 
 HW_AAR_PATH="engine-handwriting/build/outputs/aar/engine-handwriting-release.aar"
-if [[ "$REQUIRE_HANDWRITING_MODEL" == "1" && -f "engine-handwriting/build.gradle.kts" && ! -f "$HW_AAR_PATH" ]]; then
-    echo "ERROR: :engine-handwriting AAR required at $HW_AAR_PATH when --require-handwriting-model is set" >&2
+if [[ -f "engine-handwriting/build.gradle.kts" && ! -f "$HW_AAR_PATH" ]]; then
+    echo "ERROR: :engine-handwriting AAR required at $HW_AAR_PATH" >&2
     exit 1
 fi
 
@@ -479,11 +479,16 @@ def verify_library_aar(archive_path: str, label: str, forbid_native: bool) -> tu
                         sys.exit(f"ERROR: Banned TelemetryInitializer class in {label} classes.jar: {cls}")
                     if "dev/duoime/engine/voice/online/" in cls:
                         sys.exit(f"ERROR: Forbidden online voice class in {label} classes.jar: {cls}")
+                    if "dev/duoime/model/download/" in cls:
+                        sys.exit(f"ERROR: Forbidden model-download class in {label} classes.jar: {cls}")
     return found_so, name_set
 
 
 offline_forbidden_dex_markers = (
     b"dev/duoime/engine/voice/online",
+    b"dev/duoime/model/download",
+    b"ResumableModelDownloader",
+    b"HandwritingOnlineDownloadCoordinator",
     b"AndroidKeystoreSecretStore",
     b"VoiceOnlineDownloadCoordinator",
     b"duoime_voice_secrets_v1",
@@ -503,6 +508,8 @@ for flavor, apk_path in flavor_apks:
                 sys.exit(f"ERROR: Banned entry in {label}: {name}")
             if name.startswith("assets/duoime/voice/"):
                 sys.exit(f"ERROR: {label} must never bundle offline voice model weights: {name}")
+            if flavor == "online" and name.startswith("assets/duoime/handwriting/") and name.lower().endswith(".onnx"):
+                sys.exit(f"ERROR: [online] APK must remain zero-weights for handwriting, found: {name}")
             if flavor == "offline" and "network_security_config" in name:
                 sys.exit(f"ERROR: [offline] APK must not bundle {name}")
             if flavor == "offline" and name.endswith(".dex"):
@@ -524,14 +531,16 @@ for flavor, apk_path in flavor_apks:
         )
 
     if require_handwriting_model:
-        for required_asset in (
-            "assets/duoime/handwriting/inference.onnx",
-            "assets/duoime/handwriting/ppocrv5_dict.txt",
-        ):
-            if required_asset not in apk_entry_names:
-                sys.exit(
-                    f"ERROR: --require-handwriting-model set, but {required_asset} is missing from {label}"
-                )
+        if flavor == "offline":
+            for required_asset in (
+                "assets/duoime/handwriting/inference.onnx",
+                "assets/duoime/handwriting/ppocrv5_dict.txt",
+                "assets/duoime/handwriting/manifest.json",
+            ):
+                if required_asset not in apk_entry_names:
+                    sys.exit(
+                        f"ERROR: --require-handwriting-model set, but {required_asset} is missing from {label}"
+                    )
         for required_ort_so in (
             "lib/arm64-v8a/libonnxruntime.so",
             "lib/arm64-v8a/libonnxruntime4j_jni.so",
@@ -554,17 +563,11 @@ if os.path.isfile(rime_aar_path):
     print(f"Rime AAR inspected ({len(rime_so)} native libs, 16 KB ELF verified).")
 
 if os.path.isfile(hw_aar_path):
-    hw_so, hw_names = verify_library_aar(hw_aar_path, "Handwriting AAR", forbid_native=False)
-    if require_handwriting_model:
-        for required_asset in (
-            "assets/duoime/handwriting/inference.onnx",
-            "assets/duoime/handwriting/ppocrv5_dict.txt",
-        ):
-            if required_asset not in hw_names:
-                sys.exit(
-                    f"ERROR: --require-handwriting-model set, but {required_asset} is missing from Handwriting AAR"
-                )
-    print(f"Handwriting AAR inspected ({len(hw_so)} native libs, assets & manifest verified).")
+    hw_so, hw_names = verify_library_aar(hw_aar_path, "Handwriting AAR", forbid_native=True)
+    for hw_entry in hw_names:
+        if hw_entry.lower().endswith(".onnx") or hw_entry.startswith("assets/duoime/handwriting/"):
+            sys.exit(f"ERROR: Handwriting AAR must remain zero-weights, found bundled entry: {hw_entry}")
+    print("Handwriting AAR inspected (0 native libs, 0 bundled handwriting weights, manifest verified).")
 
 if os.path.isfile(voice_aar_path):
     _, voice_names = verify_library_aar(voice_aar_path, "Voice Offline AAR", forbid_native=True)

@@ -1,0 +1,105 @@
+public final class dev/duoime/model/download/ModelDownloadFailureReason : java/lang/Enum {
+	public static final field CONSENT_REQUIRED Ldev/duoime/model/download/ModelDownloadFailureReason;
+	public static final field HTTP_ERROR Ldev/duoime/model/download/ModelDownloadFailureReason;
+	public static final field IO_ERROR Ldev/duoime/model/download/ModelDownloadFailureReason;
+	public static final field NETWORK_ERROR Ldev/duoime/model/download/ModelDownloadFailureReason;
+	public static final field SHA256_MISMATCH Ldev/duoime/model/download/ModelDownloadFailureReason;
+	public static final field SIZE_LIMIT_EXCEEDED Ldev/duoime/model/download/ModelDownloadFailureReason;
+	public static final field TIMEOUT Ldev/duoime/model/download/ModelDownloadFailureReason;
+	public static final field UNSAFE_URL Ldev/duoime/model/download/ModelDownloadFailureReason;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/model/download/ModelDownloadFailureReason;
+	public static fun values ()[Ldev/duoime/model/download/ModelDownloadFailureReason;
+}
+
+public final class dev/duoime/model/download/ModelDownloadPolicy {
+	public static final field INSTANCE Ldev/duoime/model/download/ModelDownloadPolicy;
+	public final fun resolveRedirect (Ljava/net/URI;Ljava/lang/String;)Ldev/duoime/model/download/ModelDownloadUrlValidation;
+	public final fun validateUrl (Ljava/lang/String;)Ldev/duoime/model/download/ModelDownloadUrlValidation;
+}
+
+public final class dev/duoime/model/download/ModelDownloadProgress {
+	public fun <init> (IIJJ)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()J
+	public final fun component4 ()J
+	public final fun copy (IIJJ)Ldev/duoime/model/download/ModelDownloadProgress;
+	public static synthetic fun copy$default (Ldev/duoime/model/download/ModelDownloadProgress;IIJJILjava/lang/Object;)Ldev/duoime/model/download/ModelDownloadProgress;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytesDownloaded ()J
+	public final fun getFileIndex ()I
+	public final fun getFraction ()F
+	public final fun getTotalBytes ()J
+	public final fun getTotalFiles ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/duoime/model/download/ModelDownloadResult {
+}
+
+public final class dev/duoime/model/download/ModelDownloadResult$Cancelled : dev/duoime/model/download/ModelDownloadResult {
+	public static final field INSTANCE Ldev/duoime/model/download/ModelDownloadResult$Cancelled;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/model/download/ModelDownloadResult$Failure : dev/duoime/model/download/ModelDownloadResult {
+	public fun <init> (Ldev/duoime/model/download/ModelDownloadFailureReason;Ljava/lang/String;)V
+	public final fun component1 ()Ldev/duoime/model/download/ModelDownloadFailureReason;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ldev/duoime/model/download/ModelDownloadFailureReason;Ljava/lang/String;)Ldev/duoime/model/download/ModelDownloadResult$Failure;
+	public static synthetic fun copy$default (Ldev/duoime/model/download/ModelDownloadResult$Failure;Ldev/duoime/model/download/ModelDownloadFailureReason;Ljava/lang/String;ILjava/lang/Object;)Ldev/duoime/model/download/ModelDownloadResult$Failure;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDetail ()Ljava/lang/String;
+	public final fun getReason ()Ldev/duoime/model/download/ModelDownloadFailureReason;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/model/download/ModelDownloadResult$Success : dev/duoime/model/download/ModelDownloadResult {
+	public fun <init> (Ljava/util/Map;)V
+	public final fun component1 ()Ljava/util/Map;
+	public final fun copy (Ljava/util/Map;)Ldev/duoime/model/download/ModelDownloadResult$Success;
+	public static synthetic fun copy$default (Ldev/duoime/model/download/ModelDownloadResult$Success;Ljava/util/Map;ILjava/lang/Object;)Ldev/duoime/model/download/ModelDownloadResult$Success;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFiles ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/duoime/model/download/ModelDownloadUrlValidation {
+}
+
+public final class dev/duoime/model/download/ModelDownloadUrlValidation$Invalid : dev/duoime/model/download/ModelDownloadUrlValidation {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/duoime/model/download/ModelDownloadUrlValidation$Invalid;
+	public static synthetic fun copy$default (Ldev/duoime/model/download/ModelDownloadUrlValidation$Invalid;Ljava/lang/String;ILjava/lang/Object;)Ldev/duoime/model/download/ModelDownloadUrlValidation$Invalid;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getReason ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/model/download/ModelDownloadUrlValidation$Valid : dev/duoime/model/download/ModelDownloadUrlValidation {
+	public fun <init> (Ljava/net/URI;)V
+	public final fun component1 ()Ljava/net/URI;
+	public final fun copy (Ljava/net/URI;)Ldev/duoime/model/download/ModelDownloadUrlValidation$Valid;
+	public static synthetic fun copy$default (Ldev/duoime/model/download/ModelDownloadUrlValidation$Valid;Ljava/net/URI;ILjava/lang/Object;)Ldev/duoime/model/download/ModelDownloadUrlValidation$Valid;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getUri ()Ljava/net/URI;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/model/download/ResumableModelDownloader {
+	public static final field INSTANCE Ldev/duoime/model/download/ResumableModelDownloader;
+	public final fun downloadCatalogEntry (Ldev/duoime/core/model/catalog/ModelCatalogEntry;Ljava/io/File;ZZLkotlin/jvm/functions/Function1;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun downloadCatalogEntry$default (Ldev/duoime/model/download/ResumableModelDownloader;Ldev/duoime/core/model/catalog/ModelCatalogEntry;Ljava/io/File;ZZLkotlin/jvm/functions/Function1;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun downloadCatalogEntryForLoopbackTest (Ldev/duoime/core/model/catalog/ModelCatalogEntry;Ljava/io/File;ZZLkotlin/jvm/functions/Function1;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun downloadCatalogEntryForLoopbackTest$default (Ldev/duoime/model/download/ResumableModelDownloader;Ldev/duoime/core/model/catalog/ModelCatalogEntry;Ljava/io/File;ZZLkotlin/jvm/functions/Function1;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
