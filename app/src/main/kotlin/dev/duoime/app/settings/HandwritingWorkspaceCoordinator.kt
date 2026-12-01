@@ -122,6 +122,10 @@ internal class HandwritingWorkspaceCoordinatorEngine(
         }
     }
 
+    suspend fun <T> withWorkspaceReadLock(block: suspend () -> T): T = operationMutex.withLock {
+        block()
+    }
+
     @Suppress("TooGenericExceptionCaught")
     suspend fun importStaged(
         host: HandwritingWorkspaceHost,
@@ -334,6 +338,8 @@ internal object HandwritingWorkspaceCoordinator {
             )
         }
     }
+
+    suspend fun <T> withWorkspaceReadLock(block: suspend () -> T): T = engine.withWorkspaceReadLock(block)
 
     private class AndroidHandwritingWorkspaceHost(
         private val appContext: Context

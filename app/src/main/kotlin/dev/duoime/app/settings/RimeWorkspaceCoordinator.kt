@@ -268,6 +268,12 @@ internal class RimeWorkspaceCoordinatorEngine(
         }
     }
 
+    suspend fun snapshotUserDirectory(userDir: File, targetDir: File): Boolean = operationMutex.withLock {
+        withContext(ioDispatcher) {
+            RimeWorkspaceManager.snapshotUserDirectory(userDir, targetDir)
+        }
+    }
+
     @Suppress("TooGenericExceptionCaught")
     suspend fun resetWorkspace(host: RimeWorkspaceHost): RimeImportResult = operationMutex.withLock {
         _uiState.value = _uiState.value.copy(busyOp = RimeWorkspaceBusyOp.RESETTING, feedback = null)
@@ -386,6 +392,11 @@ internal object RimeWorkspaceCoordinator {
     suspend fun restoreUserDirectory(context: Context, stagedUserDir: File): Boolean {
         val appContext = context.applicationContext
         return engine.restoreUserDirectory(AndroidRimeWorkspaceHost(appContext), stagedUserDir)
+    }
+
+    suspend fun snapshotUserDirectory(context: Context, targetDir: File): Boolean {
+        val userDir = File(RimeWorkspaceInstaller.defaultWorkspaceRoot(context.applicationContext), "user")
+        return engine.snapshotUserDirectory(userDir, targetDir)
     }
 
     fun selectSchema(context: Context, schemaId: String) {
