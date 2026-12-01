@@ -2,6 +2,13 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.engine.handwriting
 
+import dev.duoime.core.model.catalog.HandwritingAdapterParams
+import dev.duoime.core.model.catalog.InstalledModelManifest
+import dev.duoime.core.model.catalog.ModelCapability
+import dev.duoime.core.model.catalog.ModelCatalog
+import dev.duoime.core.model.catalog.VersionedActiveModel
+import dev.duoime.core.model.catalog.VersionedInstallOutcome
+import dev.duoime.core.model.catalog.VersionedModelStore
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -228,80 +235,201 @@ public object HandwritingWorkspaceManager {
     }
 
     /**
-     * Atomically swaps a validated [staged] directory into [userModelDir], invokes [validator]
-     * (returning `null` on success or an error detail string on failure), and rolls back to the
-     * previous [userModelDir] automatically if validation fails.
+     * Moves verified local files ([modelFile] + [dictFile], e.g. from the HTTPS downloader)
+     * into [stageDir] and validates them prior to atomic versioned commit.
      */
     @Suppress("TooGenericExceptionCaught")
-    public fun commitStagedModel(
-        userModelDir: File,
-        staged: HandwritingStagingResult.Success,
-        validator: (modelFile: File, dictFile: File) -> String? = { _, _ -> null }
-    ): HandwritingImportResult = withLock {
-        val parent = userModelDir.parentFile
-            ?: return@withLock HandwritingImportResult.Failure(
-                HandwritingImportFailureReason.IO_ERROR,
-                "Invalid user model directory",
-                rolledBack = false
+    public fun stageLocalModelFiles(modelFile: File, dictFile: File, stageDir: File): HandwritingStagingResult {
+        val initError = prepareEmptyStageDir(stageDir)
+        if (initError != null) return initError
+        if (!modelFile.isFile) {
+            return HandwritingStagingResult.Failure(
+                HandwritingImportFailureReason.MISSING_MODEL,
+                "Downloaded handwriting model file is missing"
             )
-        parent.mkdirs()
-        val backupDir = File(parent, ".hw_backup_${System.nanoTime()}")
-        val hadPrevious = userModelDir.exists()
-        try {
-            if (hadPrevious) {
-                moveDirectory(userModelDir, backupDir)
-            }
-            moveDirectory(staged.stagedDir, userModelDir)
-
-            val activeModel = File(userModelDir, HandwritingEngineMetadata.MODEL_FILE_NAME)
-            val activeDict = File(userModelDir, HandwritingEngineMetadata.DICT_FILE_NAME)
-            val validationError = runCatching { validator(activeModel, activeDict) }.getOrElse { err ->
-                err.message ?: err::class.simpleName.orEmpty()
-            }
-            if (validationError != null) {
-                val rolledBack = rollbackUserDir(userModelDir, backupDir, hadPrevious)
-                return@withLock HandwritingImportResult.Failure(
-                    reason = HandwritingImportFailureReason.VALIDATION_FAILED,
-                    detail = validationError,
-                    rolledBack = rolledBack
-                )
-            }
-            if (backupDir.exists()) {
-                backupDir.deleteRecursively()
-            }
-            HandwritingImportResult.Success(
-                modelSizeBytes = activeModel.length(),
-                dictLineCount = staged.dictLineCount
+        }
+        if (!dictFile.isFile) {
+            return HandwritingStagingResult.Failure(
+                HandwritingImportFailureReason.MISSING_DICTIONARY,
+                "Downloaded handwriting dictionary file is missing"
             )
+        }
+        val modelLen = modelFile.length()
+        val dictLen = dictFile.length()
+        if (modelLen > MAX_ONNX_FILE_BYTES || dictLen > MAX_DICT_FILE_BYTES) {
+            return HandwritingStagingResult.Failure(
+                HandwritingImportFailureReason.FILE_TOO_LARGE,
+                "Downloaded file exceeds size limit"
+            )
+        }
+        if (modelLen + dictLen > MAX_TOTAL_IMPORT_BYTES) {
+            return HandwritingStagingResult.Failure(
+                HandwritingImportFailureReason.TOTAL_SIZE_TOO_LARGE,
+                "Downloaded files exceed total size limit"
+            )
+        }
+        val stagedModel = File(stageDir, HandwritingEngineMetadata.MODEL_FILE_NAME)
+        val stagedDict = File(stageDir, HandwritingEngineMetadata.DICT_FILE_NAME)
+        return try {
+            movePath(modelFile, stagedModel)
+            movePath(dictFile, stagedDict)
+            validateNormalizedStage(stageDir, stagedModel, stagedDict)
         } catch (err: Throwable) {
-            val rolledBack = rollbackUserDir(userModelDir, backupDir, hadPrevious)
-            HandwritingImportResult.Failure(
-                reason = HandwritingImportFailureReason.IO_ERROR,
-                detail = err.message ?: err::class.simpleName.orEmpty(),
-                rolledBack = rolledBack
+            HandwritingStagingResult.Failure(
+                HandwritingImportFailureReason.IO_ERROR,
+                err.message ?: err::class.simpleName.orEmpty()
             )
-        } finally {
+        }
+    }
+
+    /**
+     * Atomically swaps a validated [staged] directory into `workspaceRoot/models/<modelId>/<version>/`
+     * + `active.json` (retaining `active + 1` versions), invokes [validator] in isolation BEFORE
+     * mutating active state, and rolls back automatically if validation or swap fails.
+     */
+    @Suppress("TooGenericExceptionCaught", "LongParameterList")
+    public fun commitVersionedModel(
+        workspaceRoot: File,
+        staged: HandwritingStagingResult.Success,
+        modelId: String? = null,
+        version: String? = null,
+        displayName: String = ModelCatalog.PPOCRV5_HANDWRITING.displayName,
+        licenseId: String = ModelCatalog.LICENSE_APACHE_2_0,
+        validator: (modelFile: File, dictFile: File) -> String? = { _, _ -> null }
+    ): HandwritingImportResult {
+        val validationError = runCatching { validator(staged.modelFile, staged.dictFile) }.getOrElse { err ->
+            err.message ?: err::class.simpleName.orEmpty()
+        }
+        if (validationError != null) {
+            val hadPrevious = withLock {
+                VersionedModelStore.resolveActive(
+                    workspaceRoot,
+                    ModelCapability.HANDWRITING
+                ) is VersionedActiveModel.Ready
+            }
             if (staged.stagedDir.exists()) {
                 staged.stagedDir.deleteRecursively()
+            }
+            return HandwritingImportResult.Failure(
+                reason = HandwritingImportFailureReason.VALIDATION_FAILED,
+                detail = validationError,
+                rolledBack = hadPrevious
+            )
+        }
+        return withLock {
+            try {
+                val sha256 = VersionedModelStore.sha256Hex(staged.modelFile)
+                val resolvedId = modelId ?: HandwritingEngineMetadata.CUSTOM_MODEL_ID
+                val resolvedVersion = version ?: "custom-${sha256.take(VERSION_HASH_PREFIX_LEN)}"
+                val manifest = InstalledModelManifest(
+                    modelId = resolvedId,
+                    version = resolvedVersion,
+                    capability = ModelCapability.HANDWRITING,
+                    adapterId = ModelCatalog.ADAPTER_HANDWRITING_PPOCRV5,
+                    displayName = displayName,
+                    licenseId = licenseId,
+                    sha256 = sha256,
+                    modelSizeBytes = staged.modelFile.length(),
+                    installedAtEpochMs = System.currentTimeMillis(),
+                    handwritingParams = HandwritingAdapterParams(
+                        inputHeight = HandwritingEngineMetadata.INPUT_HEIGHT,
+                        blankIndex = 0,
+                        postSoftmax = true,
+                        dictLineCount = staged.dictLineCount
+                    )
+                )
+                when (val outcome = VersionedModelStore.installVersioned(workspaceRoot, staged.stagedDir, manifest)) {
+                    is VersionedInstallOutcome.Success -> HandwritingImportResult.Success(
+                        modelSizeBytes = manifest.modelSizeBytes,
+                        dictLineCount = staged.dictLineCount
+                    )
+                    is VersionedInstallOutcome.Failure -> HandwritingImportResult.Failure(
+                        reason = HandwritingImportFailureReason.IO_ERROR,
+                        detail = outcome.detail,
+                        rolledBack = outcome.rolledBack
+                    )
+                }
+            } catch (err: Throwable) {
+                HandwritingImportResult.Failure(
+                    reason = HandwritingImportFailureReason.IO_ERROR,
+                    detail = err.message ?: err::class.simpleName.orEmpty(),
+                    rolledBack = false
+                )
+            } finally {
+                if (staged.stagedDir.exists()) {
+                    staged.stagedDir.deleteRecursively()
+                }
             }
         }
     }
 
     /**
-     * Removes any custom user-imported handwriting model under [userModelDir] so the engine falls
-     * back cleanly to the bundled model.
+     * Atomically swaps a validated [staged] directory into the versioned workspace anchored at
+     * [userModelDir]'s parent directory, migrating or removing any legacy `user/` folder cleanly.
+     */
+    public fun commitStagedModel(
+        userModelDir: File,
+        staged: HandwritingStagingResult.Success,
+        validator: (modelFile: File, dictFile: File) -> String? = { _, _ -> null }
+    ): HandwritingImportResult {
+        val parent = userModelDir.parentFile
+            ?: return HandwritingImportResult.Failure(
+                HandwritingImportFailureReason.IO_ERROR,
+                "Invalid user model directory",
+                rolledBack = false
+            )
+        val result = commitVersionedModel(
+            workspaceRoot = parent,
+            staged = staged,
+            validator = validator
+        )
+        if (result is HandwritingImportResult.Success && userModelDir.exists()) {
+            withLock {
+                if (userModelDir.exists()) {
+                    userModelDir.deleteRecursively()
+                }
+            }
+        }
+        return result
+    }
+
+    /**
+     * Switches `active.json` back to the retained previous handwriting version when present.
+     */
+    public fun rollbackToPrevious(workspaceRoot: File): Boolean = withLock {
+        VersionedModelStore.rollbackToPrevious(
+            workspaceRoot,
+            ModelCapability.HANDWRITING
+        ) is VersionedActiveModel.Ready
+    }
+
+    /**
+     * Removes all versioned user handwriting models and any legacy `user/` folder so the engine
+     * falls back cleanly to bundled assets (or reports [HandwritingStatus.MODEL_NOT_INSTALLED]).
      */
     @Suppress("TooGenericExceptionCaught")
     public fun resetUserModel(userModelDir: File): Boolean = withLock {
         try {
-            if (userModelDir.exists()) {
-                userModelDir.deleteRecursively()
-            } else {
-                true
-            }
+            val workspaceOk = userModelDir.parentFile?.let { VersionedModelStore.clearAll(it) } ?: true
+            val legacyOk = if (userModelDir.exists()) userModelDir.deleteRecursively() else true
+            workspaceOk && legacyOk
         } catch (_: Throwable) {
             false
         }
+    }
+
+    private const val VERSION_HASH_PREFIX_LEN: Int = 12
+
+    private fun movePath(source: File, target: File) {
+        try {
+            Files.move(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            return
+        } catch (_: IOException) {
+            // Fall back to rename / copy below.
+        }
+        if (source.renameTo(target)) return
+        source.copyTo(target, overwrite = true)
+        source.delete()
     }
 
     /**
@@ -446,30 +574,6 @@ public object HandwritingWorkspaceManager {
             modelSizeBytes = modelFile.length(),
             dictLineCount = dict.lineCount
         )
-    }
-
-    private fun rollbackUserDir(userModelDir: File, backupDir: File, hadPrevious: Boolean): Boolean = runCatching {
-        if (userModelDir.exists()) {
-            userModelDir.deleteRecursively()
-        }
-        if (hadPrevious && backupDir.exists()) {
-            moveDirectory(backupDir, userModelDir)
-        }
-        true
-    }.getOrDefault(false)
-
-    private fun moveDirectory(source: File, target: File) {
-        try {
-            Files.move(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            return
-        } catch (_: IOException) {
-            // Fall back to rename / recursive copy when atomic move is unsupported.
-        }
-        if (source.renameTo(target)) return
-        if (!source.copyRecursively(target, overwrite = true)) {
-            throw IOException("Failed to move ${source.name} -> ${target.name}")
-        }
-        source.deleteRecursively()
     }
 
     private sealed interface PathCheck {

@@ -179,6 +179,11 @@ public class OnnxHandwritingRecognizer(
             return currentStatus
         }
 
+        if (info.incompatibleAdapterId != null) {
+            currentStatus = HandwritingStatus.ERROR
+            return currentStatus
+        }
+
         val modelFile = info.modelFile
         val dictFile = info.dictFile
         if (!info.isInstalled || modelFile == null || dictFile == null) {

@@ -351,8 +351,8 @@ internal object HandwritingWorkspaceCoordinator {
 
         override fun ensureFallbackDictionaryFile(): File? =
             HandwritingWorkspaceInstaller.ensureBundledDictionaryFile(appContext)
-                ?: File(userModelDir(), dev.duoime.engine.handwriting.HandwritingEngineMetadata.DICT_FILE_NAME)
-                    .takeIf { it.isFile }
+                ?: HandwritingWorkspaceInstaller.resolveActiveModel(appContext).dictFile?.takeIf { it.isFile }
+                ?: File(userModelDir(), HandwritingEngineMetadata.DICT_FILE_NAME).takeIf { it.isFile }
 
         override fun validateModel(modelFile: File, dictFile: File): String? =
             OnnxHandwritingRecognizer.validateModelFiles(modelFile, dictFile)

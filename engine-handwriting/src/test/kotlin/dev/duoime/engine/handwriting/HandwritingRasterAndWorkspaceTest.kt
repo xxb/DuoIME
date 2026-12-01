@@ -3,6 +3,12 @@
 package dev.duoime.engine.handwriting
 
 import ai.onnxruntime.OnnxJavaType
+import dev.duoime.core.model.catalog.HandwritingAdapterParams
+import dev.duoime.core.model.catalog.InstalledModelManifest
+import dev.duoime.core.model.catalog.InstalledModelManifestValidator
+import dev.duoime.core.model.catalog.ModelCapability
+import dev.duoime.core.model.catalog.ModelCatalog
+import dev.duoime.core.model.catalog.VersionedModelStore
 import dev.duoime.core.sketch.SketchMode
 import dev.duoime.core.sketch.SketchPoint
 import dev.duoime.core.sketch.SketchStroke
@@ -462,6 +468,122 @@ class HandwritingRasterAndWorkspaceTest {
                 HandwritingImportFailureReason.UNSAFE_PATH,
                 (traversalDir as HandwritingStagingResult.Failure).reason
             )
+        } finally {
+            tmpRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun versionedWorkspaceRetainsActivePlusOneSupportsRollbackLegacyMigrationAndFailsClosedOnUnknownAdapter() {
+        val tmpRoot = Files.createTempDirectory("duoime_hw_versioned_test").toFile()
+        try {
+            val bundledRoot = File(tmpRoot, "bundled")
+            val workspaceRoot = File(tmpRoot, "hw_workspace")
+            val legacyUserDir = File(workspaceRoot, "user")
+            val emptyAssets = FakeAssetSource(emptyMap())
+
+            // 1) Legacy user/ auto-migration when versioned store is empty
+            legacyUserDir.mkdirs()
+            File(legacyUserDir, HandwritingEngineMetadata.MODEL_FILE_NAME).writeBytes(createPlausibleOnnxBytes(256))
+            File(legacyUserDir, HandwritingEngineMetadata.DICT_FILE_NAME).writeText(
+                (1..16).joinToString("\n") { "字$it" }
+            )
+            val migrated = HandwritingWorkspaceInstaller.resolveActiveModelInternal(
+                emptyAssets,
+                bundledRoot,
+                legacyUserDir
+            )
+            assertTrue(migrated.isInstalled)
+            assertEquals(HandwritingModelSource.USER_IMPORTED, migrated.source)
+            assertEquals(VersionedModelStore.LEGACY_MIGRATED_VERSION, migrated.version)
+            assertFalse("Legacy user dir should be moved into versioned store", legacyUserDir.exists())
+
+            // 2) Install 3 versioned releases -> retains active + 1, rolls back cleanly
+            fun installVer(version: String, modelSize: Int, dictLines: Int) {
+                val staged = HandwritingWorkspaceManager.stageSingleOnnxStream(
+                    inputStream = ByteArrayInputStream(createPlausibleOnnxBytes(modelSize)),
+                    stageDir = File(tmpRoot, "stage_$version").apply { mkdirs() },
+                    fallbackDictFile = File(tmpRoot, "dict_$version.txt").apply {
+                        writeText((1..dictLines).joinToString("\n") { "字$it" })
+                    }
+                ) as HandwritingStagingResult.Success
+                val res = HandwritingWorkspaceManager.commitVersionedModel(
+                    workspaceRoot = workspaceRoot,
+                    staged = staged,
+                    modelId = ModelCatalog.PPOCRV5_HANDWRITING.modelId,
+                    version = version
+                )
+                assertTrue("Expected commit success for $version, got $res", res is HandwritingImportResult.Success)
+            }
+
+            installVer("v1", 256, 16)
+            installVer("v2", 384, 20)
+            installVer("v3", 512, 24)
+
+            val modelDir = File(
+                workspaceRoot,
+                "${VersionedModelStore.MODELS_DIR_NAME}/${ModelCatalog.PPOCRV5_HANDWRITING.modelId}"
+            )
+            assertFalse("v1 should be pruned", File(modelDir, "v1").exists())
+            assertTrue("v2 should be retained", File(modelDir, "v2").isDirectory)
+            assertTrue("v3 should be active", File(modelDir, "v3").isDirectory)
+
+            val activeV3 = HandwritingWorkspaceInstaller.resolveActiveModelInternal(
+                emptyAssets,
+                bundledRoot,
+                legacyUserDir
+            )
+            assertTrue(activeV3.isInstalled)
+            assertEquals("v3", activeV3.version)
+            assertTrue(activeV3.canRollback)
+
+            assertTrue(HandwritingWorkspaceManager.rollbackToPrevious(workspaceRoot))
+            val rolledBack = HandwritingWorkspaceInstaller.resolveActiveModelInternal(
+                emptyAssets,
+                bundledRoot,
+                legacyUserDir
+            )
+            assertTrue(rolledBack.isInstalled)
+            assertEquals("v2", rolledBack.version)
+
+            // 3) Unknown adapterId fails closed without falling back silently as READY
+            val futureBytes = createPlausibleOnnxBytes(256)
+            val hashFile = File(tmpRoot, "hash_future.onnx").apply { writeBytes(futureBytes) }
+            val futureDir = VersionedModelStore.versionDir(workspaceRoot, "future-hw", "9.0.0").apply { mkdirs() }
+            File(futureDir, HandwritingEngineMetadata.MODEL_FILE_NAME).writeBytes(futureBytes)
+            File(futureDir, HandwritingEngineMetadata.DICT_FILE_NAME).writeText(
+                (1..16).joinToString("\n") { "字$it" }
+            )
+            val futureManifest = InstalledModelManifest(
+                modelId = "future-hw",
+                version = "9.0.0",
+                capability = ModelCapability.HANDWRITING,
+                adapterId = "hw_future_v99",
+                displayName = "Future HW",
+                licenseId = ModelCatalog.LICENSE_APACHE_2_0,
+                sha256 = VersionedModelStore.sha256Hex(hashFile),
+                modelSizeBytes = futureBytes.size.toLong(),
+                installedAtEpochMs = 2000L,
+                handwritingParams = HandwritingAdapterParams(
+                    inputHeight = 48,
+                    blankIndex = 0,
+                    postSoftmax = true,
+                    dictLineCount = 16
+                )
+            )
+            File(futureDir, VersionedModelStore.MANIFEST_FILE_NAME).writeText(
+                InstalledModelManifestValidator.encodeJson(futureManifest)
+            )
+            File(workspaceRoot, VersionedModelStore.POINTER_FILE_NAME).writeText(
+                """{"schemaVersion":1,"activeModelId":"future-hw","activeVersion":"9.0.0","updatedAtEpochMs":2000}"""
+            )
+            val incompatible = HandwritingWorkspaceInstaller.resolveActiveModelInternal(
+                emptyAssets,
+                bundledRoot,
+                legacyUserDir
+            )
+            assertFalse(incompatible.isInstalled)
+            assertEquals("hw_future_v99", incompatible.incompatibleAdapterId)
         } finally {
             tmpRoot.deleteRecursively()
         }

@@ -3,6 +3,9 @@
 package dev.duoime.app.settings
 
 import dev.duoime.core.model.ChineseVariant
+import dev.duoime.core.model.catalog.ModelCapability
+import dev.duoime.core.model.catalog.VersionedActiveModel
+import dev.duoime.core.model.catalog.VersionedModelStore
 import dev.duoime.engine.handwriting.CtcPrefixBeamDecoder
 import dev.duoime.engine.handwriting.HandwritingEngineMetadata
 import dev.duoime.engine.handwriting.HandwritingImportFailureReason
@@ -104,25 +107,33 @@ class HandwritingSafImporterAndCoordinatorTest {
                 override fun userModelDir(): File = userDir
 
                 override fun resolveActiveModel(): HandwritingModelInfo {
-                    val userModel = File(userDir, HandwritingEngineMetadata.MODEL_FILE_NAME)
-                    val userDict = File(userDir, HandwritingEngineMetadata.DICT_FILE_NAME)
-                    return if (userModel.isFile && userDict.isFile) {
-                        HandwritingModelInfo(
-                            source = HandwritingModelSource.USER_IMPORTED,
-                            modelFile = userModel,
-                            dictFile = userDict,
-                            modelSizeBytes = userModel.length(),
-                            dictLineCount = userDict.readLines().count { it.isNotEmpty() }
-                        )
-                    } else {
-                        HandwritingModelInfo(
-                            source = HandwritingModelSource.BUNDLED,
-                            modelFile = bundledModel,
-                            dictFile = bundledDict,
-                            modelSizeBytes = bundledModel.length(),
-                            dictLineCount = 15
-                        )
+                    val active = VersionedModelStore.resolveActive(userDir.parentFile!!, ModelCapability.HANDWRITING)
+                    if (active is VersionedActiveModel.Ready) {
+                        val modelFile = File(active.modelDir, HandwritingEngineMetadata.MODEL_FILE_NAME)
+                        val dictFile = File(active.modelDir, HandwritingEngineMetadata.DICT_FILE_NAME)
+                        if (modelFile.isFile && dictFile.isFile) {
+                            return HandwritingModelInfo(
+                                source = HandwritingModelSource.USER_IMPORTED,
+                                modelFile = modelFile,
+                                dictFile = dictFile,
+                                modelSizeBytes = modelFile.length(),
+                                dictLineCount = active.manifest.handwritingParams?.dictLineCount ?: 0,
+                                modelId = active.modelId,
+                                version = active.version,
+                                adapterId = active.manifest.adapterId,
+                                canRollback = active.hasPrevious,
+                                hasBundledFallback = true
+                            )
+                        }
                     }
+                    return HandwritingModelInfo(
+                        source = HandwritingModelSource.BUNDLED,
+                        modelFile = bundledModel,
+                        dictFile = bundledDict,
+                        modelSizeBytes = bundledModel.length(),
+                        dictLineCount = 15,
+                        hasBundledFallback = true
+                    )
                 }
 
                 override fun ensureFallbackDictionaryFile(): File = bundledDict
