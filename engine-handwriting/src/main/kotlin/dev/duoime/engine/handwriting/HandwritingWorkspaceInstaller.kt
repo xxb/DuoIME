@@ -4,6 +4,14 @@ package dev.duoime.engine.handwriting
 
 import android.content.Context
 import android.content.res.AssetManager
+import dev.duoime.core.model.catalog.HandwritingAdapterParams
+import dev.duoime.core.model.catalog.InstalledModelManifest
+import dev.duoime.core.model.catalog.InstalledModelManifestValidator
+import dev.duoime.core.model.catalog.ModelCapability
+import dev.duoime.core.model.catalog.ModelCatalog
+import dev.duoime.core.model.catalog.ModelManifestValidationResult
+import dev.duoime.core.model.catalog.VersionedActiveModel
+import dev.duoime.core.model.catalog.VersionedModelStore
 import java.io.File
 import java.io.InputStream
 import java.security.MessageDigest
@@ -25,10 +33,19 @@ public data class HandwritingModelInfo(
     public val modelFile: File?,
     public val dictFile: File?,
     public val modelSizeBytes: Long = 0L,
-    public val dictLineCount: Int = 0
+    public val dictLineCount: Int = 0,
+    public val modelId: String? = null,
+    public val version: String? = null,
+    public val adapterId: String? = null,
+    public val canRollback: Boolean = false,
+    public val incompatibleAdapterId: String? = null,
+    public val hasBundledFallback: Boolean = false
 ) {
     public val isInstalled: Boolean
-        get() = source != HandwritingModelSource.NONE && modelFile != null && dictFile != null
+        get() = source != HandwritingModelSource.NONE &&
+            incompatibleAdapterId == null &&
+            modelFile != null &&
+            dictFile != null
 }
 
 internal interface HandwritingAssetSource {
@@ -53,6 +70,7 @@ private class AndroidHandwritingAssetSource(
  */
 public object HandwritingWorkspaceInstaller {
     private const val BUNDLED_SUBDIR: String = "duoime/handwriting/bundled"
+    private const val WORKSPACE_SUBDIR: String = "duoime/handwriting"
     private const val USER_SUBDIR: String = "duoime/handwriting/user"
     private const val READY_STAMP_FILE: String = ".extracted_ok"
     private const val HASH_HEX_LENGTH: Int = 16
@@ -64,9 +82,26 @@ public object HandwritingWorkspaceInstaller {
         File(context.applicationContext.noBackupFilesDir, BUNDLED_SUBDIR)
 
     /**
-     * Returns `filesDir/duoime/handwriting/user`.
+     * Returns `filesDir/duoime/handwriting` housing versioned installs (`models/<id>/<ver>/`) and `active.json`.
+     */
+    public fun workspaceRootDir(context: Context): File = File(context.applicationContext.filesDir, WORKSPACE_SUBDIR)
+
+    /**
+     * Returns legacy `filesDir/duoime/handwriting/user` directory path (adopted automatically on upgrade).
      */
     public fun userModelDir(context: Context): File = File(context.applicationContext.filesDir, USER_SUBDIR)
+
+    /**
+     * Returns `true` when bundled PP-OCRv5 model assets exist inside this APK without extracting them.
+     */
+    public fun hasBundledAssets(context: Context): Boolean {
+        val names = AndroidHandwritingAssetSource(
+            assetManager = context.applicationContext.assets,
+            rootPath = HandwritingEngineMetadata.ASSET_ROOT_PATH
+        ).list()
+        return HandwritingEngineMetadata.MODEL_FILE_NAME in names &&
+            HandwritingEngineMetadata.DICT_FILE_NAME in names
+    }
 
     /**
      * Resolves the active handwriting model on disk, extracting bundled APK assets on first use
@@ -97,16 +132,15 @@ public object HandwritingWorkspaceInstaller {
             rootPath = HandwritingEngineMetadata.ASSET_ROOT_PATH
         )
         return HandwritingWorkspaceManager.withLock {
-            ensureBundledExtracted(source, bundledRootDir(appContext))?.dictFile
+            ensureBundledExtracted(assetSource = source, bundledRoot = bundledRootDir(appContext))?.dictFile
         }
     }
 
     /**
-     * Inspects whether a user-imported model is currently installed in `filesDir/duoime/handwriting/user/`.
+     * Inspects whether a user-imported model is currently active in the workspace.
      */
-    public fun hasUserImportedModel(context: Context): Boolean = HandwritingWorkspaceManager.withLock {
-        inspectValidModelDir(userModelDir(context.applicationContext)) != null
-    }
+    public fun hasUserImportedModel(context: Context): Boolean =
+        resolveActiveModel(context).source == HandwritingModelSource.USER_IMPORTED
 
     /**
      * Lightweight inspection of active model status for Settings UI without initializing ONNX Runtime.
@@ -118,25 +152,82 @@ public object HandwritingWorkspaceInstaller {
         bundledRoot: File,
         userDir: File
     ): HandwritingModelInfo = HandwritingWorkspaceManager.withLock {
-        inspectValidModelDir(userDir)?.let { (model, dict, dictLines) ->
-            return@withLock HandwritingModelInfo(
-                source = HandwritingModelSource.USER_IMPORTED,
-                modelFile = model,
-                dictFile = dict,
-                modelSizeBytes = model.length(),
-                dictLineCount = dictLines
+        val assetNames = assetSource.list()
+        val hasBundled = HandwritingEngineMetadata.MODEL_FILE_NAME in assetNames &&
+            HandwritingEngineMetadata.DICT_FILE_NAME in assetNames
+        val workspaceRoot = userDir.parentFile ?: userDir
+
+        VersionedModelStore.migrateLegacyUserDir(
+            capabilityRoot = workspaceRoot,
+            legacyUserDir = userDir,
+            expectedCapability = ModelCapability.HANDWRITING
+        ) { legacyDir ->
+            val validated = inspectValidModelDir(legacyDir) ?: return@migrateLegacyUserDir null
+            InstalledModelManifest(
+                modelId = HandwritingEngineMetadata.LEGACY_MODEL_ID,
+                version = VersionedModelStore.LEGACY_MIGRATED_VERSION,
+                capability = ModelCapability.HANDWRITING,
+                adapterId = ModelCatalog.ADAPTER_HANDWRITING_PPOCRV5,
+                displayName = "Custom PP-OCRv5",
+                licenseId = ModelCatalog.LICENSE_APACHE_2_0,
+                sha256 = VersionedModelStore.sha256Hex(validated.modelFile),
+                modelSizeBytes = validated.modelFile.length(),
+                installedAtEpochMs = System.currentTimeMillis(),
+                handwritingParams = HandwritingAdapterParams(
+                    inputHeight = HandwritingEngineMetadata.INPUT_HEIGHT,
+                    blankIndex = 0,
+                    postSoftmax = true,
+                    dictLineCount = validated.dictLines
+                )
             )
         }
-        ensureBundledExtracted(assetSource, bundledRoot)?.let { return@withLock it }
+
+        when (val resolved = VersionedModelStore.resolveActive(workspaceRoot, ModelCapability.HANDWRITING)) {
+            is VersionedActiveModel.Ready -> {
+                val files = inspectValidModelDir(resolved.modelDir)
+                if (files != null) {
+                    return@withLock HandwritingModelInfo(
+                        source = HandwritingModelSource.USER_IMPORTED,
+                        modelFile = files.modelFile,
+                        dictFile = files.dictFile,
+                        modelSizeBytes = files.modelFile.length(),
+                        dictLineCount = files.dictLines,
+                        modelId = resolved.modelId,
+                        version = resolved.version,
+                        adapterId = resolved.manifest.adapterId,
+                        canRollback = resolved.hasPrevious,
+                        hasBundledFallback = hasBundled
+                    )
+                }
+            }
+            is VersionedActiveModel.Incompatible -> return@withLock HandwritingModelInfo(
+                source = HandwritingModelSource.NONE,
+                modelFile = null,
+                dictFile = null,
+                modelId = resolved.modelId,
+                version = resolved.version,
+                adapterId = resolved.adapterId,
+                incompatibleAdapterId = resolved.adapterId,
+                hasBundledFallback = hasBundled
+            )
+            VersionedActiveModel.None,
+            is VersionedActiveModel.Invalid -> Unit
+        }
+
+        ensureBundledExtracted(assetSource, assetNames, bundledRoot)?.let { return@withLock it }
         HandwritingModelInfo(
             source = HandwritingModelSource.NONE,
             modelFile = null,
-            dictFile = null
+            dictFile = null,
+            hasBundledFallback = hasBundled
         )
     }
 
-    private fun ensureBundledExtracted(assetSource: HandwritingAssetSource, bundledRoot: File): HandwritingModelInfo? {
-        val assetNames = assetSource.list()
+    private fun ensureBundledExtracted(
+        assetSource: HandwritingAssetSource,
+        assetNames: List<String> = assetSource.list(),
+        bundledRoot: File
+    ): HandwritingModelInfo? {
         if (HandwritingEngineMetadata.MODEL_FILE_NAME !in assetNames ||
             HandwritingEngineMetadata.DICT_FILE_NAME !in assetNames
         ) {
@@ -148,9 +239,22 @@ public object HandwritingWorkspaceInstaller {
         val readyStamp = File(versionDir, READY_STAMP_FILE)
         val modelFile = File(versionDir, HandwritingEngineMetadata.MODEL_FILE_NAME)
         val dictFile = File(versionDir, HandwritingEngineMetadata.DICT_FILE_NAME)
+        val bundledManifest = File(versionDir, HandwritingEngineMetadata.MANIFEST_FILE_NAME)
 
         if (!readyStamp.isFile || !modelFile.isFile || !dictFile.isFile) {
             extractBundledToVersionDir(assetSource, assetNames, bundledRoot, versionDir)
+        }
+        if (bundledManifest.isFile) {
+            val rawManifest = bundledManifest.readText(Charsets.UTF_8)
+            if (rawManifest.contains("\"schemaVersion\"")) {
+                val manifestResult = InstalledModelManifestValidator.parseAndValidate(
+                    rawManifest,
+                    expectedCapability = ModelCapability.HANDWRITING
+                )
+                if (manifestResult !is ModelManifestValidationResult.Valid) {
+                    return null
+                }
+            }
         }
         val inspected = inspectValidModelDir(versionDir) ?: return null
         return HandwritingModelInfo(
@@ -158,7 +262,11 @@ public object HandwritingWorkspaceInstaller {
             modelFile = inspected.modelFile,
             dictFile = inspected.dictFile,
             modelSizeBytes = inspected.modelFile.length(),
-            dictLineCount = inspected.dictLines
+            dictLineCount = inspected.dictLines,
+            modelId = ModelCatalog.PPOCRV5_HANDWRITING.modelId,
+            version = ModelCatalog.PPOCRV5_HANDWRITING.version,
+            adapterId = ModelCatalog.ADAPTER_HANDWRITING_PPOCRV5,
+            hasBundledFallback = true
         )
     }
 

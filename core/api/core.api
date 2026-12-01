@@ -1422,6 +1422,45 @@ public final class dev/duoime/core/model/WindowCandidateItem {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class dev/duoime/core/model/catalog/ActiveModelPointer {
+	public static final field CURRENT_SCHEMA_VERSION I
+	public static final field Companion Ldev/duoime/core/model/catalog/ActiveModelPointer$Companion;
+	public fun <init> (ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)V
+	public synthetic fun <init> (ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()J
+	public final fun copy (ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)Ldev/duoime/core/model/catalog/ActiveModelPointer;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/catalog/ActiveModelPointer;ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JILjava/lang/Object;)Ldev/duoime/core/model/catalog/ActiveModelPointer;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getActiveModelId ()Ljava/lang/String;
+	public final fun getActiveVersion ()Ljava/lang/String;
+	public final fun getPreviousModelId ()Ljava/lang/String;
+	public final fun getPreviousVersion ()Ljava/lang/String;
+	public final fun getSchemaVersion ()I
+	public final fun getUpdatedAtEpochMs ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public synthetic class dev/duoime/core/model/catalog/ActiveModelPointer$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/duoime/core/model/catalog/ActiveModelPointer$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/duoime/core/model/catalog/ActiveModelPointer;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/duoime/core/model/catalog/ActiveModelPointer;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/duoime/core/model/catalog/ActiveModelPointer$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
 public final class dev/duoime/core/model/catalog/HandwritingAdapterParams {
 	public static final field Companion Ldev/duoime/core/model/catalog/HandwritingAdapterParams$Companion;
 	public fun <init> (IIZI)V
@@ -1623,6 +1662,112 @@ public final class dev/duoime/core/model/catalog/ModelManifestValidationResult$V
 	public final fun getManifest ()Ldev/duoime/core/model/catalog/InstalledModelManifest;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/duoime/core/model/catalog/VersionedActiveModel {
+}
+
+public final class dev/duoime/core/model/catalog/VersionedActiveModel$Incompatible : dev/duoime/core/model/catalog/VersionedActiveModel {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/duoime/core/model/catalog/VersionedActiveModel$Incompatible;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/catalog/VersionedActiveModel$Incompatible;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/duoime/core/model/catalog/VersionedActiveModel$Incompatible;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAdapterId ()Ljava/lang/String;
+	public final fun getDetail ()Ljava/lang/String;
+	public final fun getModelId ()Ljava/lang/String;
+	public final fun getVersion ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/catalog/VersionedActiveModel$Invalid : dev/duoime/core/model/catalog/VersionedActiveModel {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/duoime/core/model/catalog/VersionedActiveModel$Invalid;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/catalog/VersionedActiveModel$Invalid;Ljava/lang/String;ILjava/lang/Object;)Ldev/duoime/core/model/catalog/VersionedActiveModel$Invalid;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDetail ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/catalog/VersionedActiveModel$None : dev/duoime/core/model/catalog/VersionedActiveModel {
+	public static final field INSTANCE Ldev/duoime/core/model/catalog/VersionedActiveModel$None;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/catalog/VersionedActiveModel$Ready : dev/duoime/core/model/catalog/VersionedActiveModel {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/io/File;Ldev/duoime/core/model/catalog/InstalledModelManifest;Z)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/io/File;
+	public final fun component4 ()Ldev/duoime/core/model/catalog/InstalledModelManifest;
+	public final fun component5 ()Z
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/io/File;Ldev/duoime/core/model/catalog/InstalledModelManifest;Z)Ldev/duoime/core/model/catalog/VersionedActiveModel$Ready;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/catalog/VersionedActiveModel$Ready;Ljava/lang/String;Ljava/lang/String;Ljava/io/File;Ldev/duoime/core/model/catalog/InstalledModelManifest;ZILjava/lang/Object;)Ldev/duoime/core/model/catalog/VersionedActiveModel$Ready;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHasPrevious ()Z
+	public final fun getManifest ()Ldev/duoime/core/model/catalog/InstalledModelManifest;
+	public final fun getModelDir ()Ljava/io/File;
+	public final fun getModelId ()Ljava/lang/String;
+	public final fun getVersion ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/duoime/core/model/catalog/VersionedInstallOutcome {
+}
+
+public final class dev/duoime/core/model/catalog/VersionedInstallOutcome$Failure : dev/duoime/core/model/catalog/VersionedInstallOutcome {
+	public fun <init> (Ljava/lang/String;Z)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Z
+	public final fun copy (Ljava/lang/String;Z)Ldev/duoime/core/model/catalog/VersionedInstallOutcome$Failure;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/catalog/VersionedInstallOutcome$Failure;Ljava/lang/String;ZILjava/lang/Object;)Ldev/duoime/core/model/catalog/VersionedInstallOutcome$Failure;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDetail ()Ljava/lang/String;
+	public final fun getRolledBack ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/catalog/VersionedInstallOutcome$Success : dev/duoime/core/model/catalog/VersionedInstallOutcome {
+	public fun <init> (Ljava/io/File;Ldev/duoime/core/model/catalog/InstalledModelManifest;Z)V
+	public final fun component1 ()Ljava/io/File;
+	public final fun component2 ()Ldev/duoime/core/model/catalog/InstalledModelManifest;
+	public final fun component3 ()Z
+	public final fun copy (Ljava/io/File;Ldev/duoime/core/model/catalog/InstalledModelManifest;Z)Ldev/duoime/core/model/catalog/VersionedInstallOutcome$Success;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/catalog/VersionedInstallOutcome$Success;Ljava/io/File;Ldev/duoime/core/model/catalog/InstalledModelManifest;ZILjava/lang/Object;)Ldev/duoime/core/model/catalog/VersionedInstallOutcome$Success;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getActiveDir ()Ljava/io/File;
+	public final fun getHasPrevious ()Z
+	public final fun getManifest ()Ldev/duoime/core/model/catalog/InstalledModelManifest;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/catalog/VersionedModelStore {
+	public static final field INSTANCE Ldev/duoime/core/model/catalog/VersionedModelStore;
+	public static final field LEGACY_MIGRATED_VERSION Ljava/lang/String;
+	public static final field MANIFEST_FILE_NAME Ljava/lang/String;
+	public static final field MODELS_DIR_NAME Ljava/lang/String;
+	public static final field POINTER_FILE_NAME Ljava/lang/String;
+	public final fun clearAll (Ljava/io/File;)Z
+	public final fun installVersioned (Ljava/io/File;Ljava/io/File;Ldev/duoime/core/model/catalog/InstalledModelManifest;J)Ldev/duoime/core/model/catalog/VersionedInstallOutcome;
+	public static synthetic fun installVersioned$default (Ldev/duoime/core/model/catalog/VersionedModelStore;Ljava/io/File;Ljava/io/File;Ldev/duoime/core/model/catalog/InstalledModelManifest;JILjava/lang/Object;)Ldev/duoime/core/model/catalog/VersionedInstallOutcome;
+	public final fun migrateLegacyUserDir (Ljava/io/File;Ljava/io/File;Ldev/duoime/core/model/catalog/ModelCapability;JLkotlin/jvm/functions/Function1;)Z
+	public static synthetic fun migrateLegacyUserDir$default (Ldev/duoime/core/model/catalog/VersionedModelStore;Ljava/io/File;Ljava/io/File;Ldev/duoime/core/model/catalog/ModelCapability;JLkotlin/jvm/functions/Function1;ILjava/lang/Object;)Z
+	public final fun resolveActive (Ljava/io/File;Ldev/duoime/core/model/catalog/ModelCapability;)Ldev/duoime/core/model/catalog/VersionedActiveModel;
+	public final fun rollbackToPrevious (Ljava/io/File;Ldev/duoime/core/model/catalog/ModelCapability;J)Ldev/duoime/core/model/catalog/VersionedActiveModel;
+	public static synthetic fun rollbackToPrevious$default (Ldev/duoime/core/model/catalog/VersionedModelStore;Ljava/io/File;Ldev/duoime/core/model/catalog/ModelCapability;JILjava/lang/Object;)Ldev/duoime/core/model/catalog/VersionedActiveModel;
+	public final fun sha256Hex (Ljava/io/File;)Ljava/lang/String;
+	public final fun versionDir (Ljava/io/File;Ljava/lang/String;Ljava/lang/String;)Ljava/io/File;
 }
 
 public final class dev/duoime/core/model/catalog/VoiceAdapterParams {

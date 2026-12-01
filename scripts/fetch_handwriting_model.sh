@@ -112,7 +112,7 @@ MANIFEST_TARGET="${OUTPUT_DIR}/manifest.json"
 STAMP_KEY="${ONNX_SHA256:0:16}-${DICT_SHA256:0:16}"
 STAMP_FILE="${OUTPUT_DIR}/.verified-${STAMP_KEY}"
 
-if [[ -f "$ONNX_TARGET" && -f "$DICT_TARGET" && -f "$MANIFEST_TARGET" && -f "$STAMP_FILE" ]]; then
+if [[ -f "$ONNX_TARGET" && -f "$DICT_TARGET" && -f "$MANIFEST_TARGET" && -f "$STAMP_FILE" ]] && grep -Fq '"schemaVersion"' "$MANIFEST_TARGET"; then
     echo "Verified handwriting model already present at ${OUTPUT_DIR}"
     exit 0
 fi
@@ -146,6 +146,7 @@ if (( DICT_LINES < 100 )); then
     echo "ERROR: dictionary file has unexpectedly few lines (${DICT_LINES})" >&2
     exit 1
 fi
+ONNX_BYTES="$(wc -c < "$ONNX_TMP" | tr -d '[:space:]')"
 
 MANIFEST_TMP="${TMP_DIR}/manifest.json"
 python3 - "$MANIFEST_TMP" \
@@ -155,6 +156,7 @@ python3 - "$MANIFEST_TMP" \
     "$MODEL_ONNX_COMMIT" \
     "$MODEL_ONNX_FILE" \
     "$ONNX_SHA256" \
+    "$ONNX_BYTES" \
     "$MODEL_DICT_REPO" \
     "$MODEL_DICT_COMMIT" \
     "$MODEL_DICT_FILE" \
@@ -171,14 +173,31 @@ import sys
     onnx_commit,
     onnx_file,
     onnx_sha256,
+    onnx_bytes,
     dict_repo,
     dict_commit,
     dict_file,
     dict_sha256,
     dict_lines,
-) = sys.argv[1:13]
+) = sys.argv[1:14]
 
 payload = {
+    "schemaVersion": 1,
+    "modelId": "ppocrv5-mobile-rec",
+    "version": "ed152b8",
+    "capability": "HANDWRITING",
+    "adapterId": "ppocrv5-ctc-v1",
+    "displayName": "PP-OCRv5 Mobile",
+    "licenseId": license_id,
+    "sha256": onnx_sha256,
+    "modelSizeBytes": int(onnx_bytes),
+    "installedAtEpochMs": 0,
+    "handwritingParams": {
+        "inputHeight": 48,
+        "blankIndex": 0,
+        "postSoftmax": True,
+        "dictLineCount": int(dict_lines),
+    },
     "tag": tag,
     "license": license_id,
     "onnx": {

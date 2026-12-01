@@ -23,4 +23,6 @@ public object HandwritingEngineMetadata {
     public const val EXPECTED_DICT_LINES: Int = 18_383
     public const val EXPECTED_CLASS_COUNT: Int = 18_385
     public const val DEFAULT_INTRA_OP_THREADS: Int = 2
+    public const val CUSTOM_MODEL_ID: String = "custom-handwriting"
+    public const val LEGACY_MODEL_ID: String = "legacy-handwriting"
 }

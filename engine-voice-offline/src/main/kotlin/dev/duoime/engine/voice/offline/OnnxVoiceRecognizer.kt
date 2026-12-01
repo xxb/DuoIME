@@ -73,7 +73,11 @@ public class OnnxVoiceRecognizer internal constructor(
         intraOpThreads: Int = VoiceOfflineEngineMetadata.resolveDefaultIntraOpThreads(),
         idleUnloadMs: Long = VoiceOfflineEngineMetadata.DEFAULT_IDLE_UNLOAD_MS
     ) : this(
-        modelDirProvider = { VoiceModelInstaller.userModelDir(context.applicationContext) },
+        modelDirProvider = {
+            val appCtx = context.applicationContext
+            VoiceModelInstaller.resolveActiveModelDir(appCtx)
+                ?: File(VoiceModelInstaller.workspaceRootDir(appCtx), "uninstalled")
+        },
         intraOpThreads = intraOpThreads,
         idleUnloadMs = idleUnloadMs
     )

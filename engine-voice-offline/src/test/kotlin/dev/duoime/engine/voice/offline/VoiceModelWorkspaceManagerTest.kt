@@ -2,11 +2,17 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.engine.voice.offline
 
+import dev.duoime.core.model.catalog.InstalledModelManifest
+import dev.duoime.core.model.catalog.InstalledModelManifestValidator
+import dev.duoime.core.model.catalog.ModelCapability
+import dev.duoime.core.model.catalog.VersionedModelStore
+import dev.duoime.core.model.catalog.VoiceAdapterParams
 import java.io.ByteArrayInputStream
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -167,11 +173,6 @@ class VoiceModelWorkspaceManagerTest {
     fun swapValidatedStagePreservesExistingModelWhenBackupMoveFails() {
         val parent = tempFolder.newFolder("voice_parent")
         val userDir = File(parent, "user")
-        val initialStage = VoiceModelWorkspaceManager.stageModelAndTokensStreams(
-            modelStream = ByteArrayInputStream(fakeOnnxBytes(256)),
-            tokensStream = ByteArrayInputStream(fakeTokensText(16).toByteArray()),
-            stageDir = tempFolder.newFolder("stage_init")
-        ) as VoiceModelStagingResult.Success
         val existingManifest = VoiceModelManifest(
             architecture = VoiceModelArchitecture.PARAFORMER,
             modelType = "paraformer",
@@ -181,11 +182,10 @@ class VoiceModelWorkspaceManagerTest {
             licenseId = VoiceModelLicenseId.APACHE_2_0,
             installedAtEpochMs = 1000L
         )
-        assertTrue(
-            VoiceModelWorkspaceManager.commitStagedModel(userDir, initialStage) { _, _ ->
-                VoiceModelValidationResult.Valid(existingManifest)
-            } is VoiceModelImportResult.Success
-        )
+        userDir.mkdirs()
+        File(userDir, VoiceOfflineEngineMetadata.MODEL_FILE_NAME).writeBytes(fakeOnnxBytes(256))
+        File(userDir, VoiceOfflineEngineMetadata.TOKENS_FILE_NAME).writeText(fakeTokensText(16))
+        File(userDir, VoiceOfflineEngineMetadata.MANIFEST_FILE_NAME).writeText(existingManifest.toJson())
 
         val replacementStage = tempFolder.newFolder("stage_replace").apply {
             File(this, VoiceOfflineEngineMetadata.MODEL_FILE_NAME).writeBytes(fakeOnnxBytes(512))
@@ -233,5 +233,152 @@ class VoiceModelWorkspaceManagerTest {
         assertEquals(32, ok.vocabSize)
         assertTrue(ok.modelFile.isFile)
         assertTrue(ok.tokensFile.isFile)
+    }
+
+    @Test
+    fun versionedWorkspaceRetainsActivePlusOneAndSupportsRollback() {
+        val workspaceRoot = tempFolder.newFolder("voice_versioned")
+        fun installVer(version: String, modelSize: Int, vocabCount: Int, name: String) {
+            val stage = VoiceModelWorkspaceManager.stageModelAndTokensStreams(
+                modelStream = ByteArrayInputStream(fakeOnnxBytes(modelSize)),
+                tokensStream = ByteArrayInputStream(fakeTokensText(vocabCount).toByteArray()),
+                stageDir = tempFolder.newFolder("stage_$version")
+            ) as VoiceModelStagingResult.Success
+            val commit = VoiceModelWorkspaceManager.commitVersionedModel(
+                workspaceRoot = workspaceRoot,
+                staged = stage,
+                modelId = "paraformer-zh",
+                version = version
+            ) { _, _ ->
+                VoiceModelValidationResult.Valid(
+                    VoiceModelManifest(
+                        architecture = VoiceModelArchitecture.PARAFORMER,
+                        modelType = "paraformer",
+                        displayName = name,
+                        modelSizeBytes = modelSize.toLong(),
+                        vocabSize = vocabCount,
+                        licenseId = VoiceModelLicenseId.APACHE_2_0,
+                        installedAtEpochMs = 1000L
+                    )
+                )
+            }
+            assertTrue("Expected commit success for $version, got $commit", commit is VoiceModelImportResult.Success)
+        }
+
+        installVer("v1", 256, 16, "Paraformer-v1")
+        installVer("v2", 384, 20, "Paraformer-v2")
+        installVer("v3", 512, 24, "Paraformer-v3")
+
+        val modelDir = File(workspaceRoot, "${VersionedModelStore.MODELS_DIR_NAME}/paraformer-zh")
+        assertFalse("v1 should be pruned under active+1 retention", File(modelDir, "v1").exists())
+        assertTrue("v2 must be retained for rollback", File(modelDir, "v2").isDirectory)
+        assertTrue("v3 must be retained as active", File(modelDir, "v3").isDirectory)
+
+        val activeV3 = VoiceModelInstaller.inspectWorkspaceRoot(workspaceRoot)
+        assertTrue(activeV3.isInstalled)
+        assertEquals("v3", activeV3.version)
+        assertEquals("Paraformer-v3", activeV3.displayName)
+        assertTrue(activeV3.canRollback)
+
+        assertTrue(VoiceModelWorkspaceManager.rollbackToPrevious(workspaceRoot))
+        val rolledBack = VoiceModelInstaller.inspectWorkspaceRoot(workspaceRoot)
+        assertTrue(rolledBack.isInstalled)
+        assertEquals("v2", rolledBack.version)
+        assertEquals("Paraformer-v2", rolledBack.displayName)
+        assertFalse(rolledBack.canRollback)
+    }
+
+    @Test
+    fun legacyUserDirAutoMigratesWithoutShadowingNewerVersionedInstall() {
+        val workspaceRoot = tempFolder.newFolder("voice_legacy_mig")
+        val legacyUserDir = File(workspaceRoot, "user").apply { mkdirs() }
+        val legacyManifest = VoiceModelManifest(
+            architecture = VoiceModelArchitecture.PARAFORMER,
+            modelType = "paraformer",
+            displayName = "Legacy Paraformer",
+            modelSizeBytes = 256L,
+            vocabSize = 16,
+            licenseId = VoiceModelLicenseId.APACHE_2_0,
+            installedAtEpochMs = 1000L
+        )
+        File(legacyUserDir, VoiceOfflineEngineMetadata.MODEL_FILE_NAME).writeBytes(fakeOnnxBytes(256))
+        File(legacyUserDir, VoiceOfflineEngineMetadata.TOKENS_FILE_NAME).writeText(fakeTokensText(16))
+        File(legacyUserDir, VoiceOfflineEngineMetadata.MANIFEST_FILE_NAME).writeText(legacyManifest.toJson())
+
+        val migrated = VoiceModelInstaller.inspectWorkspaceRoot(workspaceRoot, legacyUserDir)
+        assertTrue(migrated.isInstalled)
+        assertEquals("Legacy Paraformer", migrated.displayName)
+        assertEquals(VersionedModelStore.LEGACY_MIGRATED_VERSION, migrated.version)
+        assertFalse("Legacy user dir should be migrated cleanly", legacyUserDir.exists())
+
+        // Install a newer versioned model, then recreate a stale legacy user/ folder and verify
+        // inspectWorkspaceRoot never shadows the active versioned install.
+        val newerStage = VoiceModelWorkspaceManager.stageModelAndTokensStreams(
+            modelStream = ByteArrayInputStream(fakeOnnxBytes(512)),
+            tokensStream = ByteArrayInputStream(fakeTokensText(24).toByteArray()),
+            stageDir = tempFolder.newFolder("stage_newer")
+        ) as VoiceModelStagingResult.Success
+        val newerCommit = VoiceModelWorkspaceManager.commitVersionedModel(
+            workspaceRoot = workspaceRoot,
+            staged = newerStage,
+            modelId = "paraformer-zh",
+            version = "2026-01"
+        ) { _, _ ->
+            VoiceModelValidationResult.Valid(
+                legacyManifest.copy(displayName = "Newer Paraformer", modelSizeBytes = 512L)
+            )
+        }
+        assertTrue(newerCommit is VoiceModelImportResult.Success)
+
+        legacyUserDir.mkdirs()
+        File(legacyUserDir, VoiceOfflineEngineMetadata.MODEL_FILE_NAME).writeBytes(fakeOnnxBytes(256))
+        File(legacyUserDir, VoiceOfflineEngineMetadata.TOKENS_FILE_NAME).writeText(fakeTokensText(16))
+        File(legacyUserDir, VoiceOfflineEngineMetadata.MANIFEST_FILE_NAME).writeText(legacyManifest.toJson())
+
+        val activeAfterStaleUser = VoiceModelInstaller.inspectWorkspaceRoot(workspaceRoot, legacyUserDir)
+        assertTrue(activeAfterStaleUser.isInstalled)
+        assertEquals("paraformer-zh", activeAfterStaleUser.modelId)
+        assertEquals("2026-01", activeAfterStaleUser.version)
+        assertEquals("Newer Paraformer", activeAfterStaleUser.displayName)
+    }
+
+    @Test
+    fun unknownAdapterIdFailsClosedInVoiceModelInstaller() {
+        val workspaceRoot = tempFolder.newFolder("voice_unknown_adapter")
+        val modelBytes = fakeOnnxBytes(256)
+        val shaFile = File(tempFolder.root, "tmp_voice_hash.onnx").apply { writeBytes(modelBytes) }
+        val sha256 = VersionedModelStore.sha256Hex(shaFile)
+        val futureDir = VersionedModelStore.versionDir(workspaceRoot, "future-asr", "1.0.0").apply { mkdirs() }
+        File(futureDir, VoiceOfflineEngineMetadata.MODEL_FILE_NAME).writeBytes(modelBytes)
+        File(futureDir, VoiceOfflineEngineMetadata.TOKENS_FILE_NAME).writeText(fakeTokensText(16))
+        val futureManifest = InstalledModelManifest(
+            modelId = "future-asr",
+            version = "1.0.0",
+            capability = ModelCapability.VOICE_OFFLINE,
+            adapterId = "voice_future_adapter_v99",
+            displayName = "Future ASR",
+            licenseId = "apache_2_0",
+            sha256 = sha256,
+            modelSizeBytes = modelBytes.size.toLong(),
+            installedAtEpochMs = 2000L,
+            voiceParams = VoiceAdapterParams(
+                melBins = 80,
+                lfrWindowSize = 7,
+                lfrWindowShift = 6,
+                vocabSize = 16,
+                hasCmvn = true
+            )
+        )
+        File(futureDir, VersionedModelStore.MANIFEST_FILE_NAME).writeText(
+            InstalledModelManifestValidator.encodeJson(futureManifest)
+        )
+        File(workspaceRoot, VersionedModelStore.POINTER_FILE_NAME).writeText(
+            """{"schemaVersion":1,"activeModelId":"future-asr","activeVersion":"1.0.0","updatedAtEpochMs":2000}"""
+        )
+
+        val info = VoiceModelInstaller.inspectWorkspaceRoot(workspaceRoot)
+        assertFalse("Unknown adapter must fail closed", info.isInstalled)
+        assertEquals("voice_future_adapter_v99", info.incompatibleAdapterId)
+        assertNull(info.modelFile)
     }
 }

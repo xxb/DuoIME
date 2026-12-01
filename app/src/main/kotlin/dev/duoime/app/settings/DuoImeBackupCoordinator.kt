@@ -138,11 +138,12 @@ internal object DuoImeBackupCoordinator {
                         val settings = DuoImePreferences(appContext).load()
                         val workspaces = BackupWorkspaceDirs(
                             rimeUserDir = rimeSnapshotDir.takeIf { hasRimeSnapshot && it.isDirectory },
-                            voiceUserDir = VoiceModelInstaller.userModelDir(appContext).takeIf { it.isDirectory },
-                            handwritingUserDir = HandwritingWorkspaceInstaller.userModelDir(appContext).takeIf {
-                                val hwInfo = HandwritingWorkspaceInstaller.resolveActiveModel(appContext)
-                                hwInfo.source == HandwritingModelSource.USER_IMPORTED && it.isDirectory
-                            }
+                            voiceUserDir = VoiceModelInstaller.resolveActiveModelDir(appContext),
+                            handwritingUserDir = HandwritingWorkspaceInstaller.resolveActiveModel(appContext)
+                                .takeIf { it.source == HandwritingModelSource.USER_IMPORTED }
+                                ?.modelFile
+                                ?.parentFile
+                                ?.takeIf { it.isDirectory }
                         )
                         val stream = appContext.contentResolver.openOutputStream(uri)
                             ?: throw IllegalStateException("Unable to open destination backup file")

@@ -2,6 +2,13 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.engine.voice.offline
 
+import dev.duoime.core.model.catalog.InstalledModelManifest
+import dev.duoime.core.model.catalog.ModelCapability
+import dev.duoime.core.model.catalog.ModelCatalog
+import dev.duoime.core.model.catalog.VersionedActiveModel
+import dev.duoime.core.model.catalog.VersionedInstallOutcome
+import dev.duoime.core.model.catalog.VersionedModelStore
+import dev.duoime.core.model.catalog.VoiceAdapterParams
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -236,8 +243,91 @@ public object VoiceModelWorkspaceManager {
 
     /**
      * Validates [staged] in isolation via [validator] BEFORE acquiring [workspaceLock] or touching
-     * [userModelDir], persists `manifest.json` inside [staged] prior to swapping, then holds
-     * [workspaceLock] solely for the fast atomic `backup -> swap -> deleteBackup` transition.
+     * active versioned state, persists canonical `manifest.json`, and atomically promotes it into
+     * `workspaceRoot/models/<modelId>/<version>/` + `active.json` (`active + 1` retention).
+     */
+    @Suppress("TooGenericExceptionCaught", "LongParameterList")
+    public fun commitVersionedModel(
+        workspaceRoot: File,
+        staged: VoiceModelStagingResult.Success,
+        modelId: String? = null,
+        version: String? = null,
+        validator: (modelFile: File, tokensFile: File) -> VoiceModelValidationResult
+    ): VoiceModelImportResult {
+        return try {
+            val validation = try {
+                validator(staged.modelFile, staged.tokensFile)
+            } catch (err: Throwable) {
+                VoiceModelValidationResult.Invalid(err.message ?: err::class.simpleName.orEmpty())
+            }
+            if (validation is VoiceModelValidationResult.Invalid) {
+                val preservedExisting = withLock {
+                    VersionedModelStore.resolveActive(
+                        workspaceRoot,
+                        ModelCapability.VOICE_OFFLINE
+                    ) is VersionedActiveModel.Ready
+                }
+                return VoiceModelImportResult.Failure(
+                    reason = VoiceModelImportFailureReason.VALIDATION_FAILED,
+                    detail = validation.detail,
+                    rolledBack = preservedExisting
+                )
+            }
+            val manifest = (validation as VoiceModelValidationResult.Valid).manifest
+            val sha256 = VersionedModelStore.sha256Hex(staged.modelFile)
+            val resolvedId = modelId ?: defaultModelIdFor(manifest.architecture)
+            val resolvedVersion = version ?: "custom-${sha256.take(VERSION_HASH_PREFIX_LEN)}"
+            val adapterId = adapterIdFor(manifest.architecture)
+            val canonical = InstalledModelManifest(
+                modelId = resolvedId,
+                version = resolvedVersion,
+                capability = ModelCapability.VOICE_OFFLINE,
+                adapterId = adapterId,
+                displayName = manifest.displayName,
+                licenseId = manifest.licenseId.wireKey,
+                sha256 = sha256,
+                modelSizeBytes = manifest.modelSizeBytes,
+                installedAtEpochMs = manifest.installedAtEpochMs.takeIf { it > 0L } ?: System.currentTimeMillis(),
+                voiceParams = VoiceAdapterParams(
+                    melBins = KaldiFbankExtractor.DEFAULT_NUM_MEL_BINS,
+                    lfrWindowSize = LfrCmvnProcessor.DEFAULT_LFR_WINDOW_SIZE,
+                    lfrWindowShift = LfrCmvnProcessor.DEFAULT_LFR_WINDOW_SHIFT,
+                    vocabSize = manifest.vocabSize,
+                    hasCmvn = true
+                )
+            )
+            withLock {
+                when (val outcome = VersionedModelStore.installVersioned(workspaceRoot, staged.stagedDir, canonical)) {
+                    is VersionedInstallOutcome.Success -> VoiceModelImportResult.Success(manifest)
+                    is VersionedInstallOutcome.Failure -> VoiceModelImportResult.Failure(
+                        reason = VoiceModelImportFailureReason.IO_ERROR,
+                        detail = outcome.detail,
+                        rolledBack = outcome.rolledBack
+                    )
+                }
+            }
+        } catch (err: Throwable) {
+            val preserved = withLock {
+                VersionedModelStore.resolveActive(
+                    workspaceRoot,
+                    ModelCapability.VOICE_OFFLINE
+                ) is VersionedActiveModel.Ready
+            }
+            VoiceModelImportResult.Failure(
+                reason = VoiceModelImportFailureReason.IO_ERROR,
+                detail = err.message ?: err::class.simpleName.orEmpty(),
+                rolledBack = preserved
+            )
+        } finally {
+            if (staged.stagedDir.exists()) {
+                staged.stagedDir.deleteRecursively()
+            }
+        }
+    }
+
+    /**
+     * Validates [staged] in isolation via [validator] BEFORE acquiring [workspaceLock], then commits
+     * into the versioned workspace anchored at [userModelDir]'s parent directory.
      */
     @Suppress("TooGenericExceptionCaught")
     public fun commitStagedModel(
@@ -251,34 +341,38 @@ public object VoiceModelWorkspaceManager {
                 "Invalid voice model directory",
                 rolledBack = false
             )
-        return try {
-            val validation = try {
-                validator(staged.modelFile, staged.tokensFile)
-            } catch (err: Throwable) {
-                VoiceModelValidationResult.Invalid(err.message ?: err::class.simpleName.orEmpty())
-            }
-            if (validation is VoiceModelValidationResult.Invalid) {
-                val preservedExisting = withLock { userModelDir.exists() }
-                return VoiceModelImportResult.Failure(
-                    reason = VoiceModelImportFailureReason.VALIDATION_FAILED,
-                    detail = validation.detail,
-                    rolledBack = preservedExisting
-                )
-            }
-            val manifest = (validation as VoiceModelValidationResult.Valid).manifest
-            writeManifestAtomic(staged.stagedDir, manifest)
-            swapValidatedStageLocked(parent, userModelDir, staged.stagedDir, manifest)
-        } catch (err: Throwable) {
-            VoiceModelImportResult.Failure(
-                reason = VoiceModelImportFailureReason.IO_ERROR,
-                detail = err.message ?: err::class.simpleName.orEmpty(),
-                rolledBack = withLock { userModelDir.exists() }
-            )
-        } finally {
-            if (staged.stagedDir.exists()) {
-                staged.stagedDir.deleteRecursively()
+        val result = commitVersionedModel(
+            workspaceRoot = parent,
+            staged = staged,
+            validator = validator
+        )
+        if (result is VoiceModelImportResult.Success && userModelDir.exists()) {
+            withLock {
+                if (userModelDir.exists()) {
+                    userModelDir.deleteRecursively()
+                }
             }
         }
+        return result
+    }
+
+    public fun rollbackToPrevious(workspaceRoot: File): Boolean = withLock {
+        VersionedModelStore.rollbackToPrevious(
+            workspaceRoot,
+            ModelCapability.VOICE_OFFLINE
+        ) is VersionedActiveModel.Ready
+    }
+
+    private const val VERSION_HASH_PREFIX_LEN: Int = 12
+
+    private fun defaultModelIdFor(architecture: VoiceModelArchitecture): String = when (architecture) {
+        VoiceModelArchitecture.SENSE_VOICE_CTC -> ModelCatalog.SENSE_VOICE_SMALL.modelId
+        VoiceModelArchitecture.PARAFORMER -> ModelCatalog.PARAFORMER_ZH.modelId
+    }
+
+    private fun adapterIdFor(architecture: VoiceModelArchitecture): String = when (architecture) {
+        VoiceModelArchitecture.SENSE_VOICE_CTC -> ModelCatalog.ADAPTER_VOICE_SENSEVOICE_CTC
+        VoiceModelArchitecture.PARAFORMER -> ModelCatalog.ADAPTER_VOICE_PARAFORMER
     }
 
     @Suppress("TooGenericExceptionCaught")
@@ -320,16 +414,14 @@ public object VoiceModelWorkspaceManager {
     }
 
     /**
-     * Removes any user-imported offline voice model under [userModelDir].
+     * Removes all versioned user offline voice models and any legacy `user/` directory.
      */
     @Suppress("TooGenericExceptionCaught")
     public fun removeUserModel(userModelDir: File): Boolean = withLock {
         try {
-            if (userModelDir.exists()) {
-                userModelDir.deleteRecursively()
-            } else {
-                true
-            }
+            val workspaceOk = userModelDir.parentFile?.let { VersionedModelStore.clearAll(it) } ?: true
+            val legacyOk = if (userModelDir.exists()) userModelDir.deleteRecursively() else true
+            workspaceOk && legacyOk
         } catch (_: Throwable) {
             false
         }
@@ -593,13 +685,6 @@ public object VoiceModelWorkspaceManager {
                 "Failed to create voice staging directory"
             )
         }
-    }
-
-    private fun writeManifestAtomic(userModelDir: File, manifest: VoiceModelManifest) {
-        val tmp = File(userModelDir, "${VoiceOfflineEngineMetadata.MANIFEST_FILE_NAME}.tmp")
-        val target = File(userModelDir, VoiceOfflineEngineMetadata.MANIFEST_FILE_NAME)
-        tmp.writeText(manifest.toJson(), Charsets.UTF_8)
-        movePath(tmp, target)
     }
 
     private fun rollbackUserDir(
