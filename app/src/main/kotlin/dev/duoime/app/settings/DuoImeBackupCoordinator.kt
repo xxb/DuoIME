@@ -8,7 +8,6 @@ import dev.duoime.engine.handwriting.HandwritingEngineMetadata
 import dev.duoime.engine.handwriting.HandwritingImportResult
 import dev.duoime.engine.handwriting.HandwritingModelSource
 import dev.duoime.engine.handwriting.HandwritingWorkspaceInstaller
-import dev.duoime.engine.rime.RimeWorkspaceInstaller
 import dev.duoime.engine.voice.offline.VoiceModelImportResult
 import dev.duoime.engine.voice.offline.VoiceModelInstaller
 import dev.duoime.engine.voice.offline.VoiceOfflineEngineMetadata
@@ -16,6 +15,7 @@ import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -78,25 +78,31 @@ internal object DuoImeBackupCoordinator {
     @Suppress("TooGenericExceptionCaught")
     private suspend fun runExport(appContext: Context, uri: Uri) = operationMutex.withLock {
         _uiState.value = BackupUiState(busyOp = BackupBusyOp.EXPORTING, feedback = null)
+        val rimeSnapshotDir = File(appContext.cacheDir, ".backup_export_rime_${System.nanoTime()}")
         try {
-            val summary = withContext(Dispatchers.IO) {
-                val settings = DuoImePreferences(appContext).load()
-                val rimeUserDir = File(RimeWorkspaceInstaller.defaultWorkspaceRoot(appContext), "user")
-                    .takeIf { it.isDirectory }
-                val voiceUserDir = VoiceModelInstaller.userModelDir(appContext).takeIf { it.isDirectory }
-                val hwModelInfo = HandwritingWorkspaceInstaller.resolveActiveModel(appContext)
-                val hwUserDir = HandwritingWorkspaceInstaller.userModelDir(appContext)
-                    .takeIf { hwModelInfo.source == HandwritingModelSource.USER_IMPORTED && it.isDirectory }
-                val stream = appContext.contentResolver.openOutputStream(uri)
-                    ?: throw IllegalStateException("Unable to open destination backup file")
-                stream.use { output ->
-                    BackupArchiveCodec.exportBackup(
-                        settings = settings,
-                        rimeUserDir = rimeUserDir,
-                        voiceUserDir = voiceUserDir,
-                        handwritingUserDir = hwUserDir,
-                        output = output
-                    )
+            val hasRimeSnapshot = RimeWorkspaceCoordinator.snapshotUserDirectory(appContext, rimeSnapshotDir)
+            val summary = VoiceWorkspaceCoordinator.withWorkspaceReadLock {
+                HandwritingWorkspaceCoordinator.withWorkspaceReadLock {
+                    withContext(Dispatchers.IO) {
+                        val settings = DuoImePreferences(appContext).load()
+                        val workspaces = BackupWorkspaceDirs(
+                            rimeUserDir = rimeSnapshotDir.takeIf { hasRimeSnapshot && it.isDirectory },
+                            voiceUserDir = VoiceModelInstaller.userModelDir(appContext).takeIf { it.isDirectory },
+                            handwritingUserDir = HandwritingWorkspaceInstaller.userModelDir(appContext).takeIf {
+                                val hwInfo = HandwritingWorkspaceInstaller.resolveActiveModel(appContext)
+                                hwInfo.source == HandwritingModelSource.USER_IMPORTED && it.isDirectory
+                            }
+                        )
+                        val stream = appContext.contentResolver.openOutputStream(uri)
+                            ?: throw IllegalStateException("Unable to open destination backup file")
+                        stream.use { output ->
+                            BackupArchiveCodec.exportBackup(
+                                settings = settings,
+                                workspaces = workspaces,
+                                output = output
+                            )
+                        }
+                    }
                 }
             }
             _uiState.value = BackupUiState(busyOp = null, feedback = BackupFeedback.Exported(summary))
@@ -108,6 +114,10 @@ internal object DuoImeBackupCoordinator {
                 busyOp = null,
                 feedback = BackupFeedback.Failed(err.message ?: err::class.simpleName.orEmpty())
             )
+        } finally {
+            withContext(NonCancellable + Dispatchers.IO) {
+                if (rimeSnapshotDir.exists()) rimeSnapshotDir.deleteRecursively()
+            }
         }
     }
 
@@ -140,7 +150,7 @@ internal object DuoImeBackupCoordinator {
                     feedback = BackupFeedback.Failed(err.message ?: err::class.simpleName.orEmpty())
                 )
             } finally {
-                withContext(Dispatchers.IO) {
+                withContext(NonCancellable + Dispatchers.IO) {
                     if (stageRoot.exists()) stageRoot.deleteRecursively()
                 }
             }

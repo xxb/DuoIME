@@ -14,14 +14,19 @@ import dev.duoime.ui.theme.DuoThemePreset
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FilterInputStream
+import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 class BackupArchiveCodecTest {
@@ -102,9 +107,11 @@ class BackupArchiveCodecTest {
             val zipBytes = ByteArrayOutputStream()
             val summary = BackupArchiveCodec.exportBackup(
                 settings = original,
-                rimeUserDir = rimeUser,
-                voiceUserDir = voiceUser,
-                handwritingUserDir = hwUser,
+                workspaces = BackupWorkspaceDirs(
+                    rimeUserDir = rimeUser,
+                    voiceUserDir = voiceUser,
+                    handwritingUserDir = hwUser
+                ),
                 output = zipBytes
             )
             assertTrue(summary.settingsExported)
@@ -158,9 +165,7 @@ class BackupArchiveCodecTest {
             val zipBytes = ByteArrayOutputStream()
             val summary = BackupArchiveCodec.exportBackup(
                 settings = settings,
-                rimeUserDir = null,
-                voiceUserDir = null,
-                handwritingUserDir = null,
+                workspaces = BackupWorkspaceDirs(),
                 output = zipBytes
             )
             assertEquals(0, summary.rimeFileCount)
@@ -221,6 +226,231 @@ class BackupArchiveCodecTest {
                 File(root, "bad_version")
             )
             assertTrue(badVersionRes is BackupExtractResult.Failure)
+        }
+    }
+
+    @Test
+    fun extractBackupRejectsTruncatedDuplicateAndEmptyInventoryArchives() {
+        withTempDir("duoime_backup_truncated") { root ->
+            val rimeUser = File(root, "src/rime/user").apply { mkdirs() }
+            File(rimeUser, "a.yaml").writeText("a: 1\n")
+            File(rimeUser, "b.yaml").writeText("b: 2\n")
+            val validZip = ByteArrayOutputStream()
+            BackupArchiveCodec.exportBackup(
+                settings = DuoImeSettings(),
+                workspaces = BackupWorkspaceDirs(rimeUserDir = rimeUser),
+                output = validZip
+            )
+
+            // Truncate between entries before manifest.json (which is written last)
+            val withoutManifest = ByteArrayOutputStream()
+            ZipOutputStream(withoutManifest).use { out ->
+                ZipInputStream(ByteArrayInputStream(validZip.toByteArray())).use { zin ->
+                    var entry = zin.nextEntry
+                    while (entry != null) {
+                        if (entry.name != BackupArchiveCodec.MANIFEST_ENTRY) {
+                            out.putNextEntry(ZipEntry(entry.name))
+                            zin.copyTo(out)
+                            out.closeEntry()
+                        }
+                        entry = zin.nextEntry
+                    }
+                }
+            }
+            val missingManifestRes = BackupArchiveCodec.extractBackup(
+                ByteArrayInputStream(withoutManifest.toByteArray()),
+                File(root, "missing_manifest")
+            )
+            assertTrue(missingManifestRes is BackupExtractResult.Failure)
+
+            // Manifest written first claiming two Rime files, while archive is truncated after first file
+            val partialZip = ByteArrayOutputStream()
+            val claimedManifest = BackupManifest(
+                formatVersion = BackupArchiveCodec.CURRENT_FORMAT_VERSION,
+                includesRime = true,
+                expectedEntries = listOf("settings.json", "rime/user/a.yaml", "rime/user/b.yaml")
+            )
+            ZipOutputStream(partialZip).use { zip ->
+                zip.putNextEntry(ZipEntry(BackupArchiveCodec.MANIFEST_ENTRY))
+                zip.write(Json.encodeToString(claimedManifest).toByteArray())
+                zip.closeEntry()
+                zip.putNextEntry(ZipEntry(BackupArchiveCodec.SETTINGS_ENTRY))
+                zip.write("{}".toByteArray())
+                zip.closeEntry()
+                zip.putNextEntry(ZipEntry("rime/user/a.yaml"))
+                zip.write("a: 1\n".toByteArray())
+                zip.closeEntry()
+            }
+            val truncatedRes = BackupArchiveCodec.extractBackup(
+                ByteArrayInputStream(partialZip.toByteArray()),
+                File(root, "truncated_partial")
+            )
+            assertTrue(truncatedRes is BackupExtractResult.Failure)
+
+            // Reject duplicate entry paths (rename b.yaml -> a.yaml in raw ZIP headers)
+            val duplicateBaseZip = ByteArrayOutputStream()
+            ZipOutputStream(duplicateBaseZip).use { zip ->
+                zip.putNextEntry(ZipEntry("rime/user/a.yaml"))
+                zip.write("first".toByteArray())
+                zip.closeEntry()
+                zip.putNextEntry(ZipEntry("rime/user/b.yaml"))
+                zip.write("second".toByteArray())
+                zip.closeEntry()
+            }
+            val dupBytes = duplicateBaseZip.toByteArray()
+            val needle = "rime/user/b.yaml".toByteArray(Charsets.US_ASCII)
+            val replacement = "rime/user/a.yaml".toByteArray(Charsets.US_ASCII)
+            for (i in 0..(dupBytes.size - needle.size)) {
+                if (needle.indices.all { j -> dupBytes[i + j] == needle[j] }) {
+                    replacement.copyInto(dupBytes, destinationOffset = i)
+                }
+            }
+            val duplicateRes = BackupArchiveCodec.extractBackup(
+                ByteArrayInputStream(dupBytes),
+                File(root, "dup_entry")
+            )
+            assertTrue(duplicateRes is BackupExtractResult.Failure)
+
+            // Reject manifest with empty expectedEntries
+            val emptyInventoryManifest = BackupManifest(
+                formatVersion = BackupArchiveCodec.CURRENT_FORMAT_VERSION,
+                includesRime = false,
+                expectedEntries = emptyList()
+            )
+            val emptyInventoryZip = ByteArrayOutputStream()
+            ZipOutputStream(emptyInventoryZip).use { zip ->
+                zip.putNextEntry(ZipEntry(BackupArchiveCodec.SETTINGS_ENTRY))
+                zip.write("{}".toByteArray())
+                zip.closeEntry()
+                zip.putNextEntry(ZipEntry(BackupArchiveCodec.MANIFEST_ENTRY))
+                zip.write(Json.encodeToString(emptyInventoryManifest).toByteArray())
+                zip.closeEntry()
+            }
+            val emptyInvRes = BackupArchiveCodec.extractBackup(
+                ByteArrayInputStream(emptyInventoryZip.toByteArray()),
+                File(root, "empty_inv")
+            )
+            assertTrue(emptyInvRes is BackupExtractResult.Failure)
+        }
+    }
+
+    @Test
+    fun extractBackupRejectsDirectoryPayloadExcessDirectoriesAndStopsWithoutDrainingOversizedEntries() {
+        withTempDir("duoime_backup_limits") { root ->
+            // Directory entry with non-empty payload must fail immediately
+            val dirPayloadZip = ByteArrayOutputStream()
+            ZipOutputStream(dirPayloadZip).use { zip ->
+                zip.putNextEntry(ZipEntry("rime/user/"))
+                zip.write("unexpected-dir-bytes".toByteArray())
+                zip.closeEntry()
+            }
+            val dirPayloadRes = BackupArchiveCodec.extractBackup(
+                ByteArrayInputStream(dirPayloadZip.toByteArray()),
+                File(root, "dir_payload")
+            )
+            assertTrue(dirPayloadRes is BackupExtractResult.Failure)
+
+            // Excess directory entries count toward maxFiles
+            val manyDirsZip = ByteArrayOutputStream()
+            ZipOutputStream(manyDirsZip).use { zip ->
+                zip.putNextEntry(ZipEntry("rime/"))
+                zip.closeEntry()
+                zip.putNextEntry(ZipEntry("rime/user/"))
+                zip.closeEntry()
+                zip.putNextEntry(ZipEntry("rime/user/sub/"))
+                zip.closeEntry()
+            }
+            val manyDirsRes = BackupArchiveCodec.extractBackup(
+                ByteArrayInputStream(manyDirsZip.toByteArray()),
+                File(root, "many_dirs"),
+                limits = BackupArchiveLimits(maxFiles = 2)
+            )
+            assertTrue(manyDirsRes is BackupExtractResult.Failure)
+
+            // Oversized entry aborts BEFORE closeEntry() drains remaining bytes
+            val largePayload = ByteArray(512 * 1024) { 0x41 }
+            val oversizedZip = ByteArrayOutputStream()
+            ZipOutputStream(oversizedZip).use { zip ->
+                val stored = ZipEntry("rime/user/huge.txt").apply {
+                    method = ZipEntry.STORED
+                    size = largePayload.size.toLong()
+                    compressedSize = largePayload.size.toLong()
+                    crc = CRC32().apply { update(largePayload) }.value
+                }
+                zip.putNextEntry(stored)
+                zip.write(largePayload)
+                zip.closeEntry()
+            }
+            val rawBytes = oversizedZip.toByteArray()
+            var bytesRead = 0L
+            val countingStream = object : FilterInputStream(ByteArrayInputStream(rawBytes)) {
+                override fun read(): Int {
+                    val v = super.read()
+                    if (v >= 0) bytesRead++
+                    return v
+                }
+
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    val n = super.read(b, off, len)
+                    if (n > 0) bytesRead += n
+                    return n
+                }
+            }
+            val oversizedRes = BackupArchiveCodec.extractBackup(
+                countingStream,
+                File(root, "no_drain"),
+                limits = BackupArchiveLimits(maxSingleFileBytes = 64L)
+            )
+            assertTrue(oversizedRes is BackupExtractResult.Failure)
+            assertTrue(
+                "Expected early abort without draining 512 KiB payload, read $bytesRead bytes",
+                bytesRead < 8192L
+            )
+        }
+    }
+
+    @Test
+    fun exportBackupEnforcesEntryCountAndSizeLimitsBeforeStreaming() {
+        withTempDir("duoime_backup_export_limits") { root ->
+            val rimeUser = File(root, "src/rime/user").apply { mkdirs() }
+            File(rimeUser, "first.yaml").writeBytes(ByteArray(128) { 0x61 })
+            File(rimeUser, "second.yaml").writeBytes(ByteArray(128) { 0x62 })
+
+            try {
+                BackupArchiveCodec.exportBackup(
+                    settings = DuoImeSettings(),
+                    workspaces = BackupWorkspaceDirs(rimeUserDir = rimeUser),
+                    output = ByteArrayOutputStream(),
+                    limits = BackupArchiveLimits(maxFiles = 3)
+                )
+                fail("Expected maxFiles limit exception on export")
+            } catch (_: IllegalStateException) {
+                // expected
+            }
+
+            try {
+                BackupArchiveCodec.exportBackup(
+                    settings = DuoImeSettings(),
+                    workspaces = BackupWorkspaceDirs(rimeUserDir = rimeUser),
+                    output = ByteArrayOutputStream(),
+                    limits = BackupArchiveLimits(maxSingleFileBytes = 64L)
+                )
+                fail("Expected maxSingleFileBytes limit exception on export")
+            } catch (_: IllegalStateException) {
+                // expected
+            }
+
+            try {
+                BackupArchiveCodec.exportBackup(
+                    settings = DuoImeSettings(),
+                    workspaces = BackupWorkspaceDirs(rimeUserDir = rimeUser),
+                    output = ByteArrayOutputStream(),
+                    limits = BackupArchiveLimits(maxTotalBytes = 200L)
+                )
+                fail("Expected maxTotalBytes limit exception on export")
+            } catch (_: IllegalStateException) {
+                // expected
+            }
         }
     }
 }

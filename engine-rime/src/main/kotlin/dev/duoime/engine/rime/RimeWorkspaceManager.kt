@@ -304,6 +304,13 @@ public object RimeWorkspaceManager {
     ): Boolean = RimeWorkspaceRestoreHelper.restoreUserDirectory(paths, sourceUserDir, deployer)
 
     /**
+     * Copies a consistent point-in-time snapshot of restorable files from [userDir] into
+     * [targetDir] under the workspace transaction lock. Returns `false` if [userDir] does not exist.
+     */
+    public fun snapshotUserDirectory(userDir: File, targetDir: File): Boolean =
+        RimeWorkspaceRestoreHelper.snapshotUserDirectory(userDir, targetDir)
+
+    /**
      * Resets `paths.userDir` back to a clean starter workspace (preserving a fresh minimal
      * `user.yaml`), wipes + recreates `stagingDir` + `.deploy_pending`, and re-deploys via
      * [deployer] with automatic rollback if deploy fails.
@@ -791,9 +798,11 @@ public object RimeWorkspaceManager {
 private object WorkspaceTxRecovery {
     private const val IMPORT_BACKUP_PREFIX: String = ".import_backup_"
     private const val RESET_BACKUP_PREFIX: String = ".reset_backup_"
+    private const val RESTORE_BACKUP_PREFIX: String = ".restore_backup_"
     private val STALE_STAGE_PREFIXES: List<String> = listOf(
         ".import_stage_",
         ".reset_stage_",
+        ".restore_stage_",
         ".saf_stage_"
     )
 
@@ -918,6 +927,7 @@ private object WorkspaceTxRecovery {
         return when {
             name.startsWith(IMPORT_BACKUP_PREFIX) -> name.length > IMPORT_BACKUP_PREFIX.length
             name.startsWith(RESET_BACKUP_PREFIX) -> name.length > RESET_BACKUP_PREFIX.length
+            name.startsWith(RESTORE_BACKUP_PREFIX) -> name.length > RESTORE_BACKUP_PREFIX.length
             else -> false
         }
     }

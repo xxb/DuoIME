@@ -3,10 +3,28 @@
 package dev.duoime.engine.rime
 
 import java.io.File
+import java.nio.file.Files
 
 internal object RimeWorkspaceRestoreHelper {
     private const val USER_YAML_FILE: String = "user.yaml"
     private const val BUILD_DIR_NAME: String = "build"
+
+    fun snapshotUserDirectory(userDir: File, targetDir: File): Boolean = RimeWorkspaceManager.withWorkspaceLock {
+        val workspaceRoot = userDir.parentFile
+        if (workspaceRoot != null) {
+            RimeWorkspaceManager.recoverInterruptedTransactionIfNeeded(
+                workspaceRoot = workspaceRoot,
+                userDir = userDir,
+                stagingDir = File(userDir, BUILD_DIR_NAME)
+            )
+        }
+        if (!userDir.isDirectory) return@withWorkspaceLock false
+        if (targetDir.exists()) {
+            targetDir.deleteRecursively()
+        }
+        copyRestorableUserFiles(userDir, targetDir)
+        true
+    }
 
     fun restoreUserDirectory(paths: RimeWorkspacePaths, sourceDir: File, deployer: RimeWorkspaceDeployer): Boolean {
         val workspaceRoot = paths.userDir.parentFile ?: return false
@@ -46,7 +64,6 @@ internal object RimeWorkspaceRestoreHelper {
             false
         } else {
             RimeWorkspaceManager.commitAndCleanupBackup(workspaceRoot, backupDir)
-            true
         }
     } catch (_: Throwable) {
         if (backupDir.exists()) {
@@ -59,8 +76,11 @@ internal object RimeWorkspaceRestoreHelper {
         if (!stageDir.exists()) {
             stageDir.mkdirs()
         }
-        for (entry in sourceUserDir.walkTopDown()) {
-            if (entry == sourceUserDir) continue
+        val walker = sourceUserDir.walkTopDown().onEnter { dir ->
+            dir == sourceUserDir || !Files.isSymbolicLink(dir.toPath())
+        }
+        for (entry in walker) {
+            if (entry == sourceUserDir || Files.isSymbolicLink(entry.toPath())) continue
             val relPath = entry.relativeTo(sourceUserDir).invariantSeparatorsPath
             if (isSkippedRestoreRelativePath(relPath)) continue
             if (entry.isDirectory) {

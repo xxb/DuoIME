@@ -605,6 +605,7 @@ class RimeWorkspaceManagerTest {
             ".import_backup_\\sub",
             ".import_backup_",
             ".reset_backup_",
+            ".restore_backup_",
             "",
             "   ",
             ".import_backup_nonexistent"
@@ -788,5 +789,78 @@ class RimeWorkspaceManagerTest {
         assertFalse("Concurrent recovery after committed tx must return false", concurrentRecovered.get())
         assertFalse("Committed tx must clear transaction marker", marker.exists())
         assertTrue("Imported schema must survive intact", File(paths.userDir, "live_pack.schema.yaml").isFile)
+    }
+
+    @Test
+    fun restoreUserDirectoryCommitsRollsBackRecoversCrashAndSnapshotsCleanly() {
+        val paths = createWorkspace()
+        val workspaceRoot = paths.userDir.parentFile!!
+        val marker = File(workspaceRoot, RimeWorkspaceManager.WORKSPACE_TX_MARKER_FILE)
+        val missingUser = File(tempFolder.root, "missing_user_dir")
+        assertFalse(RimeWorkspaceManager.snapshotUserDirectory(missingUser, File(tempFolder.root, "snap_missing")))
+
+        val restoreSource = tempFolder.newFolder("restore_src")
+        File(restoreSource, "restored.schema.yaml").writeText(
+            """
+            schema:
+              schema_id: restored_schema
+              name: "Restored Schema"
+            """.trimIndent()
+        )
+        File(restoreSource, "build/stale.bin").apply {
+            parentFile?.mkdirs()
+            writeText("stale-build")
+        }
+        File(restoreSource, "trash/old.yaml").apply {
+            parentFile?.mkdirs()
+            writeText("trash")
+        }
+        assertTrue(
+            RimeWorkspaceManager.restoreUserDirectory(paths, restoreSource) {
+                listOf(RimeSchemaInfo("duoime_pinyin_26", "DuoIME 26键拼音", isBuiltIn = true))
+            }
+        )
+        assertFalse(marker.exists())
+        assertTrue(File(paths.userDir, "restored.schema.yaml").isFile)
+        assertFalse(File(paths.userDir, "build/stale.bin").exists())
+        assertFalse(File(paths.userDir, "trash/old.yaml").exists())
+
+        // Roll back on deploy failure
+        val failingSource = tempFolder.newFolder("restore_fail_src")
+        File(failingSource, "broken.schema.yaml").writeText("schema:\n  schema_id: broken\n")
+        assertFalse(RimeWorkspaceManager.restoreUserDirectory(paths, failingSource) { null })
+        assertTrue(File(paths.userDir, "restored.schema.yaml").isFile)
+        assertFalse(File(paths.userDir, "broken.schema.yaml").exists())
+        assertFalse(marker.exists())
+
+        // Crash recovery for .restore_backup_ and cleanup of stale .restore_stage_
+        val restoreBackup = File(workspaceRoot, ".restore_backup_7777").apply { mkdirs() }
+        File(restoreBackup, "recovered_user.yaml").writeText("recovered: true\n")
+        File(restoreBackup, "user.yaml").writeText("var:\n  recovered: true\n")
+        val staleStage = File(workspaceRoot, ".restore_stage_7777").apply { mkdirs() }
+        File(staleStage, "orphan.yaml").writeText("orphan: true\n")
+        marker.writeText("${restoreBackup.name}\n", Charsets.UTF_8)
+
+        assertTrue(
+            RimeWorkspaceManager.recoverInterruptedTransactionIfNeeded(
+                workspaceRoot = workspaceRoot,
+                userDir = paths.userDir,
+                stagingDir = paths.stagingDir
+            )
+        )
+        assertFalse(marker.exists())
+        assertFalse(restoreBackup.exists())
+        assertFalse(staleStage.exists())
+        assertTrue(File(paths.userDir, "recovered_user.yaml").isFile)
+
+        // Snapshot copies restorable user files while skipping build/trash
+        File(paths.userDir, "build/cached.bin").apply {
+            parentFile?.mkdirs()
+            writeText("cached")
+        }
+        val snapshotTarget = File(tempFolder.root, "rime_snapshot")
+        assertTrue(RimeWorkspaceManager.snapshotUserDirectory(paths.userDir, snapshotTarget))
+        assertTrue(File(snapshotTarget, "recovered_user.yaml").isFile)
+        assertFalse(File(snapshotTarget, "build/cached.bin").exists())
     }
 }

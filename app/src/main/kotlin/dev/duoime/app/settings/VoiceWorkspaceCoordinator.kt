@@ -102,6 +102,10 @@ internal class VoiceWorkspaceCoordinatorEngine(
         }
     }
 
+    suspend fun <T> withWorkspaceReadLock(block: suspend () -> T): T = operationMutex.withLock {
+        block()
+    }
+
     @Suppress("TooGenericExceptionCaught")
     suspend fun importStaged(
         host: VoiceWorkspaceHost,
@@ -324,6 +328,8 @@ internal object VoiceWorkspaceCoordinator {
             VoiceModelWorkspaceManager.stageLocalModelFiles(modelFile, tokensFile, stageDir)
         }
     }
+
+    suspend fun <T> withWorkspaceReadLock(block: suspend () -> T): T = engine.withWorkspaceReadLock(block)
 
     private class AndroidVoiceWorkspaceHost(
         private val appContext: Context

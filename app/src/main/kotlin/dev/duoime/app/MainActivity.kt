@@ -78,8 +78,11 @@ import dev.duoime.ui.theme.DuoThemePreset
  * Onboarding, dual-screen calibration, live typing testbed, and preferences Activity for DuoIME (`:app`).
  */
 class MainActivity : ComponentActivity() {
+    private var appliedAppLanguage: AppLanguage = AppLanguage.SYSTEM
+
     override fun attachBaseContext(newBase: Context) {
         val appLanguage = DuoImePreferences(newBase).load().appLanguage
+        appliedAppLanguage = appLanguage
         val wrapped = if (appLanguage == AppLanguage.SYSTEM) {
             newBase
         } else {
@@ -120,9 +123,10 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onBackupRestored = { restored ->
-                            val langChanged = restored.appLanguage != settings.appLanguage
                             settings = restored
-                            if (langChanged) recreate()
+                            if (restored.appLanguage != appliedAppLanguage) {
+                                recreate()
+                            }
                         }
                     )
                 }

@@ -18,6 +18,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.nio.file.Files
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -31,7 +32,21 @@ internal data class BackupManifest(
     val formatVersion: Int = BackupArchiveCodec.CURRENT_FORMAT_VERSION,
     val includesRime: Boolean = false,
     val includesVoiceModel: Boolean = false,
-    val includesHandwritingModel: Boolean = false
+    val includesHandwritingModel: Boolean = false,
+    val expectedEntries: List<String> = emptyList()
+)
+
+internal data class BackupWorkspaceDirs(
+    val rimeUserDir: File? = null,
+    val voiceUserDir: File? = null,
+    val handwritingUserDir: File? = null
+)
+
+internal data class BackupArchiveLimits(
+    val maxFiles: Int = BackupArchiveCodec.MAX_BACKUP_FILES,
+    val maxSingleFileBytes: Long = BackupArchiveCodec.MAX_SINGLE_FILE_BYTES,
+    val maxTotalBytes: Long = BackupArchiveCodec.MAX_TOTAL_BYTES,
+    val maxJsonEntryBytes: Long = BackupArchiveCodec.MAX_JSON_ENTRY_BYTES
 )
 
 @Serializable
@@ -194,7 +209,8 @@ internal object BackupArchiveCodec {
     const val CURRENT_FORMAT_VERSION: Int = 1
     const val MAX_BACKUP_FILES: Int = 4_000
     const val MAX_SINGLE_FILE_BYTES: Long = 350L * 1024L * 1024L
-    const val MAX_TOTAL_BYTES: Long = 600L * 1024L * 1024L
+    const val MAX_TOTAL_BYTES: Long = 1024L * 1024L * 1024L
+    const val MAX_JSON_ENTRY_BYTES: Long = 2L * 1024L * 1024L
 
     const val MANIFEST_ENTRY: String = "manifest.json"
     const val SETTINGS_ENTRY: String = "settings.json"
@@ -203,7 +219,6 @@ internal object BackupArchiveCodec {
     private const val HANDWRITING_PREFIX: String = "handwriting/user/"
 
     private const val BUFFER_BYTES: Int = 64 * 1024
-    private const val MAX_JSON_ENTRY_BYTES: Long = 1024L * 1024L
 
     private val SKIPPED_RIME_TOP_NAMES: Set<String> = setOf(
         "build",
@@ -228,35 +243,30 @@ internal object BackupArchiveCodec {
 
     fun exportBackup(
         settings: DuoImeSettings,
-        rimeUserDir: File?,
-        voiceUserDir: File?,
-        handwritingUserDir: File?,
-        output: OutputStream
+        workspaces: BackupWorkspaceDirs,
+        output: OutputStream,
+        limits: BackupArchiveLimits = BackupArchiveLimits()
     ): BackupExportSummary {
-        val rimeFiles = collectExportFiles(rimeUserDir, skipRimeTransient = true)
-        val voiceFiles = collectExportFiles(voiceUserDir, skipRimeTransient = false)
-        val hwFiles = collectExportFiles(handwritingUserDir, skipRimeTransient = false)
+        val rimeFiles = collectExportFiles(workspaces.rimeUserDir, skipRimeTransient = true)
+        val voiceFiles = collectExportFiles(workspaces.voiceUserDir, skipRimeTransient = false)
+        val hwFiles = collectExportFiles(workspaces.handwritingUserDir, skipRimeTransient = false)
+        val workspaceEntries = buildList {
+            for ((rel, file) in rimeFiles) add("$RIME_PREFIX$rel" to file)
+            for ((rel, file) in voiceFiles) add("$VOICE_PREFIX$rel" to file)
+            for ((rel, file) in hwFiles) add("$HANDWRITING_PREFIX$rel" to file)
+        }
+        val expectedEntries = listOf(SETTINGS_ENTRY) + workspaceEntries.map { it.first }
         val manifest = BackupManifest(
             formatVersion = CURRENT_FORMAT_VERSION,
             includesRime = rimeFiles.isNotEmpty(),
             includesVoiceModel = voiceFiles.isNotEmpty(),
-            includesHandwritingModel = hwFiles.isNotEmpty()
+            includesHandwritingModel = hwFiles.isNotEmpty(),
+            expectedEntries = expectedEntries
         )
-        val buffer = ByteArray(BUFFER_BYTES)
-        ZipOutputStream(output).use { zip ->
-            writeUtf8Entry(zip, MANIFEST_ENTRY, jsonCodec.encodeToString(manifest))
-            writeUtf8Entry(zip, SETTINGS_ENTRY, jsonCodec.encodeToString(settings.toBackup()))
-            for ((rel, file) in rimeFiles) {
-                writeFileEntry(zip, "$RIME_PREFIX$rel", file, buffer)
-            }
-            for ((rel, file) in voiceFiles) {
-                writeFileEntry(zip, "$VOICE_PREFIX$rel", file, buffer)
-            }
-            for ((rel, file) in hwFiles) {
-                writeFileEntry(zip, "$HANDWRITING_PREFIX$rel", file, buffer)
-            }
-            zip.finish()
-        }
+        val settingsBytes = jsonCodec.encodeToString(settings.toBackup()).toByteArray(Charsets.UTF_8)
+        val manifestBytes = jsonCodec.encodeToString(manifest).toByteArray(Charsets.UTF_8)
+        validateExportBounds(workspaceEntries, settingsBytes.size, manifestBytes.size, limits)
+        writeExportZip(output, settingsBytes, manifestBytes, workspaceEntries, limits)
         return BackupExportSummary(
             settingsExported = true,
             rimeFileCount = rimeFiles.size,
@@ -266,29 +276,39 @@ internal object BackupArchiveCodec {
     }
 
     @Suppress("TooGenericExceptionCaught")
-    fun extractBackup(input: InputStream, stagingRoot: File): BackupExtractResult {
+    fun extractBackup(
+        input: InputStream,
+        stagingRoot: File,
+        limits: BackupArchiveLimits = BackupArchiveLimits()
+    ): BackupExtractResult {
         if (stagingRoot.exists()) stagingRoot.deleteRecursively()
         if (!stagingRoot.mkdirs()) {
             return BackupExtractResult.Failure("Failed to prepare backup staging directory")
         }
         return try {
-            readArchiveIntoStaging(input, stagingRoot)
+            readArchiveIntoStaging(input, stagingRoot, limits)
         } catch (err: Throwable) {
             BackupExtractResult.Failure(err.message ?: err::class.simpleName.orEmpty())
         }
     }
 
-    private fun readArchiveIntoStaging(input: InputStream, stagingRoot: File): BackupExtractResult {
+    private fun readArchiveIntoStaging(
+        input: InputStream,
+        stagingRoot: File,
+        limits: BackupArchiveLimits
+    ): BackupExtractResult {
         val canonicalRoot = stagingRoot.canonicalFile
-        val state = ExtractState()
+        val state = ExtractState(limits = limits)
         val buffer = ByteArray(BUFFER_BYTES)
 
         ZipInputStream(input).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
                 val err = processArchiveEntry(zip, entry, canonicalRoot, state, buffer)
-                zip.closeEntry()
+                // Return BEFORE closeEntry() so failing entries are closed cleanly without draining
+                // arbitrarily large compressed payloads.
                 if (err != null) return BackupExtractResult.Failure(err)
+                zip.closeEntry()
             }
         }
         return buildExtractedBackup(stagingRoot, state)
@@ -301,32 +321,51 @@ internal object BackupArchiveCodec {
         state: ExtractState,
         buffer: ByteArray
     ): String? {
-        if (entry.isDirectory) return null
         state.counts.fileCount++
-        if (state.counts.fileCount > MAX_BACKUP_FILES) {
-            return "Backup exceeds max entry limit ($MAX_BACKUP_FILES)"
+        if (state.counts.fileCount > state.limits.maxFiles) {
+            return "Backup exceeds max entry limit (${state.limits.maxFiles})"
+        }
+        if (entry.isDirectory) {
+            return validateDirectoryEntry(zip, entry.name, buffer)
         }
         val path = sanitizeArchiveEntryPath(entry.name)
             ?: return "Unsafe or unsupported archive entry: ${entry.name}"
+        if (!state.extractedPaths.add(path)) {
+            return "Duplicate archive entry: $path"
+        }
         return when (path) {
-            MANIFEST_ENTRY -> readJsonIntoState(zip, state.counts, buffer, "Invalid manifest entry size") {
+            MANIFEST_ENTRY -> readJsonIntoState(zip, state, buffer, "Invalid manifest entry size") {
                 state.manifestJson = it
             }
-            SETTINGS_ENTRY -> readJsonIntoState(zip, state.counts, buffer, "Invalid settings entry size") {
+            SETTINGS_ENTRY -> readJsonIntoState(zip, state, buffer, "Invalid settings entry size") {
                 state.settingsJson = it
             }
-            else -> extractWorkspaceEntry(zip, canonicalRoot, path, state.counts, buffer)
+            else -> extractWorkspaceEntry(zip, canonicalRoot, path, state, buffer)
         }
+    }
+
+    private fun validateDirectoryEntry(zip: ZipInputStream, rawName: String, buffer: ByteArray): String? {
+        if (rawName.startsWith('/') || rawName.contains('\\') || rawName.contains('\u0000')) {
+            return "Unsafe directory entry: $rawName"
+        }
+        val trimmed = rawName.trimEnd('/')
+        if (trimmed.isNotEmpty() && !hasSafePathSegments(trimmed.split('/'))) {
+            return "Unsafe directory entry: $rawName"
+        }
+        if (zip.read(buffer, 0, 1) >= 0) {
+            return "Directory entry must not contain payload data: $rawName"
+        }
+        return null
     }
 
     private inline fun readJsonIntoState(
         zip: ZipInputStream,
-        counts: ExtractCounts,
+        state: ExtractState,
         buffer: ByteArray,
         errorMessage: String,
         assign: (String) -> Unit
     ): String? {
-        val text = readJsonEntry(zip, counts, buffer) ?: return errorMessage
+        val text = readJsonEntry(zip, state, buffer) ?: return errorMessage
         assign(text)
         return null
     }
@@ -335,14 +374,14 @@ internal object BackupArchiveCodec {
         zip: ZipInputStream,
         canonicalRoot: File,
         path: String,
-        counts: ExtractCounts,
+        state: ExtractState,
         buffer: ByteArray
     ): String? {
         val target = resolveConfinedTarget(canonicalRoot, path)
             ?: return "Path escapes staging root: $path"
-        val copyError = copyBoundedStream(zip, target, counts, buffer)
+        val copyError = copyBoundedStream(zip, target, state, buffer)
         if (copyError == null) {
-            counts.recordPath(path)
+            state.counts.recordPath(path)
         }
         return copyError
     }
@@ -355,6 +394,10 @@ internal object BackupArchiveCodec {
         val manifest = jsonCodec.decodeFromString<BackupManifest>(rawManifest)
         if (manifest.formatVersion != CURRENT_FORMAT_VERSION) {
             return BackupExtractResult.Failure("Unsupported backup format version: ${manifest.formatVersion}")
+        }
+        val completenessError = validateArchiveCompleteness(manifest, state)
+        if (completenessError != null) {
+            return BackupExtractResult.Failure(completenessError)
         }
         val settings = jsonCodec.decodeFromString<DuoImeSettingsBackup>(rawSettings).toSettings()
         val counts = state.counts
@@ -375,11 +418,93 @@ internal object BackupArchiveCodec {
         )
     }
 
+    private fun validateArchiveCompleteness(manifest: BackupManifest, state: ExtractState): String? {
+        val expectedSet = parseExpectedEntrySet(manifest) ?: return "Backup manifest has invalid expectedEntries"
+        val actualNonManifest = state.extractedPaths - MANIFEST_ENTRY
+        if (actualNonManifest != expectedSet) {
+            return "Backup archive is incomplete or modified " +
+                "(expected ${expectedSet.size}, got ${actualNonManifest.size})"
+        }
+        val counts = state.counts
+        val flagsMatch = manifest.includesRime == (counts.rimeCount > 0) &&
+            manifest.includesVoiceModel == (counts.voiceCount > 0) &&
+            manifest.includesHandwritingModel == (counts.handwritingCount > 0)
+        return if (flagsMatch) null else "Backup manifest workspace flags do not match archive contents"
+    }
+
+    private fun parseExpectedEntrySet(manifest: BackupManifest): Set<String>? {
+        if (manifest.expectedEntries.isEmpty()) return null
+        val expectedSet = HashSet<String>(manifest.expectedEntries.size)
+        for (rawExpected in manifest.expectedEntries) {
+            val normalized = sanitizeArchiveEntryPath(rawExpected) ?: return null
+            if (normalized != rawExpected || normalized == MANIFEST_ENTRY) return null
+            if (!expectedSet.add(normalized)) return null
+        }
+        return expectedSet.takeIf { SETTINGS_ENTRY in it }
+    }
+
+    private fun validateExportBounds(
+        workspaceEntries: List<Pair<String, File>>,
+        settingsBytes: Int,
+        manifestBytes: Int,
+        limits: BackupArchiveLimits
+    ) {
+        val totalEntries = 2 + workspaceEntries.size
+        if (totalEntries > limits.maxFiles) {
+            throw IllegalStateException("Backup exceeds max entry limit (${limits.maxFiles})")
+        }
+        if (settingsBytes.toLong() > limits.maxJsonEntryBytes || manifestBytes.toLong() > limits.maxJsonEntryBytes) {
+            throw IllegalStateException("Backup metadata exceeds max JSON entry size")
+        }
+        var totalBytes = settingsBytes.toLong() + manifestBytes.toLong()
+        for ((entryName, file) in workspaceEntries) {
+            check(sanitizeArchiveEntryPath(entryName) != null) { "Unsupported export path: $entryName" }
+            val len = file.length()
+            if (len > limits.maxSingleFileBytes) {
+                throw IllegalStateException("Backup entry exceeds max single-file size: $entryName")
+            }
+            totalBytes += len
+            if (totalBytes > limits.maxTotalBytes) {
+                throw IllegalStateException("Backup exceeds max total size limit")
+            }
+        }
+    }
+
+    private fun writeExportZip(
+        output: OutputStream,
+        settingsBytes: ByteArray,
+        manifestBytes: ByteArray,
+        workspaceEntries: List<Pair<String, File>>,
+        limits: BackupArchiveLimits
+    ) {
+        val exportState = ExportStreamState(
+            buffer = ByteArray(BUFFER_BYTES),
+            totalBytes = settingsBytes.size.toLong()
+        )
+        ZipOutputStream(output).use { zip ->
+            writeBytesEntry(zip, SETTINGS_ENTRY, settingsBytes)
+            for ((entryName, file) in workspaceEntries) {
+                writeFileEntry(zip, entryName, file, exportState, limits)
+            }
+            exportState.totalBytes += manifestBytes.size
+            check(exportState.totalBytes <= limits.maxTotalBytes) {
+                "Backup exceeds max total size limit"
+            }
+            // Write manifest.json LAST with full expectedEntries so mid-archive truncation is
+            // always detectable even across valid complete ZIP entry boundaries.
+            writeBytesEntry(zip, MANIFEST_ENTRY, manifestBytes)
+            zip.finish()
+        }
+    }
+
     private fun collectExportFiles(root: File?, skipRimeTransient: Boolean): List<Pair<String, File>> {
-        if (root == null || !root.isDirectory) return emptyList()
+        if (root == null || !root.isDirectory || Files.isSymbolicLink(root.toPath())) return emptyList()
         val collected = mutableListOf<Pair<String, File>>()
-        for (item in root.walkTopDown()) {
-            if (item == root || !item.isFile) continue
+        val walker = root.walkTopDown().onEnter { dir ->
+            dir == root || !Files.isSymbolicLink(dir.toPath())
+        }
+        for (item in walker) {
+            if (item == root || !item.isFile || Files.isSymbolicLink(item.toPath())) continue
             val rel = item.relativeTo(root).invariantSeparatorsPath
             if (shouldSkipOnExport(rel, skipRimeTransient)) continue
             collected += rel to item
@@ -388,10 +513,12 @@ internal object BackupArchiveCodec {
     }
 
     private fun shouldSkipOnExport(relPath: String, skipRimeTransient: Boolean): Boolean {
+        if (!hasSafeRawCharacters(relPath)) return true
         val segments = relPath.split('/')
+        if (!hasSafePathSegments(segments)) return true
         val firstLower = segments.firstOrNull()?.lowercase() ?: return true
         if (skipRimeTransient && firstLower in SKIPPED_RIME_TOP_NAMES) return true
-        if (segments.any { it in IGNORED_DIR_SEGMENTS || it.isEmpty() || it == "." || it == ".." }) return true
+        if (segments.any { it in IGNORED_DIR_SEGMENTS }) return true
         val fileName = segments.last()
         if (fileName.lowercase() in IGNORED_FILE_NAMES || fileName.startsWith("._")) return true
         return hasForbiddenExtension(fileName)
@@ -435,56 +562,85 @@ internal object BackupArchiveCodec {
         return candidate.takeIf { targetPath.startsWith(prefix) }
     }
 
-    private fun writeUtf8Entry(zip: ZipOutputStream, entryName: String, content: String) {
+    private fun writeBytesEntry(zip: ZipOutputStream, entryName: String, content: ByteArray) {
         zip.putNextEntry(ZipEntry(entryName))
-        zip.write(content.toByteArray(Charsets.UTF_8))
+        zip.write(content)
         zip.closeEntry()
     }
 
-    private fun writeFileEntry(zip: ZipOutputStream, entryName: String, file: File, buffer: ByteArray) {
+    private fun writeFileEntry(
+        zip: ZipOutputStream,
+        entryName: String,
+        file: File,
+        exportState: ExportStreamState,
+        limits: BackupArchiveLimits
+    ) {
         val ext = file.extension.lowercase()
         val entry = ZipEntry(entryName)
         if (ext in STORED_EXTENSIONS) {
             entry.method = ZipEntry.STORED
-            val (size, crc) = computeSizeAndCrc(file, buffer)
+            val (size, crc) = computeSizeAndCrc(file, exportState, entryName, limits)
             entry.size = size
             entry.compressedSize = size
             entry.crc = crc
         }
         zip.putNextEntry(entry)
+        var entryBytes = 0L
         file.inputStream().use { input ->
             while (true) {
-                val n = input.read(buffer)
+                val n = input.read(exportState.buffer)
                 if (n < 0) break
-                zip.write(buffer, 0, n)
+                entryBytes += n
+                exportState.totalBytes += n
+                check(entryBytes <= limits.maxSingleFileBytes) {
+                    "Backup entry exceeds max single-file size: $entryName"
+                }
+                check(exportState.totalBytes <= limits.maxTotalBytes) {
+                    "Backup exceeds max total size limit"
+                }
+                zip.write(exportState.buffer, 0, n)
             }
         }
         zip.closeEntry()
     }
 
-    private fun computeSizeAndCrc(file: File, buffer: ByteArray): Pair<Long, Long> {
+    private fun computeSizeAndCrc(
+        file: File,
+        exportState: ExportStreamState,
+        entryName: String,
+        limits: BackupArchiveLimits
+    ): Pair<Long, Long> {
         val crc = CRC32()
         var size = 0L
         file.inputStream().use { input ->
             while (true) {
-                val n = input.read(buffer)
+                val n = input.read(exportState.buffer)
                 if (n < 0) break
-                crc.update(buffer, 0, n)
                 size += n
+                check(size <= limits.maxSingleFileBytes) {
+                    "Backup entry exceeds max single-file size: $entryName"
+                }
+                check(exportState.totalBytes + size <= limits.maxTotalBytes) {
+                    "Backup exceeds max total size limit"
+                }
+                crc.update(exportState.buffer, 0, n)
             }
         }
         return size to crc.value
     }
 
-    private fun readJsonEntry(zip: ZipInputStream, counts: ExtractCounts, buffer: ByteArray): String? {
+    private fun readJsonEntry(zip: ZipInputStream, state: ExtractState, buffer: ByteArray): String? {
         val out = ByteArrayOutputStream()
         var entryBytes = 0L
         while (true) {
-            val n = zip.read(buffer)
+            val remainingJson = (state.limits.maxJsonEntryBytes - entryBytes + 1L).coerceAtLeast(1L)
+            val remainingTotal = (state.limits.maxTotalBytes - state.counts.totalBytes + 1L).coerceAtLeast(1L)
+            val maxRead = minOf(buffer.size.toLong(), remainingJson, remainingTotal).toInt()
+            val n = zip.read(buffer, 0, maxRead)
             if (n < 0) break
             entryBytes += n
-            counts.totalBytes += n
-            if (entryBytes > MAX_JSON_ENTRY_BYTES || counts.totalBytes > MAX_TOTAL_BYTES) {
+            state.counts.totalBytes += n
+            if (entryBytes > state.limits.maxJsonEntryBytes || state.counts.totalBytes > state.limits.maxTotalBytes) {
                 return null
             }
             out.write(buffer, 0, n)
@@ -492,12 +648,7 @@ internal object BackupArchiveCodec {
         return out.toString(Charsets.UTF_8.name())
     }
 
-    private fun copyBoundedStream(
-        zip: ZipInputStream,
-        target: File,
-        counts: ExtractCounts,
-        buffer: ByteArray
-    ): String? {
+    private fun copyBoundedStream(zip: ZipInputStream, target: File, state: ExtractState, buffer: ByteArray): String? {
         val parent = target.parentFile
         if (parent != null && !parent.exists() && !parent.mkdirs()) {
             throw IOException("Failed to create parent directory for ${target.name}")
@@ -505,14 +656,17 @@ internal object BackupArchiveCodec {
         var entryBytes = 0L
         target.outputStream().use { out ->
             while (true) {
-                val n = zip.read(buffer)
+                val remainingSingle = (state.limits.maxSingleFileBytes - entryBytes + 1L).coerceAtLeast(1L)
+                val remainingTotal = (state.limits.maxTotalBytes - state.counts.totalBytes + 1L).coerceAtLeast(1L)
+                val maxRead = minOf(buffer.size.toLong(), remainingSingle, remainingTotal).toInt()
+                val n = zip.read(buffer, 0, maxRead)
                 if (n < 0) break
                 entryBytes += n
-                counts.totalBytes += n
-                if (entryBytes > MAX_SINGLE_FILE_BYTES) {
+                state.counts.totalBytes += n
+                if (entryBytes > state.limits.maxSingleFileBytes) {
                     return "Entry exceeds max single-file size: ${target.name}"
                 }
-                if (counts.totalBytes > MAX_TOTAL_BYTES) {
+                if (state.counts.totalBytes > state.limits.maxTotalBytes) {
                     return "Backup archive exceeds total extracted size limit"
                 }
                 out.write(buffer, 0, n)
@@ -521,9 +675,16 @@ internal object BackupArchiveCodec {
         return null
     }
 
+    private class ExportStreamState(
+        val buffer: ByteArray,
+        var totalBytes: Long = 0L
+    )
+
     private class ExtractState(
+        val limits: BackupArchiveLimits,
         var manifestJson: String? = null,
         var settingsJson: String? = null,
+        val extractedPaths: MutableSet<String> = HashSet(),
         val counts: ExtractCounts = ExtractCounts()
     )
 
