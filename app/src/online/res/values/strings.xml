@@ -63,4 +63,9 @@
     <string name="voice_online_test_running">Testing connection…</string>
     <string name="voice_online_test_ok">Connected (HTTP %1$d: %2$s)</string>
     <string name="voice_online_test_failed">Connection failed: %1$s</string>
+
+    <string name="hw_online_dl_title">One-Tap Verified Handwriting Download</string>
+    <string name="hw_online_dl_desc">Download Apache-2.0 PP-OCRv5 Mobile (~16 MiB) over HTTPS with HTTP Range resume, SHA-256 check, and ORT validation.</string>
+    <string name="hw_online_dl_btn_download">Download PP-OCRv5 (~16 MiB)</string>
+    <string name="hw_online_dl_btn_redownload">Re-download PP-OCRv5 (~16 MiB)</string>
 </resources>

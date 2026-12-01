@@ -63,4 +63,9 @@
     <string name="voice_online_test_running">正在测试连接…</string>
     <string name="voice_online_test_ok">连接成功（HTTP %1$d：%2$s）</string>
     <string name="voice_online_test_failed">连接失败：%1$s</string>
+
+    <string name="hw_online_dl_title">一键验证并下载手写模型</string>
+    <string name="hw_online_dl_desc">通过 HTTPS 断点续传下载 Apache-2.0 PP-OCRv5 轻量手写模型（约 16 MiB），经 SHA-256 与 ONNX Runtime 校验后安装。</string>
+    <string name="hw_online_dl_btn_download">下载 PP-OCRv5（约 16 MiB）</string>
+    <string name="hw_online_dl_btn_redownload">重新下载 PP-OCRv5（约 16 MiB）</string>
 </resources>

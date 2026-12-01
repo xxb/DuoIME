@@ -111,10 +111,13 @@
     <string name="hw_status_missing">Active model: Not installed — import a PP-OCRv5 model (.zip) to enable handwriting</string>
     <string name="hw_btn_import_model">Import Model (.zip/.onnx)</string>
     <string name="hw_btn_reset_bundled">Reset to Built-in Model</string>
+    <string name="hw_btn_remove_model">Remove Model</string>
     <string name="hw_busy_importing">Importing and verifying handwriting model…</string>
     <string name="hw_busy_resetting">Restoring built-in handwriting model…</string>
+    <string name="hw_busy_removing">Removing custom handwriting model…</string>
     <string name="hw_feedback_imported">Imported custom handwriting model (%1$s MiB, %2$d characters).</string>
     <string name="hw_feedback_reset">Restored built-in PP-OCRv5 handwriting model.</string>
+    <string name="hw_feedback_removed">Removed handwriting model.</string>
     <string name="hw_feedback_failed">Handwriting model operation failed: %1$s</string>
     <string name="hw_feedback_failed_rolled_back">Handwriting model import failed (%1$s); previous model was restored.</string>
     <string name="hw_license_dialog_title">Offline Handwriting Model Notice (Apache-2.0)</string>
@@ -122,6 +125,8 @@
     <string name="hw_license_dialog_confirm">Choose Model File</string>
     <string name="hw_reset_dialog_title">Reset to Built-in Model?</string>
     <string name="hw_reset_dialog_body">This removes the custom imported handwriting model from app storage and restores the built-in PP-OCRv5 model.</string>
+    <string name="hw_remove_dialog_title">Remove Handwriting Model?</string>
+    <string name="hw_remove_dialog_body">This removes the installed handwriting model files from app storage until you import or download a model again.</string>
     <string name="hw_err_empty_archive">Selected file or archive is empty</string>
     <string name="hw_err_missing_model">No .onnx handwriting model found</string>
     <string name="hw_err_missing_dict">Missing character dictionary (ppocrv5_dict.txt)</string>

@@ -171,8 +171,10 @@ jobs:
         run: |
           ./gradlew \
             :core:apiCheck \
+            :model-download:apiCheck \
             :engine-lite:apiCheck \
             :core:test \
+            :model-download:test \
             :engine-lite:test \
             :engine-voice-online:test \
             testDebugUnitTest \
@@ -189,6 +191,7 @@ jobs:
             :engine-handwriting:assembleRelease \
             :engine-voice-offline:assembleRelease \
             :core:publishToMavenLocal \
+            :model-download:publishToMavenLocal \
             :engine-lite:publishToMavenLocal \
             :keyboard-ui:publishToMavenLocal \
             :duoime-embed:publishToMavenLocal \
@@ -210,6 +213,7 @@ jobs:
           mkdir -p "$STATIC_REPO_DIR"
           ./gradlew \
             :core:publishAllPublicationsToStaticRepoRepository \
+            :model-download:publishAllPublicationsToStaticRepoRepository \
             :engine-lite:publishAllPublicationsToStaticRepoRepository \
             :keyboard-ui:publishAllPublicationsToStaticRepoRepository \
             :duoime-embed:publishAllPublicationsToStaticRepoRepository \

@@ -117,6 +117,7 @@ internal object VoiceOnlineDownloadCoordinator {
         val entry = VoiceModelHttpsDownloader.catalogEntry(modelId)
         val workspaceParent = VoiceModelInstaller.userModelDir(appContext).parentFile
         var downloadDir: File? = null
+        var keepPartialCache = false
         try {
             retiringJob?.cancelAndJoin()
             if (workspaceParent == null) {
@@ -124,12 +125,14 @@ internal object VoiceOnlineDownloadCoordinator {
                 return
             }
             workspaceParent.mkdirs()
-            val stagedDir = File(workspaceParent, ".voice_dl_${System.nanoTime()}").also { downloadDir = it }
-            pruneStaleDownloadDirs(workspaceParent, excludeName = stagedDir.name)
+            val cacheDirName = ".voice_dl_${modelId.name.lowercase()}"
+            val stagedDir = File(workspaceParent, cacheDirName).also { downloadDir = it }
+            pruneStaleDownloadDirs(workspaceParent, excludeName = cacheDirName)
             val result = VoiceModelHttpsDownloader.downloadModelFiles(
                 entry = entry,
                 destDir = stagedDir,
                 licenseConsentAccepted = licenseConsentAccepted,
+                preservePartialOnInterrupt = true,
                 onProgress = { progress ->
                     updateStateIfCurrent(myJob) { cur ->
                         cur.copy(
@@ -141,16 +144,21 @@ internal object VoiceOnlineDownloadCoordinator {
                 },
                 ioDispatcher = Dispatchers.IO
             )
+            keepPartialCache = shouldPreservePartialCache(result)
             handleDownloadOutcome(appContext, entry.displayName, result, myJob)
         } catch (_: CancellationException) {
+            keepPartialCache = true
             finishStateIfCurrent(myJob, VoiceDownloadUiFeedback.Cancelled)
         } catch (_: Exception) {
+            keepPartialCache = true
             finishStateIfCurrent(myJob, VoiceDownloadUiFeedback.DownloadFailed(VoiceDownloadFailureReason.IO_ERROR))
         } finally {
-            downloadDir?.let { dir ->
-                withContext(NonCancellable + Dispatchers.IO) {
-                    if (dir.exists()) {
-                        runCatching { dir.deleteRecursively() }
+            if (!keepPartialCache) {
+                downloadDir?.let { dir ->
+                    withContext(NonCancellable + Dispatchers.IO) {
+                        if (dir.exists()) {
+                            runCatching { dir.deleteRecursively() }
+                        }
                     }
                 }
             }
@@ -159,6 +167,21 @@ internal object VoiceOnlineDownloadCoordinator {
                     activeJob = null
                 }
             }
+        }
+    }
+
+    private fun shouldPreservePartialCache(result: VoiceDownloadResult): Boolean = when (result) {
+        VoiceDownloadResult.Cancelled -> true
+        is VoiceDownloadResult.Success -> false
+        is VoiceDownloadResult.Failure -> when (result.reason) {
+            VoiceDownloadFailureReason.NETWORK_ERROR,
+            VoiceDownloadFailureReason.HTTP_ERROR,
+            VoiceDownloadFailureReason.TIMEOUT,
+            VoiceDownloadFailureReason.IO_ERROR -> true
+            VoiceDownloadFailureReason.CONSENT_REQUIRED,
+            VoiceDownloadFailureReason.UNSAFE_URL,
+            VoiceDownloadFailureReason.SIZE_LIMIT_EXCEEDED,
+            VoiceDownloadFailureReason.SHA256_MISMATCH -> false
         }
     }
 
