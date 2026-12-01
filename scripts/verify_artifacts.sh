@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 DuoIME Contributors
 #
-# Verifies built :app release APKs (offline / online / both), :duoime-embed release AAR,
-# and optional engine AARs (:engine-rime, :engine-handwriting, :engine-voice-offline) against M1-M4 gates:
+# Verifies built :app release APKs (offline / online / both), :duoime-embed / :duoime-runtime /
+# :duoime-settings release AARs, and engine AARs (:engine-rime, :engine-handwriting,
+# :engine-voice-offline) against M1-M5 gates:
 # - APK size <= 44 MiB (with arm64-v8a ORT 1.23.2 + bundled compressed PP-OCRv5 model)
 # - Package ID == dev.duoime.app across BOTH flavors
 # - offline APK: ZERO android.permission.INTERNET & NO network_security_config.xml
@@ -20,7 +21,8 @@
 # - Every native .so in APK/AAR has ELF PT_LOAD p_align >= 16384 (16 KB) and APK .so entries
 #   are stored uncompressed (ZIP_STORED) at 16 KB-aligned file offsets
 # - Zero banned binaries/assets (Yuyan, pinyin4j, GPL/LGPL Rime packs, prebuilt *.bin) in APK/AAR
-# - :duoime-embed AAR has zero jni/*.so, zero IME <service>, zero permissions, zero <provider>, zero Material classes
+# - :duoime-embed & :duoime-runtime AARs have zero jni/*.so, empty manifest (zero components/permissions), zero Material 3 classes, zero online/download classes
+# - :duoime-settings AAR has zero jni/*.so, empty manifest (zero components/permissions), zero online/download/keystore classes
 #
 # Usage:
 #   bash scripts/verify_artifacts.sh [--flavor offline|online|both] [--require-release-signed] [--require-rime-native] [--require-handwriting-model]
@@ -338,6 +340,18 @@ for flavor in "${FLAVORS[@]}"; do
     verify_single_apk "$flavor"
 done
 
+RUNTIME_AAR_PATH="duoime-runtime/build/outputs/aar/duoime-runtime-release.aar"
+if [[ -f "duoime-runtime/build.gradle.kts" && ! -f "$RUNTIME_AAR_PATH" ]]; then
+    echo "ERROR: :duoime-runtime AAR required at $RUNTIME_AAR_PATH" >&2
+    exit 1
+fi
+
+SETTINGS_AAR_PATH="duoime-settings/build/outputs/aar/duoime-settings-release.aar"
+if [[ -f "duoime-settings/build.gradle.kts" && ! -f "$SETTINGS_AAR_PATH" ]]; then
+    echo "ERROR: :duoime-settings AAR required at $SETTINGS_AAR_PATH" >&2
+    exit 1
+fi
+
 RIME_AAR_PATH="engine-rime/build/outputs/aar/engine-rime-release.aar"
 if [[ "$REQUIRE_RIME_NATIVE" == "1" && -f "engine-rime/build.gradle.kts" && ! -f "$RIME_AAR_PATH" ]]; then
     echo "ERROR: :engine-rime AAR required at $RIME_AAR_PATH when --require-rime-native is set" >&2
@@ -359,6 +373,8 @@ fi
 echo "==> Inspecting APK(s) and AAR contents, 16 KB ELF/ZIP alignment, and hygiene..."
 python3 - \
     "$AAR_PATH" \
+    "$RUNTIME_AAR_PATH" \
+    "$SETTINGS_AAR_PATH" \
     "$RIME_AAR_PATH" \
     "$HW_AAR_PATH" \
     "$VOICE_OFFLINE_AAR_PATH" \
@@ -372,8 +388,17 @@ import struct
 import sys
 import zipfile
 
-aar_path, rime_aar_path, hw_aar_path, voice_aar_path, require_rime_flag, require_hw_flag = sys.argv[1:7]
-flavor_apks = [arg.split(":", 1) for arg in sys.argv[7:]]
+(
+    aar_path,
+    runtime_aar_path,
+    settings_aar_path,
+    rime_aar_path,
+    hw_aar_path,
+    voice_aar_path,
+    require_rime_flag,
+    require_hw_flag,
+) = sys.argv[1:9]
+flavor_apks = [arg.split(":", 1) for arg in sys.argv[9:]]
 require_rime_native = require_rime_flag == "1"
 require_handwriting_model = require_hw_flag == "1"
 
@@ -444,7 +469,13 @@ def verify_apk_so_zip_alignment(apk_file, info: zipfile.ZipInfo, label: str) -> 
         )
 
 
-def verify_library_aar(archive_path: str, label: str, forbid_native: bool) -> tuple[list[str], set[str]]:
+def verify_library_aar(
+    archive_path: str,
+    label: str,
+    forbid_native: bool,
+    forbid_material: bool = True,
+    forbid_keystore: bool = False,
+) -> tuple[list[str], set[str]]:
     found_so = []
     with zipfile.ZipFile(archive_path, "r") as zf:
         names = zf.namelist()
@@ -468,12 +499,16 @@ def verify_library_aar(archive_path: str, label: str, forbid_native: bool) -> tu
                 sys.exit(f"ERROR: {label} AndroidManifest must declare zero permissions")
             if "<provider" in manifest:
                 sys.exit(f"ERROR: {label} AndroidManifest must declare zero providers")
+            if "<activity" in manifest or "<receiver" in manifest:
+                sys.exit(f"ERROR: {label} AndroidManifest must declare zero activities or receivers")
             if "TelemetryInitializer" in manifest:
                 sys.exit(f"ERROR: {label} AndroidManifest contains banned TelemetryInitializer")
         if "classes.jar" in names:
             with zipfile.ZipFile(io.BytesIO(zf.read("classes.jar")), "r") as cjf:
                 for cls in cjf.namelist():
-                    if "androidx/compose/material3/" in cls or "com/google/android/material/" in cls:
+                    if forbid_material and (
+                        "androidx/compose/material3/" in cls or "com/google/android/material/" in cls
+                    ):
                         sys.exit(f"ERROR: Forbidden Material class in {label} classes.jar: {cls}")
                     if "ai/onnxruntime/TelemetryInitializer" in cls:
                         sys.exit(f"ERROR: Banned TelemetryInitializer class in {label} classes.jar: {cls}")
@@ -481,6 +516,8 @@ def verify_library_aar(archive_path: str, label: str, forbid_native: bool) -> tu
                         sys.exit(f"ERROR: Forbidden online voice class in {label} classes.jar: {cls}")
                     if "dev/duoime/model/download/" in cls:
                         sys.exit(f"ERROR: Forbidden model-download class in {label} classes.jar: {cls}")
+                    if forbid_keystore and "AndroidKeystoreSecretStore" in cls:
+                        sys.exit(f"ERROR: Forbidden AndroidKeystoreSecretStore class in {label} classes.jar: {cls}")
     return found_so, name_set
 
 
@@ -552,7 +589,33 @@ for flavor, apk_path in flavor_apks:
 
     print(f"{label} inspected ({len(apk_so_entries)} native libs, 16 KB ELF/ZIP verified).")
 
-verify_library_aar(aar_path, "Embed AAR", forbid_native=True)
+verify_library_aar(aar_path, "Embed AAR", forbid_native=True, forbid_material=True, forbid_keystore=True)
+
+if os.path.isfile(runtime_aar_path):
+    _, runtime_names = verify_library_aar(
+        runtime_aar_path,
+        "Runtime AAR",
+        forbid_native=True,
+        forbid_material=True,
+        forbid_keystore=False,
+    )
+    for rt_entry in runtime_names:
+        if rt_entry.lower().endswith(".onnx"):
+            sys.exit(f"ERROR: Runtime AAR must never bundle model weights: {rt_entry}")
+    print("Runtime AAR inspected (0 native libs, 0 Material 3/online/download classes, empty manifest verified).")
+
+if os.path.isfile(settings_aar_path):
+    _, settings_names = verify_library_aar(
+        settings_aar_path,
+        "Settings AAR",
+        forbid_native=True,
+        forbid_material=False,
+        forbid_keystore=True,
+    )
+    for st_entry in settings_names:
+        if st_entry.lower().endswith(".onnx"):
+            sys.exit(f"ERROR: Settings AAR must never bundle model weights: {st_entry}")
+    print("Settings AAR inspected (0 native libs, 0 online/download/keystore classes, empty manifest verified).")
 
 if os.path.isfile(rime_aar_path):
     rime_so, _ = verify_library_aar(rime_aar_path, "Rime AAR", forbid_native=False)

@@ -177,6 +177,7 @@ jobs:
             :duoime-embed:apiCheck \
             :duoime-runtime:apiCheck \
             :duoime-settings:apiCheck \
+            :duoime-embed:verifyNoMaterial3 \
             :duoime-runtime:verifyNoMaterial3 \
             :core:test \
             :model-download:test \
@@ -192,6 +193,8 @@ jobs:
             :app:assembleOfflineRelease \
             :app:assembleOnlineRelease \
             :duoime-embed:assembleRelease \
+            :duoime-runtime:assembleRelease \
+            :duoime-settings:assembleRelease \
             :engine-rime:assembleRelease \
             :engine-handwriting:assembleRelease \
             :engine-voice-offline:assembleRelease \
@@ -200,6 +203,8 @@ jobs:
             :engine-lite:publishToMavenLocal \
             :keyboard-ui:publishToMavenLocal \
             :duoime-embed:publishToMavenLocal \
+            :duoime-runtime:publishToMavenLocal \
+            :duoime-settings:publishToMavenLocal \
             :engine-rime:publishToMavenLocal \
             :engine-handwriting:publishToMavenLocal \
             :engine-voice-offline:publishToMavenLocal \
@@ -226,6 +231,8 @@ jobs:
             :engine-lite:publishAllPublicationsToStaticRepoRepository \
             :keyboard-ui:publishAllPublicationsToStaticRepoRepository \
             :duoime-embed:publishAllPublicationsToStaticRepoRepository \
+            :duoime-runtime:publishAllPublicationsToStaticRepoRepository \
+            :duoime-settings:publishAllPublicationsToStaticRepoRepository \
             :engine-rime:publishAllPublicationsToStaticRepoRepository \
             :engine-handwriting:publishAllPublicationsToStaticRepoRepository \
             :engine-voice-offline:publishAllPublicationsToStaticRepoRepository \

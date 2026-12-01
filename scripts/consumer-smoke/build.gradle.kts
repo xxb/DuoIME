@@ -3,6 +3,7 @@
  * Copyright (c) 2026 DuoIME Contributors
  */
 import java.util.zip.ZipFile
+import java.util.zip.ZipInputStream
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -33,6 +34,8 @@ dependencies {
 
     aarVerification("dev.duoime:keyboard-ui:$duoimeVersion@aar")
     aarVerification("dev.duoime:duoime-embed:$duoimeVersion@aar")
+    aarVerification("dev.duoime:duoime-runtime:$duoimeVersion@aar")
+    aarVerification("dev.duoime:duoime-settings:$duoimeVersion@aar")
     aarVerification("dev.duoime:engine-rime:$duoimeVersion@aar")
     aarVerification("dev.duoime:engine-handwriting:$duoimeVersion@aar")
     aarVerification("dev.duoime:engine-voice-offline:$duoimeVersion@aar")
@@ -53,9 +56,9 @@ val verifyAars by tasks.registering {
     inputs.files(aarVerification)
     doLast {
         val resolvedAars = inputs.files.files
-        require(resolvedAars.size == 5) {
-            "Expected 5 AAR files (keyboard-ui, duoime-embed, engine-rime, engine-handwriting, " +
-                "engine-voice-offline), got ${resolvedAars.map { it.name }}"
+        require(resolvedAars.size == 7) {
+            "Expected 7 AAR files (keyboard-ui, duoime-embed, duoime-runtime, duoime-settings, " +
+                "engine-rime, engine-handwriting, engine-voice-offline), got ${resolvedAars.map { it.name }}"
         }
         resolvedAars.forEach { aar ->
             require(aar.isFile && aar.extension == "aar") {
@@ -67,16 +70,60 @@ val verifyAars by tasks.registering {
                     "${aar.name} missing AndroidManifest.xml"
                 }
                 val manifest = zip.getInputStream(zip.getEntry("AndroidManifest.xml")).bufferedReader().readText()
-                require("<service" !in manifest && "<uses-permission" !in manifest && "<provider" !in manifest) {
-                    "${aar.name} AndroidManifest must not declare services, permissions, or providers"
+                require(
+                    "<service" !in manifest &&
+                        "<uses-permission" !in manifest &&
+                        "<provider" !in manifest &&
+                        "<activity" !in manifest &&
+                        "<receiver" !in manifest
+                ) {
+                    "${aar.name} AndroidManifest must not declare components or permissions"
                 }
                 require("classes.jar" in entries) {
                     "${aar.name} missing classes.jar"
                 }
 
+                val isRuntime = aar.name.startsWith("duoime-runtime-")
+                val isSettings = aar.name.startsWith("duoime-settings-")
+                val isEmbed = aar.name.startsWith("duoime-embed-")
                 val isRime = aar.name.startsWith("engine-rime-")
                 val isHandwriting = aar.name.startsWith("engine-handwriting-")
                 val isVoiceOffline = aar.name.startsWith("engine-voice-offline-")
+
+                val classEntries = mutableSetOf<String>()
+                ZipInputStream(zip.getInputStream(zip.getEntry("classes.jar"))).use { zis ->
+                    while (true) {
+                        val entry = zis.nextEntry ?: break
+                        classEntries += entry.name
+                    }
+                }
+                require(classEntries.none { "dev/duoime/engine/voice/online/" in it || "dev/duoime/model/download/" in it }) {
+                    "${aar.name} classes.jar leaked online/download classes"
+                }
+                if (!isSettings) {
+                    require(
+                        classEntries.none {
+                            "androidx/compose/material3/" in it || "com/google/android/material/" in it
+                        }
+                    ) {
+                        "${aar.name} classes.jar unexpectedly contains Material classes"
+                    }
+                }
+                if (isEmbed || isSettings) {
+                    require(classEntries.none { "AndroidKeystoreSecretStore" in it }) {
+                        "${aar.name} classes.jar unexpectedly contains AndroidKeystoreSecretStore"
+                    }
+                }
+                if (isRuntime) {
+                    require("dev/duoime/runtime/DuoImeRuntime.class" in classEntries) {
+                        "${aar.name} missing dev/duoime/runtime/DuoImeRuntime.class"
+                    }
+                }
+                if (isSettings) {
+                    require("dev/duoime/settings/DuoImeSettingsSectionsConfig.class" in classEntries) {
+                        "${aar.name} missing dev/duoime/settings/DuoImeSettingsSectionsConfig.class"
+                    }
+                }
 
                 val nativeLibs = entries.filter { it.endsWith(".so") }
                 if (!isRime) {
@@ -94,7 +141,7 @@ val verifyAars by tasks.registering {
                     }
                 }
 
-                if (isHandwriting || isVoiceOffline) {
+                if (isHandwriting || isVoiceOffline || isRuntime || isSettings) {
                     val onnxEntries = entries.filter { it.endsWith(".onnx", ignoreCase = true) }
                     require(onnxEntries.isEmpty()) {
                         "${aar.name} must remain zero-weights, found .onnx: $onnxEntries"

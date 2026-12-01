@@ -1,9 +1,9 @@
-# DuoIME Extension Protocol v1 & `:duoime-embed` Guide
+# DuoIME Extension Protocol v1 & 3-Layer SDK Embedding Guide
 
 DuoIME exposes two clean host-integration mechanisms from a single BSD-3-Clause codebase:
 
-1. **System IME Extension Protocol v1 (`EditorInfo.extras["dev.duoime.ext.v1"]`)**: Any Android host app (such as terminals, note-takers, or dual-screen tools) can pass a sandboxed JSON configuration string in `EditorInfo.extras` to customize toolbar actions, layout hints, whiteboard image delivery, and voice privacy lockouts when DuoIME is active as the system IME.
-2. **In-Process Compose Embedding (`dev.duoime:duoime-embed`)**: Host apps can embed the exact same Jetpack Compose keyboard UI + `:engine-lite` engine directly inside their own Compose hierarchy with zero native `.so` binaries, zero Material 3 dependency, zero permissions, and zero `<provider>`/`<service>` manifest entries.
+1. **System IME Extension Protocol v1 (`EditorInfo.extras["dev.duoime.ext.v1"]`)**: Any Android host app (such as terminals, note-takers, or dual-screen tools) can pass a sandboxed JSON configuration string in `EditorInfo.extras` (or `EditorInfo.privateImeOptions` fallback) to customize toolbar actions, layout hints, gamepad passthrough, whiteboard image delivery, and voice privacy lockouts when DuoIME is active as the system IME.
+2. **In-Process 3-Layer Compose SDK (`dev.duoime:duoime-embed`, `dev.duoime:duoime-runtime`, `dev.duoime:duoime-settings`)**: Host apps can adopt just the lightweight zero-M3 Compose keyboard + standalone sketch panel (`:duoime-embed`), add host-owned Rime/handwriting/voice/clipboard/backup runtime orchestration (`:duoime-runtime`), and optionally mount ready-made capability-gated Material 3 settings cards (`:duoime-settings`).
 
 ---
 
@@ -115,22 +115,27 @@ override fun performPrivateCommand(action: String?, data: Bundle?): Boolean {
 
 ---
 
-## 2. Embedding `:duoime-embed` in Jetpack Compose Apps
+## 2. Embedding DuoIME's 3-Layer SDK in Jetpack Compose Apps
 
-### 2.1 Artifact Guarantees
+### 2.1 SDK Layer Guarantees
 
-`dev.duoime:duoime-embed` (with transitive `dev.duoime:core`, `dev.duoime:keyboard-ui`, and `dev.duoime:engine-lite`) is verified in CI against strict library hygiene gates:
+All 7 public SDK API modules (`:core`, `:model-download`, `:engine-lite`, `:keyboard-ui`, `:duoime-embed`, `:duoime-runtime`, `:duoime-settings`) compile with Kotlin `explicitApi()` and Binary Compatibility Validator (`.api`) snapshots, and every library AAR is verified in CI against strict hygiene gates:
 
-- **100% permissive BSD-3-Clause** (MIT notices preserved for ported components)
-- **Zero native `.so` binaries** (pure Kotlin + Jetpack Compose Foundation)
-- **Zero Material 3 / Material Components** transitive dependencies
-- **Zero Android manifest permissions, `<service>`, or `<provider>` declarations**
-- **Zero network code** (`:engine-voice-online` is never included in `:duoime-embed`)
-- **Zero non-skippable restartable Compose functions**
+| Layer | Artifact | Capabilities | Hygiene Guarantees |
+|---|---|---|---|
+| **Layer 1 (UI & Controller)** | `dev.duoime:duoime-embed` (transitive `core`, `keyboard-ui`, `engine-lite`) | `KeyboardController`, `DuoImeState`, `DuoImeKeyboard`, `DuoImeTextInputHost`, `DuoSketchPanel`, `SketchBoardState`, `SketchBitmapExporter` | Zero `.so`, zero Material 3, zero permissions/manifest components, zero network deps, zero non-skippable restartables |
+| **Layer 2 (Runtime & Engines)** | `dev.duoime:duoime-runtime` (transitive `duoime-embed`, `engine-rime`, `engine-handwriting`, `engine-voice-offline`) | Host-owned `DuoImeRuntime` (`AutoCloseable`), Rime/Lite engine session factory, Rime/Handwriting/Voice workspace coordinators, settings store, clipboard monitor, sketch importer/cache, `VoiceImeSessionHelper`, `AndroidVoiceAudioRecorder`, opt-in `AndroidKeystoreSecretStore`, backup codec | Zero `.so` in runtime AAR, zero Material 3, zero permissions/manifest components, zero `:engine-voice-online` / `:model-download` hard deps |
+| **Layer 3 (Settings UI)** | `dev.duoime:duoime-settings` (transitive `duoime-runtime` + Compose Material 3) | Capability-gated Material 3 settings cards & dialogs (`DuoImeSettingsSections`), `DuoImeBackupCoordinator`, 5-locale `duoime_`-prefixed strings, host-owned control toggles (`showThemePresetSelector`, `showHeightControl`) | Zero `.so`, zero permissions/manifest components, zero `:engine-voice-online` / `:model-download` / `AndroidKeystoreSecretStore` / `material-icons-extended` deps |
 
-### 2.2 Public Static Maven Repository & Local Development
+### 2.2 Public Static Maven Repository & Local Development (11 Modules)
 
-Released artifacts (`dev.duoime:core`, `dev.duoime:model-download`, `dev.duoime:engine-lite`, `dev.duoime:keyboard-ui`, `dev.duoime:duoime-embed`, `dev.duoime:engine-rime`, `dev.duoime:engine-handwriting`, `dev.duoime:engine-voice-offline`, and `dev.duoime:engine-voice-online`) are published to an unauthenticated GitHub Pages Maven repository (with a portable `DuoIME-vX.Y.Z-maven-repo.zip` attached to every GitHub Release). Both `:engine-handwriting` and `:engine-voice-offline` AARs ship **zero bundled `.onnx` weights** and store downloaded or SAF-imported models inside versioned workspaces (`models/<modelId>/<version>/` + `active.json`):
+All 11 library modules are published anonymously to GitHub Pages (`https://xxb.github.io/duoime-maven`, with a portable `DuoIME-vX.Y.Z-maven-repo.zip` attached to every GitHub Release):
+
+- **Core & Fallback**: `dev.duoime:core`, `dev.duoime:engine-lite`, `dev.duoime:keyboard-ui`
+- **3-Layer SDK**: `dev.duoime:duoime-embed`, `dev.duoime:duoime-runtime`, `dev.duoime:duoime-settings`
+- **Optional Engines & Online Helpers**: `dev.duoime:engine-rime`, `dev.duoime:engine-handwriting` (zero-weights AAR), `dev.duoime:engine-voice-offline` (zero-weights AAR), `dev.duoime:model-download`, `dev.duoime:engine-voice-online`
+
+Both `:engine-handwriting` and `:engine-voice-offline` AARs ship **zero bundled `.onnx` weights** and store downloaded or SAF-imported models inside versioned workspaces (`models/<modelId>/<version>/` + `active.json`).
 
 ```kotlin
 // settings.gradle.kts
@@ -148,37 +153,68 @@ dependencyResolutionManagement {
 }
 ```
 
-For local co-development, you can either use Gradle composite builds (`includeBuild(...)` with `dependencySubstitution`) or publish locally to `~/.m2/repository`:
+Declare only the layers your host needs:
+
+```kotlin
+// app/build.gradle.kts
+dependencies {
+    // Layer 1 only (lightweight Compose keyboard + standalone sketch panel, zero M3):
+    implementation("dev.duoime:duoime-embed:0.4.0")
+
+    // Layer 2 (adds Rime, handwriting, offline voice, clipboard, backup runtime — zero M3):
+    // implementation("dev.duoime:duoime-runtime:0.4.0")
+
+    // Layer 3 (adds capability-gated Material 3 settings cards & dialogs):
+    // implementation("dev.duoime:duoime-settings:0.4.0")
+
+    // Optional online-only modules (inject via DuoImeOnlineVoiceCapability / ModelDownloadCapabilities):
+    // implementation("dev.duoime:model-download:0.4.0")
+    // implementation("dev.duoime:engine-voice-online:0.4.0")
+}
+```
+
+#### Local Co-Development (`includeBuild` or `publishToMavenLocal`)
+
+For live source co-development without publishing intermediate versions, wire DuoIME via Gradle composite builds in your host `settings.gradle.kts`:
+
+```kotlin
+// settings.gradle.kts (host project)
+val localDuoImeDir = file("../DuoIME")
+if (localDuoImeDir.exists()) {
+    includeBuild(localDuoImeDir) {
+        dependencySubstitution {
+            val modules = listOf(
+                "core", "model-download", "engine-lite", "keyboard-ui",
+                "duoime-embed", "duoime-runtime", "duoime-settings",
+                "engine-rime", "engine-handwriting", "engine-voice-offline", "engine-voice-online"
+            )
+            for (m in modules) {
+                substitute(module("dev.duoime:$m")).using(project(":$m"))
+            }
+        }
+    }
+}
+```
+
+Or publish all 11 modules locally to `~/.m2/repository`:
 
 ```bash
-# Publish DuoIME core, embed, downloader, and engine modules to ~/.m2/repository
 ./gradlew \
   :core:publishToMavenLocal \
   :model-download:publishToMavenLocal \
   :engine-lite:publishToMavenLocal \
   :keyboard-ui:publishToMavenLocal \
   :duoime-embed:publishToMavenLocal \
+  :duoime-runtime:publishToMavenLocal \
+  :duoime-settings:publishToMavenLocal \
   :engine-rime:publishToMavenLocal \
   :engine-handwriting:publishToMavenLocal \
   :engine-voice-offline:publishToMavenLocal \
   :engine-voice-online:publishToMavenLocal \
-  -PduoimeVersion=0.3.0
+  -PduoimeVersion=0.4.0
 ```
 
-Then declare the dependency in your app module:
-
-```kotlin
-dependencies {
-    implementation("dev.duoime:duoime-embed:0.3.0")
-    // Optional engine & downloader modules:
-    // implementation("dev.duoime:engine-rime:0.3.0")
-    // implementation("dev.duoime:engine-handwriting:0.3.0")
-    // implementation("dev.duoime:engine-voice-offline:0.3.0")
-    // implementation("dev.duoime:model-download:0.3.0")
-}
-```
-
-### 2.3 Minimal Compose Usage
+### 2.3 Minimal Layer 1 Compose Usage (`:duoime-embed`)
 
 ```kotlin
 @Composable
@@ -206,4 +242,56 @@ fun EmbeddedEditorScreen() {
 }
 ```
 
-Host apps that want to wire optional voice UI into `:duoime-embed` can supply `HostChrome(voiceState = ..., onVoiceEvent = ...)` and commit recognized text atomically via `duoState.controller.commitVoiceText(...)` without `:duoime-embed` ever requesting `RECORD_AUDIO` or `INTERNET`.
+### 2.4 Layer 2 & Layer 3 Integration (`:duoime-runtime` & `:duoime-settings`)
+
+Host apps that want full Rime + handwriting + voice + clipboard + backup orchestration own a lifecycle-scoped `DuoImeRuntime` (`AutoCloseable` — zero hidden global singletons) and optionally mount `DuoImeSettingsSections`:
+
+```kotlin
+// Layer 2: Create once at host scope and close() on teardown
+val runtime = DuoImeRuntime(
+    context = appContext,
+    config = DuoImeRuntimeConfig(
+        // Defaults to offline-only voice and zero downloaders; inject DuoImeOnlineVoiceCapability
+        // and DuoImeModelDownloadCapabilities only in online-enabled host builds.
+        voiceCapabilities = DuoImeVoiceCapabilities(),
+        modelDownloadCapabilities = DuoImeModelDownloadCapabilities()
+    )
+)
+val initialSettings = runtime.settingsStore.load()
+val controller = runtime.createKeyboardController(
+    scope = hostScope,
+    sessionConfig = KeyboardSessionConfig(initialSettings = initialSettings)
+)
+
+// Layer 3: Mount capability-gated Material 3 settings cards inside your settings screen
+DuoImeSettingsSections(
+    runtime = runtime,
+    settings = currentSettings,
+    onSettingsChanged = { updated ->
+        runtime.settingsStore.save(updated)
+        currentSettings = updated
+    },
+    config = DuoImeSettingsSectionsConfig(
+        keyboardPrefsOptions = DuoImeKeyboardPrefsCardOptions(
+            showSameScreenToggle = false,
+            showThemePresetSelector = false, // hide when host supplies custom DuoColorTokens
+            showHeightControl = false        // hide when host sets ChromePolicy.hostOwnsHeight = true
+        )
+    )
+)
+```
+
+### 2.5 Phase 2 Host Extension Slots
+
+1. **Decoupled Visual Tokens & Sketch Export Palette**: Keep a behavioral preset (`DuoThemePreset.EINK` disables animations and defaults to paged candidates) while supplying custom `DuoColorTokens` (including `Color.Transparent` `keyboardBackground`), `DuoDimensionTokens`, and `DuoSketchPalette(exportPalette = DuoDarkSketchPalette)` via `ChromePolicy` or `DuoTheme(...)`.
+2. **Host Layout Authority & Key Feedback Coordinates**: Set `ChromePolicy(hostOwnsHeight = true)` to hide the height quick-pin and let your container own exact keyboard height. `KeyboardHostCallbacks.onFeedbackKey` / `onRepeatFeedbackKey` deliver `FeedbackKey.bounds: FeedbackKeyBounds?` (window coordinates) for custom host key-popup/ripple/sound overlays.
+3. **Semantic Candidate Navigation, `GamepadKeymap` & Host Modifiers**:
+   - Observe `duoState.isSelectionActive: StateFlow<Boolean>` and route controller/D-pad actions through `duoState.dispatchNav(action, onPassThrough)` or `duoState.dispatchGamepadKey(keyCode, keymap, onPassThrough)` — active selection is evaluated atomically on the controller's FIFO actor thread and invokes `onPassThrough` when idle.
+   - Customize or disable the composing-only keymap with `GamepadKeymap.DEFAULT.withOverrides(...)` / `GamepadKeymap.NONE` (or `"gamepadPassthrough": true` in `dev.duoime.ext.v1`).
+   - Forward held/locked host modifier keys (`Ctrl` / `Alt` / `Shift` / `Meta`) via `duoState.setHostModifiers(ctrl = ..., alt = ..., shift = ..., meta = ...)` so mapped key presses bypass composition and emit `InputSink.sendKey(keyCode, metaState)` directly.
+4. **Strict Handwriting / Whiteboard Isolation & Standalone `DuoSketchPanel`**:
+   - Pass a host-owned `SketchBoardState(pinnedMode = SketchMode.WHITEBOARD)` via `KeyboardControllerConfig(externalWhiteboardBoard = boardState)` so controller handwriting listeners, panel closes, `reset()`, and fresh-editor `clearAllSilent()` only clear the controller's internal handwriting scratchpad and never clobber the external whiteboard.
+   - Gate single-active-editor touch input via `HostChrome(sketchInputEnabled = ...)` or `DuoSketchPanel(..., inputEnabled = ...)` (cancels active strokes and detaches pointer input when `false`, keeping handwriting interactive).
+   - Mount `DuoSketchPanel` standalone with `SketchChrome.STRIP` (compact single-row chrome reserving `>= 55%` canvas height on 64–100dp auxiliary strips) or `SketchChrome.FULLSCREEN`, attach custom buttons via `DuoSketchCallbacks.hostActions: List<SketchHostAction>`, observe geometric snaps via `onShapeSnapped`, and export PNG bytes off the main thread via `onExportPngBytes: ((ByteArray) -> Unit)?` or `SketchBitmapExporter.exportBoardPngBytes(...)`.
+
+Host apps that want to wire optional voice UI into `:duoime-embed` directly (without `:duoime-runtime`) can supply `HostChrome(voiceState = ..., onVoiceEvent = ...)` and commit recognized text atomically via `duoState.controller.commitVoiceText(...)` without `:duoime-embed` ever requesting `RECORD_AUDIO` or `INTERNET`.
