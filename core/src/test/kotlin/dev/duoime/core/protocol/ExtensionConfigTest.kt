@@ -235,6 +235,28 @@ class ExtensionConfigTest {
         val explicitFalse = ExtensionConfigParser.parse("""{"version": 1, "noLearning": false}""")
         requireNotNull(explicitFalse)
         assertFalse(explicitFalse.noLearning!!)
+
+        // Additive gamepadPassthrough parses booleans and soft-falls-back to null on invalid types
+        val gpTrue = ExtensionConfigParser.parse("""{"version": 1, "gamepadPassthrough": true}""")
+        requireNotNull(gpTrue)
+        assertEquals(true, gpTrue.gamepadPassthrough)
+
+        val gpFalse = ExtensionConfigParser.parse("""{"version": 1, "gamepadPassthrough": false}""")
+        requireNotNull(gpFalse)
+        assertEquals(false, gpFalse.gamepadPassthrough)
+
+        val gpWrongType = ExtensionConfigParser.parse(
+            """{"version": 1, "hostName": "PadHost", "gamepadPassthrough": "yes"}"""
+        )
+        requireNotNull(gpWrongType)
+        assertEquals("PadHost", gpWrongType.hostName)
+        assertNull(gpWrongType.gamepadPassthrough)
+
+        val gpPrivate = ExtensionConfigParser.parseFromPrivateImeOptions(
+            """dev.duoime.ext.v1={"version":1,"gamepadPassthrough":true}"""
+        )
+        requireNotNull(gpPrivate)
+        assertEquals(true, gpPrivate.gamepadPassthrough)
     }
 
     @Test

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -39,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.duoime.core.layout.KeySpec
+import dev.duoime.core.model.CandidateGridGeometry
 import dev.duoime.core.model.EngineSnapshot
 import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FeedbackZone
@@ -64,23 +66,14 @@ private const val CANDIDATE_BOTTOM_BAR_HEIGHT_DP: Int = 44
  * - T9 mounts [T9LeftRail] (`weight(1f)`) beside a 4-column candidate grid (`weight(4f)`).
  * - 26-key uses the full keypad width across 5 columns for comfortable thumb targets.
  */
-internal fun resolveCandidateGridColumns(hasT9Rail: Boolean): Int = if (hasT9Rail) 4 else 5
+internal fun resolveCandidateGridColumns(hasT9Rail: Boolean): Int = CandidateGridGeometry.resolveColumns(hasT9Rail)
 
 /**
  * Pure-JVM dynamic grid span resolver for candidate cells measured by Unicode code points so
  * short single/two-character words pack tightly while longer phrases expand smoothly without clipping.
  */
-internal fun resolveCandidateGridSpan(text: String, columns: Int): Int {
-    val safeColumns = columns.coerceAtLeast(1)
-    val codePoints = text.codePointCount(0, text.length)
-    val desired = when {
-        codePoints <= 2 -> 1
-        codePoints <= 5 -> 2
-        codePoints <= 7 -> 3
-        else -> safeColumns
-    }
-    return desired.coerceIn(1, safeColumns)
-}
+internal fun resolveCandidateGridSpan(text: String, columns: Int): Int =
+    CandidateGridGeometry.resolveItemSpan(text, columns)
 
 /**
  * Pure-JVM target scroll index resolver for [DuoCandidatePanel] when hardware shoulder/page keys
@@ -237,7 +230,9 @@ private fun ExpandedCandidateGrid(
         }
     }
 
-    LaunchedEffect(snap.pageIndex, snap.highlightedIndex) {
+    val highlightedWindowIdx = windowItems.indexOfFirst { it.highlighted }
+
+    LaunchedEffect(snap.pageIndex, snap.highlightedIndex, highlightedWindowIdx) {
         val target = resolveExpandedGridScrollTargetIndex(
             windowItems = windowItems,
             fallbackCandidatesCount = snap.candidates.size,
@@ -245,10 +240,8 @@ private fun ExpandedCandidateGrid(
             highlightedIndex = snap.highlightedIndex
         )
         val itemCount = if (windowItems.isNotEmpty()) windowItems.size else snap.candidates.size
-        if (target in 0 until itemCount &&
-            (gridState.firstVisibleItemIndex != target || gridState.firstVisibleItemScrollOffset > 0)
-        ) {
-            gridState.scrollToItem(target)
+        if (target in 0 until itemCount) {
+            scrollGridItemIntoViewIfNeeded(gridState, target)
         }
     }
 
@@ -308,6 +301,19 @@ private fun ExpandedCandidateGrid(
                 )
             }
         }
+    }
+}
+
+private suspend fun scrollGridItemIntoViewIfNeeded(gridState: LazyGridState, targetIndex: Int) {
+    val layoutInfo = gridState.layoutInfo
+    val visible = layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
+    val fullyVisible = visible != null &&
+        visible.offset.y >= layoutInfo.viewportStartOffset &&
+        visible.offset.y + visible.size.height <= layoutInfo.viewportEndOffset
+    if (!fullyVisible &&
+        (gridState.firstVisibleItemIndex != targetIndex || gridState.firstVisibleItemScrollOffset > 0)
+    ) {
+        gridState.scrollToItem(targetIndex)
     }
 }
 

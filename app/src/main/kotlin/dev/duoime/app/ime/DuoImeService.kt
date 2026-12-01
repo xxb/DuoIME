@@ -15,6 +15,7 @@ import android.provider.Settings
 import android.util.DisplayMetrics
 import android.view.Display
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
@@ -93,9 +94,14 @@ import dev.duoime.core.voice.VoicePanelState
 import dev.duoime.core.voice.VoiceUiAction
 import dev.duoime.embed.ChromePolicy
 import dev.duoime.embed.DuoImeKeyboard
+import dev.duoime.embed.GamepadKeyDownDecision
+import dev.duoime.embed.GamepadKeySessionTracker
+import dev.duoime.embed.GamepadRoutingState
 import dev.duoime.embed.HostChrome
 import dev.duoime.embed.KeyboardController
 import dev.duoime.embed.KeyboardHostCallbacks
+import dev.duoime.embed.KeyboardUiState
+import dev.duoime.embed.isJoystickMotionSource
 import dev.duoime.runtime.DuoImeRuntime
 import dev.duoime.runtime.KeyboardSessionConfig
 import dev.duoime.ui.feedback.KeyFeedbackController
@@ -129,6 +135,7 @@ private class SinkIdentityProxy(private val delegate: InputSink) : InputSink by 
 class DuoImeService : InputMethodService() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val gamepadKeyTracker = GamepadKeySessionTracker()
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val engineExecutor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "duoime-engine-actor").apply { isDaemon = true }
@@ -345,7 +352,42 @@ class DuoImeService : InputMethodService() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        val deviceId = event?.deviceId ?: 0
+        val repeatCount = event?.repeatCount ?: 0
         val uiState = controller.uiState.value
+        if (handleServiceBackKeyDown(keyCode, deviceId, repeatCount, uiState)) return true
+        val routing = GamepadRoutingState(
+            isSelectionActive = uiState.isSelectionActive,
+            keymap = controller.gamepadKeymap,
+            passthrough = uiState.editorContext.extension?.gamepadPassthrough == true
+        )
+        return when (val decision = gamepadKeyTracker.onKeyDown(deviceId, keyCode, repeatCount, routing)) {
+            is GamepadKeyDownDecision.DispatchNav -> true.also { controller.dispatchNav(decision.action) }
+            GamepadKeyDownDecision.ConsumedNoOp -> true
+            GamepadKeyDownDecision.PassThrough -> super.onKeyDown(keyCode, event)
+        }
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        val deviceId = event?.deviceId ?: 0
+        if (gamepadKeyTracker.onKeyUp(deviceId, keyCode)) return true
+        return super.onKeyUp(keyCode, event)
+    }
+
+    override fun onGenericMotionEvent(event: MotionEvent?): Boolean {
+        if (event != null && isJoystickMotionSource(event.source)) return false
+        return super.onGenericMotionEvent(event)
+    }
+
+    private fun handleServiceBackKeyDown(
+        keyCode: Int,
+        deviceId: Int,
+        repeatCount: Int,
+        uiState: KeyboardUiState
+    ): Boolean {
+        if (repeatCount > 0) {
+            return keyCode == KeyEvent.KEYCODE_BACK && gamepadKeyTracker.isConsumed(deviceId, keyCode)
+        }
         val backAction = resolveBackKeyAction(
             keyCode = keyCode,
             candidatesExpanded = uiState.derived.candidatesExpanded,
@@ -355,30 +397,17 @@ class DuoImeService : InputMethodService() {
             forcedPanel = uiState.constraints.forcedPanel
         )
         when (backAction) {
-            BackKeyAction.COLLAPSE_CANDIDATES -> return true.also { controller.collapseCandidates() }
-            BackKeyAction.CLOSE_DRAWER -> return true.also { controller.toggleDrawer() }
-            BackKeyAction.CLOSE_PANEL -> return true.also {
-                if (uiState.derived.panel == KeyboardPanel.VOICE) {
-                    voiceHelper.abortActiveSession(clearUndo = true)
-                }
+            BackKeyAction.COLLAPSE_CANDIDATES -> controller.collapseCandidates()
+            BackKeyAction.CLOSE_DRAWER -> controller.toggleDrawer()
+            BackKeyAction.CLOSE_PANEL -> {
+                if (uiState.derived.panel == KeyboardPanel.VOICE) voiceHelper.abortActiveSession(clearUndo = true)
                 controller.closePanel()
             }
-            BackKeyAction.DISMISS_OVERLAY -> return true.also { handleDismissRequested() }
-            BackKeyAction.PASS_THROUGH -> Unit
+            BackKeyAction.DISMISS_OVERLAY -> handleDismissRequested()
+            BackKeyAction.PASS_THROUGH -> return false
         }
-        val pageForward = resolveHardwareCandidatePageDirection(
-            keyCode = keyCode,
-            isComposing = uiState.snapshot.isComposing,
-            activePanel = uiState.derived.panel,
-            hasPrevPage = uiState.snapshot.hasPrevPage,
-            hasNextPage = uiState.snapshot.hasNextPage,
-            sketchMode = uiState.derived.sketchMode
-        )
-        if (pageForward != null) {
-            controller.pageCandidates(pageForward)
-            return true
-        }
-        return super.onKeyDown(keyCode, event)
+        gamepadKeyTracker.recordExternalConsumed(deviceId, keyCode)
+        return true
     }
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
@@ -390,6 +419,7 @@ class DuoImeService : InputMethodService() {
         super.onStartInput(attribute, restarting)
         if (shouldAdvanceEditorSession(restarting, oldIc, currentInputConnection, prevInfo, attribute)) {
             editorSessionToken++
+            gamepadKeyTracker.clear()
             if (::voiceHelper.isInitialized) voiceHelper.abortActiveSession(clearUndo = true)
         }
         activeEditorConnection = currentInputConnection
@@ -467,6 +497,7 @@ class DuoImeService : InputMethodService() {
     }
 
     private fun teardownVisibleInputView(onSessionTeardown: () -> Unit) {
+        gamepadKeyTracker.clear()
         if (::voiceHelper.isInitialized) voiceHelper.abortActiveSession(clearUndo = true)
         stopClipboardMonitoring()
         onSessionTeardown()
@@ -478,6 +509,7 @@ class DuoImeService : InputMethodService() {
 
     override fun onFinishInput() {
         editorSessionToken++
+        gamepadKeyTracker.clear()
         if (::voiceHelper.isInitialized) voiceHelper.abortActiveSession(clearUndo = true)
         stopClipboardMonitoring()
         sessionController.onFinishInput()

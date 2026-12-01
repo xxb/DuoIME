@@ -35,6 +35,7 @@ Attach a UTF-8 JSON object string to `EditorInfo.extras` inside your custom `Vie
 | `candidatePaging` | `String` (optional) | Soft per-field | Candidate strip interaction: `scroll` or `paged`. |
 | `noLearning` | `Boolean` (optional) | Soft per-field | When `true`, forces per-session no-learning hygiene (disables Rime userdb learning and clipboard capture without blocking voice or language toggling). |
 | `allowVoice` | `Boolean` (optional) | Soft per-field | When `false`, locks voice input (`VoiceLockoutReason.HOST_DISABLED`). Cannot override explicit user Incognito mode (`INCOGNITO > HOST_DISABLED`). |
+| `gamepadPassthrough` | `Boolean` (optional) | Soft per-field | When `true`, disables DuoIME's composing-only gamepad candidate navigation keymap so D-pad and controller buttons pass directly through to the host app. |
 
 ### 1.3 Sandboxed `toolbarButtons` Actions
 

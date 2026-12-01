@@ -13,10 +13,11 @@ import dev.duoime.core.model.ClipboardEntry
 import dev.duoime.core.model.DerivedKeyboardState
 import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.EngineSnapshot
+import dev.duoime.core.model.GamepadKeymap
+import dev.duoime.core.model.HostModifiers
 import dev.duoime.core.model.InputConstraints
 import dev.duoime.core.model.InputMode
 import dev.duoime.core.model.KeyAction
-import dev.duoime.core.model.KeyProcessResult
 import dev.duoime.core.model.KeyboardNavReducer
 import dev.duoime.core.model.KeyboardNavUpdate
 import dev.duoime.core.model.KeyboardPanel
@@ -89,6 +90,8 @@ internal class KeyboardControllerActor(
     private var editorContext: EditorContext = EditorContext()
     private var clipboardEntries: List<ClipboardEntry> = emptyList()
     private var clipboardRecordingEnabled: Boolean = true
+    private var activeGamepadKeymap: GamepadKeymap = config.gamepadKeymap
+    private var hostModifiers: HostModifiers = HostModifiers.NONE
 
     private val handwriting = HandwritingSessionCoordinator(
         scope = scope,
@@ -98,9 +101,31 @@ internal class KeyboardControllerActor(
         s2tTransform = config.handwritingS2tTransform,
         debounceMs = config.handwritingDebounceMs
     )
+    private val candidateNav = CandidateNavCoordinator(
+        res = CandidateNavResources(
+            candidateWindow,
+            handwriting,
+            sinkDispatcher,
+            sketchBoardState,
+            config.sinkDispatcher
+        ),
+        hooks = CandidateNavHooks(
+            currentDerived = ::currentDerived,
+            currentPrefs = { prefs },
+            withSink = { block -> withSink(block) },
+            toggleExpanded = {
+                session = KeyboardNavReducer.toggleCandidateExpand(prefs, session, effectiveConstraints()).session
+            },
+            collapseExpanded = ::collapseExpanded,
+            publishState = ::publishState
+        )
+    )
 
     private val _uiState = MutableStateFlow(buildUiState(isEngineReady = false, snapshot = EngineSnapshot.EMPTY))
     val uiState: StateFlow<KeyboardUiState> = _uiState.asStateFlow()
+
+    private val _isSelectionActive = MutableStateFlow(false)
+    val isSelectionActive: StateFlow<Boolean> = _isSelectionActive.asStateFlow()
 
     init {
         handwriting.attachBoardListener(sketchBoardState) { eventChannel.trySend(it) }
@@ -226,24 +251,25 @@ internal class KeyboardControllerActor(
         when (event) {
             is ControllerEvent.Action -> handleKeyAction(engine, event.action)
             is ControllerEvent.Nav -> handleNavCommand(engine, event.command)
-            is ControllerEvent.SelectCandidate -> handleSelectCandidate(engine, event.indexOnPage)
-            is ControllerEvent.SelectWindowCandidate -> handleSelectWindowCandidate(engine, event.globalIndex)
-            is ControllerEvent.LoadMoreCandidates -> {
-                val prevHasMore = candidateWindow.hasMore
-                if (candidateWindow.loadMore(engine) || candidateWindow.hasMore != prevHasMore) {
-                    publishState(engine)
-                }
+            is ControllerEvent.SetGamepadKeymap -> activeGamepadKeymap = event.keymap
+            is ControllerEvent.SetHostModifiers -> {
+                hostModifiers = event.modifiers
+                publishState(engine)
             }
-            is ControllerEvent.SelectSyllable -> handleSyllableMutation(engine) { engine.selectSyllable(event.index) }
-            is ControllerEvent.UnlockSyllablesFrom ->
-                handleSyllableMutation(engine) { engine.unlockSyllablesFrom(event.fromIndex) }
-            is ControllerEvent.Page -> if (engine.page(event.forward)) publishState(engine)
             is ControllerEvent.ExtensionButton -> dispatchExtensionButtonAction(
                 button = event.button,
                 onSendText = { text -> handleDirectText(engine, text) },
                 withSink = { block -> withSink(block) }
             )
-            else -> processLifecycleEvent(engine, event)
+            else -> {
+                val handled = candidateNav.processCandidateEvent(
+                    engine,
+                    event,
+                    activeGamepadKeymap,
+                    editorContext.extension?.gamepadPassthrough == true
+                )
+                if (!handled) processLifecycleEvent(engine, event)
+            }
         }
     }
 
@@ -262,7 +288,7 @@ internal class KeyboardControllerActor(
                 engineIssue = null
                 publishState(engine)
             }
-            is ControllerEvent.Reset -> handleReset(engine)
+            is ControllerEvent.Reset -> candidateNav.handleReset(engine)
             is ControllerEvent.UpdateSchemaMappings -> handleUpdateSchemaMappings(engine, event)
             is ControllerEvent.ClipboardStateChanged -> {
                 clipboardEntries = event.entries
@@ -281,15 +307,6 @@ internal class KeyboardControllerActor(
         }
     }
 
-    private suspend fun handleReset(engine: InputEngine) {
-        engine.reset()
-        sinkDispatcher.syncComposingOnly(engine.state.value)
-        handwriting.clearCandidates(bumpRevision = true)
-        collapseExpanded()
-        withContext(config.sinkDispatcher) { sketchBoardState.clearHandwritingStrokesSilent() }
-        publishState(engine)
-    }
-
     private suspend fun handleHandwritingEvent(engine: InputEngine, event: ControllerEvent) {
         val changed = handwriting.handleEvent(
             event = event,
@@ -301,13 +318,6 @@ internal class KeyboardControllerActor(
             collapseExpanded = ::collapseExpanded
         )
         if (changed) publishState(engine)
-    }
-
-    private suspend fun handleSyllableMutation(engine: InputEngine, mutate: () -> Boolean) {
-        if (mutate()) {
-            sinkDispatcher.syncComposingOnly(engine.state.value)
-            publishState(engine)
-        }
     }
 
     private fun handleHostStateChanged(engine: InputEngine, event: ControllerEvent.HostStateChanged) {
@@ -495,8 +505,8 @@ internal class KeyboardControllerActor(
     }
 
     private suspend fun handleKeyAction(engine: InputEngine, action: KeyAction) {
-        mapKeyActionToNavCommand(action, prefs)?.let { navCommand ->
-            handleNavCommand(engine, navCommand)
+        mapKeyActionToNavCommand(action, prefs)?.let { return handleNavCommand(engine, it) }
+        if (hostModifiers.anyActive && candidateNav.dispatchHostModifiedKeyIfActive(engine, action, hostModifiers)) {
             return
         }
         resolveDirectTextAction(action)?.let { (text, keepPanelOpen) ->
@@ -510,27 +520,37 @@ internal class KeyboardControllerActor(
             { block -> withSink(block) },
             ::collapseExpanded
         )
-        if (hwOutcome == HandwritingKeyOutcome.HANDLED_PUBLISH) return publishState(engine)
-        if (hwOutcome == HandwritingKeyOutcome.HANDLED_NO_PUBLISH) return
+        if (hwOutcome != HandwritingKeyOutcome.NOT_HANDLED) {
+            if (hwOutcome == HandwritingKeyOutcome.HANDLED_PUBLISH) publishState(engine)
+            return
+        }
+        if (action is KeyAction.Space && candidateWindow.hasLocalHighlight) {
+            return candidateNav.commitHighlightedAndPublish(engine)
+        }
+        if (action is KeyAction.Engine) candidateWindow.clearLocalHighlight()
         val handledByEngine = dispatchEngineKeyAction(
             ctx = EngineActionContext(engine, sinkDispatcher, constraints, editorContext),
             action = action,
             withSink = { block -> withSink(block) },
             publishState = { publishState(engine) }
         )
-        if (handledByEngine) return
+        if (!handledByEngine) handleSecondaryKeyAction(engine, action)
+    }
+
+    private suspend fun handleSecondaryKeyAction(engine: InputEngine, action: KeyAction) {
         when (action) {
-            is KeyAction.SelectSyllable -> handleSyllableMutation(engine) { engine.selectSyllable(action.index) }
+            is KeyAction.SelectSyllable -> candidateNav.handleSyllableMutation(
+                engine
+            ) { engine.selectSyllable(action.index) }
             is KeyAction.UnlockSyllablesFrom ->
-                handleSyllableMutation(engine) { engine.unlockSyllablesFrom(action.fromIndex) }
+                candidateNav.handleSyllableMutation(engine) { engine.unlockSyllablesFrom(action.fromIndex) }
             is KeyAction.PasteLatestClipboard -> handlePasteLatestClipboard(engine)
             is KeyAction.SetHeightFraction -> applyHeightAction(engine, action.fraction, action.persist)
-            is KeyAction.CycleHeight ->
-                applyHeightAction(
-                    engine,
-                    nextHeightPresetFraction(heightFraction, KeyboardController.HEIGHT_PRESETS),
-                    true
-                )
+            is KeyAction.CycleHeight -> applyHeightAction(
+                engine,
+                nextHeightPresetFraction(heightFraction, KeyboardController.HEIGHT_PRESETS),
+                true
+            )
             else -> dispatchHostCallbackAction(action, hostCallbacks, config.sinkDispatcher)
         }
     }
@@ -582,37 +602,6 @@ internal class KeyboardControllerActor(
         syncSketchBoardTransition(sketchBoardState, beforeDerived, afterDerived, config.sinkDispatcher)
         publishState(engine)
         return true
-    }
-
-    private suspend fun handleSelectCandidate(engine: InputEngine, indexOnPage: Int) {
-        if (handwriting.isShowingCandidates(currentDerived())) {
-            if (handwriting.commitCandidate(indexOnPage, sketchBoardState, { withSink(it) }, ::collapseExpanded)) {
-                publishState(engine)
-            }
-            return
-        }
-        val result = engine.selectCandidate(indexOnPage)
-        val snap = engine.state.value
-        candidateWindow.syncWithSnapshot(snap, forceReset = true)
-        applyCandidateResultAndPublish(engine, result, snap)
-    }
-
-    private suspend fun handleSelectWindowCandidate(engine: InputEngine, globalIndex: Int) {
-        if (handwriting.isShowingCandidates(currentDerived())) return handleSelectCandidate(engine, globalIndex)
-        applyCandidateResultAndPublish(
-            engine,
-            candidateWindow.selectWindowCandidate(engine, globalIndex),
-            engine.state.value
-        )
-    }
-
-    private suspend fun applyCandidateResultAndPublish(
-        engine: InputEngine,
-        result: KeyProcessResult,
-        snap: EngineSnapshot
-    ) {
-        if (result !is KeyProcessResult.PassThrough) sinkDispatcher.applyEngineResult(result, snap)
-        publishState(engine)
     }
 
     private fun syncEngineSchemaIfChanged(engine: InputEngine, derived: DerivedKeyboardState) {
@@ -671,7 +660,9 @@ internal class KeyboardControllerActor(
         } else {
             syncCandidateWindowForPublish(candidateWindow, engine, currentDerived().candidatesExpanded)
         }
-        _uiState.value = buildUiState(isEngineReady = true, snapshot = latest)
+        val nextState = buildUiState(isEngineReady = true, snapshot = latest)
+        _uiState.value = nextState
+        _isSelectionActive.value = nextState.isSelectionActive
     }
 
     private fun buildUiState(isEngineReady: Boolean, snapshot: EngineSnapshot): KeyboardUiState {
@@ -685,7 +676,7 @@ internal class KeyboardControllerActor(
         return buildControllerUiState(
             isEngineReady, engineIssue, isUsingFallbackEngine, snapshot, heightFraction, isOverlayMode,
             editorContext, prefs, session, effective, derived, windowItems, hasMoreWindow,
-            clipboardEntries, clipboardRecordingEnabled, handwriting.status, hostOwnsHeight
+            clipboardEntries, clipboardRecordingEnabled, handwriting.status, hostOwnsHeight, hostModifiers
         )
     }
 }

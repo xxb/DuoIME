@@ -9,6 +9,7 @@ import dev.duoime.core.handwriting.HandwritingRecognizer
 import dev.duoime.core.handwriting.HandwritingRequest
 import dev.duoime.core.handwriting.HandwritingResult
 import dev.duoime.core.handwriting.HandwritingStatus
+import dev.duoime.core.model.CandidateGridGeometry
 import dev.duoime.core.model.CandidateItem
 import dev.duoime.core.model.ChineseVariant
 import dev.duoime.core.model.DerivedKeyboardState
@@ -59,6 +60,9 @@ internal class HandwritingSessionCoordinator(
     var candidates: List<HandwritingCandidate> = emptyList()
         private set
 
+    var highlightedIndex: Int = 0
+        private set
+
     var status: HandwritingStatus = HandwritingStatus.READY
         private set
 
@@ -101,6 +105,7 @@ internal class HandwritingSessionCoordinator(
         }
         cancelPendingRecognition()
         candidates = emptyList()
+        highlightedIndex = 0
         lastStrokes = emptyList()
     }
 
@@ -163,6 +168,7 @@ internal class HandwritingSessionCoordinator(
             cancelPendingRecognition()
             val cleared = if (candidates.isNotEmpty()) {
                 candidates = emptyList()
+                highlightedIndex = 0
                 collapseExpanded()
                 true
             } else {
@@ -207,7 +213,7 @@ internal class HandwritingSessionCoordinator(
                 if (!hasCandidates) {
                     HandwritingKeyOutcome.NOT_HANDLED
                 } else {
-                    commitCandidate(0, boardState, withSink, collapseExpanded)
+                    commitHighlighted(boardState, withSink, collapseExpanded)
                     HandwritingKeyOutcome.HANDLED_PUBLISH
                 }
             }
@@ -215,6 +221,7 @@ internal class HandwritingSessionCoordinator(
                 val hadCandidates = candidates.isNotEmpty()
                 if (hadCandidates) {
                     candidates = emptyList()
+                    highlightedIndex = 0
                     collapseExpanded()
                 }
                 val undone = withContext(sinkDispatcher) { boardState.undoLastHandwritingStroke() }
@@ -240,6 +247,34 @@ internal class HandwritingSessionCoordinator(
         }
     }
 
+    fun moveHighlightHorizontal(delta: Int): Boolean {
+        if (candidates.isEmpty() || delta == 0) return false
+        val current = safeHighlightedIndex()
+        val next = (current + delta).coerceIn(0, candidates.lastIndex)
+        val changed = next != highlightedIndex
+        highlightedIndex = next
+        return changed
+    }
+
+    fun moveHighlightVertical(deltaRows: Int, columns: Int): VerticalNavResult {
+        if (candidates.isEmpty() || deltaRows == 0) return VerticalNavResult.NO_OP
+        val current = safeHighlightedIndex()
+        val target = CandidateGridGeometry.resolveVerticalTarget(
+            texts = candidates.map { it.text },
+            currentIndex = current,
+            deltaRows = deltaRows,
+            columns = columns
+        ) ?: return if (deltaRows < 0) VerticalNavResult.AT_TOP_BOUNDARY else VerticalNavResult.AT_BOTTOM_BOUNDARY
+        highlightedIndex = target
+        return VerticalNavResult.MOVED
+    }
+
+    suspend fun commitHighlighted(
+        boardState: SketchBoardState,
+        withSink: suspend ((InputSink) -> Unit) -> Unit,
+        collapseExpanded: () -> Unit
+    ): Boolean = commitCandidate(safeHighlightedIndex(), boardState, withSink, collapseExpanded)
+
     suspend fun commitCandidate(
         index: Int,
         boardState: SketchBoardState,
@@ -260,6 +295,7 @@ internal class HandwritingSessionCoordinator(
         prefs: KeyboardPrefs
     ): EngineSnapshot {
         if (!isShowingCandidates(derived)) return baseSnapshot
+        val safeHighlight = safeHighlightedIndex()
         return EngineSnapshot(
             mode = derived.activeMode,
             variant = prefs.variant,
@@ -269,7 +305,7 @@ internal class HandwritingSessionCoordinator(
             candidates = candidates.mapIndexed { idx, cand ->
                 CandidateItem(text = cand.text, comment = null, indexOnPage = idx)
             },
-            highlightedIndex = 0,
+            highlightedIndex = safeHighlight,
             pageIndex = 0,
             hasPrevPage = false,
             hasNextPage = false,
@@ -286,6 +322,7 @@ internal class HandwritingSessionCoordinator(
         derived: DerivedKeyboardState
     ): Pair<List<WindowCandidateItem>, Boolean> {
         if (!isShowingCandidates(derived)) return baseItems to baseHasMore
+        val safeHighlight = safeHighlightedIndex()
         val items = candidates.mapIndexed { idx, cand ->
             WindowCandidateItem(
                 globalIndex = idx,
@@ -293,11 +330,14 @@ internal class HandwritingSessionCoordinator(
                 indexOnPage = idx,
                 text = cand.text,
                 comment = null,
-                highlighted = idx == 0
+                highlighted = idx == safeHighlight
             )
         }
         return items to false
     }
+
+    private fun safeHighlightedIndex(): Int =
+        if (candidates.isEmpty()) 0 else highlightedIndex.coerceIn(0, candidates.lastIndex)
 
     @Suppress("TooGenericExceptionCaught")
     suspend fun close() {
@@ -337,6 +377,7 @@ internal class HandwritingSessionCoordinator(
         }
         val cleared = if (candidates.isNotEmpty()) {
             candidates = emptyList()
+            highlightedIndex = 0
             collapseExpanded()
             true
         } else {
@@ -395,6 +436,7 @@ internal class HandwritingSessionCoordinator(
         }
         status = result.status
         candidates = result.candidates
+        highlightedIndex = 0
         return true
     }
 
