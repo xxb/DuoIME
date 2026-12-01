@@ -24,7 +24,7 @@ import kotlin.random.Random
  * - Musical instrument styles render `160ms..360ms` natural decay waveforms with anti-pop envelopes
  *   and headroom `< 0.95`.
  */
-object KeySoundSynthesizer {
+internal object KeySoundSynthesizer {
     const val SAMPLE_RATE_HZ = 44_100
     const val MAX_DURATION_MS = 45
     const val MIN_MUSICAL_DURATION_MS = 160

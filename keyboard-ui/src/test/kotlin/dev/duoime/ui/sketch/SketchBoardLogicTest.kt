@@ -627,4 +627,126 @@ class SketchBoardLogicTest {
         board.setBackgroundBitmap(null)
         assertTrue(board.boardResetGeneration > afterClearAll)
     }
+
+    @Test
+    fun pinnedModeLocksBoardModeCancelActiveGestureAndFiresOnShapeSnapped() {
+        val wbBoard = SketchBoardState(pinnedMode = SketchMode.WHITEBOARD)
+        assertEquals(SketchMode.WHITEBOARD, wbBoard.pinnedMode)
+        assertEquals(SketchMode.WHITEBOARD, wbBoard.mode)
+        wbBoard.mode = SketchMode.HANDWRITING
+        assertEquals("Pinned WHITEBOARD board must ignore mode mutation", SketchMode.WHITEBOARD, wbBoard.mode)
+        wbBoard.activeTool = SketchTool.ARROW
+        wbBoard.activeColor = SketchColorId.ACCENT_RED
+        assertEquals(SketchTool.ARROW, wbBoard.effectiveTool)
+        assertEquals(SketchColorId.ACCENT_RED, wbBoard.effectiveColorId)
+
+        val hwBoard = SketchBoardState(pinnedMode = SketchMode.HANDWRITING)
+        assertEquals(SketchMode.HANDWRITING, hwBoard.pinnedMode)
+        assertEquals(SketchMode.HANDWRITING, hwBoard.mode)
+        hwBoard.mode = SketchMode.WHITEBOARD
+        assertEquals("Pinned HANDWRITING board must ignore mode mutation", SketchMode.HANDWRITING, hwBoard.mode)
+        hwBoard.activeTool = SketchTool.ARROW
+        hwBoard.activeColor = SketchColorId.ACCENT_RED
+        assertEquals(SketchTool.PEN, hwBoard.effectiveTool)
+        assertEquals(SketchColorId.INK_PRIMARY, hwBoard.effectiveColorId)
+
+        // cancelActiveGesture drops only the in-flight stroke and preserves committed strokes
+        wbBoard.activeTool = SketchTool.PEN
+        wbBoard.beginStroke(SketchPoint(0.1f, 0.2f))
+        wbBoard.moveStroke(SketchPoint(0.5f, 0.2f))
+        wbBoard.finishStroke()
+        assertEquals(1, wbBoard.strokes.size)
+
+        wbBoard.beginStroke(SketchPoint(0.2f, 0.6f))
+        wbBoard.moveStroke(SketchPoint(0.7f, 0.6f))
+        assertNotNull(wbBoard.activeStroke)
+        wbBoard.cancelActiveGesture()
+        assertNull(wbBoard.activeStroke)
+        assertEquals(1, wbBoard.strokes.size)
+
+        // SketchStrokeListener.onShapeSnapped fires when tryHoldSnapActiveStroke snaps a shape
+        val snapped = mutableListOf<SketchShapeKind>()
+        wbBoard.strokeListener = object : SketchStrokeListener {
+            override fun onShapeSnapped(kind: SketchShapeKind) {
+                snapped += kind
+            }
+        }
+        val horizLinePts = (0..10).map { i -> SketchPoint(0.15f + 0.65f * (i / 10f), 0.50f + 0.01f * (i / 10f)) }
+        wbBoard.beginStroke(horizLinePts.first())
+        for (pt in horizLinePts.drop(1)) {
+            wbBoard.moveStroke(pt)
+        }
+        assertEquals(SketchShapeKind.LINE, wbBoard.tryHoldSnapActiveStroke(1.6f))
+        assertEquals(listOf(SketchShapeKind.LINE), snapped)
+    }
+
+    @Test
+    fun stripAndFullscreenChromeLayoutMetricsAndPngBytesExportCallbacksWorkCleanly() {
+        // STRIP chrome keeps >= 55% canvas height across compact 64..100dp auxiliary strips
+        for (stripHeightDp in listOf(64f, 72f, 84f, 100f)) {
+            val metrics = resolveSketchPanelLayoutMetrics(
+                availableHeightDp = stripHeightDp,
+                isWhiteboard = true,
+                chrome = SketchChrome.STRIP
+            )
+            assertEquals(0f, metrics.headerRowHeightDp, 1e-4f)
+            assertEquals(0f, metrics.bottomBarHeightDp, 1e-4f)
+            assertTrue(metrics.toolRowHeightDp > 0f)
+            val chromeDp = metrics.totalChromeHeightDp(isWhiteboard = true, chrome = SketchChrome.STRIP)
+            val canvasDp = stripHeightDp - chromeDp
+            assertTrue(
+                "STRIP canvas height must be >= 55% at ${stripHeightDp}dp (chrome=$chromeDp, canvas=$canvasDp)",
+                canvasDp >= stripHeightDp * 0.55f - 0.01f
+            )
+        }
+
+        // FULLSCREEN chrome hides header and conditionally omits bottom bar
+        val fullscreenNoBottom = resolveSketchPanelLayoutMetrics(
+            availableHeightDp = 240f,
+            isWhiteboard = true,
+            chrome = SketchChrome.FULLSCREEN,
+            hasBottomBar = false
+        )
+        assertEquals(0f, fullscreenNoBottom.headerRowHeightDp, 1e-4f)
+        assertEquals(0f, fullscreenNoBottom.bottomBarHeightDp, 1e-4f)
+        assertTrue(fullscreenNoBottom.toolRowHeightDp > 0f)
+
+        val fullscreenWithBottom = resolveSketchPanelLayoutMetrics(
+            availableHeightDp = 120f,
+            isWhiteboard = true,
+            chrome = SketchChrome.FULLSCREEN,
+            hasBottomBar = true
+        )
+        assertEquals(0f, fullscreenWithBottom.headerRowHeightDp, 1e-4f)
+        assertTrue(fullscreenWithBottom.bottomBarHeightDp > 0f)
+        val fsCanvas = 120f - fullscreenWithBottom.totalChromeHeightDp(
+            isWhiteboard = true,
+            chrome = SketchChrome.FULLSCREEN
+        )
+        assertTrue(fsCanvas >= 120f * 0.35f - 0.01f)
+
+        // In-process PNG bytes export callback exposes PNG_BYTES action cleanly
+        val bytesCallbacks = DuoSketchCallbacks(
+            hostActions = listOf(SketchHostAction(id = "expand", label = "Full", onClick = {})),
+            onShapeSnapped = {},
+            onExportPngBytes = {}
+        )
+        assertTrue(bytesCallbacks.canExport)
+        assertTrue(bytesCallbacks.canExportPngBytes)
+        val actions = DuoSketchPanelMeta.visibleActions(SketchMode.WHITEBOARD, bytesCallbacks)
+        assertTrue(KeyAction.RequestSketchExport(SketchExportTarget.PNG_BYTES) in actions)
+        assertFalse(KeyAction.RequestSketchExport(SketchExportTarget.COMMIT_CONTENT) in actions)
+        assertFalse(KeyAction.RequestSketchExport(SketchExportTarget.CLIPBOARD_PNG) in actions)
+
+        // Empty and handwriting-only boards return null PNG bytes without touching Android Bitmap APIs
+        val emptyBoard = SketchBoardState(pinnedMode = SketchMode.WHITEBOARD)
+        assertNull(SketchBitmapExporter.exportBoardPngBytes(emptyBoard, DuoThemePreset.DARK))
+        assertNull(SketchBitmapExporter.renderWhiteboardPngBytes(emptyBoard.exportSnapshot(), DuoDarkSketchPalette))
+
+        val hwOnlyBoard = SketchBoardState(pinnedMode = SketchMode.HANDWRITING)
+        hwOnlyBoard.beginStroke(SketchPoint(0.2f, 0.3f))
+        hwOnlyBoard.moveStroke(SketchPoint(0.6f, 0.7f))
+        hwOnlyBoard.finishStroke()
+        assertNull(SketchBitmapExporter.exportBoardPngBytes(hwOnlyBoard, DuoThemePreset.EINK))
+    }
 }

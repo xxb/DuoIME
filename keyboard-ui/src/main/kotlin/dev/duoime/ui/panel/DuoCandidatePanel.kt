@@ -96,7 +96,7 @@ internal fun resolveExpandedGridScrollTargetIndex(
  * Immutable render state for [DuoCandidatePanel].
  */
 @Immutable
-data class DuoCandidatePanelState(
+internal data class DuoCandidatePanelState(
     val snapshot: EngineSnapshot,
     val windowCandidates: List<WindowCandidateItem>,
     val hasMoreWindowCandidates: Boolean,
@@ -107,7 +107,7 @@ data class DuoCandidatePanelState(
  * Immutable callbacks bundle for [DuoCandidatePanel].
  */
 @Immutable
-data class DuoCandidatePanelCallbacks(
+internal data class DuoCandidatePanelCallbacks(
     val onSelectCandidate: (Int) -> Unit,
     val onSelectWindowCandidate: (Int) -> Unit,
     val onLoadMoreCandidates: () -> Unit,
@@ -121,7 +121,7 @@ data class DuoCandidatePanelCallbacks(
 /**
  * Pure-JVM action metadata for [DuoCandidatePanel] verified by zero-duplication invariant tests.
  */
-object DuoCandidatePanelMeta {
+internal object DuoCandidatePanelMeta {
     val BACKSPACE_KEY_SPEC: KeySpec = KeySpec(
         id = "cand_backspace",
         label = "⌫",
@@ -149,7 +149,7 @@ object DuoCandidatePanelMeta {
  *   ([KeyAction.ClearPreedit]), and repeatable `[⌫]` ([KeyAction.Backspace]).
  */
 @Composable
-fun DuoCandidatePanel(
+internal fun DuoCandidatePanel(
     state: DuoCandidatePanelState,
     callbacks: DuoCandidatePanelCallbacks,
     modifier: Modifier = Modifier

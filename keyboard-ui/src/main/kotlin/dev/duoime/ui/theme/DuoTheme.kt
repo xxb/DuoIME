@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -23,27 +24,27 @@ import dev.duoime.ui.sketch.toSketchPalette
  * [EINK]'s animation-off and paged-candidate behavior with custom host colors or a dark export
  * sketch palette).
  */
-enum class DuoThemePreset {
+public enum class DuoThemePreset {
     DARK,
     LIGHT,
     EINK;
 
     /** Whether ripples and continuous animations are disabled (true on [EINK]). */
-    val disableAnimations: Boolean
+    public val disableAnimations: Boolean
         get() = this == EINK
 
     /** Whether candidate browsing defaults to paged controls rather than continuous scroll. */
-    val defaultPagedCandidates: Boolean
+    public val defaultPagedCandidates: Boolean
         get() = this == EINK
 
-    fun toColorTokens(): DuoColorTokens = when (this) {
+    public fun toColorTokens(): DuoColorTokens = when (this) {
         DARK -> DuoDarkColors
         LIGHT -> DuoLightColors
         EINK -> DuoEinkColors
     }
 
-    companion object {
-        fun fromNameOrDefault(raw: String?, fallback: DuoThemePreset = DARK): DuoThemePreset {
+    public companion object {
+        public fun fromNameOrDefault(raw: String?, fallback: DuoThemePreset = DARK): DuoThemePreset {
             val normalized = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return fallback
             return entries.firstOrNull { it.name.equals(normalized, ignoreCase = true) } ?: fallback
         }
@@ -54,28 +55,28 @@ enum class DuoThemePreset {
  * OLED-friendly minimalist color tokens for DuoIME (decoupled from Material 3).
  */
 @Immutable
-data class DuoColorTokens(
-    val keyboardBackground: Color,
-    val barBackground: Color,
-    val keyBackground: Color,
-    val keyPressedBackground: Color,
-    val actionKeyBackground: Color,
-    val actionKeyPressedBackground: Color,
-    val accentKeyBackground: Color,
-    val accentKeyPressedBackground: Color,
-    val keyText: Color,
-    val keySecondaryText: Color,
-    val accentKeyText: Color,
-    val keyBorder: Color,
-    val chipBackground: Color,
-    val chipSelectedBackground: Color,
-    val chipText: Color,
-    val chipSelectedText: Color,
-    val preeditText: Color,
-    val divider: Color,
-    val disabledScrim: Color,
-    val warningBackground: Color,
-    val warningText: Color
+public data class DuoColorTokens(
+    public val keyboardBackground: Color,
+    public val barBackground: Color,
+    public val keyBackground: Color,
+    public val keyPressedBackground: Color,
+    public val actionKeyBackground: Color,
+    public val actionKeyPressedBackground: Color,
+    public val accentKeyBackground: Color,
+    public val accentKeyPressedBackground: Color,
+    public val keyText: Color,
+    public val keySecondaryText: Color,
+    public val accentKeyText: Color,
+    public val keyBorder: Color,
+    public val chipBackground: Color,
+    public val chipSelectedBackground: Color,
+    public val chipText: Color,
+    public val chipSelectedText: Color,
+    public val preeditText: Color,
+    public val divider: Color,
+    public val disabledScrim: Color,
+    public val warningBackground: Color,
+    public val warningText: Color
 )
 
 /**
@@ -92,29 +93,29 @@ internal fun DuoColorTokens.disabledTextColor(): Color = keySecondaryText.copy(a
 internal fun Modifier.surfaceBackground(color: Color): Modifier = if (color.alpha > 0f) background(color) else this
 
 @Immutable
-data class DuoDimensionTokens(
-    val keyCornerRadius: Dp = 8.dp,
-    val keyHorizontalGap: Dp = 4.dp,
-    val keyVerticalGap: Dp = 6.dp,
-    val gridHorizontalPadding: Dp = 6.dp,
-    val gridVerticalPadding: Dp = 6.dp,
-    val toolbarHeight: Dp = 52.dp,
-    val candidateBarHeight: Dp = 52.dp,
-    val syllableBarHeight: Dp = 50.dp
+public data class DuoDimensionTokens(
+    public val keyCornerRadius: Dp = 8.dp,
+    public val keyHorizontalGap: Dp = 4.dp,
+    public val keyVerticalGap: Dp = 6.dp,
+    public val gridHorizontalPadding: Dp = 6.dp,
+    public val gridVerticalPadding: Dp = 6.dp,
+    public val toolbarHeight: Dp = 52.dp,
+    public val candidateBarHeight: Dp = 52.dp,
+    public val syllableBarHeight: Dp = 50.dp
 ) {
-    val candidateFontSp: Float
+    public val candidateFontSp: Float
         get() = (candidateBarHeight.value * 0.35f).coerceIn(16f, 25f)
 
-    val barButtonFontSp: Float
+    public val barButtonFontSp: Float
         get() = (candidateBarHeight.value * 0.30f).coerceIn(15f, 22f)
 
-    val preeditFontSp: Float
+    public val preeditFontSp: Float
         get() = (candidateBarHeight.value * 0.25f).coerceIn(13f, 19f)
 
-    val toolbarFontSp: Float
+    public val toolbarFontSp: Float
         get() = (toolbarHeight.value * 0.25f).coerceIn(12f, 18f)
 
-    val syllableFontSp: Float
+    public val syllableFontSp: Float
         get() = (syllableBarHeight.value * 0.32f).coerceIn(14f, 21f)
 }
 
@@ -137,7 +138,7 @@ private const val ADAPTIVE_SYLLABLE_ROW_RATIO: Float = 0.85f
  * rail (`32.dp` inner chip height) so `KeyGridGeometry` key rows degrade gracefully to `38.5.dp`
  * (at `260.dp`) rather than collapsing.
  */
-fun resolveAdaptiveDimensions(
+internal fun resolveAdaptiveDimensions(
     availableHeightDp: Float,
     keyRowCount: Int,
     hasSyllableRail: Boolean,
@@ -165,7 +166,7 @@ fun resolveAdaptiveDimensions(
     )
 }
 
-val DuoDarkColors: DuoColorTokens = DuoColorTokens(
+public val DuoDarkColors: DuoColorTokens = DuoColorTokens(
     keyboardBackground = Color(0xFF0A0C10),
     barBackground = Color(0xFF11141B),
     keyBackground = Color(0xFF1B202A),
@@ -189,7 +190,7 @@ val DuoDarkColors: DuoColorTokens = DuoColorTokens(
     warningText = Color(0xFFFFE0A3)
 )
 
-val DuoLightColors: DuoColorTokens = DuoColorTokens(
+public val DuoLightColors: DuoColorTokens = DuoColorTokens(
     keyboardBackground = Color(0xFFECEFF4),
     barBackground = Color(0xFFF7F9FC),
     keyBackground = Color(0xFFFFFFFF),
@@ -213,7 +214,7 @@ val DuoLightColors: DuoColorTokens = DuoColorTokens(
     warningText = Color(0xFF664400)
 )
 
-val DuoEinkColors: DuoColorTokens = DuoColorTokens(
+public val DuoEinkColors: DuoColorTokens = DuoColorTokens(
     keyboardBackground = Color(0xFFFFFFFF),
     barBackground = Color(0xFFFFFFFF),
     keyBackground = Color(0xFFFFFFFF),
@@ -237,14 +238,17 @@ val DuoEinkColors: DuoColorTokens = DuoColorTokens(
     warningText = Color(0xFF000000)
 )
 
-val DuoDefaultDimensions: DuoDimensionTokens = DuoDimensionTokens()
+public val DuoDefaultDimensions: DuoDimensionTokens = DuoDimensionTokens()
 
-val LocalDuoThemePreset = staticCompositionLocalOf { DuoThemePreset.DARK }
-val LocalDuoColors = staticCompositionLocalOf { DuoDarkColors }
-val LocalDuoDimensions = staticCompositionLocalOf { DuoDefaultDimensions }
+public val LocalDuoThemePreset: ProvidableCompositionLocal<DuoThemePreset> =
+    staticCompositionLocalOf { DuoThemePreset.DARK }
+public val LocalDuoColors: ProvidableCompositionLocal<DuoColorTokens> =
+    staticCompositionLocalOf { DuoDarkColors }
+public val LocalDuoDimensions: ProvidableCompositionLocal<DuoDimensionTokens> =
+    staticCompositionLocalOf { DuoDefaultDimensions }
 
 @Composable
-fun DuoTheme(
+public fun DuoTheme(
     preset: DuoThemePreset = DuoThemePreset.DARK,
     colors: DuoColorTokens = preset.toColorTokens(),
     dimensions: DuoDimensionTokens = DuoDefaultDimensions,
@@ -261,7 +265,7 @@ fun DuoTheme(
 }
 
 @Composable
-fun DuoTheme(
+public fun DuoTheme(
     darkTheme: Boolean,
     colors: DuoColorTokens = if (darkTheme) DuoDarkColors else DuoLightColors,
     dimensions: DuoDimensionTokens = DuoDefaultDimensions,

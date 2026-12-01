@@ -17,7 +17,7 @@ import dev.duoime.ui.R
  * 100% pure JVM while letting live locale changes invalidate `TextMeasurer` caches via [cacheKey].
  */
 @Immutable
-data class KeyGridLabels(
+internal data class KeyGridLabels(
     val sym: String = "符号",
     val langToggle: String = "中/英",
     val variantTradBadge: String = "繁",
@@ -75,7 +75,7 @@ data class KeyGridLabels(
 }
 
 @Composable
-fun rememberKeyGridLabels(): KeyGridLabels {
+internal fun rememberKeyGridLabels(): KeyGridLabels {
     val sym = stringResource(R.string.duo_key_sym)
     val langToggle = stringResource(R.string.duo_key_lang_toggle)
     val variantTradBadge = stringResource(R.string.duo_lang_chip_short_trad)
@@ -120,7 +120,7 @@ fun rememberKeyGridLabels(): KeyGridLabels {
 }
 
 @StringRes
-fun symbolTabLabelRes(tab: SymbolTabId): Int = when (tab) {
+internal fun symbolTabLabelRes(tab: SymbolTabId): Int = when (tab) {
     SymbolTabId.COMMON -> R.string.duo_symbol_tab_common
     SymbolTabId.CHINESE -> R.string.duo_symbol_tab_chinese
     SymbolTabId.CLI -> R.string.duo_symbol_tab_cli

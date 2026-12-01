@@ -19,7 +19,7 @@ import dev.duoime.ui.theme.LocalDuoColors
  * Lightweight pure-Foundation status banner composable inside `:keyboard-ui` (zero Material 3).
  */
 @Composable
-fun DuoKeyboardPlaceholder(statusLabel: String, modifier: Modifier = Modifier) {
+public fun DuoKeyboardPlaceholder(statusLabel: String, modifier: Modifier = Modifier) {
     val colors = LocalDuoColors.current
     Box(
         modifier = modifier

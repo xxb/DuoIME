@@ -18,8 +18,6 @@ apiValidation {
     ignoredProjects.addAll(
         listOf(
             "app",
-            "keyboard-ui",
-            "duoime-embed",
             "engine-rime",
             "engine-handwriting",
             "engine-voice-offline",

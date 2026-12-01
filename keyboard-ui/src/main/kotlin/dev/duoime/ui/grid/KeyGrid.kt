@@ -164,7 +164,7 @@ private class GridPointerDispatch(
  */
 @Suppress("LongParameterList")
 @Composable
-fun KeyGrid(
+internal fun KeyGrid(
     layout: LayoutSpec,
     enabled: Boolean,
     onKeyAction: (KeyAction) -> Unit,

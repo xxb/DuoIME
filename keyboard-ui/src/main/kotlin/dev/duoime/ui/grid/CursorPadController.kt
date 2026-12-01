@@ -21,7 +21,7 @@ internal const val CURSOR_PAD_MAX_STEPS_PER_MOVE: Int = 6
  * Cardinal direction steered by the bottom-row 4-way cursor D-pad or Inverted-T overlay.
  */
 @Immutable
-enum class CursorDirection(val keyCode: Int, val symbol: String) {
+internal enum class CursorDirection(val keyCode: Int, val symbol: String) {
     NONE(keyCode = 0, symbol = ""),
     UP(keyCode = KeyCodes.KEYCODE_DPAD_UP, symbol = "↑"),
     DOWN(keyCode = KeyCodes.KEYCODE_DPAD_DOWN, symbol = "↓"),
@@ -33,7 +33,7 @@ enum class CursorDirection(val keyCode: Int, val symbol: String) {
  * Tunable hold delay for expanding the floating Inverted-T overlay from the bottom-row cursor key.
  */
 @Immutable
-data class CursorPadTimings(
+internal data class CursorPadTimings(
     val longPressDelayMs: Long = 450L
 )
 
@@ -44,7 +44,7 @@ private fun verticalDir(dy: Float): CursorDirection = if (dy < 0f) CursorDirecti
 /**
  * Callback bundle consumed by [CursorPadGestureController].
  */
-data class CursorPadCallbacks(
+internal data class CursorPadCallbacks(
     val onEmitStep: (CursorDirection) -> Unit,
     val onShortTap: () -> Unit,
     val onExpandPad: () -> Unit,
@@ -65,7 +65,7 @@ data class CursorPadCallbacks(
  * - **Short tap (`< 14dp`, `< 450ms`)**: invokes [CursorPadCallbacks.onShortTap] so tapping an
  *   already-open pad dismisses it while tapping a collapsed key stays quiet.
  */
-class CursorPadGestureController(
+internal class CursorPadGestureController(
     private val scope: CoroutineScope,
     private val callbacks: CursorPadCallbacks,
     private val timings: CursorPadTimings = CursorPadTimings()

@@ -14,33 +14,33 @@ import dev.duoime.core.protocol.ExtensionConfigParser
  * Shared Android [EditorInfo] -> `:core` [EditorContext] and [SinkCapabilities] mapper used by both
  * `:duoime-embed` (`DuoImeTextInputHost`) and `:app` (`EditorInfoMapper`).
  */
-object EmbedEditorInfoMapper {
-    const val EXTENSION_EXTRA_KEY: String = "dev.duoime.ext.v1"
-    const val IME_FLAG_NO_PERSONALIZED_LEARNING: Int = 0x01000000
-    const val IME_FLAG_FORCE_ASCII: Int = EditorContext.IME_FLAG_FORCE_ASCII
+public object EmbedEditorInfoMapper {
+    public const val EXTENSION_EXTRA_KEY: String = "dev.duoime.ext.v1"
+    public const val IME_FLAG_NO_PERSONALIZED_LEARNING: Int = 0x01000000
+    public const val IME_FLAG_FORCE_ASCII: Int = EditorContext.IME_FLAG_FORCE_ASCII
 
-    const val TYPE_NULL: Int = 0x00000000
-    const val TYPE_MASK_CLASS: Int = 0x0000000f
-    const val TYPE_MASK_VARIATION: Int = 0x00000ff0
-    const val TYPE_MASK_FLAGS: Int = 0x00fff000
+    public const val TYPE_NULL: Int = 0x00000000
+    public const val TYPE_MASK_CLASS: Int = 0x0000000f
+    public const val TYPE_MASK_VARIATION: Int = 0x00000ff0
+    public const val TYPE_MASK_FLAGS: Int = 0x00fff000
 
-    const val TYPE_CLASS_TEXT: Int = 0x00000001
-    const val TYPE_CLASS_NUMBER: Int = 0x00000002
-    const val TYPE_CLASS_PHONE: Int = 0x00000003
-    const val TYPE_CLASS_DATETIME: Int = 0x00000004
+    public const val TYPE_CLASS_TEXT: Int = 0x00000001
+    public const val TYPE_CLASS_NUMBER: Int = 0x00000002
+    public const val TYPE_CLASS_PHONE: Int = 0x00000003
+    public const val TYPE_CLASS_DATETIME: Int = 0x00000004
 
-    const val TYPE_TEXT_VARIATION_URI: Int = 0x00000010
-    const val TYPE_TEXT_VARIATION_EMAIL_ADDRESS: Int = 0x00000020
-    const val TYPE_TEXT_VARIATION_PASSWORD: Int = 0x00000080
-    const val TYPE_TEXT_VARIATION_VISIBLE_PASSWORD: Int = 0x00000090
-    const val TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS: Int = 0x000000d0
-    const val TYPE_TEXT_VARIATION_WEB_PASSWORD: Int = 0x000000e0
+    public const val TYPE_TEXT_VARIATION_URI: Int = 0x00000010
+    public const val TYPE_TEXT_VARIATION_EMAIL_ADDRESS: Int = 0x00000020
+    public const val TYPE_TEXT_VARIATION_PASSWORD: Int = 0x00000080
+    public const val TYPE_TEXT_VARIATION_VISIBLE_PASSWORD: Int = 0x00000090
+    public const val TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS: Int = 0x000000d0
+    public const val TYPE_TEXT_VARIATION_WEB_PASSWORD: Int = 0x000000e0
 
-    const val TYPE_NUMBER_VARIATION_PASSWORD: Int = 0x00000010
-    const val TYPE_NUMBER_FLAG_SIGNED: Int = 0x00001000
-    const val TYPE_NUMBER_FLAG_DECIMAL: Int = 0x00002000
+    public const val TYPE_NUMBER_VARIATION_PASSWORD: Int = 0x00000010
+    public const val TYPE_NUMBER_FLAG_SIGNED: Int = 0x00001000
+    public const val TYPE_NUMBER_FLAG_DECIMAL: Int = 0x00002000
 
-    fun fromEditorInfo(info: EditorInfo?, userIncognito: Boolean = false): EditorContext {
+    public fun fromEditorInfo(info: EditorInfo?, userIncognito: Boolean = false): EditorContext {
         if (info == null) {
             return EditorContext(incognito = userIncognito)
         }
@@ -55,7 +55,7 @@ object EmbedEditorInfoMapper {
         )
     }
 
-    fun resolveSinkCapabilities(info: EditorInfo?): SinkCapabilities {
+    public fun resolveSinkCapabilities(info: EditorInfo?): SinkCapabilities {
         if (info == null) return SinkCapabilities.STANDARD_IME
         val mimeTypes = EditorInfoCompat.getContentMimeTypes(info).toList()
         val ext = ExtensionConfigParser.parseWithFallback(
@@ -71,7 +71,7 @@ object EmbedEditorInfoMapper {
     }
 
     @Suppress("LongParameterList")
-    fun buildEditorContext(
+    public fun buildEditorContext(
         packageName: String?,
         inputType: Int,
         imeOptions: Int,
@@ -113,7 +113,7 @@ object EmbedEditorInfoMapper {
         )
     }
 
-    fun classifyFieldKind(inputType: Int, imeOptions: Int = EditorContext.IME_ACTION_UNSPECIFIED): FieldKind {
+    public fun classifyFieldKind(inputType: Int, imeOptions: Int = EditorContext.IME_ACTION_UNSPECIFIED): FieldKind {
         if (inputType == TYPE_NULL || isTerminalStyleVisiblePassword(inputType, imeOptions)) {
             return FieldKind.TERMINAL
         }
@@ -143,7 +143,7 @@ object EmbedEditorInfoMapper {
         }
     }
 
-    fun resolveSinkCapabilities(
+    public fun resolveSinkCapabilities(
         inputType: Int,
         imeOptions: Int = EditorContext.IME_ACTION_UNSPECIFIED,
         imageMimeTypes: List<String> = emptyList(),
@@ -165,7 +165,7 @@ object EmbedEditorInfoMapper {
         )
     }
 
-    fun isVisiblePasswordInputType(inputType: Int): Boolean {
+    public fun isVisiblePasswordInputType(inputType: Int): Boolean {
         val inputClass = inputType and TYPE_MASK_CLASS
         val variation = inputType and TYPE_MASK_VARIATION
         return inputClass == TYPE_CLASS_TEXT && variation == TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
@@ -179,7 +179,7 @@ object EmbedEditorInfoMapper {
      * Masked passwords and visible-password forms with an explicit editor action remain
      * [FieldKind.PASSWORD].
      */
-    fun isTerminalStyleVisiblePassword(
+    public fun isTerminalStyleVisiblePassword(
         inputType: Int,
         imeOptions: Int = EditorContext.IME_ACTION_UNSPECIFIED
     ): Boolean {
@@ -188,7 +188,7 @@ object EmbedEditorInfoMapper {
         return action == EditorContext.IME_ACTION_NONE || action == EditorContext.IME_ACTION_UNSPECIFIED
     }
 
-    fun isPasswordInputType(inputType: Int, imeOptions: Int = EditorContext.IME_ACTION_UNSPECIFIED): Boolean {
+    public fun isPasswordInputType(inputType: Int, imeOptions: Int = EditorContext.IME_ACTION_UNSPECIFIED): Boolean {
         if (isTerminalStyleVisiblePassword(inputType, imeOptions)) return false
         val inputClass = inputType and TYPE_MASK_CLASS
         val variation = inputType and TYPE_MASK_VARIATION
@@ -202,7 +202,7 @@ object EmbedEditorInfoMapper {
         }
     }
 
-    fun shouldResetComposingOnSelectionUpdate(
+    public fun shouldResetComposingOnSelectionUpdate(
         isComposing: Boolean,
         newSelStart: Int,
         newSelEnd: Int,

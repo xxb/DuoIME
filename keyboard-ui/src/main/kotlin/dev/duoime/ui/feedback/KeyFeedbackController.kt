@@ -111,7 +111,7 @@ internal fun resolveRingerMode(audioManager: AudioManager?): Int =
  *    granted, and falls back to `View.performHapticFeedback` (no permission required) for embed hosts.
  */
 @Stable
-class KeyFeedbackController(
+public class KeyFeedbackController(
     context: Context,
     fallbackView: View? = null
 ) {
@@ -137,13 +137,13 @@ class KeyFeedbackController(
     private val hapticDriver = AsyncHapticDriver(appContext)
     private val audioDriver = StreamingKeyAudioDriver(appContext, ::loadOrSynthesizePcm)
 
-    fun attachFallbackView(view: View?) {
+    public fun attachFallbackView(view: View?) {
         fallbackViewRef.set(view?.let(::WeakReference))
     }
 
-    fun isSystemRingerMuted(): Boolean = resolveRingerMode(audioManager) != AudioManager.RINGER_MODE_NORMAL
+    public fun isSystemRingerMuted(): Boolean = resolveRingerMode(audioManager) != AudioManager.RINGER_MODE_NORMAL
 
-    fun onKeyPress(key: FeedbackKey, options: KeyFeedbackOptions) {
+    public fun onKeyPress(key: FeedbackKey, options: KeyFeedbackOptions) {
         if (released.get()) return
         val profile = KeySoundSynthesizer.classifyKey(key)
         if (options.hapticEnabled && options.hapticStrength > 0) {
@@ -169,7 +169,7 @@ class KeyFeedbackController(
         }
     }
 
-    fun onKeyRepeat(key: FeedbackKey, options: KeyFeedbackOptions) {
+    public fun onKeyRepeat(key: FeedbackKey, options: KeyFeedbackOptions) {
         if (released.get()) return
         if (options.hapticEnabled && options.hapticStrength > 0) {
             triggerHaptic(
@@ -199,8 +199,25 @@ class KeyFeedbackController(
         }
     }
 
+    public fun playPreview(
+        style: KeySoundStyle,
+        volume: Float = KeyFeedbackOptions.DEFAULT_SOUND_VOLUME,
+        bandConfig: BandInstrumentConfig = BandInstrumentConfig(),
+        previewStep: Int = 0,
+        followSystemRingerMode: Boolean = false
+    ) {
+        playPreviewInternal(
+            style = style,
+            volume = volume,
+            slot = KeySoundSlot.ALPHA,
+            bandConfig = bandConfig,
+            previewStep = previewStep,
+            followSystemRingerMode = followSystemRingerMode
+        )
+    }
+
     @Suppress("LongParameterList")
-    fun playPreview(
+    internal fun playPreviewInternal(
         style: KeySoundStyle,
         volume: Float = KeyFeedbackOptions.DEFAULT_SOUND_VOLUME,
         slot: KeySoundSlot = KeySoundSlot.ALPHA,
@@ -238,7 +255,7 @@ class KeyFeedbackController(
         )
     }
 
-    fun previewHapticStrength(strength: Int) {
+    public fun previewHapticStrength(strength: Int) {
         val clean = KeyFeedbackOptions.clampHapticStrength(strength)
         if (clean <= 0 || released.get()) return
         lastHapticNs.set(System.nanoTime())
@@ -251,13 +268,13 @@ class KeyFeedbackController(
      * Signals that the keyboard window is hiding (`onWindowHidden` / `onFinishInputView`):
      * invalidates the cached ringer mode and releases `AudioTrack` cleanly after any active silent tail.
      */
-    fun onInputHidden() {
+    public fun onInputHidden() {
         ringerModeGate.invalidate()
         comboEscalator.reset()
         audioDriver.releaseAfterIdleTail()
     }
 
-    fun release() {
+    public fun release() {
         if (released.compareAndSet(false, true)) {
             ringerModeGate.invalidate()
             ioScope.cancel()
@@ -289,7 +306,7 @@ class KeyFeedbackController(
             zoneStyle.isMelodyInstrument -> KeySoundSlot.ENTER_CHORD
             else -> KeySoundSlot.ALPHA
         }
-        playPreview(
+        playPreviewInternal(
             style = zoneStyle,
             volume = volume,
             slot = zoneSlot,
@@ -464,7 +481,7 @@ class KeyFeedbackController(
         }
     }
 
-    companion object {
+    private companion object {
         private const val CACHE_DIR_NAME = "duoime_key_sfx_v1"
         private const val MAX_SIGNATURE_ENTRIES = 256
         private const val UINT32_MASK = 0xFFFF_FFFFL
@@ -481,7 +498,7 @@ class KeyFeedbackController(
 }
 
 @Composable
-fun rememberKeyFeedbackController(): KeyFeedbackController {
+public fun rememberKeyFeedbackController(): KeyFeedbackController {
     val context = LocalContext.current
     val view = LocalView.current
     val controller = remember(context) { KeyFeedbackController(context, view) }

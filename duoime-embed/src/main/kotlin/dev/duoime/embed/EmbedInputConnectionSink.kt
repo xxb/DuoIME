@@ -27,34 +27,34 @@ import dev.duoime.core.model.SinkCapabilities
  * Snapshot of the current editor selection read from an embedded [InputConnection].
  */
 @Immutable
-data class EmbedSelectionSnapshot(
-    val selStart: Int,
-    val selEnd: Int
+public data class EmbedSelectionSnapshot(
+    public val selStart: Int,
+    public val selEnd: Int
 )
 
 /**
  * Thin, pure-JVM-testable bridge over an Android [InputConnection] used by [EmbedInputConnectionSink].
  */
-interface EmbedConnectionBridge : CursorNavigationBridge {
-    fun commitText(text: CharSequence, newCursorPosition: Int): Boolean
+public interface EmbedConnectionBridge : CursorNavigationBridge {
+    public fun commitText(text: CharSequence, newCursorPosition: Int): Boolean
 
-    fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean
+    public fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean
 
-    fun finishComposingText(): Boolean
+    public fun finishComposingText(): Boolean
 
-    fun sendDownUpKeyEvent(keyCode: Int, metaState: Int): Boolean
+    public fun sendDownUpKeyEvent(keyCode: Int, metaState: Int): Boolean
 
-    fun performEditorAction(editorAction: Int): Boolean
+    public fun performEditorAction(editorAction: Int): Boolean
 
-    fun performPrivateCommand(action: String, payload: String): Boolean
+    public fun performPrivateCommand(action: String, payload: String): Boolean
 
-    fun commitContent(uri: String, mime: String, label: String?): Boolean = false
+    public fun commitContent(uri: String, mime: String, label: String?): Boolean = false
 
-    fun readSelectionSnapshot(): EmbedSelectionSnapshot? = null
+    public fun readSelectionSnapshot(): EmbedSelectionSnapshot? = null
 
-    override fun getTextBeforeCursor(length: Int): CharSequence? = null
+    public override fun getTextBeforeCursor(length: Int): CharSequence? = null
 
-    fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean = false
+    public fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean = false
 }
 
 /**
@@ -62,7 +62,7 @@ interface EmbedConnectionBridge : CursorNavigationBridge {
  * `getExtractedText` fallback so directional navigation stays inside the active field.
  */
 @Suppress("TooGenericExceptionCaught")
-fun readInputConnectionCursorWindow(
+public fun readInputConnectionCursorWindow(
     ic: InputConnection,
     maxAround: Int = CursorNavigation.SURROUNDING_WINDOW_CHARS
 ): CursorTextWindow? {
@@ -96,7 +96,7 @@ fun readInputConnectionCursorWindow(
  * returning `false` whenever text is selected or selection state cannot be confirmed.
  */
 @Suppress("TooGenericExceptionCaught")
-fun readInputConnectionHasCollapsedSelection(ic: InputConnection): Boolean {
+public fun readInputConnectionHasCollapsedSelection(ic: InputConnection): Boolean {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         val surrounding = runCatching { ic.getSurroundingText(0, 0, 0) }.getOrNull()
         if (surrounding != null) {
@@ -117,19 +117,19 @@ fun readInputConnectionHasCollapsedSelection(ic: InputConnection): Boolean {
  * Android [InputConnection] implementation of [EmbedConnectionBridge] dispatching paired
  * `ACTION_DOWN` and `ACTION_UP` key events without short-circuiting.
  */
-class AndroidEmbedConnectionBridge @JvmOverloads constructor(
+public class AndroidEmbedConnectionBridge @JvmOverloads public constructor(
     private val ic: InputConnection,
     private val editorInfo: EditorInfo? = null
 ) : EmbedConnectionBridge {
-    override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean =
+    public override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean =
         ic.commitText(text, newCursorPosition)
 
-    override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean =
+    public override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean =
         ic.setComposingText(text, newCursorPosition)
 
-    override fun finishComposingText(): Boolean = ic.finishComposingText()
+    public override fun finishComposingText(): Boolean = ic.finishComposingText()
 
-    override fun sendDownUpKeyEvent(keyCode: Int, metaState: Int): Boolean {
+    public override fun sendDownUpKeyEvent(keyCode: Int, metaState: Int): Boolean {
         val now = SystemClock.uptimeMillis()
         val flags = KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE
         val downEvent = KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, metaState, -1, 0, flags)
@@ -139,15 +139,15 @@ class AndroidEmbedConnectionBridge @JvmOverloads constructor(
         return downSent && upSent
     }
 
-    override fun performEditorAction(editorAction: Int): Boolean = ic.performEditorAction(editorAction)
+    public override fun performEditorAction(editorAction: Int): Boolean = ic.performEditorAction(editorAction)
 
-    override fun performPrivateCommand(action: String, payload: String): Boolean {
+    public override fun performPrivateCommand(action: String, payload: String): Boolean {
         val bundle = Bundle().apply { putString(PAYLOAD_KEY, payload) }
         return ic.performPrivateCommand(action, bundle)
     }
 
     @Suppress("TooGenericExceptionCaught")
-    override fun commitContent(uri: String, mime: String, label: String?): Boolean {
+    public override fun commitContent(uri: String, mime: String, label: String?): Boolean {
         val info = editorInfo ?: return false
         return try {
             val parsedUri = Uri.parse(uri) ?: return false
@@ -165,7 +165,7 @@ class AndroidEmbedConnectionBridge @JvmOverloads constructor(
         }
     }
 
-    override fun readSelectionSnapshot(): EmbedSelectionSnapshot? {
+    public override fun readSelectionSnapshot(): EmbedSelectionSnapshot? {
         val extracted = ic.getExtractedText(ExtractedTextRequest(), 0) ?: return null
         val selStart = extracted.selectionStart
         val selEnd = extracted.selectionEnd
@@ -177,24 +177,25 @@ class AndroidEmbedConnectionBridge @JvmOverloads constructor(
         )
     }
 
-    override fun getCursorTextWindow(maxAround: Int): CursorTextWindow? = readInputConnectionCursorWindow(ic, maxAround)
+    public override fun getCursorTextWindow(maxAround: Int): CursorTextWindow? =
+        readInputConnectionCursorWindow(ic, maxAround)
 
-    override fun getTextBeforeCursor(length: Int): CharSequence? =
+    public override fun getTextBeforeCursor(length: Int): CharSequence? =
         if (length <= 0) "" else ic.getTextBeforeCursor(length, 0)
 
-    override fun getTextAfterCursor(length: Int): CharSequence? =
+    public override fun getTextAfterCursor(length: Int): CharSequence? =
         if (length <= 0) "" else ic.getTextAfterCursor(length, 0)
 
-    override fun setSelection(start: Int, end: Int): Boolean = ic.setSelection(start, end)
+    public override fun setSelection(start: Int, end: Int): Boolean = ic.setSelection(start, end)
 
-    override fun hasCollapsedSelection(): Boolean = readInputConnectionHasCollapsedSelection(ic)
+    public override fun hasCollapsedSelection(): Boolean = readInputConnectionHasCollapsedSelection(ic)
 
-    override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean =
+    public override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean =
         ic.deleteSurroundingText(beforeLength, afterLength)
 
-    companion object {
-        const val PAYLOAD_KEY: String = "payload"
-        const val DEFAULT_CONTENT_LABEL: String = "DuoIME Sketch"
+    public companion object {
+        public const val PAYLOAD_KEY: String = "payload"
+        public const val DEFAULT_CONTENT_LABEL: String = "DuoIME Sketch"
     }
 }
 
@@ -202,7 +203,7 @@ class AndroidEmbedConnectionBridge @JvmOverloads constructor(
  * Lightweight, JVM-testable [InputSink] for embedded hosts (`DuoImeTextInputHost` and third-party
  * Compose apps) wrapping an [EmbedConnectionBridge] with expected-state selection synchronization.
  */
-class EmbedInputConnectionSink(
+public class EmbedInputConnectionSink(
     private val connectionProvider: () -> EmbedConnectionBridge?,
     initialCapabilities: SinkCapabilities = SinkCapabilities.STANDARD_IME,
     clockMs: () -> Long = { System.nanoTime() / NANOS_PER_MS }
@@ -219,7 +220,7 @@ class EmbedInputConnectionSink(
     )
 
     @JvmOverloads
-    constructor(
+    public constructor(
         inputConnection: InputConnection,
         capabilities: SinkCapabilities = SinkCapabilities.STANDARD_IME,
         editorInfo: EditorInfo? = null
@@ -233,7 +234,7 @@ class EmbedInputConnectionSink(
     private val selectionTracker = EmbedSelectionTracker(clockMs)
 
     @Volatile
-    override var capabilities: SinkCapabilities = initialCapabilities
+    public override var capabilities: SinkCapabilities = initialCapabilities
 
     @Volatile
     private var activeComposing: Boolean = false
@@ -241,11 +242,11 @@ class EmbedInputConnectionSink(
     internal val hasActiveComposing: Boolean
         get() = activeComposing
 
-    fun updateCapabilities(newCapabilities: SinkCapabilities) {
+    public fun updateCapabilities(newCapabilities: SinkCapabilities) {
         capabilities = newCapabilities
     }
 
-    fun onStartInput(initialSelStart: Int, initialSelEnd: Int) {
+    public fun onStartInput(initialSelStart: Int, initialSelEnd: Int) {
         synchronized(stateLock) {
             activeComposing = false
             selectionTracker.onStartInput(initialSelStart, initialSelEnd)
@@ -256,7 +257,7 @@ class EmbedInputConnectionSink(
      * Seeds the selection baseline from non-negative [EditorInfo] indices, falling back to a live
      * [EmbedConnectionBridge.readSelectionSnapshot] query when the editor omitted initial indices.
      */
-    fun seedInitialSelection(
+    public fun seedInitialSelection(
         initialSelStart: Int = SelectionState.NO_COMPOSING,
         initialSelEnd: Int = SelectionState.NO_COMPOSING
     ) {
@@ -276,7 +277,7 @@ class EmbedInputConnectionSink(
      * Marks any local composing span as already superseded by an external editor change so a
      * subsequent `controller.reset()` will not clobber text at the moved cursor.
      */
-    fun markComposingExternallyCleared() {
+    public fun markComposingExternallyCleared() {
         synchronized(stateLock) {
             activeComposing = false
             selectionTracker.clearPredictions()
@@ -288,7 +289,7 @@ class EmbedInputConnectionSink(
      * change invalidated active composition (clearing local composing state without emitting
      * stale `setComposingText("")` or `finishComposingText()` writes).
      */
-    fun syncExternalSelection(isComposing: Boolean): Boolean {
+    public fun syncExternalSelection(isComposing: Boolean): Boolean {
         val snapshot = connectionProvider()?.readSelectionSnapshot() ?: return false
         return synchronized(stateLock) {
             val shouldReset = selectionTracker.onObservedSelection(
@@ -307,7 +308,7 @@ class EmbedInputConnectionSink(
     /**
      * Flushes any active composing span when the intercepted text input session disconnects.
      */
-    fun finishComposingOnDisconnect() {
+    public fun finishComposingOnDisconnect() {
         val shouldFinish = synchronized(stateLock) {
             if (!activeComposing) {
                 selectionTracker.clearPredictions()
@@ -323,11 +324,11 @@ class EmbedInputConnectionSink(
         }
     }
 
-    override fun commitText(text: CharSequence) {
+    public override fun commitText(text: CharSequence) {
         commitTextConfirmed(text)
     }
 
-    override fun commitTextConfirmed(text: CharSequence): Boolean {
+    public override fun commitTextConfirmed(text: CharSequence): Boolean {
         val ic = connectionProvider() ?: return false
         val accepted = ic.commitText(text, 1)
         if (!accepted) return false
@@ -339,7 +340,7 @@ class EmbedInputConnectionSink(
         return true
     }
 
-    override fun setComposing(text: CharSequence?) {
+    public override fun setComposing(text: CharSequence?) {
         if (!capabilities.composing) return
         val ic = connectionProvider() ?: return
         if (text.isNullOrEmpty()) {
@@ -386,7 +387,7 @@ class EmbedInputConnectionSink(
         }
     }
 
-    override fun deleteBackward(count: Int) {
+    public override fun deleteBackward(count: Int) {
         if (count <= 0) return
         val ic = connectionProvider() ?: return
         repeat(count) {
@@ -397,7 +398,7 @@ class EmbedInputConnectionSink(
         }
     }
 
-    override fun deleteTrailingText(expectedText: String): TrailingDeleteResult {
+    public override fun deleteTrailingText(expectedText: String): TrailingDeleteResult {
         if (expectedText.isEmpty()) return TrailingDeleteResult.DELETED
         val ic = connectionProvider() ?: return TrailingDeleteResult.ABORTED
         val before = ic.getTextBeforeCursor(expectedText.length)?.toString()
@@ -409,7 +410,7 @@ class EmbedInputConnectionSink(
         return TrailingDeleteResult.DELETED
     }
 
-    override fun sendKey(keyCode: Int, metaState: Int) {
+    public override fun sendKey(keyCode: Int, metaState: Int) {
         val ic = connectionProvider() ?: return
         when (CursorNavigation.dispatchCursorMove(keyCode, metaState, capabilities.rawKeys, ic)) {
             CursorDispatchOutcome.CONSUMED_NOOP -> return
@@ -427,7 +428,7 @@ class EmbedInputConnectionSink(
         ic.sendDownUpKeyEvent(keyCode, metaState)
     }
 
-    override fun performEditorAction(action: Int) {
+    public override fun performEditorAction(action: Int) {
         val ic = connectionProvider() ?: return
         synchronized(stateLock) {
             selectionTracker.recordUnpredictableEdit()
@@ -435,19 +436,19 @@ class EmbedInputConnectionSink(
         ic.performEditorAction(action)
     }
 
-    override fun commitImage(uri: String, mime: String, label: String?): Boolean {
+    public override fun commitImage(uri: String, mime: String, label: String?): Boolean {
         if (uri.isBlank() || mime.isBlank()) return false
         val ic = connectionProvider() ?: return false
         return ic.commitContent(uri, mime, label)
     }
 
-    override fun sendHostCommand(id: String, payload: String): Boolean {
+    public override fun sendHostCommand(id: String, payload: String): Boolean {
         val ic = connectionProvider() ?: return false
         return ic.performPrivateCommand("$PRIVATE_CMD_PREFIX$id", payload)
     }
 
-    companion object {
-        const val PRIVATE_CMD_PREFIX: String = "dev.duoime.cmd."
+    public companion object {
+        public const val PRIVATE_CMD_PREFIX: String = "dev.duoime.cmd."
         private const val NANOS_PER_MS: Long = 1_000_000L
     }
 }

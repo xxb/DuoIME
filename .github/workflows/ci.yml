@@ -173,6 +173,8 @@ jobs:
             :core:apiCheck \
             :model-download:apiCheck \
             :engine-lite:apiCheck \
+            :keyboard-ui:apiCheck \
+            :duoime-embed:apiCheck \
             :duoime-runtime:apiCheck \
             :duoime-runtime:verifyNoMaterial3 \
             :core:test \

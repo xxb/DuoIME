@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
  *
  * Designed to be owned by the single `pointerInput` key grid (no per-key gesture coroutines).
  */
-class KeyHoldController(
+internal class KeyHoldController(
     private val scope: CoroutineScope,
     private val onRepeatAction: (KeyAction) -> Unit,
     private val onVisualChanged: () -> Unit,
@@ -132,7 +132,7 @@ class KeyHoldController(
     }
 }
 
-data class KeyHoldTimings(
+internal data class KeyHoldTimings(
     val repeatInitialDelayMs: Long = 400L,
     val repeatIntervalMs: Long = 55L,
     val longPressDelayMs: Long = 380L

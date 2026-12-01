@@ -8,14 +8,14 @@ import androidx.compose.runtime.Immutable
  * Snapshot of an editor's selection and composing span indices in UTF-16 code units.
  */
 @Immutable
-data class SelectionState(
-    val selStart: Int,
-    val selEnd: Int,
-    val compStart: Int = NO_COMPOSING,
-    val compEnd: Int = NO_COMPOSING
+public data class SelectionState(
+    public val selStart: Int,
+    public val selEnd: Int,
+    public val compStart: Int = NO_COMPOSING,
+    public val compEnd: Int = NO_COMPOSING
 ) {
-    companion object {
-        const val NO_COMPOSING: Int = -1
+    public companion object {
+        public const val NO_COMPOSING: Int = -1
     }
 }
 
@@ -24,9 +24,9 @@ data class SelectionState(
  * expected IME edits.
  */
 @Immutable
-data class SelectionUpdateOutcome(
-    val shouldResetComposing: Boolean,
-    val isExternalSelectionChange: Boolean
+public data class SelectionUpdateOutcome(
+    public val shouldResetComposing: Boolean,
+    public val isExternalSelectionChange: Boolean
 )
 
 private data class PredictedSelection(
@@ -48,19 +48,19 @@ private data class PredictedSelection(
  * - Coalesced editor updates matching a newer entry drop that entry and all older ones cleanly
  *   with zero counter drift.
  */
-class EmbedSelectionTracker(
+public class EmbedSelectionTracker(
     private val clockMs: () -> Long = { System.nanoTime() / NANOS_PER_MS }
 ) {
     private var baseline: SelectionState? = null
     private val predictions = ArrayDeque<PredictedSelection>()
 
-    val pendingPredictionCount: Int
+    public val pendingPredictionCount: Int
         get() = predictions.size
 
-    val isBaselineKnown: Boolean
+    public val isBaselineKnown: Boolean
         get() = baseline != null
 
-    fun onStartInput(initialSelStart: Int, initialSelEnd: Int) {
+    public fun onStartInput(initialSelStart: Int, initialSelEnd: Int) {
         predictions.clear()
         baseline = if (initialSelStart >= 0 && initialSelEnd >= 0) {
             SelectionState(
@@ -74,7 +74,7 @@ class EmbedSelectionTracker(
         }
     }
 
-    fun recordSetComposing(text: CharSequence) {
+    public fun recordSetComposing(text: CharSequence) {
         val nowMs = clockMs()
         pruneExpired(nowMs)
         val prev = latestKnownState() ?: return
@@ -91,7 +91,7 @@ class EmbedSelectionTracker(
         )
     }
 
-    fun recordCommitText(text: CharSequence) {
+    public fun recordCommitText(text: CharSequence) {
         val nowMs = clockMs()
         pruneExpired(nowMs)
         val prev = latestKnownState() ?: return
@@ -108,7 +108,7 @@ class EmbedSelectionTracker(
         )
     }
 
-    fun recordClearComposing() {
+    public fun recordClearComposing() {
         val nowMs = clockMs()
         pruneExpired(nowMs)
         val prev = latestKnownState() ?: return
@@ -124,7 +124,7 @@ class EmbedSelectionTracker(
         )
     }
 
-    fun recordFinishComposing() {
+    public fun recordFinishComposing() {
         val nowMs = clockMs()
         pruneExpired(nowMs)
         val prev = latestKnownState() ?: return
@@ -139,12 +139,12 @@ class EmbedSelectionTracker(
         )
     }
 
-    fun recordUnpredictableEdit() {
+    public fun recordUnpredictableEdit() {
         predictions.clear()
         baseline = null
     }
 
-    fun clearPredictions() {
+    public fun clearPredictions() {
         predictions.clear()
     }
 
@@ -152,7 +152,7 @@ class EmbedSelectionTracker(
      * Processes an incoming `InputMethodService.onUpdateSelection` event and returns `true` iff
      * the callback represents an external cursor/text change that should reset active composition.
      */
-    fun onUpdateSelection(
+    public fun onUpdateSelection(
         isComposing: Boolean,
         newSelStart: Int,
         newSelEnd: Int,
@@ -170,7 +170,7 @@ class EmbedSelectionTracker(
      * Processes an incoming `InputMethodService.onUpdateSelection` event and distinguishes our own
      * predicted echoes (and initial/unchanged baselines) from genuine external cursor/text edits.
      */
-    fun evaluateSelectionUpdate(
+    public fun evaluateSelectionUpdate(
         isComposing: Boolean,
         newSelStart: Int,
         newSelEnd: Int,
@@ -216,7 +216,7 @@ class EmbedSelectionTracker(
      * `candidatesEnd` are unavailable) and returns `true` iff the editor selection diverged from
      * our baseline and all unexpired predictions while [isComposing] is active.
      */
-    fun onObservedSelection(isComposing: Boolean, selStart: Int, selEnd: Int): Boolean {
+    public fun onObservedSelection(isComposing: Boolean, selStart: Int, selEnd: Int): Boolean {
         val nowMs = clockMs()
         pruneExpired(nowMs)
         if (selStart < 0 || selEnd < 0) return false
@@ -265,9 +265,9 @@ class EmbedSelectionTracker(
         predictions.addLast(PredictedSelection(state = state, timestampMs = nowMs))
     }
 
-    companion object {
-        const val PREDICTION_TTL_MS: Long = 1_000L
-        const val MAX_PREDICTIONS: Int = 16
+    public companion object {
+        public const val PREDICTION_TTL_MS: Long = 1_000L
+        public const val MAX_PREDICTIONS: Int = 16
         private const val NANOS_PER_MS: Long = 1_000_000L
     }
 }

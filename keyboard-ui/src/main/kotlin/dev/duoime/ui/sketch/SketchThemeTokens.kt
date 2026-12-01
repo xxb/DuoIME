@@ -3,6 +3,7 @@
 package dev.duoime.ui.sketch
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import dev.duoime.core.sketch.SketchColorId
@@ -16,19 +17,19 @@ import dev.duoime.ui.theme.DuoThemePreset
  * [SketchBitmapExporter].
  */
 @Immutable
-data class DuoSketchPalette(
-    val canvasBackground: Color,
-    val gridLine: Color,
-    val contentFrameBorder: Color,
-    val toolOverlayAccent: Color,
-    val inkPrimary: Color,
-    val accentCyan: Color,
-    val accentRed: Color,
-    val accentAmber: Color,
-    val isEink: Boolean,
-    val exportPalette: DuoSketchPalette? = null
+public data class DuoSketchPalette(
+    public val canvasBackground: Color,
+    public val gridLine: Color,
+    public val contentFrameBorder: Color,
+    public val toolOverlayAccent: Color,
+    public val inkPrimary: Color,
+    public val accentCyan: Color,
+    public val accentRed: Color,
+    public val accentAmber: Color,
+    public val isEink: Boolean,
+    public val exportPalette: DuoSketchPalette? = null
 ) {
-    fun colorFor(colorId: SketchColorId): Color = when (colorId) {
+    public fun colorFor(colorId: SketchColorId): Color = when (colorId) {
         SketchColorId.INK_PRIMARY -> inkPrimary
         SketchColorId.ACCENT_CYAN -> accentCyan
         SketchColorId.ACCENT_RED -> accentRed
@@ -39,10 +40,10 @@ data class DuoSketchPalette(
      * Resolves the palette used for PNG/bitmap export: returns [exportPalette] when supplied,
      * falling back to `this`.
      */
-    fun resolvedExportPalette(): DuoSketchPalette = exportPalette ?: this
+    public fun resolvedExportPalette(): DuoSketchPalette = exportPalette ?: this
 }
 
-val DuoDarkSketchPalette: DuoSketchPalette = DuoSketchPalette(
+public val DuoDarkSketchPalette: DuoSketchPalette = DuoSketchPalette(
     canvasBackground = Color(0xFF0A0C10),
     gridLine = Color(0x38293140),
     contentFrameBorder = Color(0x733B475C),
@@ -54,7 +55,7 @@ val DuoDarkSketchPalette: DuoSketchPalette = DuoSketchPalette(
     isEink = false
 )
 
-val DuoLightSketchPalette: DuoSketchPalette = DuoSketchPalette(
+public val DuoLightSketchPalette: DuoSketchPalette = DuoSketchPalette(
     canvasBackground = Color(0xFFFFFFFF),
     gridLine = Color(0x40CBD5E1),
     contentFrameBorder = Color(0xFF94A3B8),
@@ -66,7 +67,7 @@ val DuoLightSketchPalette: DuoSketchPalette = DuoSketchPalette(
     isEink = false
 )
 
-val DuoEinkSketchPalette: DuoSketchPalette = DuoSketchPalette(
+public val DuoEinkSketchPalette: DuoSketchPalette = DuoSketchPalette(
     canvasBackground = Color(0xFFFFFFFF),
     gridLine = Color(0xFFCCCCCC),
     contentFrameBorder = Color(0xFF000000),
@@ -78,12 +79,13 @@ val DuoEinkSketchPalette: DuoSketchPalette = DuoSketchPalette(
     isEink = true
 )
 
-val LocalDuoSketchPalette = staticCompositionLocalOf { DuoDarkSketchPalette }
+public val LocalDuoSketchPalette: ProvidableCompositionLocal<DuoSketchPalette> =
+    staticCompositionLocalOf { DuoDarkSketchPalette }
 
 /**
  * Resolves the concrete [DuoSketchPalette] for a [DuoThemePreset].
  */
-fun DuoThemePreset.toSketchPalette(): DuoSketchPalette = when (this) {
+public fun DuoThemePreset.toSketchPalette(): DuoSketchPalette = when (this) {
     DuoThemePreset.DARK -> DuoDarkSketchPalette
     DuoThemePreset.LIGHT -> DuoLightSketchPalette
     DuoThemePreset.EINK -> DuoEinkSketchPalette

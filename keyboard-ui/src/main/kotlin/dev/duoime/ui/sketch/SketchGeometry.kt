@@ -100,8 +100,10 @@ private const val LASSO_FALLBACK_MIN_POINTS = 4
 private const val LASSO_FALLBACK_MIN_PERIMETER = 0.06f
 private const val LASSO_SUBDIVIDE_MAX_STEP = 0.04f
 
-fun recognizeGeometricShape(points: List<SketchPoint>, aspect: Float = DEFAULT_SKETCH_ASPECT): RecognizedSketchShape? =
-    ShapeRecognizer.recognize(points, aspect)
+internal fun recognizeGeometricShape(
+    points: List<SketchPoint>,
+    aspect: Float = DEFAULT_SKETCH_ASPECT
+): RecognizedSketchShape? = ShapeRecognizer.recognize(points, aspect)
 
 internal fun resolveEraserCursorRadiusPx(
     contentWidthPx: Float,
@@ -110,7 +112,7 @@ internal fun resolveEraserCursorRadiusPx(
 ): Float = (minOf(contentWidthPx, contentHeightPx) * radiusNorm).coerceIn(8f, 36f)
 
 @Suppress("LongParameterList")
-fun findStrokeIndicesHitByEraser(
+internal fun findStrokeIndicesHitByEraser(
     strokes: List<SketchStroke>,
     p0: SketchPoint,
     p1: SketchPoint,
@@ -147,7 +149,7 @@ fun findStrokeIndicesHitByEraser(
     return hitIndices
 }
 
-fun findStrokeIndicesInsideLasso(
+internal fun findStrokeIndicesInsideLasso(
     strokes: List<SketchStroke>,
     lassoPoints: List<SketchPoint>,
     contentWidthPx: Float = 0f,
