@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 DuoIME Contributors
-package dev.duoime.app.settings
+package dev.duoime.settings
 
 import android.content.Context
 import android.net.Uri
-import dev.duoime.app.DuoImeAppRuntime
 import dev.duoime.engine.handwriting.HandwritingEngineMetadata
 import dev.duoime.engine.handwriting.HandwritingImportResult
 import dev.duoime.engine.handwriting.HandwritingModelSource
@@ -12,13 +11,21 @@ import dev.duoime.engine.handwriting.HandwritingWorkspaceInstaller
 import dev.duoime.engine.voice.offline.VoiceModelImportResult
 import dev.duoime.engine.voice.offline.VoiceModelInstaller
 import dev.duoime.engine.voice.offline.VoiceOfflineEngineMetadata
+import dev.duoime.runtime.DuoImeRuntime
+import dev.duoime.runtime.backup.BackupArchiveCodec
+import dev.duoime.runtime.backup.BackupExportSummary
 import dev.duoime.runtime.backup.BackupExtractResult
+import dev.duoime.runtime.backup.BackupWorkspaceDirs
+import dev.duoime.runtime.backup.ExtractedBackup
+import dev.duoime.runtime.backup.sanitizeRestoredVoiceEndpoints
+import dev.duoime.runtime.settings.DuoImeSettings
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,79 +34,97 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-internal enum class BackupBusyOp {
+public enum class DuoImeBackupBusyOp {
     EXPORTING,
     IMPORTING
 }
 
-internal sealed interface BackupFeedback {
-    data class Exported(val summary: BackupExportSummary) : BackupFeedback
+public sealed interface DuoImeBackupFeedback {
+    public data class Exported(public val summary: BackupExportSummary) : DuoImeBackupFeedback
 
-    data class Imported(
-        val rimeRestored: Boolean,
-        val voiceRestored: Boolean,
-        val handwritingRestored: Boolean,
-        val warningDetail: String? = null
-    ) : BackupFeedback
+    public data class Imported(
+        public val rimeRestored: Boolean,
+        public val voiceRestored: Boolean,
+        public val handwritingRestored: Boolean,
+        public val warningDetail: String? = null
+    ) : DuoImeBackupFeedback
 
-    data class Failed(val detail: String) : BackupFeedback
+    public data class Failed(public val detail: String) : DuoImeBackupFeedback
 }
 
-internal data class BackupUiState(
-    val busyOp: BackupBusyOp? = null,
-    val feedback: BackupFeedback? = null
+public data class DuoImeBackupUiState(
+    public val busyOp: DuoImeBackupBusyOp? = null,
+    public val feedback: DuoImeBackupFeedback? = null
 ) {
-    val isBusy: Boolean
+    public val isBusy: Boolean
         get() = busyOp != null
 }
 
-internal typealias RestoredEndpointGuardResult = dev.duoime.runtime.backup.RestoredEndpointGuardResult
-
-internal fun sanitizeRestoredVoiceEndpoints(
-    previous: DuoImeSettings,
-    restored: DuoImeSettings,
-    clearKeys: (clearStt: Boolean, clearPolish: Boolean) -> Boolean
-): RestoredEndpointGuardResult = dev.duoime.runtime.backup.sanitizeRestoredVoiceEndpoints(
-    previous = previous,
-    restored = restored,
-    clearKeys = clearKeys
-)
-
 /**
- * Coordinates SAF local backup export & restore across [DuoImePreferences],
- * [RimeWorkspaceCoordinator], [VoiceWorkspaceCoordinator], and [HandwritingWorkspaceCoordinator].
+ * Lifecycle-scoped coordinator managing SAF local backup export & restore across a host-owned
+ * [DuoImeRuntime]'s settings store, Rime workspace, offline voice workspace, and handwriting
+ * workspace. Zero hidden global singletons; call [close] when the owning scope ends.
  */
-internal object DuoImeBackupCoordinator {
-    private val operationMutex = Mutex()
-    private val coordinatorScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val _uiState = MutableStateFlow(BackupUiState())
-    val uiState: StateFlow<BackupUiState> = _uiState.asStateFlow()
+public class DuoImeBackupCoordinator private constructor(
+    private val appContext: Context,
+    private val runtime: DuoImeRuntime,
+    private val coordinatorScope: CoroutineScope,
+    private val ownsScope: Boolean
+) : AutoCloseable {
 
-    fun exportBackup(context: Context, uri: Uri) {
-        val appContext = context.applicationContext
+    public constructor(
+        context: Context,
+        runtime: DuoImeRuntime
+    ) : this(
+        appContext = context.applicationContext ?: context,
+        runtime = runtime,
+        coordinatorScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        ownsScope = true
+    )
+
+    public constructor(
+        context: Context,
+        runtime: DuoImeRuntime,
+        scope: CoroutineScope
+    ) : this(
+        appContext = context.applicationContext ?: context,
+        runtime = runtime,
+        coordinatorScope = scope,
+        ownsScope = false
+    )
+
+    private val operationMutex = Mutex()
+    private val _uiState = MutableStateFlow(DuoImeBackupUiState())
+    public val uiState: StateFlow<DuoImeBackupUiState> = _uiState.asStateFlow()
+
+    public fun exportBackup(uri: Uri) {
         coordinatorScope.launch {
-            runExport(appContext, uri)
+            runExport(uri)
         }
     }
 
-    fun importBackup(context: Context, uri: Uri, onSettingsRestored: (DuoImeSettings) -> Unit) {
-        val appContext = context.applicationContext
+    public fun importBackup(uri: Uri, onSettingsRestored: (DuoImeSettings) -> Unit) {
         coordinatorScope.launch {
-            runImport(appContext, uri, onSettingsRestored)
+            runImport(uri, onSettingsRestored)
+        }
+    }
+
+    public override fun close() {
+        if (ownsScope) {
+            coordinatorScope.cancel()
         }
     }
 
     @Suppress("TooGenericExceptionCaught")
-    private suspend fun runExport(appContext: Context, uri: Uri) = operationMutex.withLock {
-        _uiState.value = BackupUiState(busyOp = BackupBusyOp.EXPORTING, feedback = null)
+    private suspend fun runExport(uri: Uri) = operationMutex.withLock {
+        _uiState.value = DuoImeBackupUiState(busyOp = DuoImeBackupBusyOp.EXPORTING, feedback = null)
         val rimeSnapshotDir = File(appContext.cacheDir, ".backup_export_rime_${System.nanoTime()}")
         try {
-            val runtime = DuoImeAppRuntime.get(appContext)
             val hasRimeSnapshot = runtime.rimeWorkspace.snapshotUserDirectory(rimeSnapshotDir)
             val summary = runtime.voiceWorkspace.withWorkspaceReadLock {
                 runtime.handwritingWorkspace.withWorkspaceReadLock {
                     withContext(Dispatchers.IO) {
-                        val settings = DuoImePreferences(appContext).load()
+                        val settings = runtime.settingsStore.load()
                         val workspaces = BackupWorkspaceDirs(
                             rimeUserDir = rimeSnapshotDir.takeIf { hasRimeSnapshot && it.isDirectory },
                             voiceUserDir = VoiceModelInstaller.resolveActiveModelDir(appContext),
@@ -121,14 +146,14 @@ internal object DuoImeBackupCoordinator {
                     }
                 }
             }
-            _uiState.value = BackupUiState(busyOp = null, feedback = BackupFeedback.Exported(summary))
+            _uiState.value = DuoImeBackupUiState(busyOp = null, feedback = DuoImeBackupFeedback.Exported(summary))
         } catch (cancelled: CancellationException) {
             _uiState.value = _uiState.value.copy(busyOp = null)
             throw cancelled
         } catch (err: Throwable) {
-            _uiState.value = BackupUiState(
+            _uiState.value = DuoImeBackupUiState(
                 busyOp = null,
-                feedback = BackupFeedback.Failed(err.message ?: err::class.simpleName.orEmpty())
+                feedback = DuoImeBackupFeedback.Failed(err.message ?: err::class.simpleName.orEmpty())
             )
         } finally {
             withContext(NonCancellable + Dispatchers.IO) {
@@ -138,58 +163,57 @@ internal object DuoImeBackupCoordinator {
     }
 
     @Suppress("TooGenericExceptionCaught")
-    private suspend fun runImport(appContext: Context, uri: Uri, onSettingsRestored: (DuoImeSettings) -> Unit) =
-        operationMutex.withLock {
-            _uiState.value = BackupUiState(busyOp = BackupBusyOp.IMPORTING, feedback = null)
-            val stageRoot = File(appContext.cacheDir, ".backup_restore_${System.nanoTime()}")
-            try {
-                val extractResult = withContext(Dispatchers.IO) {
-                    val stream = appContext.contentResolver.openInputStream(uri)
-                        ?: return@withContext BackupExtractResult.Failure("Unable to open selected backup archive")
-                    stream.use { input ->
-                        BackupArchiveCodec.extractBackup(input, stageRoot)
-                    }
-                }
-                if (extractResult is BackupExtractResult.Failure) {
-                    _uiState.value = BackupUiState(busyOp = null, feedback = BackupFeedback.Failed(extractResult.detail))
-                    return@withLock
-                }
-                val backup = (extractResult as BackupExtractResult.Success).backup
-                val outcome = applyExtractedBackup(appContext, backup, onSettingsRestored)
-                _uiState.value = BackupUiState(busyOp = null, feedback = outcome)
-            } catch (cancelled: CancellationException) {
-                _uiState.value = _uiState.value.copy(busyOp = null)
-                throw cancelled
-            } catch (err: Throwable) {
-                _uiState.value = BackupUiState(
-                    busyOp = null,
-                    feedback = BackupFeedback.Failed(err.message ?: err::class.simpleName.orEmpty())
-                )
-            } finally {
-                withContext(NonCancellable + Dispatchers.IO) {
-                    if (stageRoot.exists()) stageRoot.deleteRecursively()
+    private suspend fun runImport(uri: Uri, onSettingsRestored: (DuoImeSettings) -> Unit) = operationMutex.withLock {
+        _uiState.value = DuoImeBackupUiState(busyOp = DuoImeBackupBusyOp.IMPORTING, feedback = null)
+        val stageRoot = File(appContext.cacheDir, ".backup_restore_${System.nanoTime()}")
+        try {
+            val extractResult = withContext(Dispatchers.IO) {
+                val stream = appContext.contentResolver.openInputStream(uri)
+                    ?: return@withContext BackupExtractResult.Failure("Unable to open selected backup archive")
+                stream.use { input ->
+                    BackupArchiveCodec.extractBackup(input, stageRoot)
                 }
             }
+            if (extractResult is BackupExtractResult.Failure) {
+                _uiState.value = DuoImeBackupUiState(
+                    busyOp = null,
+                    feedback = DuoImeBackupFeedback.Failed(extractResult.detail)
+                )
+                return@withLock
+            }
+            val backup = (extractResult as BackupExtractResult.Success).backup
+            val outcome = applyExtractedBackup(backup, onSettingsRestored)
+            _uiState.value = DuoImeBackupUiState(busyOp = null, feedback = outcome)
+        } catch (cancelled: CancellationException) {
+            _uiState.value = _uiState.value.copy(busyOp = null)
+            throw cancelled
+        } catch (err: Throwable) {
+            _uiState.value = DuoImeBackupUiState(
+                busyOp = null,
+                feedback = DuoImeBackupFeedback.Failed(err.message ?: err::class.simpleName.orEmpty())
+            )
+        } finally {
+            withContext(NonCancellable + Dispatchers.IO) {
+                if (stageRoot.exists()) stageRoot.deleteRecursively()
+            }
         }
+    }
 
     private suspend fun applyExtractedBackup(
-        appContext: Context,
         backup: ExtractedBackup,
         onSettingsRestored: (DuoImeSettings) -> Unit
-    ): BackupFeedback.Imported {
+    ): DuoImeBackupFeedback.Imported {
         val warnings = mutableListOf<String>()
-        val rimeRestored = restoreRimeIfPresent(appContext, backup.rimeUserDir, warnings)
-        val voiceRestored = restoreVoiceIfPresent(appContext, backup.voiceUserDir, warnings)
-        val hwRestored = restoreHandwritingIfPresent(appContext, backup.handwritingUserDir, warnings)
+        val rimeRestored = restoreRimeIfPresent(backup.rimeUserDir, warnings)
+        val voiceRestored = restoreVoiceIfPresent(backup.voiceUserDir, warnings)
+        val hwRestored = restoreHandwritingIfPresent(backup.handwritingUserDir, warnings)
 
-        val runtime = DuoImeAppRuntime.get(appContext)
         val guardResult = withContext(Dispatchers.IO) {
-            val prefs = DuoImePreferences(appContext)
-            val previous = prefs.load()
+            val previous = runtime.settingsStore.load()
             val guarded = sanitizeRestoredVoiceEndpoints(previous, backup.settings) { clearStt, clearPolish ->
                 runtime.voiceCapabilities.onlineCapability?.clearApiKeysOnRestore(clearStt, clearPolish) ?: true
             }
-            prefs.save(guarded.effectiveSettings)
+            runtime.settingsStore.save(guarded.effectiveSettings)
             guarded
         }
         if (guardResult.credentialClearFailed) {
@@ -201,7 +225,7 @@ internal object DuoImeBackupCoordinator {
         withContext(Dispatchers.Main) {
             onSettingsRestored(guardResult.effectiveSettings)
         }
-        return BackupFeedback.Imported(
+        return DuoImeBackupFeedback.Imported(
             rimeRestored = rimeRestored,
             voiceRestored = voiceRestored,
             handwritingRestored = hwRestored,
@@ -209,24 +233,16 @@ internal object DuoImeBackupCoordinator {
         )
     }
 
-    private suspend fun restoreRimeIfPresent(
-        appContext: Context,
-        rimeUserDir: File?,
-        warnings: MutableList<String>
-    ): Boolean {
+    private suspend fun restoreRimeIfPresent(rimeUserDir: File?, warnings: MutableList<String>): Boolean {
         if (rimeUserDir == null) return false
-        val ok = DuoImeAppRuntime.get(appContext).rimeWorkspace.restoreUserDirectory(rimeUserDir)
+        val ok = runtime.rimeWorkspace.restoreUserDirectory(rimeUserDir)
         if (!ok) {
             warnings += "Rime workspace restore failed (kept previous workspace)"
         }
         return ok
     }
 
-    private suspend fun restoreVoiceIfPresent(
-        appContext: Context,
-        voiceUserDir: File?,
-        warnings: MutableList<String>
-    ): Boolean {
+    private suspend fun restoreVoiceIfPresent(voiceUserDir: File?, warnings: MutableList<String>): Boolean {
         if (voiceUserDir == null) return false
         val files = voiceUserDir.listFiles()?.filter { it.isFile }.orEmpty()
         val modelFile = File(voiceUserDir, VoiceOfflineEngineMetadata.MODEL_FILE_NAME).takeIf { it.isFile }
@@ -237,9 +253,7 @@ internal object DuoImeBackupCoordinator {
             warnings += "Offline voice backup is missing model or tokens.txt"
             return false
         }
-        return when (
-            val result = DuoImeAppRuntime.get(appContext).voiceWorkspace.installDownloadedFiles(modelFile, tokensFile)
-        ) {
+        return when (val result = runtime.voiceWorkspace.installDownloadedFiles(modelFile, tokensFile)) {
             is VoiceModelImportResult.Success -> true
             is VoiceModelImportResult.Failure -> {
                 warnings += "Voice model: ${result.detail}"
@@ -248,11 +262,7 @@ internal object DuoImeBackupCoordinator {
         }
     }
 
-    private suspend fun restoreHandwritingIfPresent(
-        appContext: Context,
-        hwUserDir: File?,
-        warnings: MutableList<String>
-    ): Boolean {
+    private suspend fun restoreHandwritingIfPresent(hwUserDir: File?, warnings: MutableList<String>): Boolean {
         if (hwUserDir == null) return false
         val files = hwUserDir.listFiles()?.filter { it.isFile }.orEmpty()
         val modelFile = File(hwUserDir, HandwritingEngineMetadata.MODEL_FILE_NAME).takeIf { it.isFile }
@@ -263,9 +273,7 @@ internal object DuoImeBackupCoordinator {
         }
         val dictFile = File(hwUserDir, HandwritingEngineMetadata.DICT_FILE_NAME).takeIf { it.isFile }
             ?: files.firstOrNull { it.extension.equals("txt", ignoreCase = true) }
-        return when (
-            val result = DuoImeAppRuntime.get(appContext).handwritingWorkspace.installLocalFiles(modelFile, dictFile)
-        ) {
+        return when (val result = runtime.handwritingWorkspace.installLocalFiles(modelFile, dictFile)) {
             is HandwritingImportResult.Success -> true
             is HandwritingImportResult.Failure -> {
                 warnings += "Handwriting model: ${result.detail}"

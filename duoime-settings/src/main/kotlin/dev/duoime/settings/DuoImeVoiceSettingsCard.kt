@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 DuoIME Contributors
-package dev.duoime.app.settings
+package dev.duoime.settings
 
 import android.Manifest
 import android.content.Context
@@ -40,18 +40,15 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import dev.duoime.app.DuoImeAppRuntime
-import dev.duoime.app.R
-import dev.duoime.app.voice.VoiceFlavorBridge
 import dev.duoime.engine.voice.offline.VoiceModelImportFailureReason
 import dev.duoime.engine.voice.offline.VoiceModelLicenseId
+import dev.duoime.runtime.DuoImeRuntime
+import dev.duoime.runtime.settings.DuoImeSettings
 import dev.duoime.runtime.voice.VoiceModelSafImporter
 import dev.duoime.runtime.voice.VoiceWorkspaceBusyOp
+import dev.duoime.runtime.voice.VoiceWorkspaceCoordinator
 import dev.duoime.runtime.voice.VoiceWorkspaceFeedback
 import dev.duoime.runtime.voice.VoiceWorkspaceUiState
-import java.util.Locale
-
-private const val VOICE_BYTES_PER_MIB: Double = 1024.0 * 1024.0
 
 private enum class PendingVoiceImportMode {
     FILES_OR_ZIP,
@@ -59,16 +56,23 @@ private enum class PendingVoiceImportMode {
 }
 
 /**
- * Settings card for DuoIME Voice Input: displays connectivity flavor badge (`offline` vs `online`),
- * live `RECORD_AUDIO` permission status & action, insertion/silence behavior toggles, opt-in LAN
- * HTTP toggle (on `online` flavor), and Offline Voice ASR Model management (SAF `.zip`, 2-file,
- * or folder import + upfront license notice + removal).
+ * Material 3 Settings card for DuoIME Voice Input: connectivity capability badge (offline vs
+ * online), live `RECORD_AUDIO` permission status & action, insertion/live-preview/silence behavior
+ * toggles, Offline Voice ASR Model management (SAF `.zip`, 2-file, or folder import + license
+ * notice + removal), and capability-gated online model downloads, OpenAI-compatible STT/LLM polish
+ * settings, and encrypted API-key management when supplied on [runtime].
  */
 @Composable
-internal fun VoiceSettingsCard(settings: DuoImeSettings, onSettingsChanged: (DuoImeSettings) -> Unit) {
+public fun DuoImeVoiceSettingsCard(
+    runtime: DuoImeRuntime,
+    settings: DuoImeSettings,
+    onSettingsChanged: (DuoImeSettings) -> Unit,
+    modifier: Modifier = Modifier,
+    title: String? = null
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val isOnlineFlavor = VoiceFlavorBridge.isOnlineFlavor
+    val isOnlineSupported = runtime.isOnlineVoiceSupported
     var hasMicPermission by remember { mutableStateOf(checkMicPermission(context)) }
     var deniedOnce by remember { mutableStateOf(false) }
 
@@ -91,17 +95,17 @@ internal fun VoiceSettingsCard(settings: DuoImeSettings, onSettingsChanged: (Duo
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(modifier = modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = stringResource(R.string.card_voice_title),
+                text = title ?: stringResource(R.string.duoime_card_voice_title),
                 style = MaterialTheme.typography.titleMedium
             )
 
-            VoiceFlavorBadge(isOnlineFlavor = isOnlineFlavor)
+            VoiceConnectivityBadge(isOnlineSupported = isOnlineSupported)
 
             VoiceMicPermissionSection(
                 hasMicPermission = hasMicPermission,
@@ -112,15 +116,16 @@ internal fun VoiceSettingsCard(settings: DuoImeSettings, onSettingsChanged: (Duo
 
             VoiceBehaviorTogglesSection(
                 settings = settings,
-                isOnlineFlavor = isOnlineFlavor,
+                isOnlineSupported = isOnlineSupported,
                 onSettingsChanged = onSettingsChanged
             )
 
             HorizontalDivider()
 
-            OfflineVoiceModelSection()
+            OfflineVoiceModelSection(voiceWorkspace = runtime.voiceWorkspace)
 
-            VoiceFlavorBridge.OnlineVoiceSettingsSection(
+            OnlineVoiceCapabilitySections(
+                runtime = runtime,
                 settings = settings,
                 onSettingsChanged = onSettingsChanged
             )
@@ -136,12 +141,12 @@ private fun VoiceMicPermissionSection(
     onOpenAppSettings: () -> Unit
 ) {
     val micStatusText = if (hasMicPermission) {
-        stringResource(R.string.voice_perm_granted)
+        stringResource(R.string.duoime_voice_perm_granted)
     } else {
-        stringResource(R.string.voice_perm_denied)
+        stringResource(R.string.duoime_voice_perm_denied)
     }
     Text(
-        text = stringResource(R.string.voice_perm_summary, micStatusText),
+        text = stringResource(R.string.duoime_voice_perm_summary, micStatusText),
         style = MaterialTheme.typography.bodySmall
     )
     if (!hasMicPermission) {
@@ -153,14 +158,14 @@ private fun VoiceMicPermissionSection(
                 onClick = onRequestPermission,
                 modifier = Modifier.weight(1f)
             ) {
-                Text(text = stringResource(R.string.voice_btn_grant_mic))
+                Text(text = stringResource(R.string.duoime_voice_btn_grant_mic))
             }
             if (deniedOnce) {
                 OutlinedButton(
                     onClick = onOpenAppSettings,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text(text = stringResource(R.string.voice_btn_open_app_settings))
+                    Text(text = stringResource(R.string.duoime_voice_btn_open_app_settings))
                 }
             }
         }
@@ -170,56 +175,54 @@ private fun VoiceMicPermissionSection(
 @Composable
 private fun VoiceBehaviorTogglesSection(
     settings: DuoImeSettings,
-    isOnlineFlavor: Boolean,
+    isOnlineSupported: Boolean,
     onSettingsChanged: (DuoImeSettings) -> Unit
 ) {
-    SettingSwitchRow(
-        title = stringResource(R.string.voice_pref_always_preview),
+    DuoImeSettingSwitchRow(
+        title = stringResource(R.string.duoime_voice_pref_always_preview),
         checked = settings.voiceAlwaysPreview,
         onCheckedChange = { onSettingsChanged(settings.copy(voiceAlwaysPreview = it)) }
     )
     Text(
-        text = stringResource(R.string.voice_pref_always_preview_desc),
+        text = stringResource(R.string.duoime_voice_pref_always_preview_desc),
         style = MaterialTheme.typography.bodySmall
     )
 
-    SettingSwitchRow(
-        title = stringResource(R.string.voice_pref_live_preview),
+    DuoImeSettingSwitchRow(
+        title = stringResource(R.string.duoime_voice_pref_live_preview),
         checked = settings.voiceLivePreview,
         onCheckedChange = { onSettingsChanged(settings.copy(voiceLivePreview = it)) }
     )
     Text(
-        text = stringResource(R.string.voice_pref_live_preview_desc),
+        text = stringResource(R.string.duoime_voice_pref_live_preview_desc),
         style = MaterialTheme.typography.bodySmall
     )
 
-    SettingSwitchRow(
-        title = stringResource(R.string.voice_pref_silence_auto_stop),
+    DuoImeSettingSwitchRow(
+        title = stringResource(R.string.duoime_voice_pref_silence_auto_stop),
         checked = settings.voiceSilenceAutoStop,
         onCheckedChange = { onSettingsChanged(settings.copy(voiceSilenceAutoStop = it)) }
     )
     Text(
-        text = stringResource(R.string.voice_pref_silence_auto_stop_desc),
+        text = stringResource(R.string.duoime_voice_pref_silence_auto_stop_desc),
         style = MaterialTheme.typography.bodySmall
     )
 
-    if (isOnlineFlavor) {
-        SettingSwitchRow(
-            title = stringResource(R.string.voice_pref_allow_lan_http),
+    if (isOnlineSupported) {
+        DuoImeSettingSwitchRow(
+            title = stringResource(R.string.duoime_voice_pref_allow_lan_http),
             checked = settings.voiceAllowLanHttp,
             onCheckedChange = { onSettingsChanged(settings.copy(voiceAllowLanHttp = it)) }
         )
         Text(
-            text = stringResource(R.string.voice_pref_allow_lan_http_desc),
+            text = stringResource(R.string.duoime_voice_pref_allow_lan_http_desc),
             style = MaterialTheme.typography.bodySmall
         )
     }
 }
 
 @Composable
-private fun OfflineVoiceModelSection() {
-    val context = LocalContext.current
-    val voiceWorkspace = remember(context) { DuoImeAppRuntime.get(context).voiceWorkspace }
+private fun OfflineVoiceModelSection(voiceWorkspace: VoiceWorkspaceCoordinator) {
     val modelState by voiceWorkspace.uiState.collectAsState()
     var pendingImportMode by remember { mutableStateOf<PendingVoiceImportMode?>(null) }
     var showRemoveConfirm by remember { mutableStateOf(false) }
@@ -283,7 +286,7 @@ private fun OfflineVoiceModelStatusAndActions(
     onRemoveClick: () -> Unit
 ) {
     Text(
-        text = stringResource(R.string.voice_model_section_title),
+        text = stringResource(R.string.duoime_voice_model_section_title),
         style = MaterialTheme.typography.titleSmall
     )
     Text(
@@ -294,7 +297,7 @@ private fun OfflineVoiceModelStatusAndActions(
         VoiceModelLicenseBadge(licenseId = modelState.licenseId)
     }
     Text(
-        text = stringResource(R.string.voice_model_description),
+        text = stringResource(R.string.duoime_voice_model_description),
         style = MaterialTheme.typography.bodySmall
     )
 
@@ -307,14 +310,14 @@ private fun OfflineVoiceModelStatusAndActions(
             enabled = !modelState.isBusy,
             modifier = Modifier.weight(1f)
         ) {
-            Text(text = stringResource(R.string.voice_model_btn_import_files))
+            Text(text = stringResource(R.string.duoime_voice_model_btn_import_files))
         }
         OutlinedButton(
             onClick = onImportFolder,
             enabled = !modelState.isBusy,
             modifier = Modifier.weight(1f)
         ) {
-            Text(text = stringResource(R.string.voice_model_btn_import_folder))
+            Text(text = stringResource(R.string.duoime_voice_model_btn_import_folder))
         }
     }
 
@@ -324,7 +327,7 @@ private fun OfflineVoiceModelStatusAndActions(
             enabled = !modelState.isBusy,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(text = stringResource(R.string.voice_model_btn_remove))
+            Text(text = stringResource(R.string.duoime_voice_model_btn_remove))
         }
     }
 
@@ -336,8 +339,8 @@ private fun OfflineVoiceModelBusyAndFeedback(modelState: VoiceWorkspaceUiState) 
     modelState.busyOp?.let { busyOp ->
         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         val busyLabel = when (busyOp) {
-            VoiceWorkspaceBusyOp.IMPORTING -> stringResource(R.string.voice_model_busy_importing)
-            VoiceWorkspaceBusyOp.REMOVING -> stringResource(R.string.voice_model_busy_removing)
+            VoiceWorkspaceBusyOp.IMPORTING -> stringResource(R.string.duoime_voice_model_busy_importing)
+            VoiceWorkspaceBusyOp.REMOVING -> stringResource(R.string.duoime_voice_model_busy_removing)
         }
         Text(text = busyLabel, style = MaterialTheme.typography.bodySmall)
     }
@@ -360,16 +363,16 @@ private fun OfflineVoiceModelBusyAndFeedback(modelState: VoiceWorkspaceUiState) 
 private fun VoiceImportLicenseDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.voice_model_license_dialog_title)) },
-        text = { Text(text = stringResource(R.string.voice_model_license_dialog_body)) },
+        title = { Text(text = stringResource(R.string.duoime_voice_model_license_dialog_title)) },
+        text = { Text(text = stringResource(R.string.duoime_voice_model_license_dialog_body)) },
         confirmButton = {
             Button(onClick = onConfirm) {
-                Text(text = stringResource(R.string.voice_model_license_dialog_confirm))
+                Text(text = stringResource(R.string.duoime_voice_model_license_dialog_confirm))
             }
         },
         dismissButton = {
             OutlinedButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.btn_cancel))
+                Text(text = stringResource(R.string.duoime_btn_cancel))
             }
         }
     )
@@ -379,16 +382,16 @@ private fun VoiceImportLicenseDialog(onConfirm: () -> Unit, onDismiss: () -> Uni
 private fun VoiceRemoveModelDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.voice_model_remove_dialog_title)) },
-        text = { Text(text = stringResource(R.string.voice_model_remove_dialog_body)) },
+        title = { Text(text = stringResource(R.string.duoime_voice_model_remove_dialog_title)) },
+        text = { Text(text = stringResource(R.string.duoime_voice_model_remove_dialog_body)) },
         confirmButton = {
             Button(onClick = onConfirm) {
-                Text(text = stringResource(R.string.voice_model_btn_remove))
+                Text(text = stringResource(R.string.duoime_voice_model_btn_remove))
             }
         },
         dismissButton = {
             OutlinedButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.btn_cancel))
+                Text(text = stringResource(R.string.duoime_btn_cancel))
             }
         }
     )
@@ -397,9 +400,9 @@ private fun VoiceRemoveModelDialog(onConfirm: () -> Unit, onDismiss: () -> Unit)
 @Composable
 private fun VoiceModelLicenseBadge(licenseId: VoiceModelLicenseId) {
     val label = when (licenseId) {
-        VoiceModelLicenseId.FUNASR_MODEL_LICENSE_V1_1 -> stringResource(R.string.voice_model_license_funasr)
-        VoiceModelLicenseId.APACHE_2_0 -> stringResource(R.string.voice_model_license_apache2)
-        VoiceModelLicenseId.UNKNOWN -> stringResource(R.string.voice_model_license_unknown)
+        VoiceModelLicenseId.FUNASR_MODEL_LICENSE_V1_1 -> stringResource(R.string.duoime_voice_model_license_funasr)
+        VoiceModelLicenseId.APACHE_2_0 -> stringResource(R.string.duoime_voice_model_license_apache2)
+        VoiceModelLicenseId.UNKNOWN -> stringResource(R.string.duoime_voice_model_license_unknown)
     }
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -415,13 +418,13 @@ private fun VoiceModelLicenseBadge(licenseId: VoiceModelLicenseId) {
 }
 
 @Composable
-private fun VoiceFlavorBadge(isOnlineFlavor: Boolean) {
-    val containerColor = if (isOnlineFlavor) {
+private fun VoiceConnectivityBadge(isOnlineSupported: Boolean) {
+    val containerColor = if (isOnlineSupported) {
         MaterialTheme.colorScheme.secondaryContainer
     } else {
         MaterialTheme.colorScheme.primaryContainer
     }
-    val contentColor = if (isOnlineFlavor) {
+    val contentColor = if (isOnlineSupported) {
         MaterialTheme.colorScheme.onSecondaryContainer
     } else {
         MaterialTheme.colorScheme.onPrimaryContainer
@@ -433,7 +436,11 @@ private fun VoiceFlavorBadge(isOnlineFlavor: Boolean) {
     ) {
         Text(
             text = stringResource(
-                if (isOnlineFlavor) R.string.voice_flavor_badge_online else R.string.voice_flavor_badge_offline
+                if (isOnlineSupported) {
+                    R.string.duoime_voice_flavor_badge_online
+                } else {
+                    R.string.duoime_voice_flavor_badge_offline
+                }
             ),
             style = MaterialTheme.typography.labelMedium,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -444,16 +451,16 @@ private fun VoiceFlavorBadge(isOnlineFlavor: Boolean) {
 @Composable
 private fun formatVoiceModelStatus(state: VoiceWorkspaceUiState): String {
     if (!state.loaded) {
-        return stringResource(R.string.voice_model_status_checking)
+        return stringResource(R.string.duoime_voice_model_status_checking)
     }
     if (!state.isInstalled) {
-        return stringResource(R.string.voice_model_status_missing)
+        return stringResource(R.string.duoime_voice_model_status_missing)
     }
-    val name = state.displayName ?: stringResource(R.string.voice_model_name_custom)
+    val name = state.displayName ?: stringResource(R.string.duoime_voice_model_name_custom)
     return stringResource(
-        R.string.voice_model_status_installed,
+        R.string.duoime_voice_model_status_installed,
         name,
-        formatVoiceMiB(state.modelSizeBytes),
+        formatSettingsMiB(state.modelSizeBytes),
         state.vocabSize
     )
 }
@@ -461,40 +468,39 @@ private fun formatVoiceModelStatus(state: VoiceWorkspaceUiState): String {
 @Composable
 private fun formatVoiceFeedback(feedback: VoiceWorkspaceFeedback): String = when (feedback) {
     is VoiceWorkspaceFeedback.Imported -> stringResource(
-        R.string.voice_model_feedback_imported,
+        R.string.duoime_voice_model_feedback_imported,
         feedback.displayName,
-        formatVoiceMiB(feedback.modelSizeBytes),
+        formatSettingsMiB(feedback.modelSizeBytes),
         feedback.vocabSize
     )
-    VoiceWorkspaceFeedback.Removed -> stringResource(R.string.voice_model_feedback_removed)
+    VoiceWorkspaceFeedback.Removed -> stringResource(R.string.duoime_voice_model_feedback_removed)
     is VoiceWorkspaceFeedback.Failed -> {
         val reasonText = formatVoiceFailureReason(feedback.reason)
         if (feedback.rolledBack) {
-            stringResource(R.string.voice_model_feedback_failed_rolled_back, reasonText)
+            stringResource(R.string.duoime_voice_model_feedback_failed_rolled_back, reasonText)
         } else {
-            stringResource(R.string.voice_model_feedback_failed, reasonText)
+            stringResource(R.string.duoime_voice_model_feedback_failed, reasonText)
         }
     }
 }
 
 @Composable
 private fun formatVoiceFailureReason(reason: VoiceModelImportFailureReason): String = when (reason) {
-    VoiceModelImportFailureReason.EMPTY_ARCHIVE -> stringResource(R.string.voice_model_err_empty)
-    VoiceModelImportFailureReason.MISSING_MODEL -> stringResource(R.string.voice_model_err_missing_model)
-    VoiceModelImportFailureReason.MISSING_TOKENS -> stringResource(R.string.voice_model_err_missing_tokens)
-    VoiceModelImportFailureReason.INVALID_MODEL -> stringResource(R.string.voice_model_err_invalid_model)
-    VoiceModelImportFailureReason.INVALID_TOKENS -> stringResource(R.string.voice_model_err_invalid_tokens)
-    VoiceModelImportFailureReason.TOO_MANY_FILES -> stringResource(R.string.voice_model_err_too_many_files)
-    VoiceModelImportFailureReason.FILE_TOO_LARGE -> stringResource(R.string.voice_model_err_file_too_large)
-    VoiceModelImportFailureReason.TOTAL_SIZE_TOO_LARGE -> stringResource(R.string.voice_model_err_total_too_large)
-    VoiceModelImportFailureReason.UNSAFE_PATH -> stringResource(R.string.voice_model_err_unsafe_path)
-    VoiceModelImportFailureReason.FORBIDDEN_FILE_TYPE -> stringResource(R.string.voice_model_err_forbidden_type)
-    VoiceModelImportFailureReason.IO_ERROR -> stringResource(R.string.voice_model_err_io)
-    VoiceModelImportFailureReason.VALIDATION_FAILED -> stringResource(R.string.voice_model_err_validation_failed)
+    VoiceModelImportFailureReason.EMPTY_ARCHIVE -> stringResource(R.string.duoime_voice_model_err_empty)
+    VoiceModelImportFailureReason.MISSING_MODEL -> stringResource(R.string.duoime_voice_model_err_missing_model)
+    VoiceModelImportFailureReason.MISSING_TOKENS -> stringResource(R.string.duoime_voice_model_err_missing_tokens)
+    VoiceModelImportFailureReason.INVALID_MODEL -> stringResource(R.string.duoime_voice_model_err_invalid_model)
+    VoiceModelImportFailureReason.INVALID_TOKENS -> stringResource(R.string.duoime_voice_model_err_invalid_tokens)
+    VoiceModelImportFailureReason.TOO_MANY_FILES -> stringResource(R.string.duoime_voice_model_err_too_many_files)
+    VoiceModelImportFailureReason.FILE_TOO_LARGE -> stringResource(R.string.duoime_voice_model_err_file_too_large)
+    VoiceModelImportFailureReason.TOTAL_SIZE_TOO_LARGE -> stringResource(
+        R.string.duoime_voice_model_err_total_too_large
+    )
+    VoiceModelImportFailureReason.UNSAFE_PATH -> stringResource(R.string.duoime_voice_model_err_unsafe_path)
+    VoiceModelImportFailureReason.FORBIDDEN_FILE_TYPE -> stringResource(R.string.duoime_voice_model_err_forbidden_type)
+    VoiceModelImportFailureReason.IO_ERROR -> stringResource(R.string.duoime_voice_model_err_io)
+    VoiceModelImportFailureReason.VALIDATION_FAILED -> stringResource(R.string.duoime_voice_model_err_validation_failed)
 }
-
-private fun formatVoiceMiB(bytes: Long): String =
-    String.format(Locale.US, "%.1f", bytes.coerceAtLeast(0L).toDouble() / VOICE_BYTES_PER_MIB)
 
 private fun checkMicPermission(context: Context): Boolean = ContextCompat.checkSelfPermission(
     context,

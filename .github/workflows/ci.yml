@@ -176,6 +176,7 @@ jobs:
             :keyboard-ui:apiCheck \
             :duoime-embed:apiCheck \
             :duoime-runtime:apiCheck \
+            :duoime-settings:apiCheck \
             :duoime-runtime:verifyNoMaterial3 \
             :core:test \
             :model-download:test \

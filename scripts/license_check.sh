@@ -148,6 +148,7 @@ for rel in paths:
         rel.startswith("app/src/offline/")
         or rel.startswith("duoime-embed/")
         or rel.startswith("duoime-runtime/")
+        or rel.startswith("duoime-settings/")
         or rel.startswith("engine-voice-offline/")
         or rel.startswith("engine-handwriting/")
     ) and suffix in {".kt", ".java"}:
@@ -232,6 +233,7 @@ for rel in paths:
         if (
             rel.startswith("duoime-embed/")
             or rel.startswith("duoime-runtime/")
+            or rel.startswith("duoime-settings/")
             or rel.startswith("engine-rime/")
             or rel.startswith("engine-handwriting/")
             or rel.startswith("engine-voice-offline/")

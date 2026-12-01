@@ -39,7 +39,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -52,26 +51,25 @@ import dev.duoime.app.dualscreen.DisplayClassifier
 import dev.duoime.app.dualscreen.RawDisplayInfo
 import dev.duoime.app.dualscreen.SystemImePinDetector
 import dev.duoime.app.settings.AppLanguage
-import dev.duoime.app.settings.BackupSettingsCard
 import dev.duoime.app.settings.DisplayCalibrationCard
 import dev.duoime.app.settings.DuoImePreferences
 import dev.duoime.app.settings.DuoImeSettings
 import dev.duoime.app.settings.DuoLocaleHelper
-import dev.duoime.app.settings.EngineSettingsCard
-import dev.duoime.app.settings.FeedbackSettingsCard
-import dev.duoime.app.settings.HandwritingSettingsCard
-import dev.duoime.app.settings.HeightControlSection
 import dev.duoime.app.settings.OverlayPermissionCard
 import dev.duoime.app.settings.PerAppInlineOverridesCard
-import dev.duoime.app.settings.SettingSwitchRow
 import dev.duoime.app.settings.SystemPinImeCard
-import dev.duoime.app.settings.VoiceSettingsCard
-import dev.duoime.app.settings.formatEngineStatusLabel
-import dev.duoime.app.voice.VoiceFlavorBridge
-import dev.duoime.ui.theme.DuoThemePreset
+import dev.duoime.settings.DuoImeBackupSettingsCard
+import dev.duoime.settings.DuoImeEngineSettingsCard
+import dev.duoime.settings.DuoImeFeedbackSettingsCard
+import dev.duoime.settings.DuoImeHandwritingSettingsCard
+import dev.duoime.settings.DuoImeKeyboardPreferencesCard
+import dev.duoime.settings.DuoImeKeyboardPrefsCardOptions
+import dev.duoime.settings.DuoImeVoiceSettingsCard
+import dev.duoime.settings.formatDuoImeEngineStatusLabel
 
 /**
- * Onboarding, dual-screen calibration, live typing testbed, and preferences Activity for DuoIME (`:app`).
+ * Onboarding, dual-screen calibration, live typing testbed, and thin host shell delegating
+ * reusable engine/model/voice/keyboard/feedback/backup cards to `:duoime-settings`.
  */
 class MainActivity : ComponentActivity() {
     private var appliedAppLanguage: AppLanguage = AppLanguage.SYSTEM
@@ -187,6 +185,7 @@ private fun DuoImeSettingsScreen(
                 snapshot = queryOnboardingSnapshot(context)
                 runtime.rimeWorkspace.refreshSchemas()
                 runtime.handwritingWorkspace.refreshStatus()
+                runtime.voiceWorkspace.refreshStatus()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -204,7 +203,7 @@ private fun DuoImeSettingsScreen(
         Text(
             text = stringResource(
                 R.string.app_subtitle,
-                formatEngineStatusLabel(settings.engineBackend, engineStatus)
+                formatDuoImeEngineStatusLabel(settings.engineBackend, engineStatus)
             ),
             style = MaterialTheme.typography.bodyMedium
         )
@@ -255,29 +254,36 @@ private fun DuoImeSettingsScreen(
             onTextChanged = { scratchText = it }
         )
 
-        EngineSettingsCard(
+        DuoImeEngineSettingsCard(
+            runtime = runtime,
             settings = settings,
-            engineStatus = engineStatus,
-            onBackendSelected = { backend ->
-                onSettingsChanged(settings.copy(engineBackend = backend))
-            }
+            onBackendSelected = { backend -> onSettingsChanged(settings.copy(engineBackend = backend)) },
+            title = stringResource(R.string.card_engine_title)
         )
 
-        HandwritingSettingsCard()
+        DuoImeHandwritingSettingsCard(runtime = runtime)
 
-        VoiceSettingsCard(
+        DuoImeVoiceSettingsCard(
+            runtime = runtime,
             settings = settings,
             onSettingsChanged = onSettingsChanged
         )
 
-        PreferencesCard(
+        DuoImeKeyboardPreferencesCard(
+            runtime = runtime,
             settings = settings,
-            onSettingsChanged = onSettingsChanged
+            onSettingsChanged = onSettingsChanged,
+            options = DuoImeKeyboardPrefsCardOptions(
+                title = stringResource(R.string.card_prefs_title),
+                showSameScreenToggle = true,
+                showDualScreenHeightRanges = true
+            )
         )
 
-        FeedbackSettingsCard(
+        DuoImeFeedbackSettingsCard(
             settings = settings,
-            onSettingsChanged = onSettingsChanged
+            onSettingsChanged = onSettingsChanged,
+            title = stringResource(R.string.card_feedback_title)
         )
 
         PerAppInlineOverridesCard(
@@ -290,9 +296,13 @@ private fun DuoImeSettingsScreen(
             }
         )
 
-        BackupSettingsCard(onSettingsRestored = onBackupRestored)
+        DuoImeBackupSettingsCard(
+            runtime = runtime,
+            onSettingsRestored = onBackupRestored,
+            title = stringResource(R.string.card_backup_title)
+        )
 
-        PrivacyLicenseCard()
+        PrivacyLicenseCard(isOnlineFlavor = runtime.isOnlineVoiceSupported)
     }
 }
 
@@ -356,114 +366,6 @@ private fun TypingTestCard(text: String, onTextChanged: (String) -> Unit) {
 }
 
 @Composable
-private fun PreferencesCard(settings: DuoImeSettings, onSettingsChanged: (DuoImeSettings) -> Unit) {
-    val context = LocalContext.current
-    val runtime = remember(context) { DuoImeAppRuntime.get(context) }
-    val clipboardEntries by runtime.clipboardStore.entries.collectAsState()
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(text = stringResource(R.string.card_prefs_title), style = MaterialTheme.typography.titleMedium)
-
-            ThemePresetSelector(
-                selected = settings.themePreset,
-                onSelected = { preset -> onSettingsChanged(settings.copy(themePreset = preset)) }
-            )
-            SettingSwitchRow(
-                title = stringResource(R.string.pref_number_row),
-                checked = settings.includeNumberRow,
-                onCheckedChange = { onSettingsChanged(settings.copy(includeNumberRow = it)) }
-            )
-            SettingSwitchRow(
-                title = stringResource(R.string.pref_reverse_flick),
-                checked = settings.reverseFlickDirection,
-                onCheckedChange = { onSettingsChanged(settings.copy(reverseFlickDirection = it)) }
-            )
-            SettingSwitchRow(
-                title = stringResource(R.string.pref_always_incognito),
-                checked = settings.alwaysIncognito,
-                onCheckedChange = { onSettingsChanged(settings.copy(alwaysIncognito = it)) }
-            )
-            SettingSwitchRow(
-                title = stringResource(R.string.pref_clipboard_enabled),
-                checked = settings.clipboardEnabled,
-                onCheckedChange = { onSettingsChanged(settings.copy(clipboardEnabled = it)) }
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(
-                        R.string.pref_clipboard_summary,
-                        clipboardEntries.size,
-                        clipboardEntries.count { it.pinned }
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedButton(
-                    onClick = { runtime.clearClipboardHistory() },
-                    enabled = clipboardEntries.isNotEmpty()
-                ) {
-                    Text(text = stringResource(R.string.btn_clear_clipboard))
-                }
-            }
-            SettingSwitchRow(
-                title = stringResource(R.string.pref_same_screen),
-                checked = settings.swapToSameScreen,
-                onCheckedChange = { onSettingsChanged(settings.copy(swapToSameScreen = it)) }
-            )
-
-            HeightControlSection(
-                heightFraction = settings.heightFraction,
-                onHeightChanged = { onSettingsChanged(settings.copy(heightFraction = it)) }
-            )
-        }
-    }
-}
-
-@Composable
-private fun ThemePresetSelector(selected: DuoThemePreset, onSelected: (DuoThemePreset) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = stringResource(R.string.pref_theme_label),
-            style = MaterialTheme.typography.bodyMedium
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            val options = listOf(
-                DuoThemePreset.DARK to stringResource(R.string.theme_preset_dark),
-                DuoThemePreset.LIGHT to stringResource(R.string.theme_preset_light),
-                DuoThemePreset.EINK to stringResource(R.string.theme_preset_eink)
-            )
-            for ((preset, label) in options) {
-                if (selected == preset) {
-                    Button(
-                        onClick = { onSelected(preset) },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(text = label)
-                    }
-                } else {
-                    OutlinedButton(
-                        onClick = { onSelected(preset) },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(text = label)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun AppLanguageCard(selected: AppLanguage, onSelected: (AppLanguage) -> Unit) {
     val rows = listOf(
         listOf(
@@ -510,7 +412,7 @@ private fun AppLanguageCard(selected: AppLanguage, onSelected: (AppLanguage) -> 
 }
 
 @Composable
-private fun PrivacyLicenseCard() {
+private fun PrivacyLicenseCard(isOnlineFlavor: Boolean) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -519,7 +421,7 @@ private fun PrivacyLicenseCard() {
             Text(text = stringResource(R.string.card_privacy_title), style = MaterialTheme.typography.titleMedium)
             Text(
                 text = stringResource(
-                    if (VoiceFlavorBridge.isOnlineFlavor) R.string.privacy_summary_online else R.string.privacy_summary
+                    if (isOnlineFlavor) R.string.privacy_summary_online else R.string.privacy_summary
                 ),
                 style = MaterialTheme.typography.bodySmall
             )

@@ -211,7 +211,7 @@ class AppLanguageAndLocaleTest {
         }
 
         val base = parsed.getValue("values")
-        assertTrue("Expected non-empty base app strings.xml", base.size >= 140)
+        assertTrue("Expected non-empty base app strings.xml", base.size >= 50)
 
         for ((qualifier, entries) in parsed) {
             assertEquals("Key set mismatch in app $qualifier", base.keys, entries.keys)
@@ -247,8 +247,8 @@ class AppLanguageAndLocaleTest {
             val trad = parsed.getValue(tradQualifier)
             assertEquals("介面語言", trad["card_language_title"])
             assertEquals("內建螢幕", trad["display_kind_built_in"])
-            assertEquals("剪貼簿歷史紀錄", trad["pref_clipboard_enabled"])
-            assertEquals("語音輸入", trad["card_voice_title"])
+            assertEquals("7. 鍵盤偏好設定", trad["card_prefs_title"])
+            assertEquals("10. 本機備份與還原", trad["card_backup_title"])
             for ((key, value) in trad) {
                 if (key == "app_lang_zh_cn") continue
                 for (simp in forbiddenSimplified) {
