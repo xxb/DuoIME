@@ -70,6 +70,19 @@ subprojects {
             ?: "0.1.0-SNAPSHOT"
 
         extensions.configure<org.gradle.api.publish.PublishingExtension> {
+            val staticRepoDir = providers.gradleProperty("duoime.mavenRepoDir")
+                .orNull
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+            if (staticRepoDir != null) {
+                repositories {
+                    maven {
+                        name = "staticRepo"
+                        url = uri(rootProject.file(staticRepoDir))
+                    }
+                }
+            }
+
             publications.withType<org.gradle.api.publish.maven.MavenPublication>().configureEach {
                 pom {
                     name.set("DuoIME ${project.name}")

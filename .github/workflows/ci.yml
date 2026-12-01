@@ -204,6 +204,28 @@ jobs:
       - name: Verify signed offline & online Release APKs, 16 KB Rime/ORT libs, handwriting model, permissions & AAR hygiene
         run: bash scripts/verify_artifacts.sh --flavor both --require-release-signed --require-rime-native --require-handwriting-model
 
+      - name: Publish static Maven artifacts and prune metadata
+        run: |
+          STATIC_REPO_DIR="${RUNNER_TEMP}/ci-maven-repo"
+          mkdir -p "$STATIC_REPO_DIR"
+          ./gradlew \
+            :core:publishAllPublicationsToStaticRepoRepository \
+            :engine-lite:publishAllPublicationsToStaticRepoRepository \
+            :keyboard-ui:publishAllPublicationsToStaticRepoRepository \
+            :duoime-embed:publishAllPublicationsToStaticRepoRepository \
+            -PduoimeVersion=0.0.0-ci \
+            -Pduoime.mavenRepoDir="$STATIC_REPO_DIR" \
+            -Pduoime.rimePrebuiltDir="${RUNNER_TEMP}/rime-prebuilt" \
+            -Pduoime.handwritingModelDir="${RUNNER_TEMP}/handwriting-model"
+          python3 scripts/prune_static_maven_repo.py --repo-dir "$STATIC_REPO_DIR" --keep 20
+
+      - name: Verify anonymous Maven consumer smoke project
+        run: |
+          ./gradlew -p scripts/consumer-smoke verifyConsumer \
+            -PduoimeMavenUrl="file://${RUNNER_TEMP}/ci-maven-repo" \
+            -PduoimeVersion=0.0.0-ci \
+            --refresh-dependencies
+
       - name: Clean up temporary keystore in RUNNER_TEMP
         if: always()
         run: |

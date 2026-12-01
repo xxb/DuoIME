@@ -57,6 +57,9 @@ bash scripts/check.sh
 # Publish :duoime-embed (+ :core, :engine-lite, :keyboard-ui) to Maven Local
 ./gradlew :core:publishToMavenLocal :engine-lite:publishToMavenLocal :keyboard-ui:publishToMavenLocal :duoime-embed:publishToMavenLocal
 
+# Consume released artifacts anonymously from the static Maven repository:
+# maven { url = uri("https://xxb.github.io/duoime-maven"); content { includeGroup("dev.duoime") } }
+
 # Verify PII scanner self-tests
 bash scripts/test_pii_check.sh
 ```
