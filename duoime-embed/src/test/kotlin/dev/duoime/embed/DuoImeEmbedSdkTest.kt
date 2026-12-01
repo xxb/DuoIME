@@ -786,6 +786,37 @@ class DuoImeEmbedSdkTest {
         imeState.close()
     }
 
+    @Test
+    fun embedEditorInfoMapperDistinguishesTerminalVisiblePasswordFromFormPassword() {
+        val vibeTerminalCtx = EmbedEditorInfoMapper.buildEditorContext(
+            packageName = "com.vibessh",
+            inputType = 0x91,
+            imeOptions = EditorContext.IME_ACTION_NONE
+        )
+        assertFalse(vibeTerminalCtx.isPassword)
+        assertEquals(FieldKind.TERMINAL, vibeTerminalCtx.fieldKind)
+        val vibeCaps = EmbedEditorInfoMapper.resolveSinkCapabilities(
+            inputType = 0x91,
+            imeOptions = EditorContext.IME_ACTION_NONE
+        )
+        assertFalse(vibeCaps.composing)
+        assertTrue(vibeCaps.rawKeys)
+
+        val visiblePwdFormCtx = EmbedEditorInfoMapper.buildEditorContext(
+            packageName = "dev.example.auth",
+            inputType = 0x91,
+            imeOptions = EditorContext.IME_ACTION_DONE
+        )
+        assertTrue(visiblePwdFormCtx.isPassword)
+        assertEquals(FieldKind.PASSWORD, visiblePwdFormCtx.fieldKind)
+        val formCaps = EmbedEditorInfoMapper.resolveSinkCapabilities(
+            inputType = 0x91,
+            imeOptions = EditorContext.IME_ACTION_DONE
+        )
+        assertTrue(formCaps.composing)
+        assertFalse(formCaps.rawKeys)
+    }
+
     private fun TestScope.createTestImeState(
         initialPrefs: KeyboardPrefs = KeyboardPrefs(),
         hostCallbacks: KeyboardHostCallbacks = KeyboardHostCallbacks()

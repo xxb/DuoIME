@@ -60,10 +60,34 @@ object EditorInfoMapper {
 
     fun classifyFieldKind(inputType: Int): FieldKind = EmbedEditorInfoMapper.classifyFieldKind(inputType)
 
+    fun classifyFieldKind(inputType: Int, imeOptions: Int): FieldKind =
+        EmbedEditorInfoMapper.classifyFieldKind(inputType, imeOptions)
+
     fun resolveSinkCapabilities(inputType: Int, imageMimeTypes: List<String> = emptyList()): SinkCapabilities =
         EmbedEditorInfoMapper.resolveSinkCapabilities(inputType, imageMimeTypes)
 
+    fun resolveSinkCapabilities(
+        inputType: Int,
+        imageMimeTypes: List<String> = emptyList(),
+        imeOptions: Int,
+        forcePassword: Boolean = false
+    ): SinkCapabilities = EmbedEditorInfoMapper.resolveSinkCapabilities(
+        inputType = inputType,
+        imageMimeTypes = imageMimeTypes,
+        imeOptions = imeOptions,
+        forcePassword = forcePassword
+    )
+
+    fun isVisiblePasswordInputType(inputType: Int): Boolean =
+        EmbedEditorInfoMapper.isVisiblePasswordInputType(inputType)
+
+    fun isTerminalStyleVisiblePassword(inputType: Int, imeOptions: Int): Boolean =
+        EmbedEditorInfoMapper.isTerminalStyleVisiblePassword(inputType, imeOptions)
+
     fun isPasswordInputType(inputType: Int): Boolean = EmbedEditorInfoMapper.isPasswordInputType(inputType)
+
+    fun isPasswordInputType(inputType: Int, imeOptions: Int): Boolean =
+        EmbedEditorInfoMapper.isPasswordInputType(inputType, imeOptions)
 
     fun shouldResetComposingOnSelectionUpdate(
         isComposing: Boolean,

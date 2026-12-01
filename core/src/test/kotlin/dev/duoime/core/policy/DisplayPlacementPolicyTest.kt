@@ -124,9 +124,24 @@ class DisplayPlacementPolicyTest {
     }
 
     @Test
-    fun case13_passwordFieldForcesInline() {
-        val decision = DisplayPlacementPolicy.resolve(dualScreenInput(isPasswordField = true))
-        assertEquals(PlacementDecision.Inline(reason = PlacementReason.PASSWORD_FIELD), decision)
+    fun case13_passwordFieldAllowsOppositeDisplayOverlayWhileRespectingHostHideAndOverrides() {
+        val defaultDecision = DisplayPlacementPolicy.resolve(dualScreenInput(isPasswordField = true))
+        assertEquals(PlacementDecision.Overlay(targetDisplayId = 2, heightFraction = 0.75f), defaultDecision)
+
+        val hostHidden = DisplayPlacementPolicy.resolve(
+            dualScreenInput(isPasswordField = true, overlayHiddenByHost = true)
+        )
+        assertEquals(PlacementDecision.Inline(reason = PlacementReason.OVERLAY_HIDDEN_BY_HOST), hostHidden)
+
+        val perAppOverride = DisplayPlacementPolicy.resolve(
+            dualScreenInput(isPasswordField = true, perAppInlineOverride = true)
+        )
+        assertEquals(PlacementDecision.Inline(reason = PlacementReason.PER_APP_INLINE_OVERRIDE), perAppOverride)
+
+        val userSwapped = DisplayPlacementPolicy.resolve(
+            dualScreenInput(isPasswordField = true, swapToSameScreen = true)
+        )
+        assertEquals(PlacementDecision.Inline(reason = PlacementReason.USER_SWAPPED_TO_SAME_SCREEN), userSwapped)
     }
 
     @Test

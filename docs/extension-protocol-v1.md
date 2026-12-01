@@ -63,7 +63,7 @@ When the user exports a drawing from DuoIME's Whiteboard panel:
 
 ### 1.5 Privacy & Lockout Precedence
 
-- **Password fields (`isPassword = true` / `fieldKind = "password"`)**: Always block opposite-display overlays, disable learning/clipboard history, and hard-lock voice recording (`VoiceLockoutReason.PASSWORD_FIELD`) even if the host sets `"allowVoice": true`.
+- **Password fields (`isPassword = true` / `fieldKind = "password"`)**: Allow opposite-display overlays (automatically falling back to Inline if the host hides overlays), while forcing English-only, disabling learning/clipboard history, and hard-locking voice recording (`VoiceLockoutReason.PASSWORD_FIELD`) even if the host sets `"allowVoice": true`.
 - **Incognito (`noLearning = true`, Android `IME_FLAG_NO_PERSONALIZED_LEARNING`, or user Incognito toggle)**: Disables learning, clipboard recording, and hard-locks voice recording (`VoiceLockoutReason.INCOGNITO`) even if `"allowVoice": true`.
 - **Host voice opt-out (`"allowVoice": false`)**: Hard-locks voice recording (`VoiceLockoutReason.HOST_DISABLED`) with zero audio capture and zero network I/O.
 
