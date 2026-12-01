@@ -10,6 +10,7 @@
 
 #include <jni.h>
 #include <rime_api.h>
+#include <rime_levers_api.h>
 
 #include <cstdint>
 #include <cstring>
@@ -18,8 +19,11 @@
 #include <vector>
 
 #include "session_handle_table.h"
+#include "user_dict_import.h"
 
+static_assert(sizeof(jint) == sizeof(int32_t), "jint must match int32_t");
 static_assert(sizeof(jlong) == sizeof(int64_t), "jlong must match int64_t");
+static_assert(sizeof(jchar) == sizeof(uint16_t), "jchar must match uint16_t");
 
 #define DUOIME_JNI_EXPORT extern "C" __attribute__((visibility("default")))
 
@@ -96,6 +100,32 @@ std::string jstringToUtf8(JNIEnv* env, jstring input) {
   }
   env->ReleaseStringChars(input, chars);
   return out;
+}
+
+bool jstringToStrictUtf8(JNIEnv* env, jstring input, std::string* out) {
+  if (env == nullptr || input == nullptr || out == nullptr) {
+    return false;
+  }
+  out->clear();
+  const jsize len = env->GetStringLength(input);
+  if (len <= 0 || env->ExceptionCheck()) {
+    return false;
+  }
+  const jchar* chars = env->GetStringChars(input, nullptr);
+  if (chars == nullptr || env->ExceptionCheck()) {
+    if (chars != nullptr) {
+      env->ReleaseStringChars(input, chars);
+    }
+    return false;
+  }
+  const bool decoded = duoime::rime::decodeUtf16ToStrictUtf8(
+      reinterpret_cast<const uint16_t*>(chars), static_cast<size_t>(len), out);
+  env->ReleaseStringChars(input, chars);
+  if (!decoded || env->ExceptionCheck()) {
+    out->clear();
+    return false;
+  }
+  return true;
 }
 
 jstring utf8ToJstring(JNIEnv* env, const char* data, size_t len) {
@@ -404,6 +434,55 @@ Java_dev_duoime_engine_rime_JniRimeNativeBridge_nativeDeployWorkspace(
     return api->deploy() != False ? JNI_TRUE : JNI_FALSE;
   } catch (...) {
     return JNI_FALSE;
+  }
+}
+
+DUOIME_JNI_EXPORT jint JNICALL
+Java_dev_duoime_engine_rime_JniRimeNativeBridge_nativeImportUserDict(
+    JNIEnv* env,
+    jclass /*clazz*/,
+    jstring dictName,
+    jstring textFilePath) {
+  try {
+    std::string dict;
+    std::string filePath;
+    if (!jstringToStrictUtf8(env, dictName, &dict) ||
+        !jstringToStrictUtf8(env, textFilePath, &filePath)) {
+      return static_cast<jint>(duoime::rime::kImportErrInvalidArgs);
+    }
+
+    std::lock_guard<std::mutex> lock(g_rime_mutex);
+    return static_cast<jint>(duoime::rime::executeUserDictImport(
+        g_initialized, !g_session_handles.empty(), dict, filePath,
+        [](const std::string& validDict,
+           const std::string& validPath) -> duoime::rime::NativeImportOutcome {
+          RimeApi* api = rime_get_api();
+          if (api == nullptr || !RIME_API_AVAILABLE(api, find_module)) {
+            return {false, -1};
+          }
+          if (RIME_API_AVAILABLE(api, join_maintenance_thread)) {
+            api->join_maintenance_thread();
+          }
+          if (RIME_API_AVAILABLE(api, deployer_initialize)) {
+            api->deployer_initialize(nullptr);
+          }
+          RimeModule* leversModule = api->find_module("levers");
+          if (leversModule == nullptr ||
+              !RIME_API_AVAILABLE(leversModule, get_api)) {
+            return {false, -1};
+          }
+          auto* levers =
+              reinterpret_cast<RimeLeversApi*>(leversModule->get_api());
+          if (levers == nullptr ||
+              !RIME_API_AVAILABLE(levers, import_user_dict)) {
+            return {false, -1};
+          }
+          const int imported =
+              levers->import_user_dict(validDict.c_str(), validPath.c_str());
+          return {true, static_cast<int32_t>(imported)};
+        }));
+  } catch (...) {
+    return static_cast<jint>(duoime::rime::kImportErrNativeFailed);
   }
 }
 

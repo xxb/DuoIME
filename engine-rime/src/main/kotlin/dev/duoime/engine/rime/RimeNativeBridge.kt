@@ -4,6 +4,7 @@ package dev.duoime.engine.rime
 
 import android.content.Context
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -50,6 +51,8 @@ internal interface RimeNativeBridge {
 
     fun deployWorkspace(): Boolean
 
+    fun importUserDict(dictName: String, textFilePath: String): Int
+
     fun createSession(): Long
 
     fun destroySession(sessionId: Long): Boolean
@@ -82,7 +85,7 @@ internal interface RimeNativeBridge {
 }
 
 /**
- * Low-level 1:1 mirror of the 18 JNI methods exported by `libduoime_rime.so`, factored behind an
+ * Low-level 1:1 mirror of the 19 JNI methods exported by `libduoime_rime.so`, factored behind an
  * internal interface so [RefCountedRimeBridge] can be exhaustively unit-tested on pure JVM.
  */
 internal interface RawRimeCalls {
@@ -99,6 +102,8 @@ internal interface RawRimeCalls {
     fun nativeFinalize()
 
     fun nativeDeployWorkspace(): Boolean
+
+    fun nativeImportUserDict(dictName: String, textFilePath: String): Int
 
     fun nativeCreateSession(): Long
 
@@ -205,6 +210,12 @@ internal class RefCountedRimeBridge(
     override fun deployWorkspace(): Boolean = synchronized(lock) {
         if (activeInstances != 1) return false
         raw.nativeDeployWorkspace()
+    }
+
+    override fun importUserDict(dictName: String, textFilePath: String): Int = synchronized(lock) {
+        if (activeInstances == 0) return RimeUserDictImportCodes.ERR_NOT_INITIALIZED
+        if (activeInstances != 1) return RimeUserDictImportCodes.ERR_ACTIVE_SESSIONS
+        raw.nativeImportUserDict(dictName, textFilePath)
     }
 
     override fun createSession(): Long = synchronized(lock) { raw.nativeCreateSession() }
@@ -398,6 +409,156 @@ public object RimeNativeExecutor {
     internal fun <T> runWhileOfflineQuiesced(bridge: RimeNativeBridge, block: () -> T): T = runBlocking {
         bridge.runWhileQuiesced(block)
     }
+
+    /**
+     * Imports a standard Rime user-dictionary text file (`text\tcode[\tweight]`) offline (when no
+     * live [RimeInputEngine] holds the native runtime) on the dedicated native thread.
+     */
+    public fun importUserDictFile(
+        context: Context,
+        dictName: String,
+        textFile: File,
+        distributionVersion: String = "0.1.0",
+        workspaceRoot: File = RimeWorkspaceInstaller.defaultWorkspaceRoot(context)
+    ): RimeUserDictImportResult {
+        val paths = RimeWorkspaceInstaller.installStarterAssets(context, workspaceRoot)
+        return importUserDictFile(
+            bridge = JniRimeNativeBridge.sharedBridge,
+            paths = paths,
+            dictName = dictName,
+            textFile = textFile,
+            distributionVersion = distributionVersion
+        )
+    }
+
+    /**
+     * Imports raw standard Rime user-dictionary text (`text\tcode[\tweight]`) offline by writing a
+     * BOM-free UTF-8 temporary file and delegating to [importUserDictFile].
+     */
+    public fun importUserDictText(
+        context: Context,
+        dictName: String,
+        text: String,
+        distributionVersion: String = "0.1.0",
+        workspaceRoot: File = RimeWorkspaceInstaller.defaultWorkspaceRoot(context)
+    ): RimeUserDictImportResult {
+        val paths = RimeWorkspaceInstaller.installStarterAssets(context, workspaceRoot)
+        return importUserDictText(
+            bridge = JniRimeNativeBridge.sharedBridge,
+            paths = paths,
+            dictName = dictName,
+            text = text,
+            distributionVersion = distributionVersion
+        )
+    }
+
+    /**
+     * Formats [entries] into standard Rime user-dictionary text (`text\tcode\tweight`) and imports
+     * them offline into [dictName]'s `.userdb`.
+     */
+    public fun importUserDictEntries(
+        context: Context,
+        dictName: String,
+        entries: Iterable<RimeUserDictEntry>,
+        distributionVersion: String = "0.1.0",
+        workspaceRoot: File = RimeWorkspaceInstaller.defaultWorkspaceRoot(context)
+    ): RimeUserDictImportResult {
+        val paths = RimeWorkspaceInstaller.installStarterAssets(context, workspaceRoot)
+        return importUserDictEntries(
+            bridge = JniRimeNativeBridge.sharedBridge,
+            paths = paths,
+            dictName = dictName,
+            entries = entries,
+            distributionVersion = distributionVersion
+        )
+    }
+
+    internal fun importUserDictFile(
+        bridge: RimeNativeBridge,
+        paths: RimeWorkspacePaths,
+        dictName: String,
+        textFile: File,
+        distributionVersion: String = "0.1.0"
+    ): RimeUserDictImportResult {
+        val nameError = RimeUserDictFormat.validateDictName(dictName)
+        if (nameError != null) {
+            return RimeUserDictImportResult.Failure(RimeUserDictImportFailureReason.INVALID_DICT_NAME, nameError)
+        }
+        val fileError = validateImportTextFile(textFile)
+        if (fileError != null) {
+            return RimeUserDictImportResult.Failure(RimeUserDictImportFailureReason.INVALID_TEXT_FILE, fileError)
+        }
+        return runBlocking {
+            if (!bridge.acquireExclusiveRuntime(paths, distributionVersion)) {
+                val reason = if (bridge is RefCountedRimeBridge && bridge.activeInstanceCount == 0) {
+                    RimeUserDictImportFailureReason.NOT_INITIALIZED
+                } else {
+                    RimeUserDictImportFailureReason.WORKSPACE_BUSY
+                }
+                return@runBlocking RimeUserDictImportResult.Failure(
+                    reason,
+                    "Cannot acquire exclusive Rime runtime for offline user dictionary import"
+                )
+            }
+            try {
+                withNormalizedImportFile(paths, textFile) { importFile ->
+                    mapNativeImportCode(dictName, bridge.importUserDict(dictName, importFile.absolutePath))
+                }
+            } catch (err: IOException) {
+                RimeUserDictImportResult.Failure(
+                    RimeUserDictImportFailureReason.IO_ERROR,
+                    err.message ?: "Failed reading user dictionary text file"
+                )
+            } finally {
+                runCatching { bridge.releaseRuntime() }
+            }
+        }
+    }
+
+    internal fun importUserDictText(
+        bridge: RimeNativeBridge,
+        paths: RimeWorkspacePaths,
+        dictName: String,
+        text: String,
+        distributionVersion: String = "0.1.0"
+    ): RimeUserDictImportResult {
+        val nameError = RimeUserDictFormat.validateDictName(dictName)
+        if (nameError != null) {
+            return RimeUserDictImportResult.Failure(RimeUserDictImportFailureReason.INVALID_DICT_NAME, nameError)
+        }
+        val (normalized, textError) = normalizeUserDictTextSafely(text)
+        if (textError != null) {
+            return RimeUserDictImportResult.Failure(RimeUserDictImportFailureReason.INVALID_ENTRIES, textError)
+        }
+        return try {
+            withTempUserDictFile(paths, normalized!!) { tempFile ->
+                importUserDictFile(bridge, paths, dictName, tempFile, distributionVersion)
+            }
+        } catch (err: IOException) {
+            RimeUserDictImportResult.Failure(
+                RimeUserDictImportFailureReason.IO_ERROR,
+                err.message ?: "Failed writing temporary user dictionary file"
+            )
+        }
+    }
+
+    internal fun importUserDictEntries(
+        bridge: RimeNativeBridge,
+        paths: RimeWorkspacePaths,
+        dictName: String,
+        entries: Iterable<RimeUserDictEntry>,
+        distributionVersion: String = "0.1.0"
+    ): RimeUserDictImportResult {
+        val nameError = RimeUserDictFormat.validateDictName(dictName)
+        if (nameError != null) {
+            return RimeUserDictImportResult.Failure(RimeUserDictImportFailureReason.INVALID_DICT_NAME, nameError)
+        }
+        val (formatted, entryError) = formatUserDictEntriesSafely(entries)
+        if (entryError != null) {
+            return RimeUserDictImportResult.Failure(RimeUserDictImportFailureReason.INVALID_ENTRIES, entryError)
+        }
+        return importUserDictText(bridge, paths, dictName, formatted!!, distributionVersion)
+    }
 }
 
 /**
@@ -432,6 +593,9 @@ internal object JniRimeNativeBridge {
             override fun nativeFinalize() = JniRimeNativeBridge.nativeFinalize()
 
             override fun nativeDeployWorkspace(): Boolean = JniRimeNativeBridge.nativeDeployWorkspace()
+
+            override fun nativeImportUserDict(dictName: String, textFilePath: String): Int =
+                JniRimeNativeBridge.nativeImportUserDict(dictName, textFilePath)
 
             override fun nativeCreateSession(): Long = JniRimeNativeBridge.nativeCreateSession()
 
@@ -499,6 +663,9 @@ internal object JniRimeNativeBridge {
 
     @JvmStatic
     external fun nativeDeployWorkspace(): Boolean
+
+    @JvmStatic
+    external fun nativeImportUserDict(dictName: String, textFilePath: String): Int
 
     @JvmStatic
     external fun nativeCreateSession(): Long

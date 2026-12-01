@@ -252,34 +252,18 @@ public class RimeInputEngine internal constructor(
      * Destroys the active native session BEFORE invoking [block] (required by `nativeDeployWorkspace`),
      * and recreates the session + re-applies/falls back the schema + publishes state in `finally`.
      */
-    public fun <T> runWorkspaceTransaction(block: (RimeWorkspacePaths, RimeWorkspaceDeployer) -> T): T = invokeNative {
-        check(!closed && sessionId != 0L) { "Cannot run workspace transaction on closed RimeInputEngine" }
-        teardownActiveSessionLocked()
-
-        val deployer = RimeWorkspaceDeployer {
-            val deployed = bridge.deployWorkspace()
-            if (!deployed) {
-                null
-            } else {
-                RimeWorkspaceInstaller.markWorkspaceDeployed(paths)
-                toRimeSchemaInfos(bridge.getSchemaList(), includeIncognito = false)
+    public fun <T> runWorkspaceTransaction(block: (RimeWorkspacePaths, RimeWorkspaceDeployer) -> T): T =
+        runDetachedSession("Cannot run workspace transaction on closed RimeInputEngine") { txPaths, nativeBridge ->
+            val deployer = RimeWorkspaceDeployer {
+                if (!nativeBridge.deployWorkspace()) {
+                    null
+                } else {
+                    RimeWorkspaceInstaller.markWorkspaceDeployed(txPaths)
+                    toRimeSchemaInfos(nativeBridge.getSchemaList(), includeIncognito = false)
+                }
             }
+            block(txPaths, deployer)
         }
-
-        var sessionRestored = false
-        try {
-            val (result, blockError) = invokeSafely { block(paths, deployer) }
-            sessionRestored = restoreSessionAfterDeployLocked()
-            if (blockError != null) throw blockError
-            check(sessionRestored) { "Failed to restore Rime session after workspace transaction" }
-            @Suppress("UNCHECKED_CAST")
-            result as T
-        } finally {
-            if (!sessionRestored && !closed) {
-                closeLocked()
-            }
-        }
-    }
 
     /**
      * Flushes and finalizes `librime` (closing all open LevelDB `.userdb` handles cleanly on the
@@ -344,6 +328,52 @@ public class RimeInputEngine internal constructor(
             }
         }
     }
+
+    /**
+     * Imports a standard Rime user-dictionary text file (`text\tcode[\tweight]`) into [dictName]'s
+     * `.userdb`, tearing down the active session first so LevelDB locks are released cleanly and
+     * recreating the session afterward so imported phrases are immediately live.
+     */
+    public fun importUserDictFile(dictName: String, textFile: File): RimeUserDictImportResult =
+        importEngineUserDictFile(this, dictName, textFile)
+
+    /**
+     * Normalizes raw standard Rime user-dictionary text (`text\tcode[\tweight]`) and imports it
+     * into [dictName]'s `.userdb` via a private temporary UTF-8 file.
+     */
+    public fun importUserDictText(dictName: String, text: String): RimeUserDictImportResult =
+        importEngineUserDictText(this, dictName, text)
+
+    /**
+     * Formats [entries] into standard Rime user-dictionary text (`text\tcode\tweight`) and imports
+     * them into [dictName]'s `.userdb`.
+     */
+    public fun importUserDictEntries(dictName: String, entries: Iterable<RimeUserDictEntry>): RimeUserDictImportResult =
+        importEngineUserDictEntries(this, dictName, entries)
+
+    internal val workspacePaths: RimeWorkspacePaths
+        get() = paths
+
+    internal fun isSessionOpenLocked(): Boolean = invokeNative { !closed && sessionId != 0L }
+
+    internal fun <T> runDetachedSession(closedMessage: String, block: (RimeWorkspacePaths, RimeNativeBridge) -> T): T =
+        invokeNative {
+            check(!closed && sessionId != 0L) { closedMessage }
+            teardownActiveSessionLocked()
+            var sessionRestored = false
+            try {
+                val (result, blockError) = invokeSafely { block(paths, bridge) }
+                sessionRestored = restoreSessionAfterDeployLocked()
+                if (blockError != null) throw blockError
+                check(sessionRestored) { "Failed to restore Rime session after workspace transaction" }
+                @Suppress("UNCHECKED_CAST")
+                result as T
+            } finally {
+                if (!sessionRestored && !closed) {
+                    closeLocked()
+                }
+            }
+        }
 
     public override fun close(): Unit = invokeNative {
         closeLocked()
@@ -503,7 +533,7 @@ public class RimeInputEngine internal constructor(
             return applyLogicalSchemaLocked(EngineSchemas.ENGLISH)
         }
         val availableIds = bridge.getSchemaList().map { it.first }.toSet()
-        val trustedIncognitoIds = trustedBuiltInIncognitoIdsLocked()
+        val trustedIncognitoIds = trustedBuiltInIncognitoIds(paths.userDir)
         val primary = resolveNativeSchemaTarget(
             canonicalId = logicalSchemaId,
             incognito = effectiveIncognito(),
@@ -552,30 +582,12 @@ public class RimeInputEngine internal constructor(
             canonicalId = canonicalId,
             incognito = effectiveIncognito(),
             availableIds = availableIds,
-            trustedIncognitoIds = trustedBuiltInIncognitoIdsLocked()
+            trustedIncognitoIds = trustedBuiltInIncognitoIds(paths.userDir)
         )
         if (resolution is NativeSchemaResolution.NotFound) {
             return false
         }
         return applyResolvedSchemaLocked(canonicalId, resolution)
-    }
-
-    private fun trustedBuiltInIncognitoIdsLocked(): Set<String> {
-        val userDir = paths.userDir
-        if (!userDir.isDirectory) return RimeEngineMetadata.BUILT_IN_INCOGNITO_SCHEMA_IDS
-        val userFiles = userDir.listFiles()?.filter { it.isFile }.orEmpty()
-        val userFileNames = userFiles.mapTo(HashSet()) { it.name.lowercase() }
-        val declaredSchemaIds = userFiles
-            .filter { it.name.endsWith(".schema.yaml", ignoreCase = true) }
-            .mapNotNull { RimeYamlOverlay.parseSchemaYaml(it)?.id?.lowercase() }
-            .toSet()
-        return RimeEngineMetadata.BUILT_IN_INCOGNITO_SCHEMA_IDS.filterTo(LinkedHashSet()) { id ->
-            val lower = id.lowercase()
-            lower !in declaredSchemaIds &&
-                "$lower.schema.yaml" !in userFileNames &&
-                "$lower.custom.yaml" !in userFileNames &&
-                "$lower.yaml" !in userFileNames
-        }
     }
 
     private fun applyResolvedSchemaLocked(canonicalId: String, resolution: NativeSchemaResolution): Boolean {
@@ -843,3 +855,20 @@ private fun resolvePreeditText(nativeSnap: RimeNativeSnapshot?, isComposing: Boo
 
 private fun resolveHighlightedIndex(items: List<CandidateItem>, rawIndex: Int): Int =
     if (items.isEmpty()) 0 else rawIndex.coerceIn(0, items.lastIndex)
+
+private fun trustedBuiltInIncognitoIds(userDir: File): Set<String> {
+    if (!userDir.isDirectory) return RimeEngineMetadata.BUILT_IN_INCOGNITO_SCHEMA_IDS
+    val userFiles = userDir.listFiles()?.filter { it.isFile }.orEmpty()
+    val userFileNames = userFiles.mapTo(HashSet()) { it.name.lowercase() }
+    val declaredSchemaIds = userFiles
+        .filter { it.name.endsWith(".schema.yaml", ignoreCase = true) }
+        .mapNotNull { RimeYamlOverlay.parseSchemaYaml(it)?.id?.lowercase() }
+        .toSet()
+    return RimeEngineMetadata.BUILT_IN_INCOGNITO_SCHEMA_IDS.filterTo(LinkedHashSet()) { id ->
+        val lower = id.lowercase()
+        lower !in declaredSchemaIds &&
+            "$lower.schema.yaml" !in userFileNames &&
+            "$lower.custom.yaml" !in userFileNames &&
+            "$lower.yaml" !in userFileNames
+    }
+}

@@ -101,6 +101,8 @@ class RimeInputEngineTest {
             return !failDeploy
         }
 
+        override fun importUserDict(dictName: String, textFilePath: String): Int = 0
+
         override fun createSession(): Long {
             if (throwOnNextCreateSession) {
                 throwOnNextCreateSession = false

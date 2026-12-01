@@ -11,6 +11,7 @@ public object RimeEngineMetadata {
     public const val SCHEMA_PINYIN_26: String = "duoime_pinyin_26"
     public const val SCHEMA_T9_PINYIN: String = "duoime_t9"
     public const val SCHEMA_FLYPY: String = "duoime_flypy"
+    public const val DEFAULT_USER_DICT_NAME: String = "duoime_pinyin"
     public const val INCOGNITO_SUFFIX: String = "_incognito"
 
     public val BUILT_IN_SCHEMA_IDS: Set<String> = linkedSetOf(
