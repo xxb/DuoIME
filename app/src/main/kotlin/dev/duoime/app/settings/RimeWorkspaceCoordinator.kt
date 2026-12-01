@@ -229,6 +229,46 @@ internal class RimeWorkspaceCoordinatorEngine(
     }
 
     @Suppress("TooGenericExceptionCaught")
+    suspend fun restoreUserDirectory(host: RimeWorkspaceHost, stagedUserDir: File): Boolean = operationMutex.withLock {
+        _uiState.value = _uiState.value.copy(busyOp = RimeWorkspaceBusyOp.DEPLOYING, feedback = null)
+        try {
+            val paths = withContext(ioDispatcher) { host.ensureWorkspacePaths() }
+            val ok = host.runTransaction { txPaths, deployer ->
+                RimeWorkspaceManager.restoreUserDirectory(txPaths, stagedUserDir, deployer)
+            }
+            val schemas = runCatching { host.listLiveSchemas() }.getOrNull()
+                ?.takeIf { it.isNotEmpty() }
+                ?: withContext(ioDispatcher) { RimeWorkspaceManager.discoverInstalledSchemasFromDisk(paths) }
+            val hasCustom = withContext(ioDispatcher) { RimeWorkspaceManager.hasCustomUserFiles(paths) }
+            _uiState.value = RimeWorkspaceUiState(
+                schemas = schemas,
+                hasCustomFiles = hasCustom,
+                busyOp = null,
+                feedback = if (ok) {
+                    RimeWorkspaceFeedback.Deployed
+                } else {
+                    RimeWorkspaceFeedback.Failed(
+                        reason = RimeImportFailureReason.DEPLOY_FAILED,
+                        detail = "Rime user workspace restore failed",
+                        rolledBack = true
+                    )
+                }
+            )
+            ok
+        } catch (cancelled: CancellationException) {
+            _uiState.value = _uiState.value.copy(busyOp = null)
+            throw cancelled
+        } catch (err: Throwable) {
+            finishFailure(
+                reason = RimeImportFailureReason.DEPLOY_FAILED,
+                detail = err.message ?: err::class.simpleName.orEmpty(),
+                rolledBack = false
+            )
+            false
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
     suspend fun resetWorkspace(host: RimeWorkspaceHost): RimeImportResult = operationMutex.withLock {
         _uiState.value = _uiState.value.copy(busyOp = RimeWorkspaceBusyOp.RESETTING, feedback = null)
         try {
@@ -341,6 +381,11 @@ internal object RimeWorkspaceCoordinator {
         coordinatorScope.launch {
             engine.resetWorkspace(AndroidRimeWorkspaceHost(appContext))
         }
+    }
+
+    suspend fun restoreUserDirectory(context: Context, stagedUserDir: File): Boolean {
+        val appContext = context.applicationContext
+        return engine.restoreUserDirectory(AndroidRimeWorkspaceHost(appContext), stagedUserDir)
     }
 
     fun selectSchema(context: Context, schemaId: String) {

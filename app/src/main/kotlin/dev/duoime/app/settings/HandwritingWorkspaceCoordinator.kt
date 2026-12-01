@@ -6,6 +6,8 @@ import android.content.Context
 import android.net.Uri
 import dev.duoime.core.handwriting.HandwritingRecognizer
 import dev.duoime.embed.KeyboardController
+import dev.duoime.engine.handwriting.HandwritingEngineMetadata
+import dev.duoime.engine.handwriting.HandwritingImportEntry
 import dev.duoime.engine.handwriting.HandwritingImportFailureReason
 import dev.duoime.engine.handwriting.HandwritingImportResult
 import dev.duoime.engine.handwriting.HandwritingModelInfo
@@ -301,6 +303,35 @@ internal object HandwritingWorkspaceCoordinator {
         val appContext = context.applicationContext
         coordinatorScope.launch {
             engine.resetToBundled(AndroidHandwritingWorkspaceHost(appContext))
+        }
+    }
+
+    suspend fun installLocalFiles(context: Context, modelFile: File, dictFile: File?): HandwritingImportResult {
+        val appContext = context.applicationContext
+        return engine.importStaged(AndroidHandwritingWorkspaceHost(appContext)) { stageDir, fallbackDict ->
+            val entries = sequence {
+                yield(
+                    HandwritingImportEntry(
+                        relativePath = HandwritingEngineMetadata.MODEL_FILE_NAME,
+                        sizeBytes = modelFile.length(),
+                        openStream = modelFile::inputStream
+                    )
+                )
+                if (dictFile != null && dictFile.isFile) {
+                    yield(
+                        HandwritingImportEntry(
+                            relativePath = HandwritingEngineMetadata.DICT_FILE_NAME,
+                            sizeBytes = dictFile.length(),
+                            openStream = dictFile::inputStream
+                        )
+                    )
+                }
+            }
+            HandwritingWorkspaceManager.stageArchiveEntries(
+                entries = entries,
+                stageDir = stageDir,
+                fallbackDictFile = fallbackDict
+            )
         }
     }
 

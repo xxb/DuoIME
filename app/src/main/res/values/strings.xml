@@ -239,4 +239,15 @@
     <string name="voice_model_err_forbidden_type">Disallowed executable or binary file type rejected.</string>
     <string name="voice_model_err_io">Could not read the selected files.</string>
     <string name="voice_model_err_validation_failed">ONNX Runtime check failed — ensure this is a sherpa-onnx SenseVoice-Small or Paraformer-zh model matching tokens.txt.</string>
+
+    <string name="card_backup_title">10. Local Backup &amp; Restore</string>
+    <string name="backup_description">Export or restore settings, custom Rime schemas &amp; user dictionary, offline voice model, and custom handwriting model into a portable .zip file via Android file picker (API keys stored in AndroidKeyStore and clipboard history are excluded).</string>
+    <string name="btn_export_backup">Export Backup</string>
+    <string name="btn_import_backup">Restore Backup</string>
+    <string name="backup_busy_exporting">Packaging local backup archive…</string>
+    <string name="backup_busy_importing">Validating &amp; restoring backup…</string>
+    <string name="backup_feedback_exported">Backup exported cleanly (Rime files: %1$d, Voice files: %2$d, Handwriting files: %3$d).</string>
+    <string name="backup_feedback_imported">Backup restored cleanly.</string>
+    <string name="backup_feedback_imported_partial">Settings restored with warnings: %1$s</string>
+    <string name="backup_feedback_failed">Backup operation failed: %1$s</string>
 </resources>

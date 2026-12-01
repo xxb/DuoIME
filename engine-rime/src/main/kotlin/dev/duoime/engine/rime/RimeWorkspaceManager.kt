@@ -293,6 +293,17 @@ public object RimeWorkspaceManager {
     }
 
     /**
+     * Atomically replaces `paths.userDir` with restorable files from [sourceUserDir] (excluding
+     * transient `build/`, `trash/`, marker files, and forbidden binaries so schemas recompile
+     * cleanly on this device), re-deploys via [deployer], and rolls back automatically on failure.
+     */
+    public fun restoreUserDirectory(
+        paths: RimeWorkspacePaths,
+        sourceUserDir: File,
+        deployer: RimeWorkspaceDeployer
+    ): Boolean = RimeWorkspaceRestoreHelper.restoreUserDirectory(paths, sourceUserDir, deployer)
+
+    /**
      * Resets `paths.userDir` back to a clean starter workspace (preserving a fresh minimal
      * `user.yaml`), wipes + recreates `stagingDir` + `.deploy_pending`, and re-deploys via
      * [deployer] with automatic rollback if deploy fails.
@@ -431,6 +442,8 @@ public object RimeWorkspaceManager {
 
     internal fun <T> withWorkspaceLock(block: () -> T): T = WorkspaceTxRecovery.withWorkspaceLock(block)
 
+    internal fun <T> withWorkspaceTransaction(block: () -> T): T = WorkspaceTxRecovery.withWorkspaceTransaction(block)
+
     /**
      * Checks for a `.workspace_tx_in_progress` marker left behind if a previous import or reset
      * crashed mid-deploy (for example, native `SIGSEGV` or process kill). When a valid backup
@@ -513,7 +526,7 @@ public object RimeWorkspaceManager {
         return null
     }
 
-    private fun swapIntoUserDir(userDir: File, stageDir: File, backupDir: File) {
+    internal fun swapIntoUserDir(userDir: File, stageDir: File, backupDir: File) {
         val workspaceRoot = userDir.parentFile
         if (backupDir.exists()) {
             backupDir.deleteRecursively()
@@ -537,7 +550,7 @@ public object RimeWorkspaceManager {
         }
     }
 
-    private fun rollbackUserDirAndRedeploy(
+    internal fun rollbackUserDirAndRedeploy(
         paths: RimeWorkspacePaths,
         backupDir: File,
         deployer: RimeWorkspaceDeployer,
@@ -651,7 +664,7 @@ public object RimeWorkspaceManager {
         return PathCheck.Accept(segments.joinToString("/"))
     }
 
-    private fun findForbiddenExtension(relativePath: String): String? {
+    internal fun findForbiddenExtension(relativePath: String): String? {
         val fileName = relativePath.substringAfterLast('/')
         val dot = fileName.lastIndexOf('.')
         if (dot <= 0 || dot == fileName.lastIndex) return null
