@@ -346,9 +346,55 @@ class EditorInfoMapperTest {
             assertEquals(SymbolTabId.CLI, constraints.defaultSymbolTab)
             assertTrue(deriveKeyboardState(KeyboardPrefs(), SessionState(), constraints).effectiveIncognito)
 
-            val caps = EditorInfoMapper.resolveSinkCapabilities(inputType = inputType, imeOptions = imeOptions)
+            val caps = EditorInfoMapper.resolveSinkCapabilities(
+                inputType = inputType,
+                imeOptions = imeOptions,
+                packageName = pkg
+            )
             assertFalse("Terminal $pkg must disable composing", caps.composing)
             assertTrue("Terminal $pkg must enable rawKeys", caps.rawKeys)
+        }
+    }
+
+    @Test
+    fun ambiguousOrNonTerminalVisiblePasswordAlwaysFailsClosedAsPassword() {
+        val packages = listOf("dev.example.bank", "com.example.auth", null)
+        val inputTypes = listOf(0x91, 0x80091)
+        val actions = listOf(0, EditorContext.IME_ACTION_NONE, EditorContext.IME_ACTION_UNSPECIFIED)
+        packages.forEach { pkg ->
+            inputTypes.forEach { inputType ->
+                actions.forEach { action ->
+                    assertFalse(EditorInfoMapper.isTerminalStyleVisiblePassword(inputType, action, pkg))
+                    assertTrue(EditorInfoMapper.isPasswordInputType(inputType, action, pkg))
+                    assertEquals(FieldKind.PASSWORD, EditorInfoMapper.classifyFieldKind(inputType, action, pkg))
+
+                    val ctx = EditorInfoMapper.buildEditorContext(
+                        packageName = pkg,
+                        inputType = inputType,
+                        imeOptions = action
+                    )
+                    assertTrue("Non-terminal $pkg must stay isPassword", ctx.isPassword)
+                    assertTrue(ctx.incognito)
+                    assertEquals(FieldKind.PASSWORD, ctx.fieldKind)
+                    val constraints = ctx.toInputConstraints()
+                    assertFalse(constraints.allowChinese)
+                    assertTrue(constraints.forceNumberRow)
+
+                    val caps = EditorInfoMapper.resolveSinkCapabilities(
+                        inputType = inputType,
+                        imeOptions = action,
+                        packageName = pkg
+                    )
+                    assertTrue(caps.composing)
+                    assertFalse(caps.rawKeys)
+                }
+
+                assertTrue(EditorInfoMapper.isPasswordInputType(inputType))
+                assertEquals(FieldKind.PASSWORD, EditorInfoMapper.classifyFieldKind(inputType))
+                val defaultCaps = EditorInfoMapper.resolveSinkCapabilities(inputType = inputType)
+                assertTrue(defaultCaps.composing)
+                assertFalse(defaultCaps.rawKeys)
+            }
         }
     }
 
@@ -362,23 +408,30 @@ class EditorInfoMapperTest {
             EditorContext.IME_ACTION_SEARCH,
             EditorContext.IME_ACTION_PREVIOUS
         )
+        val packages = listOf("dev.example.auth", "com.vibessh", "de.lobianco.saftssh")
         val inputTypes = listOf(0x91, 0x80091)
-        inputTypes.forEach { inputType ->
-            actions.forEach { action ->
-                val ctx = EditorInfoMapper.buildEditorContext(
-                    packageName = "dev.example.auth",
-                    inputType = inputType,
-                    imeOptions = action
-                )
-                assertTrue(ctx.isPassword)
-                assertTrue(ctx.incognito)
-                assertEquals(FieldKind.PASSWORD, ctx.fieldKind)
-                val constraints = ctx.toInputConstraints()
-                assertFalse(constraints.allowChinese)
-                assertTrue(constraints.forceNumberRow)
-                val caps = EditorInfoMapper.resolveSinkCapabilities(inputType = inputType, imeOptions = action)
-                assertTrue(caps.composing)
-                assertFalse(caps.rawKeys)
+        packages.forEach { pkg ->
+            inputTypes.forEach { inputType ->
+                actions.forEach { action ->
+                    val ctx = EditorInfoMapper.buildEditorContext(
+                        packageName = pkg,
+                        inputType = inputType,
+                        imeOptions = action
+                    )
+                    assertTrue(ctx.isPassword)
+                    assertTrue(ctx.incognito)
+                    assertEquals(FieldKind.PASSWORD, ctx.fieldKind)
+                    val constraints = ctx.toInputConstraints()
+                    assertFalse(constraints.allowChinese)
+                    assertTrue(constraints.forceNumberRow)
+                    val caps = EditorInfoMapper.resolveSinkCapabilities(
+                        inputType = inputType,
+                        imeOptions = action,
+                        packageName = pkg
+                    )
+                    assertTrue(caps.composing)
+                    assertFalse(caps.rawKeys)
+                }
             }
         }
     }
@@ -390,20 +443,27 @@ class EditorInfoMapperTest {
             EditorInfoMapper.TYPE_CLASS_TEXT or EditorInfoMapper.TYPE_TEXT_VARIATION_WEB_PASSWORD,
             EditorInfoMapper.TYPE_CLASS_NUMBER or EditorInfoMapper.TYPE_NUMBER_VARIATION_PASSWORD
         )
+        val packages = listOf("dev.example.auth", "com.vibessh")
         val actions = listOf(EditorContext.IME_ACTION_NONE, EditorContext.IME_ACTION_UNSPECIFIED)
-        maskedTypes.forEach { inputType ->
-            actions.forEach { action ->
-                val ctx = EditorInfoMapper.buildEditorContext(
-                    packageName = "dev.example.auth",
-                    inputType = inputType,
-                    imeOptions = action
-                )
-                assertTrue("Masked 0x${inputType.toString(16)} must remain password", ctx.isPassword)
-                assertTrue(ctx.incognito)
-                assertEquals(FieldKind.PASSWORD, ctx.fieldKind)
-                val caps = EditorInfoMapper.resolveSinkCapabilities(inputType = inputType, imeOptions = action)
-                assertTrue(caps.composing)
-                assertFalse(caps.rawKeys)
+        packages.forEach { pkg ->
+            maskedTypes.forEach { inputType ->
+                actions.forEach { action ->
+                    val ctx = EditorInfoMapper.buildEditorContext(
+                        packageName = pkg,
+                        inputType = inputType,
+                        imeOptions = action
+                    )
+                    assertTrue("Masked 0x${inputType.toString(16)} must remain password", ctx.isPassword)
+                    assertTrue(ctx.incognito)
+                    assertEquals(FieldKind.PASSWORD, ctx.fieldKind)
+                    val caps = EditorInfoMapper.resolveSinkCapabilities(
+                        inputType = inputType,
+                        imeOptions = action,
+                        packageName = pkg
+                    )
+                    assertTrue(caps.composing)
+                    assertFalse(caps.rawKeys)
+                }
             }
         }
     }
@@ -411,7 +471,7 @@ class EditorInfoMapperTest {
     @Test
     fun extensionCanTightenTerminalStyleVisiblePasswordToPasswordButCannotRelaxToText() {
         val tightenedCtx = EditorInfoMapper.buildEditorContext(
-            packageName = "dev.example.hybrid",
+            packageName = "com.vibessh",
             inputType = 0x91,
             imeOptions = EditorContext.IME_ACTION_NONE,
             rawExtensionJson = """{"version":1,"fieldKind":"password"}"""
@@ -421,6 +481,7 @@ class EditorInfoMapperTest {
         val tightenedCaps = EditorInfoMapper.resolveSinkCapabilities(
             inputType = 0x91,
             imeOptions = EditorContext.IME_ACTION_NONE,
+            packageName = "com.vibessh",
             forcePassword = true
         )
         assertTrue(tightenedCaps.composing)

@@ -797,24 +797,43 @@ class DuoImeEmbedSdkTest {
         assertEquals(FieldKind.TERMINAL, vibeTerminalCtx.fieldKind)
         val vibeCaps = EmbedEditorInfoMapper.resolveSinkCapabilities(
             inputType = 0x91,
-            imeOptions = EditorContext.IME_ACTION_NONE
+            imeOptions = EditorContext.IME_ACTION_NONE,
+            packageName = "com.vibessh"
         )
         assertFalse(vibeCaps.composing)
         assertTrue(vibeCaps.rawKeys)
 
-        val visiblePwdFormCtx = EmbedEditorInfoMapper.buildEditorContext(
-            packageName = "dev.example.auth",
+        val terminalFormCtx = EmbedEditorInfoMapper.buildEditorContext(
+            packageName = "com.vibessh",
             inputType = 0x91,
             imeOptions = EditorContext.IME_ACTION_DONE
         )
-        assertTrue(visiblePwdFormCtx.isPassword)
-        assertEquals(FieldKind.PASSWORD, visiblePwdFormCtx.fieldKind)
-        val formCaps = EmbedEditorInfoMapper.resolveSinkCapabilities(
+        assertTrue(terminalFormCtx.isPassword)
+        assertEquals(FieldKind.PASSWORD, terminalFormCtx.fieldKind)
+        val terminalFormCaps = EmbedEditorInfoMapper.resolveSinkCapabilities(
             inputType = 0x91,
-            imeOptions = EditorContext.IME_ACTION_DONE
+            imeOptions = EditorContext.IME_ACTION_DONE,
+            packageName = "com.vibessh"
         )
-        assertTrue(formCaps.composing)
-        assertFalse(formCaps.rawKeys)
+        assertTrue(terminalFormCaps.composing)
+        assertFalse(terminalFormCaps.rawKeys)
+
+        listOf("dev.example.auth", null).forEach { pkg ->
+            val failClosedCtx = EmbedEditorInfoMapper.buildEditorContext(
+                packageName = pkg,
+                inputType = 0x91,
+                imeOptions = EditorContext.IME_ACTION_NONE
+            )
+            assertTrue(failClosedCtx.isPassword)
+            assertEquals(FieldKind.PASSWORD, failClosedCtx.fieldKind)
+            val failClosedCaps = EmbedEditorInfoMapper.resolveSinkCapabilities(
+                inputType = 0x91,
+                imeOptions = EditorContext.IME_ACTION_NONE,
+                packageName = pkg
+            )
+            assertTrue(failClosedCaps.composing)
+            assertFalse(failClosedCaps.rawKeys)
+        }
     }
 
     private fun TestScope.createTestImeState(
