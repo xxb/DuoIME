@@ -3,7 +3,6 @@
 package dev.duoime.app.ime
 
 import android.app.Dialog
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -62,7 +61,6 @@ import dev.duoime.app.clipboard.ClipboardHistoryStore
 import dev.duoime.app.clipboard.ClipboardRecordingPolicy
 import dev.duoime.app.clipboard.DuoImeClipboardRegistry
 import dev.duoime.app.clipboard.SystemClipboardMonitor
-import dev.duoime.app.clipboard.readPrimaryClipCandidate
 import dev.duoime.app.dualscreen.DisplayClassifier
 import dev.duoime.app.dualscreen.DualScreenSessionController
 import dev.duoime.app.dualscreen.OverlayHost
@@ -87,10 +85,8 @@ import dev.duoime.app.voice.VoiceSessionCallbacks
 import dev.duoime.core.engine.InputSink
 import dev.duoime.core.model.ClipboardEntry
 import dev.duoime.core.model.EditorContext
-import dev.duoime.core.model.FieldKind
 import dev.duoime.core.model.KeyboardPanel
 import dev.duoime.core.model.KeyboardPrefs
-import dev.duoime.core.model.toInputConstraints
 import dev.duoime.core.policy.DisplayPlacementInput
 import dev.duoime.core.policy.DisplayPlacementPolicy
 import dev.duoime.core.policy.PlacementDecision
@@ -1062,28 +1058,11 @@ private fun buildDuoImePlacementSnapshot(
     )
 }
 
-/**
- * Resolves text for direct clipboard paste without modifying [ClipboardHistoryStore] or
- * `lastSeenClipSignature`: prefers the full non-empty live system clip (untruncated, since it is
- * not persisted to history) and falls back to the newest non-empty history entry by
- * [ClipboardEntry.updatedAtMillis] (rather than list head, where older pinned items appear first).
- */
-internal fun resolveDirectPasteText(liveCandidate: ClipCandidate?, historyEntries: List<ClipboardEntry>): String? {
-    val live = liveCandidate?.text?.takeIf { it.isNotEmpty() }
-    if (live != null) return live
-    return historyEntries
-        .asSequence()
-        .filter { it.text.isNotEmpty() }
-        .maxByOrNull { it.updatedAtMillis }
-        ?.text
-}
+internal fun resolveDirectPasteText(liveCandidate: ClipCandidate?, historyEntries: List<ClipboardEntry>): String? =
+    ClipboardHistoryStore.resolveDirectPasteText(liveCandidate, historyEntries)
 
-private fun readDirectPasteFromSystemOrStore(context: Context, store: ClipboardHistoryStore): String? {
-    val cm = runCatching {
-        context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-    }.getOrNull()
-    return resolveDirectPasteText(readPrimaryClipCandidate(cm), store.entries.value)
-}
+private fun readDirectPasteFromSystemOrStore(context: Context, store: ClipboardHistoryStore): String? =
+    ClipboardHistoryStore.readDirectPasteText(context, store)
 
 private fun resolveInlineDisplayBoundsPx(
     dialog: Dialog?,
@@ -1128,37 +1107,17 @@ private fun createOverlaySurfaceAdapter(host: OverlayHost, displayProvider: (Int
         override fun resetVisibilityTracking() = host.resetVisibilityTracking()
     }
 
-/**
- * Pure-JVM clipboard recording policy resolver enforcing active-input-view and live-`EditorContext`
- * gating (returns `null` when no input view or live `EditorInfo` is active so background listener
- * callbacks fail closed without mutating `lastSeenClipSignature`).
- */
 internal fun resolveClipboardRecordingPolicy(
     isInputViewActive: Boolean,
     settings: DuoImeSettings,
     editorContext: EditorContext?
-): ClipboardRecordingPolicy? {
-    if (!isInputViewActive || editorContext == null) return null
-    val constraints = editorContext.toInputConstraints()
-    return ClipboardRecordingPolicy(
-        recordingEnabled = settings.clipboardEnabled,
-        isIncognito = settings.alwaysIncognito || constraints.noLearning || editorContext.incognito,
-        isPasswordField = editorContext.isPassword || constraints.kind == FieldKind.PASSWORD
-    )
-}
+): ClipboardRecordingPolicy? = dev.duoime.runtime.clipboard.resolveClipboardRecordingPolicy(
+    isInputViewActive = isInputViewActive,
+    settings = settings,
+    editorContext = editorContext
+)
 
-/**
- * Pure-JVM hardware `KEYCODE_BACK` action priority: collapses expanded candidate grid, closes
- * quick drawer, closes secondary panels (such as `SKETCH`, `SYMBOL`, or `CLIPBOARD`), and finally
- * dismisses an active opposite-screen overlay.
- */
-internal enum class BackKeyAction {
-    COLLAPSE_CANDIDATES,
-    CLOSE_DRAWER,
-    CLOSE_PANEL,
-    DISMISS_OVERLAY,
-    PASS_THROUGH
-}
+internal typealias BackKeyAction = dev.duoime.runtime.input.BackKeyAction
 
 @Suppress("LongParameterList")
 internal fun resolveBackKeyAction(
@@ -1168,23 +1127,17 @@ internal fun resolveBackKeyAction(
     drawerOpen: Boolean = false,
     activePanel: KeyboardPanel = KeyboardPanel.PRIMARY,
     forcedPanel: KeyboardPanel? = null
-): BackKeyAction {
-    if (keyCode != KeyEvent.KEYCODE_BACK) return BackKeyAction.PASS_THROUGH
-    val basePanel = forcedPanel ?: KeyboardPanel.PRIMARY
-    return when {
-        candidatesExpanded -> BackKeyAction.COLLAPSE_CANDIDATES
-        drawerOpen -> BackKeyAction.CLOSE_DRAWER
-        activePanel != basePanel -> BackKeyAction.CLOSE_PANEL
-        overlayShowing -> BackKeyAction.DISMISS_OVERLAY
-        else -> BackKeyAction.PASS_THROUGH
-    }
-}
+): BackKeyAction = dev.duoime.runtime.input.HardwareKeyResolver.resolveBackKeyAction(
+    keyCode = keyCode,
+    state = dev.duoime.runtime.input.HardwareBackKeyState(
+        candidatesExpanded = candidatesExpanded,
+        overlayShowing = overlayShowing,
+        drawerOpen = drawerOpen,
+        activePanel = activePanel,
+        forcedPanel = forcedPanel
+    )
+)
 
-/**
- * Pure-JVM hardware candidate paging resolver for handheld shoulder buttons (`L1`/`R1`) and
- * physical `PageUp`/`PageDown` keys: active ONLY while composing with a visible candidate bar
- * and only when a page exists in the requested direction (`hasPrevPage` / `hasNextPage`).
- */
 @Suppress("LongParameterList")
 internal fun resolveHardwareCandidatePageDirection(
     keyCode: Int,
@@ -1193,18 +1146,16 @@ internal fun resolveHardwareCandidatePageDirection(
     hasPrevPage: Boolean = true,
     hasNextPage: Boolean = true,
     sketchMode: SketchMode = SketchMode.HANDWRITING
-): Boolean? {
-    val suppressedPanel = activePanel == KeyboardPanel.SYMBOL ||
-        activePanel == KeyboardPanel.CLIPBOARD ||
-        activePanel == KeyboardPanel.VOICE ||
-        (activePanel == KeyboardPanel.SKETCH && sketchMode == SketchMode.WHITEBOARD)
-    if (!isComposing || suppressedPanel) return null
-    return when (keyCode) {
-        KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_PAGE_UP -> if (hasPrevPage) false else null
-        KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_PAGE_DOWN -> if (hasNextPage) true else null
-        else -> null
-    }
-}
+): Boolean? = dev.duoime.runtime.input.HardwareKeyResolver.resolveCandidatePageDirection(
+    keyCode = keyCode,
+    state = dev.duoime.runtime.input.HardwareCandidatePagingState(
+        isComposing = isComposing,
+        activePanel = activePanel,
+        hasPrevPage = hasPrevPage,
+        hasNextPage = hasNextPage,
+        sketchMode = sketchMode
+    )
+)
 
 @Suppress("LongParameterList")
 @Composable

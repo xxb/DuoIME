@@ -12,22 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 
-/**
- * In-app UI language selection for DuoIME Settings and live IME keyboards (`:app`).
- */
-enum class AppLanguage(val languageTag: String?) {
-    SYSTEM(null),
-    ZH_CN("zh-CN"),
-    ZH_TW("zh-TW"),
-    EN("en");
-
-    companion object {
-        fun fromNameOrDefault(raw: String?, fallback: AppLanguage = SYSTEM): AppLanguage {
-            val normalized = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return fallback
-            return entries.firstOrNull { it.name.equals(normalized, ignoreCase = true) } ?: fallback
-        }
-    }
-}
+typealias AppLanguage = dev.duoime.runtime.settings.AppLanguage
 
 /**
  * Pure-JVM locale configuration target resolved by [DuoLocaleHelper], enabling deterministic unit

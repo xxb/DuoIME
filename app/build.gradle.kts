@@ -344,6 +344,7 @@ androidComponents {
 
 dependencies {
     implementation(project(":duoime-embed"))
+    implementation(project(":duoime-runtime"))
     implementation(project(":engine-lite"))
     implementation(project(":engine-rime"))
     implementation(project(":engine-handwriting"))

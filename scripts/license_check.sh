@@ -147,6 +147,7 @@ for rel in paths:
     if (
         rel.startswith("app/src/offline/")
         or rel.startswith("duoime-embed/")
+        or rel.startswith("duoime-runtime/")
         or rel.startswith("engine-voice-offline/")
         or rel.startswith("engine-handwriting/")
     ) and suffix in {".kt", ".java"}:
@@ -225,12 +226,15 @@ for rel in paths:
                 fail(rel, "invalid_android_manifest_xml", str(exc))
         if (
             rel.startswith("duoime-embed/")
+            or rel.startswith("duoime-runtime/")
             or rel.startswith("engine-rime/")
             or rel.startswith("engine-handwriting/")
             or rel.startswith("engine-voice-offline/")
         ):
             if "<service" in text or "BIND_INPUT_METHOD" in text:
                 fail(rel, "library_aar_must_not_declare_ime_service")
+            if "<activity" in text:
+                fail(rel, "library_aar_must_not_declare_activity")
             if "<uses-permission" in text:
                 fail(rel, "library_aar_must_declare_zero_permissions")
             if "<provider" in text:

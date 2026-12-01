@@ -1,0 +1,544 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 DuoIME Contributors
+package dev.duoime.runtime.settings
+
+import android.content.Context
+import android.content.SharedPreferences
+import dev.duoime.core.model.ChineseScheme
+import dev.duoime.core.model.ChineseVariant
+import dev.duoime.core.model.KeyboardPrefs
+import dev.duoime.core.model.Language
+import dev.duoime.core.model.migrateLegacyInputMode
+import dev.duoime.core.policy.DisplayPlacementPolicy
+import dev.duoime.core.sketch.SketchMode
+import dev.duoime.core.voice.VoiceEngineKind
+import dev.duoime.core.voice.VoiceLanguageHint
+import dev.duoime.core.voice.VoicePolishPreset
+import dev.duoime.ui.feedback.KeyFeedbackOptions
+import dev.duoime.ui.feedback.KeySoundStyle
+import dev.duoime.ui.theme.DuoThemePreset
+
+/**
+ * Selectable IME input engine backend.
+ *
+ * [RIME] is the default backend backed by `:engine-rime` (`librime` + OpenCC), falling back
+ * automatically to `:engine-lite` when the native library is unavailable. [LITE] selects the
+ * lightweight pure-Kotlin `:engine-lite` backend directly.
+ */
+public enum class EngineBackend {
+    RIME,
+    LITE;
+
+    public companion object {
+        public fun fromNameOrDefault(raw: String?, fallback: EngineBackend = RIME): EngineBackend {
+            val normalized = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return fallback
+            return entries.firstOrNull { it.name.equals(normalized, ignoreCase = true) } ?: fallback
+        }
+    }
+}
+
+/**
+ * In-app UI language selection for DuoIME Settings and standalone IME surfaces.
+ */
+public enum class AppLanguage(public val languageTag: String?) {
+    SYSTEM(null),
+    ZH_CN("zh-CN"),
+    ZH_TW("zh-TW"),
+    EN("en");
+
+    public companion object {
+        public fun fromNameOrDefault(raw: String?, fallback: AppLanguage = SYSTEM): AppLanguage {
+            val normalized = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return fallback
+            return entries.firstOrNull { it.name.equals(normalized, ignoreCase = true) } ?: fallback
+        }
+    }
+}
+
+/**
+ * Ownership domain for persisted DuoIME settings when embedded inside a host application vs.
+ * running as the standalone `:app` IME shell.
+ *
+ * - [SDK]: Owned and mutated by DuoIME runtime, keyboard, and settings SDK components (engine
+ *   backend, Rime schema, typing preferences, feedback options, clipboard opt-in, and non-secret
+ *   voice settings).
+ * - [HOST]: Owned by the host application or standalone IME shell (visual theme preset, app UI
+ *   locale, keyboard container height, and dual-screen IME placement/override policies). Embedded
+ *   hosts that control their own theme, locale, or container height may override or ignore
+ *   [HOST]-owned fields in their [DuoImeSettingsStore] implementation.
+ */
+public enum class DuoImeSettingOwnership {
+    SDK,
+    HOST
+}
+
+/**
+ * Persisted user preferences for DuoIME stored strictly in app-private storage (`allowBackup=false`).
+ * Defaults keep acoustic key sounds OFF and haptic feedback ON. Zero API keys or secrets are
+ * stored here (hardware-backed Keystore manages credentials separately).
+ *
+ * ### Explicit Host-vs-SDK Setting Ownership
+ * - **SDK-owned** ([DuoImeSettingOwnership.SDK]): [engineBackend], [includeNumberRow],
+ *   [reverseFlickDirection], [preferredLanguage], [chineseScheme], [chineseVariant],
+ *   [preferredSketchMode], [alwaysIncognito], [hapticEnabled], [hapticStrength], [soundEnabled],
+ *   [soundStyle], [soundVolume], [followSystemRingerMode], [customRimeSchemaId],
+ *   [clipboardEnabled], [voiceEngineKind], [voiceLanguageHint], [voicePolishPreset],
+ *   [voiceAlwaysPreview], [voiceLivePreview], [voiceSilenceAutoStop], [voiceAllowLanHttp],
+ *   [voiceSttBaseUrl], [voiceSttModel], [voicePolishReuseStt], [voicePolishBaseUrl],
+ *   [voicePolishModel], [voicePolishCustomPrompt].
+ * - **Host-owned** ([DuoImeSettingOwnership.HOST]): [themePreset], [appLanguage],
+ *   [heightFraction], [swapToSameScreen], [pairedPeerDisplayId], [manualSystemImePin],
+ *   [perAppInlinePackages]. Embedded hosts controlling their own UI shell should hide or project
+ *   host-owned fields rather than allowing SDK UI controls to mutate them.
+ */
+public data class DuoImeSettings(
+    public val engineBackend: EngineBackend = EngineBackend.RIME,
+    public val themePreset: DuoThemePreset = DuoThemePreset.DARK,
+    public val appLanguage: AppLanguage = AppLanguage.SYSTEM,
+    public val includeNumberRow: Boolean = false,
+    public val reverseFlickDirection: Boolean = false,
+    public val preferredLanguage: Language = Language.CHINESE,
+    public val chineseScheme: ChineseScheme = ChineseScheme.PINYIN_26,
+    public val chineseVariant: ChineseVariant = ChineseVariant.SIMPLIFIED,
+    public val preferredSketchMode: SketchMode = SketchMode.HANDWRITING,
+    public val alwaysIncognito: Boolean = false,
+    public val heightFraction: Float = DisplayPlacementPolicy.DEFAULT_HEIGHT_FRACTION,
+    public val swapToSameScreen: Boolean = false,
+    public val pairedPeerDisplayId: Int? = null,
+    public val manualSystemImePin: Boolean = false,
+    public val perAppInlinePackages: Set<String> = emptySet(),
+    public val hapticEnabled: Boolean = true,
+    public val hapticStrength: Int = KeyFeedbackOptions.DEFAULT_HAPTIC_STRENGTH,
+    public val soundEnabled: Boolean = false,
+    public val soundStyle: KeySoundStyle = KeySoundStyle.MECHANICAL,
+    public val soundVolume: Float = KeyFeedbackOptions.DEFAULT_SOUND_VOLUME,
+    public val followSystemRingerMode: Boolean = false,
+    public val customRimeSchemaId: String? = null,
+    public val clipboardEnabled: Boolean = true,
+    public val voiceEngineKind: VoiceEngineKind = VoiceEngineKind.OFFLINE,
+    public val voiceLanguageHint: VoiceLanguageHint = VoiceLanguageHint.AUTO,
+    public val voicePolishPreset: VoicePolishPreset = VoicePolishPreset.OFF,
+    public val voiceAlwaysPreview: Boolean = false,
+    public val voiceLivePreview: Boolean = true,
+    public val voiceSilenceAutoStop: Boolean = true,
+    public val voiceAllowLanHttp: Boolean = false,
+    public val voiceSttBaseUrl: String = "",
+    public val voiceSttModel: String = "",
+    public val voicePolishReuseStt: Boolean = true,
+    public val voicePolishBaseUrl: String = "",
+    public val voicePolishModel: String = "",
+    public val voicePolishCustomPrompt: String = ""
+) {
+    public val darkTheme: Boolean
+        get() = themePreset == DuoThemePreset.DARK
+
+    public fun toKeyboardPrefs(): KeyboardPrefs = KeyboardPrefs(
+        language = preferredLanguage,
+        chineseScheme = chineseScheme,
+        variant = chineseVariant,
+        includeNumberRow = includeNumberRow,
+        incognito = alwaysIncognito,
+        reverseFlickDirection = reverseFlickDirection,
+        preferredSketchMode = preferredSketchMode
+    )
+
+    public fun withKeyboardPrefs(keyboardPrefs: KeyboardPrefs): DuoImeSettings = copy(
+        preferredLanguage = keyboardPrefs.language,
+        chineseScheme = keyboardPrefs.chineseScheme,
+        chineseVariant = keyboardPrefs.variant,
+        includeNumberRow = keyboardPrefs.includeNumberRow,
+        alwaysIncognito = keyboardPrefs.incognito,
+        reverseFlickDirection = keyboardPrefs.reverseFlickDirection,
+        preferredSketchMode = keyboardPrefs.preferredSketchMode
+    )
+
+    public fun toFeedbackOptions(): KeyFeedbackOptions = KeyFeedbackOptions(
+        hapticEnabled = hapticEnabled,
+        hapticStrength = KeyFeedbackOptions.clampHapticStrength(hapticStrength),
+        soundEnabled = soundEnabled,
+        soundVolume = KeyFeedbackOptions.clampSoundVolume(soundVolume),
+        soundStyle = soundStyle,
+        followSystemRingerMode = followSystemRingerMode
+    )
+}
+
+/**
+ * Pluggable persistence contract for [DuoImeSettings].
+ *
+ * ### Host-vs-SDK Ownership & Concurrent Write Rules
+ * 1. **SDK vs Host fields**: See [DuoImeSettings] and [DuoImeSettingOwnership]. Hosts that own
+ *    theme, locale, height, or window placement may project fixed values on [load] and preserve
+ *    their host-managed fields on [save] without duplicating SDK settings logic.
+ * 2. **Live IME vs Settings UI concurrency**: Live keyboard, Rime, and voice panels mutate
+ *    [DuoImeSettings.preferredLanguage], [DuoImeSettings.chineseScheme],
+ *    [DuoImeSettings.chineseVariant], [DuoImeSettings.preferredSketchMode],
+ *    [DuoImeSettings.customRimeSchemaId], [DuoImeSettings.voiceEngineKind],
+ *    [DuoImeSettings.voiceLanguageHint], and [DuoImeSettings.voicePolishPreset] via
+ *    [updateKeyboardPrefs], [updateRimeSchemaSelection], and [updateVoiceQuickSelection]. Settings
+ *    screens MUST write via [saveGeneralSettingsPreservingKeyboardPrefs] so stale UI snapshots
+ *    never clobber live IME state.
+ * 3. **Zero secrets**: Implementations MUST NOT store API keys or credentials; only non-secret
+ *    endpoint URLs, model names, and user preferences belong in this store.
+ */
+public interface DuoImeSettingsStore {
+    public fun load(): DuoImeSettings
+
+    public fun save(settings: DuoImeSettings)
+
+    /**
+     * Observes persisted preference updates across components in the same process.
+     * Callers MUST close the returned [AutoCloseable] handle when done.
+     */
+    public fun observe(onChanged: (DuoImeSettings) -> Unit): AutoCloseable
+
+    public fun updateKeyboardPrefs(keyboardPrefs: KeyboardPrefs): DuoImeSettings {
+        val current = load()
+        val updated = current.withKeyboardPrefs(keyboardPrefs)
+        if (updated == current) return current
+        save(updated)
+        return updated
+    }
+
+    /**
+     * Persists general settings edited from a Settings screen while preserving live keyboard
+     * language, Chinese scheme, variant, sketch mode, custom Rime schema, and voice quick
+     * selections written concurrently by the IME or voice panel.
+     */
+    public fun saveGeneralSettingsPreservingKeyboardPrefs(updated: DuoImeSettings): DuoImeSettings {
+        val live = load()
+        val merged = updated.copy(
+            preferredLanguage = live.preferredLanguage,
+            chineseScheme = live.chineseScheme,
+            chineseVariant = live.chineseVariant,
+            preferredSketchMode = live.preferredSketchMode,
+            customRimeSchemaId = live.customRimeSchemaId,
+            voiceEngineKind = live.voiceEngineKind,
+            voiceLanguageHint = live.voiceLanguageHint,
+            voicePolishPreset = live.voicePolishPreset
+        )
+        save(merged)
+        return merged
+    }
+
+    public fun updateVoiceQuickSelection(
+        engineKind: VoiceEngineKind? = null,
+        languageHint: VoiceLanguageHint? = null,
+        polishPreset: VoicePolishPreset? = null
+    ): DuoImeSettings {
+        val current = load()
+        val updated = current.copy(
+            voiceEngineKind = engineKind ?: current.voiceEngineKind,
+            voiceLanguageHint = languageHint ?: current.voiceLanguageHint,
+            voicePolishPreset = polishPreset ?: current.voicePolishPreset
+        )
+        if (updated == current) return current
+        save(updated)
+        return updated
+    }
+
+    /**
+     * Persists the user's selected Rime schema. Built-in starter schemas clear
+     * [DuoImeSettings.customRimeSchemaId] and activate their matching [ChineseScheme]; custom
+     * schemas set `customRimeSchemaId` and force `Language.CHINESE` + `ChineseScheme.PINYIN_26`
+     * so `XIAOHE_SHUANGPIN` or `ENGLISH` cannot shadow the custom schema. Passing `null` clears
+     * `customRimeSchemaId`.
+     */
+    public fun updateRimeSchemaSelection(schemaId: String?): DuoImeSettings {
+        val current = load()
+        val updated = resolveRimeSchemaSelectionUpdate(current, schemaId)
+        if (updated == current) return current
+        save(updated)
+        return updated
+    }
+
+    public fun updateHeightFraction(fraction: Float): DuoImeSettings {
+        val updated = load().copy(heightFraction = DisplayPlacementPolicy.clampHeightFraction(fraction))
+        save(updated)
+        return updated
+    }
+
+    public fun toggleSwapToSameScreen(): DuoImeSettings {
+        val current = load()
+        val updated = current.copy(swapToSameScreen = !current.swapToSameScreen)
+        save(updated)
+        return updated
+    }
+}
+
+/**
+ * Default Android [SharedPreferences]-backed [DuoImeSettingsStore], defaulting to the
+ * `"duoime_settings"` private preferences file so standalone and embedded upgrades retain user
+ * preferences seamlessly.
+ */
+public class SharedPreferencesDuoImeSettingsStore(
+    private val prefs: SharedPreferences
+) : DuoImeSettingsStore {
+
+    public constructor(
+        context: Context,
+        prefsName: String = DEFAULT_PREFS_NAME
+    ) : this(
+        (context.applicationContext ?: context).getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+    )
+
+    public override fun load(): DuoImeSettings {
+        val rawPeerId = prefs.getInt(KEY_PAIRED_PEER_DISPLAY_ID, NO_PAIRED_DISPLAY)
+        val packages = prefs.getStringSet(KEY_PER_APP_INLINE_PACKAGES, emptySet())
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.toSet()
+            .orEmpty()
+        val alwaysIncognito = prefs.getBoolean(KEY_ALWAYS_INCOGNITO, false)
+        val reverseFlickDirection = prefs.getBoolean(KEY_REVERSE_FLICK_DIRECTION, false)
+        val keyboardPrefs = resolvePersistedKeyboardPrefs(
+            rawLanguage = prefs.getString(KEY_PREFERRED_LANGUAGE, null),
+            rawScheme = prefs.getString(KEY_CHINESE_SCHEME, null),
+            rawVariant = prefs.getString(KEY_CHINESE_VARIANT, null),
+            rawLegacyInputMode = prefs.getString(KEY_LEGACY_INPUT_MODE, null),
+            includeNumberRow = prefs.getBoolean(KEY_NUMBER_ROW, false),
+            rawSketchMode = prefs.getString(KEY_PREFERRED_SKETCH_MODE, null)
+        ).copy(
+            incognito = alwaysIncognito,
+            reverseFlickDirection = reverseFlickDirection
+        )
+        val themePreset = resolvePersistedThemePreset(
+            rawThemePreset = prefs.getString(KEY_THEME_PRESET, null),
+            legacyDarkTheme = prefs.getBoolean(KEY_DARK_THEME, true)
+        )
+        val appLanguage = AppLanguage.fromNameOrDefault(prefs.getString(KEY_APP_LANGUAGE, null))
+        val engineBackend = EngineBackend.fromNameOrDefault(prefs.getString(KEY_ENGINE_BACKEND, null))
+        val customRimeSchemaId = prefs.getString(KEY_CUSTOM_RIME_SCHEMA_ID, null)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        return DuoImeSettings(
+            engineBackend = engineBackend,
+            themePreset = themePreset,
+            appLanguage = appLanguage,
+            includeNumberRow = keyboardPrefs.includeNumberRow,
+            reverseFlickDirection = keyboardPrefs.reverseFlickDirection,
+            preferredLanguage = keyboardPrefs.language,
+            chineseScheme = keyboardPrefs.chineseScheme,
+            chineseVariant = keyboardPrefs.variant,
+            preferredSketchMode = keyboardPrefs.preferredSketchMode,
+            alwaysIncognito = keyboardPrefs.incognito,
+            heightFraction = DisplayPlacementPolicy.clampHeightFraction(
+                prefs.getFloat(KEY_HEIGHT_FRACTION, DisplayPlacementPolicy.DEFAULT_HEIGHT_FRACTION)
+            ),
+            swapToSameScreen = prefs.getBoolean(KEY_SWAP_TO_SAME_SCREEN, false),
+            pairedPeerDisplayId = rawPeerId.takeIf { it != NO_PAIRED_DISPLAY },
+            manualSystemImePin = prefs.getBoolean(KEY_MANUAL_SYSTEM_IME_PIN, false),
+            perAppInlinePackages = packages,
+            hapticEnabled = prefs.getBoolean(KEY_HAPTIC_ENABLED, true),
+            hapticStrength = KeyFeedbackOptions.clampHapticStrength(
+                prefs.getInt(KEY_HAPTIC_STRENGTH, KeyFeedbackOptions.DEFAULT_HAPTIC_STRENGTH)
+            ),
+            soundEnabled = prefs.getBoolean(KEY_SOUND_ENABLED, false),
+            soundStyle = KeySoundStyle.fromNameOrDefault(prefs.getString(KEY_SOUND_STYLE, null)),
+            soundVolume = KeyFeedbackOptions.clampSoundVolume(
+                prefs.getFloat(KEY_SOUND_VOLUME, KeyFeedbackOptions.DEFAULT_SOUND_VOLUME)
+            ),
+            followSystemRingerMode = prefs.getBoolean(KEY_FOLLOW_SYSTEM_RINGER_MODE, false),
+            customRimeSchemaId = customRimeSchemaId,
+            clipboardEnabled = prefs.getBoolean(KEY_CLIPBOARD_ENABLED, true),
+            voiceEngineKind = parseEnumOrNull<VoiceEngineKind>(prefs.getString(KEY_VOICE_ENGINE_KIND, null))
+                ?: VoiceEngineKind.OFFLINE,
+            voiceLanguageHint = parseEnumOrNull<VoiceLanguageHint>(prefs.getString(KEY_VOICE_LANGUAGE_HINT, null))
+                ?: VoiceLanguageHint.AUTO,
+            voicePolishPreset = parseEnumOrNull<VoicePolishPreset>(prefs.getString(KEY_VOICE_POLISH_PRESET, null))
+                ?: VoicePolishPreset.OFF,
+            voiceAlwaysPreview = prefs.getBoolean(KEY_VOICE_ALWAYS_PREVIEW, false),
+            voiceLivePreview = prefs.getBoolean(KEY_VOICE_LIVE_PREVIEW, true),
+            voiceSilenceAutoStop = prefs.getBoolean(KEY_VOICE_SILENCE_AUTO_STOP, true),
+            voiceAllowLanHttp = prefs.getBoolean(KEY_VOICE_ALLOW_LAN_HTTP, false),
+            voiceSttBaseUrl = prefs.getString(KEY_VOICE_STT_BASE_URL, null)?.trim().orEmpty(),
+            voiceSttModel = prefs.getString(KEY_VOICE_STT_MODEL, null)?.trim().orEmpty(),
+            voicePolishReuseStt = prefs.getBoolean(KEY_VOICE_POLISH_REUSE_STT, true),
+            voicePolishBaseUrl = prefs.getString(KEY_VOICE_POLISH_BASE_URL, null)?.trim().orEmpty(),
+            voicePolishModel = prefs.getString(KEY_VOICE_POLISH_MODEL, null)?.trim().orEmpty(),
+            voicePolishCustomPrompt = prefs.getString(KEY_VOICE_POLISH_CUSTOM_PROMPT, null).orEmpty()
+        )
+    }
+
+    public override fun save(settings: DuoImeSettings) {
+        val sanitizedPackages = settings.perAppInlinePackages
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+        val sanitizedCustomSchema = settings.customRimeSchemaId?.trim()?.takeIf { it.isNotEmpty() }
+        val editor = prefs.edit()
+            .putString(KEY_ENGINE_BACKEND, settings.engineBackend.name)
+            .putString(KEY_THEME_PRESET, settings.themePreset.name)
+            .putString(KEY_APP_LANGUAGE, settings.appLanguage.name)
+            .putBoolean(KEY_DARK_THEME, settings.darkTheme)
+            .putBoolean(KEY_NUMBER_ROW, settings.includeNumberRow)
+            .putBoolean(KEY_REVERSE_FLICK_DIRECTION, settings.reverseFlickDirection)
+            .putString(KEY_PREFERRED_LANGUAGE, settings.preferredLanguage.name)
+            .putString(KEY_CHINESE_SCHEME, settings.chineseScheme.name)
+            .putString(KEY_CHINESE_VARIANT, settings.chineseVariant.name)
+            .putString(KEY_PREFERRED_SKETCH_MODE, settings.preferredSketchMode.name)
+            .remove(KEY_LEGACY_INPUT_MODE)
+            .putBoolean(KEY_ALWAYS_INCOGNITO, settings.alwaysIncognito)
+            .putFloat(KEY_HEIGHT_FRACTION, DisplayPlacementPolicy.clampHeightFraction(settings.heightFraction))
+            .putBoolean(KEY_SWAP_TO_SAME_SCREEN, settings.swapToSameScreen)
+            .putInt(KEY_PAIRED_PEER_DISPLAY_ID, settings.pairedPeerDisplayId ?: NO_PAIRED_DISPLAY)
+            .putBoolean(KEY_MANUAL_SYSTEM_IME_PIN, settings.manualSystemImePin)
+            .putStringSet(KEY_PER_APP_INLINE_PACKAGES, sanitizedPackages)
+            .putBoolean(KEY_HAPTIC_ENABLED, settings.hapticEnabled)
+            .putInt(KEY_HAPTIC_STRENGTH, KeyFeedbackOptions.clampHapticStrength(settings.hapticStrength))
+            .putBoolean(KEY_SOUND_ENABLED, settings.soundEnabled)
+            .putString(KEY_SOUND_STYLE, settings.soundStyle.name)
+            .putFloat(KEY_SOUND_VOLUME, KeyFeedbackOptions.clampSoundVolume(settings.soundVolume))
+            .putBoolean(KEY_FOLLOW_SYSTEM_RINGER_MODE, settings.followSystemRingerMode)
+            .putBoolean(KEY_CLIPBOARD_ENABLED, settings.clipboardEnabled)
+            .putString(KEY_VOICE_ENGINE_KIND, settings.voiceEngineKind.name)
+            .putString(KEY_VOICE_LANGUAGE_HINT, settings.voiceLanguageHint.name)
+            .putString(KEY_VOICE_POLISH_PRESET, settings.voicePolishPreset.name)
+            .putBoolean(KEY_VOICE_ALWAYS_PREVIEW, settings.voiceAlwaysPreview)
+            .putBoolean(KEY_VOICE_LIVE_PREVIEW, settings.voiceLivePreview)
+            .putBoolean(KEY_VOICE_SILENCE_AUTO_STOP, settings.voiceSilenceAutoStop)
+            .putBoolean(KEY_VOICE_ALLOW_LAN_HTTP, settings.voiceAllowLanHttp)
+            .putString(KEY_VOICE_STT_BASE_URL, settings.voiceSttBaseUrl.trim())
+            .putString(KEY_VOICE_STT_MODEL, settings.voiceSttModel.trim())
+            .putBoolean(KEY_VOICE_POLISH_REUSE_STT, settings.voicePolishReuseStt)
+            .putString(KEY_VOICE_POLISH_BASE_URL, settings.voicePolishBaseUrl.trim())
+            .putString(KEY_VOICE_POLISH_MODEL, settings.voicePolishModel.trim())
+            .putString(KEY_VOICE_POLISH_CUSTOM_PROMPT, settings.voicePolishCustomPrompt)
+        if (sanitizedCustomSchema == null) {
+            editor.remove(KEY_CUSTOM_RIME_SCHEMA_ID)
+        } else {
+            editor.putString(KEY_CUSTOM_RIME_SCHEMA_ID, sanitizedCustomSchema)
+        }
+        editor.apply()
+    }
+
+    public override fun updateKeyboardPrefs(keyboardPrefs: KeyboardPrefs): DuoImeSettings {
+        val current = load()
+        val updated = current.withKeyboardPrefs(keyboardPrefs)
+        if (updated == current && !prefs.contains(KEY_LEGACY_INPUT_MODE)) {
+            return current
+        }
+        save(updated)
+        return updated
+    }
+
+    /**
+     * Retains the underlying [SharedPreferences.OnSharedPreferenceChangeListener] strongly inside
+     * the returned [AutoCloseable] handle so Android's internal `WeakHashMap` cannot GC it early.
+     */
+    public override fun observe(onChanged: (DuoImeSettings) -> Unit): AutoCloseable {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            onChanged(load())
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        return AutoCloseable {
+            prefs.unregisterOnSharedPreferenceChangeListener(listener)
+        }
+    }
+
+    public companion object {
+        public const val DEFAULT_PREFS_NAME: String = "duoime_settings"
+        public const val KEY_ENGINE_BACKEND: String = "engine_backend"
+        public const val KEY_THEME_PRESET: String = "theme_preset"
+        public const val KEY_APP_LANGUAGE: String = "app_language"
+        public const val KEY_DARK_THEME: String = "dark_theme"
+        public const val KEY_NUMBER_ROW: String = "include_number_row"
+        public const val KEY_REVERSE_FLICK_DIRECTION: String = "reverse_flick_direction"
+        public const val KEY_PREFERRED_LANGUAGE: String = "preferred_language"
+        public const val KEY_CHINESE_SCHEME: String = "chinese_scheme"
+        public const val KEY_CHINESE_VARIANT: String = "chinese_variant"
+        public const val KEY_PREFERRED_SKETCH_MODE: String = "preferred_sketch_mode"
+        public const val KEY_LEGACY_INPUT_MODE: String = "input_mode"
+        public const val KEY_ALWAYS_INCOGNITO: String = "always_incognito"
+        public const val KEY_HEIGHT_FRACTION: String = "height_fraction"
+        public const val KEY_SWAP_TO_SAME_SCREEN: String = "swap_to_same_screen"
+        public const val KEY_PAIRED_PEER_DISPLAY_ID: String = "paired_peer_display_id"
+        public const val KEY_MANUAL_SYSTEM_IME_PIN: String = "manual_system_ime_pin"
+        public const val KEY_PER_APP_INLINE_PACKAGES: String = "per_app_inline_packages"
+        public const val KEY_HAPTIC_ENABLED: String = "haptic_enabled"
+        public const val KEY_HAPTIC_STRENGTH: String = "haptic_strength"
+        public const val KEY_SOUND_ENABLED: String = "sound_enabled"
+        public const val KEY_SOUND_STYLE: String = "sound_style"
+        public const val KEY_SOUND_VOLUME: String = "sound_volume"
+        public const val KEY_FOLLOW_SYSTEM_RINGER_MODE: String = "follow_system_ringer_mode"
+        public const val KEY_CUSTOM_RIME_SCHEMA_ID: String = "custom_rime_schema_id"
+        public const val KEY_CLIPBOARD_ENABLED: String = "clipboard_enabled"
+        public const val KEY_VOICE_ENGINE_KIND: String = "voice_engine_kind"
+        public const val KEY_VOICE_LANGUAGE_HINT: String = "voice_language_hint"
+        public const val KEY_VOICE_POLISH_PRESET: String = "voice_polish_preset"
+        public const val KEY_VOICE_ALWAYS_PREVIEW: String = "voice_always_preview"
+        public const val KEY_VOICE_LIVE_PREVIEW: String = "voice_live_preview"
+        public const val KEY_VOICE_SILENCE_AUTO_STOP: String = "voice_silence_auto_stop"
+        public const val KEY_VOICE_ALLOW_LAN_HTTP: String = "voice_allow_lan_http"
+        public const val KEY_VOICE_STT_BASE_URL: String = "voice_stt_base_url"
+        public const val KEY_VOICE_STT_MODEL: String = "voice_stt_model"
+        public const val KEY_VOICE_POLISH_REUSE_STT: String = "voice_polish_reuse_stt"
+        public const val KEY_VOICE_POLISH_BASE_URL: String = "voice_polish_base_url"
+        public const val KEY_VOICE_POLISH_MODEL: String = "voice_polish_model"
+        public const val KEY_VOICE_POLISH_CUSTOM_PROMPT: String = "voice_polish_custom_prompt"
+
+        private const val NO_PAIRED_DISPLAY: Int = -1
+
+        internal fun resolvePersistedThemePreset(rawThemePreset: String?, legacyDarkTheme: Boolean): DuoThemePreset {
+            val fallback = if (legacyDarkTheme) DuoThemePreset.DARK else DuoThemePreset.LIGHT
+            return DuoThemePreset.fromNameOrDefault(rawThemePreset, fallback = fallback)
+        }
+
+        @Suppress("LongParameterList")
+        internal fun resolvePersistedKeyboardPrefs(
+            rawLanguage: String?,
+            rawScheme: String?,
+            rawVariant: String?,
+            rawLegacyInputMode: String?,
+            includeNumberRow: Boolean,
+            rawSketchMode: String? = null
+        ): KeyboardPrefs {
+            val migrated = if (rawLegacyInputMode != null) migrateLegacyInputMode(rawLegacyInputMode) else null
+            val language = parseEnumOrNull<Language>(rawLanguage) ?: migrated?.first ?: Language.CHINESE
+            val scheme = parseEnumOrNull<ChineseScheme>(rawScheme) ?: migrated?.second ?: ChineseScheme.PINYIN_26
+            val variant = parseEnumOrNull<ChineseVariant>(rawVariant) ?: ChineseVariant.SIMPLIFIED
+            val sketchMode = parseEnumOrNull<SketchMode>(rawSketchMode) ?: SketchMode.HANDWRITING
+            return KeyboardPrefs(
+                language = language,
+                chineseScheme = scheme,
+                variant = variant,
+                includeNumberRow = includeNumberRow,
+                preferredSketchMode = sketchMode
+            )
+        }
+
+        private inline fun <reified T : Enum<T>> parseEnumOrNull(raw: String?): T? {
+            val normalized = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            return enumValues<T>().firstOrNull { it.name.equals(normalized, ignoreCase = true) }
+        }
+    }
+}
+
+private const val BUILT_IN_RIME_SCHEMA_PINYIN_26: String = "duoime_pinyin_26"
+private const val BUILT_IN_RIME_SCHEMA_T9_PINYIN: String = "duoime_t9"
+private const val BUILT_IN_RIME_SCHEMA_FLYPY: String = "duoime_flypy"
+
+internal fun resolveRimeSchemaSelectionUpdate(current: DuoImeSettings, schemaId: String?): DuoImeSettings {
+    val normalized = schemaId?.trim()?.takeIf { it.isNotEmpty() }
+    return when (normalized) {
+        null -> current.copy(customRimeSchemaId = null)
+        BUILT_IN_RIME_SCHEMA_PINYIN_26 -> current.copy(
+            customRimeSchemaId = null,
+            preferredLanguage = Language.CHINESE,
+            chineseScheme = ChineseScheme.PINYIN_26
+        )
+        BUILT_IN_RIME_SCHEMA_T9_PINYIN -> current.copy(
+            customRimeSchemaId = null,
+            preferredLanguage = Language.CHINESE,
+            chineseScheme = ChineseScheme.PINYIN_T9
+        )
+        BUILT_IN_RIME_SCHEMA_FLYPY -> current.copy(
+            customRimeSchemaId = null,
+            preferredLanguage = Language.CHINESE,
+            chineseScheme = ChineseScheme.XIAOHE_SHUANGPIN
+        )
+        else -> current.copy(
+            customRimeSchemaId = normalized,
+            preferredLanguage = Language.CHINESE,
+            chineseScheme = ChineseScheme.PINYIN_26
+        )
+    }
+}

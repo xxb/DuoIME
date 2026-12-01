@@ -12,6 +12,7 @@ import dev.duoime.engine.handwriting.HandwritingWorkspaceInstaller
 import dev.duoime.engine.voice.offline.VoiceModelImportResult
 import dev.duoime.engine.voice.offline.VoiceModelInstaller
 import dev.duoime.engine.voice.offline.VoiceOfflineEngineMetadata
+import dev.duoime.runtime.backup.BackupExtractResult
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -52,55 +53,17 @@ internal data class BackupUiState(
         get() = busyOp != null
 }
 
-internal data class RestoredEndpointGuardResult(
-    val effectiveSettings: DuoImeSettings,
-    val clearedSttKey: Boolean,
-    val clearedPolishKey: Boolean,
-    val credentialClearFailed: Boolean
-)
+internal typealias RestoredEndpointGuardResult = dev.duoime.runtime.backup.RestoredEndpointGuardResult
 
 internal fun sanitizeRestoredVoiceEndpoints(
     previous: DuoImeSettings,
     restored: DuoImeSettings,
     clearKeys: (clearStt: Boolean, clearPolish: Boolean) -> Boolean
-): RestoredEndpointGuardResult {
-    val lanHttpEnabled = restored.voiceAllowLanHttp && !previous.voiceAllowLanHttp
-    val sttUrlChanged = restored.voiceSttBaseUrl.trim() != previous.voiceSttBaseUrl.trim()
-    val polishUrlChanged = restored.voicePolishBaseUrl.trim() != previous.voicePolishBaseUrl.trim()
-    val polishSwitchedToOwnKey = !restored.voicePolishReuseStt && previous.voicePolishReuseStt
-    val clearStt = sttUrlChanged || lanHttpEnabled
-    val clearPolish = polishUrlChanged || polishSwitchedToOwnKey || lanHttpEnabled
-    if (!clearStt && !clearPolish) {
-        return RestoredEndpointGuardResult(
-            effectiveSettings = restored,
-            clearedSttKey = false,
-            clearedPolishKey = false,
-            credentialClearFailed = false
-        )
-    }
-    if (clearKeys(clearStt, clearPolish)) {
-        return RestoredEndpointGuardResult(
-            effectiveSettings = restored,
-            clearedSttKey = clearStt,
-            clearedPolishKey = clearPolish,
-            credentialClearFailed = false
-        )
-    }
-    // Fail closed: if stored keys could not be cleared (e.g., transient Keystore fault),
-    // preserve previous endpoint routing & LAN HTTP flags so saved keys cannot be disclosed.
-    val safeSettings = restored.copy(
-        voiceSttBaseUrl = previous.voiceSttBaseUrl,
-        voicePolishBaseUrl = previous.voicePolishBaseUrl,
-        voicePolishReuseStt = previous.voicePolishReuseStt,
-        voiceAllowLanHttp = previous.voiceAllowLanHttp
-    )
-    return RestoredEndpointGuardResult(
-        effectiveSettings = safeSettings,
-        clearedSttKey = false,
-        clearedPolishKey = false,
-        credentialClearFailed = true
-    )
-}
+): RestoredEndpointGuardResult = dev.duoime.runtime.backup.sanitizeRestoredVoiceEndpoints(
+    previous = previous,
+    restored = restored,
+    clearKeys = clearKeys
+)
 
 /**
  * Coordinates SAF local backup export & restore across [DuoImePreferences],

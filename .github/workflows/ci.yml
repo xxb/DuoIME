@@ -173,6 +173,8 @@ jobs:
             :core:apiCheck \
             :model-download:apiCheck \
             :engine-lite:apiCheck \
+            :duoime-runtime:apiCheck \
+            :duoime-runtime:verifyNoMaterial3 \
             :core:test \
             :model-download:test \
             :engine-lite:test \

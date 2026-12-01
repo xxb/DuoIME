@@ -1,0 +1,788 @@
+public final class dev/duoime/runtime/backup/BackupArchiveCodec {
+	public static final field CURRENT_FORMAT_VERSION I
+	public static final field INSTANCE Ldev/duoime/runtime/backup/BackupArchiveCodec;
+	public static final field MANIFEST_ENTRY Ljava/lang/String;
+	public static final field MAX_BACKUP_FILES I
+	public static final field MAX_JSON_ENTRY_BYTES J
+	public static final field MAX_SINGLE_FILE_BYTES J
+	public static final field MAX_TOTAL_BYTES J
+	public static final field SETTINGS_ENTRY Ljava/lang/String;
+	public final fun exportBackup (Ldev/duoime/runtime/settings/DuoImeSettings;Ldev/duoime/runtime/backup/BackupWorkspaceDirs;Ljava/io/OutputStream;Ldev/duoime/runtime/backup/BackupArchiveLimits;)Ldev/duoime/runtime/backup/BackupExportSummary;
+	public static synthetic fun exportBackup$default (Ldev/duoime/runtime/backup/BackupArchiveCodec;Ldev/duoime/runtime/settings/DuoImeSettings;Ldev/duoime/runtime/backup/BackupWorkspaceDirs;Ljava/io/OutputStream;Ldev/duoime/runtime/backup/BackupArchiveLimits;ILjava/lang/Object;)Ldev/duoime/runtime/backup/BackupExportSummary;
+	public final fun extractBackup (Ljava/io/InputStream;Ljava/io/File;Ldev/duoime/runtime/backup/BackupArchiveLimits;)Ldev/duoime/runtime/backup/BackupExtractResult;
+	public static synthetic fun extractBackup$default (Ldev/duoime/runtime/backup/BackupArchiveCodec;Ljava/io/InputStream;Ljava/io/File;Ldev/duoime/runtime/backup/BackupArchiveLimits;ILjava/lang/Object;)Ldev/duoime/runtime/backup/BackupExtractResult;
+}
+
+public final class dev/duoime/runtime/backup/BackupArchiveCodecKt {
+	public static final fun sanitizeRestoredVoiceEndpoints (Ldev/duoime/runtime/settings/DuoImeSettings;Ldev/duoime/runtime/settings/DuoImeSettings;Lkotlin/jvm/functions/Function2;)Ldev/duoime/runtime/backup/RestoredEndpointGuardResult;
+}
+
+public final class dev/duoime/runtime/backup/BackupArchiveLimits {
+	public fun <init> ()V
+	public fun <init> (IJJJ)V
+	public synthetic fun <init> (IJJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()J
+	public final fun component3 ()J
+	public final fun component4 ()J
+	public final fun copy (IJJJ)Ldev/duoime/runtime/backup/BackupArchiveLimits;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/backup/BackupArchiveLimits;IJJJILjava/lang/Object;)Ldev/duoime/runtime/backup/BackupArchiveLimits;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMaxFiles ()I
+	public final fun getMaxJsonEntryBytes ()J
+	public final fun getMaxSingleFileBytes ()J
+	public final fun getMaxTotalBytes ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/backup/BackupExportSummary {
+	public fun <init> (ZIII)V
+	public final fun component1 ()Z
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun copy (ZIII)Ldev/duoime/runtime/backup/BackupExportSummary;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/backup/BackupExportSummary;ZIIIILjava/lang/Object;)Ldev/duoime/runtime/backup/BackupExportSummary;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHandwritingFileCount ()I
+	public final fun getRimeFileCount ()I
+	public final fun getSettingsExported ()Z
+	public final fun getVoiceFileCount ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/duoime/runtime/backup/BackupExtractResult {
+}
+
+public final class dev/duoime/runtime/backup/BackupExtractResult$Failure : dev/duoime/runtime/backup/BackupExtractResult {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/duoime/runtime/backup/BackupExtractResult$Failure;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/backup/BackupExtractResult$Failure;Ljava/lang/String;ILjava/lang/Object;)Ldev/duoime/runtime/backup/BackupExtractResult$Failure;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDetail ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/backup/BackupExtractResult$Success : dev/duoime/runtime/backup/BackupExtractResult {
+	public fun <init> (Ldev/duoime/runtime/backup/ExtractedBackup;)V
+	public final fun component1 ()Ldev/duoime/runtime/backup/ExtractedBackup;
+	public final fun copy (Ldev/duoime/runtime/backup/ExtractedBackup;)Ldev/duoime/runtime/backup/BackupExtractResult$Success;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/backup/BackupExtractResult$Success;Ldev/duoime/runtime/backup/ExtractedBackup;ILjava/lang/Object;)Ldev/duoime/runtime/backup/BackupExtractResult$Success;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBackup ()Ldev/duoime/runtime/backup/ExtractedBackup;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/backup/BackupManifest {
+	public static final field Companion Ldev/duoime/runtime/backup/BackupManifest$Companion;
+	public fun <init> ()V
+	public fun <init> (IZZZLjava/util/List;)V
+	public synthetic fun <init> (IZZZLjava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()Z
+	public final fun component3 ()Z
+	public final fun component4 ()Z
+	public final fun component5 ()Ljava/util/List;
+	public final fun copy (IZZZLjava/util/List;)Ldev/duoime/runtime/backup/BackupManifest;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/backup/BackupManifest;IZZZLjava/util/List;ILjava/lang/Object;)Ldev/duoime/runtime/backup/BackupManifest;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getExpectedEntries ()Ljava/util/List;
+	public final fun getFormatVersion ()I
+	public final fun getIncludesHandwritingModel ()Z
+	public final fun getIncludesRime ()Z
+	public final fun getIncludesVoiceModel ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public synthetic class dev/duoime/runtime/backup/BackupManifest$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/duoime/runtime/backup/BackupManifest$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/duoime/runtime/backup/BackupManifest;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/duoime/runtime/backup/BackupManifest;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/duoime/runtime/backup/BackupManifest$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/duoime/runtime/backup/BackupWorkspaceDirs {
+	public fun <init> ()V
+	public fun <init> (Ljava/io/File;Ljava/io/File;Ljava/io/File;)V
+	public synthetic fun <init> (Ljava/io/File;Ljava/io/File;Ljava/io/File;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/io/File;
+	public final fun component2 ()Ljava/io/File;
+	public final fun component3 ()Ljava/io/File;
+	public final fun copy (Ljava/io/File;Ljava/io/File;Ljava/io/File;)Ldev/duoime/runtime/backup/BackupWorkspaceDirs;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/backup/BackupWorkspaceDirs;Ljava/io/File;Ljava/io/File;Ljava/io/File;ILjava/lang/Object;)Ldev/duoime/runtime/backup/BackupWorkspaceDirs;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHandwritingUserDir ()Ljava/io/File;
+	public final fun getRimeUserDir ()Ljava/io/File;
+	public final fun getVoiceUserDir ()Ljava/io/File;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/backup/ExtractedBackup {
+	public fun <init> (Ldev/duoime/runtime/backup/BackupManifest;Ldev/duoime/runtime/settings/DuoImeSettings;Ljava/io/File;Ljava/io/File;Ljava/io/File;III)V
+	public final fun component1 ()Ldev/duoime/runtime/backup/BackupManifest;
+	public final fun component2 ()Ldev/duoime/runtime/settings/DuoImeSettings;
+	public final fun component3 ()Ljava/io/File;
+	public final fun component4 ()Ljava/io/File;
+	public final fun component5 ()Ljava/io/File;
+	public final fun component6 ()I
+	public final fun component7 ()I
+	public final fun component8 ()I
+	public final fun copy (Ldev/duoime/runtime/backup/BackupManifest;Ldev/duoime/runtime/settings/DuoImeSettings;Ljava/io/File;Ljava/io/File;Ljava/io/File;III)Ldev/duoime/runtime/backup/ExtractedBackup;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/backup/ExtractedBackup;Ldev/duoime/runtime/backup/BackupManifest;Ldev/duoime/runtime/settings/DuoImeSettings;Ljava/io/File;Ljava/io/File;Ljava/io/File;IIIILjava/lang/Object;)Ldev/duoime/runtime/backup/ExtractedBackup;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHandwritingFileCount ()I
+	public final fun getHandwritingUserDir ()Ljava/io/File;
+	public final fun getManifest ()Ldev/duoime/runtime/backup/BackupManifest;
+	public final fun getRimeFileCount ()I
+	public final fun getRimeUserDir ()Ljava/io/File;
+	public final fun getSettings ()Ldev/duoime/runtime/settings/DuoImeSettings;
+	public final fun getVoiceFileCount ()I
+	public final fun getVoiceUserDir ()Ljava/io/File;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/backup/RestoredEndpointGuardResult {
+	public fun <init> (Ldev/duoime/runtime/settings/DuoImeSettings;ZZZ)V
+	public final fun component1 ()Ldev/duoime/runtime/settings/DuoImeSettings;
+	public final fun component2 ()Z
+	public final fun component3 ()Z
+	public final fun component4 ()Z
+	public final fun copy (Ldev/duoime/runtime/settings/DuoImeSettings;ZZZ)Ldev/duoime/runtime/backup/RestoredEndpointGuardResult;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/backup/RestoredEndpointGuardResult;Ldev/duoime/runtime/settings/DuoImeSettings;ZZZILjava/lang/Object;)Ldev/duoime/runtime/backup/RestoredEndpointGuardResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getClearedPolishKey ()Z
+	public final fun getClearedSttKey ()Z
+	public final fun getCredentialClearFailed ()Z
+	public final fun getEffectiveSettings ()Ldev/duoime/runtime/settings/DuoImeSettings;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/clipboard/ClipCandidate {
+	public fun <init> (Ljava/lang/String;ZJ)V
+	public synthetic fun <init> (Ljava/lang/String;ZJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Z
+	public final fun component3 ()J
+	public final fun copy (Ljava/lang/String;ZJ)Ldev/duoime/runtime/clipboard/ClipCandidate;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/clipboard/ClipCandidate;Ljava/lang/String;ZJILjava/lang/Object;)Ldev/duoime/runtime/clipboard/ClipCandidate;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getText ()Ljava/lang/String;
+	public final fun getTimestampMillis ()J
+	public fun hashCode ()I
+	public final fun isSensitive ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/duoime/runtime/clipboard/ClipSignatureStore {
+	public abstract fun read ()Ljava/lang/String;
+	public abstract fun write (Ljava/lang/String;)V
+}
+
+public final class dev/duoime/runtime/clipboard/ClipboardHistoryStore : java/lang/AutoCloseable {
+	public static final field Companion Ldev/duoime/runtime/clipboard/ClipboardHistoryStore$Companion;
+	public static final field MAX_CLIP_CHARS I
+	public static final field MAX_PINNED I
+	public static final field MAX_UNPINNED I
+	public static final field STORE_SUBPATH Ljava/lang/String;
+	public fun <init> (Ljava/io/File;Ljava/util/concurrent/ExecutorService;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;)V
+	public synthetic fun <init> (Ljava/io/File;Ljava/util/concurrent/ExecutorService;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/io/File;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;)V
+	public synthetic fun <init> (Ljava/io/File;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun addClip (Ljava/lang/String;)Z
+	public final fun clear (Z)V
+	public static synthetic fun clear$default (Ldev/duoime/runtime/clipboard/ClipboardHistoryStore;ZILjava/lang/Object;)V
+	public fun close ()V
+	public final fun delete (Ljava/lang/String;)Z
+	public final fun getEntries ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun togglePin (Ljava/lang/String;)Z
+}
+
+public final class dev/duoime/runtime/clipboard/ClipboardHistoryStore$Companion {
+	public final fun defaultStorageFile (Landroid/content/Context;)Ljava/io/File;
+	public final fun forContext (Landroid/content/Context;)Ldev/duoime/runtime/clipboard/ClipboardHistoryStore;
+	public final fun normalizeClipText (Ljava/lang/String;)Ljava/lang/String;
+	public final fun readDirectPasteText (Landroid/content/Context;Ldev/duoime/runtime/clipboard/ClipboardHistoryStore;)Ljava/lang/String;
+	public final fun resolveDirectPasteText (Ldev/duoime/runtime/clipboard/ClipCandidate;Ljava/util/List;)Ljava/lang/String;
+	public final fun truncateText (Ljava/lang/String;)Ljava/lang/String;
+}
+
+public abstract interface class dev/duoime/runtime/clipboard/ClipboardListenerRegistrar {
+	public abstract fun register (Lkotlin/jvm/functions/Function0;)V
+	public abstract fun unregister ()V
+}
+
+public final class dev/duoime/runtime/clipboard/ClipboardRecordingPolicy {
+	public fun <init> (ZZZ)V
+	public final fun component1 ()Z
+	public final fun component2 ()Z
+	public final fun component3 ()Z
+	public final fun copy (ZZZ)Ldev/duoime/runtime/clipboard/ClipboardRecordingPolicy;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/clipboard/ClipboardRecordingPolicy;ZZZILjava/lang/Object;)Ldev/duoime/runtime/clipboard/ClipboardRecordingPolicy;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRecordingEnabled ()Z
+	public fun hashCode ()I
+	public final fun isIncognito ()Z
+	public final fun isPasswordField ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/clipboard/ClipboardSyncEngine {
+	public fun <init> ()V
+	public fun <init> (Ldev/duoime/runtime/clipboard/ClipSignatureStore;)V
+	public synthetic fun <init> (Ldev/duoime/runtime/clipboard/ClipSignatureStore;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun markCurrentClipSeen (Ldev/duoime/runtime/clipboard/ClipCandidate;)V
+	public final fun processCandidate (Ldev/duoime/runtime/clipboard/ClipCandidate;Ldev/duoime/runtime/clipboard/ClipboardRecordingPolicy;Lkotlin/jvm/functions/Function1;)Z
+}
+
+public final class dev/duoime/runtime/clipboard/InMemoryClipSignatureStore : dev/duoime/runtime/clipboard/ClipSignatureStore {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun read ()Ljava/lang/String;
+	public fun write (Ljava/lang/String;)V
+}
+
+public final class dev/duoime/runtime/clipboard/SharedPreferencesClipSignatureStore : dev/duoime/runtime/clipboard/ClipSignatureStore {
+	public static final field Companion Ldev/duoime/runtime/clipboard/SharedPreferencesClipSignatureStore$Companion;
+	public static final field DEFAULT_PREFS_NAME Ljava/lang/String;
+	public static final field KEY_LAST_SEEN_CLIP_SIGNATURE Ljava/lang/String;
+	public fun <init> (Landroid/content/Context;Ljava/lang/String;)V
+	public synthetic fun <init> (Landroid/content/Context;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Landroid/content/SharedPreferences;)V
+	public fun read ()Ljava/lang/String;
+	public fun write (Ljava/lang/String;)V
+}
+
+public final class dev/duoime/runtime/clipboard/SharedPreferencesClipSignatureStore$Companion {
+}
+
+public final class dev/duoime/runtime/clipboard/SystemClipboardMonitor : java/lang/AutoCloseable {
+	public fun <init> (Landroid/content/Context;Ldev/duoime/runtime/clipboard/ClipboardHistoryStore;Ldev/duoime/runtime/clipboard/ClipSignatureStore;Lkotlin/jvm/functions/Function0;)V
+	public fun <init> (Lkotlin/jvm/functions/Function0;Ldev/duoime/runtime/clipboard/ClipboardListenerRegistrar;Ldev/duoime/runtime/clipboard/ClipboardHistoryStore;Ldev/duoime/runtime/clipboard/ClipSignatureStore;Lkotlin/jvm/functions/Function0;)V
+	public fun close ()V
+	public final fun markCurrentClipSeen ()V
+	public final fun start ()V
+	public final fun stop ()V
+	public final fun syncCurrentPrimaryClip (Ldev/duoime/runtime/clipboard/ClipboardRecordingPolicy;)Z
+	public static synthetic fun syncCurrentPrimaryClip$default (Ldev/duoime/runtime/clipboard/SystemClipboardMonitor;Ldev/duoime/runtime/clipboard/ClipboardRecordingPolicy;ILjava/lang/Object;)Z
+}
+
+public final class dev/duoime/runtime/clipboard/SystemClipboardMonitorKt {
+	public static final field EXTRA_IS_SENSITIVE_COMPAT Ljava/lang/String;
+	public static final fun clearClipboardWithSuppression (Ldev/duoime/runtime/clipboard/ClipboardHistoryStore;Lkotlin/jvm/functions/Function0;Ldev/duoime/runtime/clipboard/ClipSignatureStore;)V
+	public static final fun extractCandidateFromClipData (Landroid/content/ClipData;)Ldev/duoime/runtime/clipboard/ClipCandidate;
+	public static final fun extractCandidateFromClipParts (Ljava/util/List;Ljava/lang/CharSequence;ZJ)Ldev/duoime/runtime/clipboard/ClipCandidate;
+	public static final fun extractClipSignature (Ljava/lang/String;J)Ljava/lang/String;
+	public static synthetic fun extractClipSignature$default (Ljava/lang/String;JILjava/lang/Object;)Ljava/lang/String;
+	public static final fun isClipDescriptionSensitive (Landroid/content/ClipDescription;)Z
+	public static final fun isImageOnlyClipDescription (Ljava/util/List;)Z
+	public static final fun markCandidateSeen (Ldev/duoime/runtime/clipboard/ClipCandidate;Ldev/duoime/runtime/clipboard/ClipSignatureStore;)V
+	public static final fun readPrimaryClipCandidate (Landroid/content/ClipboardManager;)Ldev/duoime/runtime/clipboard/ClipCandidate;
+	public static final fun resolveClipboardRecordingPolicy (ZLdev/duoime/runtime/settings/DuoImeSettings;Ldev/duoime/core/model/EditorContext;)Ldev/duoime/runtime/clipboard/ClipboardRecordingPolicy;
+	public static final fun shouldRecordSystemClip (Ldev/duoime/runtime/clipboard/ClipCandidate;ZZZ)Z
+}
+
+public final class dev/duoime/runtime/input/BackKeyAction : java/lang/Enum {
+	public static final field CLOSE_DRAWER Ldev/duoime/runtime/input/BackKeyAction;
+	public static final field CLOSE_PANEL Ldev/duoime/runtime/input/BackKeyAction;
+	public static final field COLLAPSE_CANDIDATES Ldev/duoime/runtime/input/BackKeyAction;
+	public static final field DISMISS_OVERLAY Ldev/duoime/runtime/input/BackKeyAction;
+	public static final field PASS_THROUGH Ldev/duoime/runtime/input/BackKeyAction;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/runtime/input/BackKeyAction;
+	public static fun values ()[Ldev/duoime/runtime/input/BackKeyAction;
+}
+
+public final class dev/duoime/runtime/input/HardwareBackKeyState {
+	public fun <init> ()V
+	public fun <init> (ZZZLdev/duoime/core/model/KeyboardPanel;Ldev/duoime/core/model/KeyboardPanel;)V
+	public synthetic fun <init> (ZZZLdev/duoime/core/model/KeyboardPanel;Ldev/duoime/core/model/KeyboardPanel;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Z
+	public final fun component2 ()Z
+	public final fun component3 ()Z
+	public final fun component4 ()Ldev/duoime/core/model/KeyboardPanel;
+	public final fun component5 ()Ldev/duoime/core/model/KeyboardPanel;
+	public final fun copy (ZZZLdev/duoime/core/model/KeyboardPanel;Ldev/duoime/core/model/KeyboardPanel;)Ldev/duoime/runtime/input/HardwareBackKeyState;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/input/HardwareBackKeyState;ZZZLdev/duoime/core/model/KeyboardPanel;Ldev/duoime/core/model/KeyboardPanel;ILjava/lang/Object;)Ldev/duoime/runtime/input/HardwareBackKeyState;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getActivePanel ()Ldev/duoime/core/model/KeyboardPanel;
+	public final fun getCandidatesExpanded ()Z
+	public final fun getDrawerOpen ()Z
+	public final fun getForcedPanel ()Ldev/duoime/core/model/KeyboardPanel;
+	public final fun getOverlayShowing ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/input/HardwareCandidatePagingState {
+	public fun <init> (ZLdev/duoime/core/model/KeyboardPanel;ZZLdev/duoime/core/sketch/SketchMode;)V
+	public synthetic fun <init> (ZLdev/duoime/core/model/KeyboardPanel;ZZLdev/duoime/core/sketch/SketchMode;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Z
+	public final fun component2 ()Ldev/duoime/core/model/KeyboardPanel;
+	public final fun component3 ()Z
+	public final fun component4 ()Z
+	public final fun component5 ()Ldev/duoime/core/sketch/SketchMode;
+	public final fun copy (ZLdev/duoime/core/model/KeyboardPanel;ZZLdev/duoime/core/sketch/SketchMode;)Ldev/duoime/runtime/input/HardwareCandidatePagingState;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/input/HardwareCandidatePagingState;ZLdev/duoime/core/model/KeyboardPanel;ZZLdev/duoime/core/sketch/SketchMode;ILjava/lang/Object;)Ldev/duoime/runtime/input/HardwareCandidatePagingState;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getActivePanel ()Ldev/duoime/core/model/KeyboardPanel;
+	public final fun getHasNextPage ()Z
+	public final fun getHasPrevPage ()Z
+	public final fun getSketchMode ()Ldev/duoime/core/sketch/SketchMode;
+	public fun hashCode ()I
+	public final fun isComposing ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/input/HardwareKeyResolver {
+	public static final field INSTANCE Ldev/duoime/runtime/input/HardwareKeyResolver;
+	public final fun resolveBackKeyAction (ILdev/duoime/runtime/input/HardwareBackKeyState;)Ldev/duoime/runtime/input/BackKeyAction;
+	public final fun resolveCandidatePageDirection (ILdev/duoime/runtime/input/HardwareCandidatePagingState;)Ljava/lang/Boolean;
+}
+
+public final class dev/duoime/runtime/settings/AppLanguage : java/lang/Enum {
+	public static final field Companion Ldev/duoime/runtime/settings/AppLanguage$Companion;
+	public static final field EN Ldev/duoime/runtime/settings/AppLanguage;
+	public static final field SYSTEM Ldev/duoime/runtime/settings/AppLanguage;
+	public static final field ZH_CN Ldev/duoime/runtime/settings/AppLanguage;
+	public static final field ZH_TW Ldev/duoime/runtime/settings/AppLanguage;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getLanguageTag ()Ljava/lang/String;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/runtime/settings/AppLanguage;
+	public static fun values ()[Ldev/duoime/runtime/settings/AppLanguage;
+}
+
+public final class dev/duoime/runtime/settings/AppLanguage$Companion {
+	public final fun fromNameOrDefault (Ljava/lang/String;Ldev/duoime/runtime/settings/AppLanguage;)Ldev/duoime/runtime/settings/AppLanguage;
+	public static synthetic fun fromNameOrDefault$default (Ldev/duoime/runtime/settings/AppLanguage$Companion;Ljava/lang/String;Ldev/duoime/runtime/settings/AppLanguage;ILjava/lang/Object;)Ldev/duoime/runtime/settings/AppLanguage;
+}
+
+public final class dev/duoime/runtime/settings/DuoImeSettingOwnership : java/lang/Enum {
+	public static final field HOST Ldev/duoime/runtime/settings/DuoImeSettingOwnership;
+	public static final field SDK Ldev/duoime/runtime/settings/DuoImeSettingOwnership;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/runtime/settings/DuoImeSettingOwnership;
+	public static fun values ()[Ldev/duoime/runtime/settings/DuoImeSettingOwnership;
+}
+
+public final class dev/duoime/runtime/settings/DuoImeSettings {
+	public fun <init> ()V
+	public fun <init> (Ldev/duoime/runtime/settings/EngineBackend;Ldev/duoime/ui/theme/DuoThemePreset;Ldev/duoime/runtime/settings/AppLanguage;ZZLdev/duoime/core/model/Language;Ldev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/ChineseVariant;Ldev/duoime/core/sketch/SketchMode;ZFZLjava/lang/Integer;ZLjava/util/Set;ZIZLdev/duoime/ui/feedback/KeySoundStyle;FZLjava/lang/String;ZLdev/duoime/core/voice/VoiceEngineKind;Ldev/duoime/core/voice/VoiceLanguageHint;Ldev/duoime/core/voice/VoicePolishPreset;ZZZZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ldev/duoime/runtime/settings/EngineBackend;Ldev/duoime/ui/theme/DuoThemePreset;Ldev/duoime/runtime/settings/AppLanguage;ZZLdev/duoime/core/model/Language;Ldev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/ChineseVariant;Ldev/duoime/core/sketch/SketchMode;ZFZLjava/lang/Integer;ZLjava/util/Set;ZIZLdev/duoime/ui/feedback/KeySoundStyle;FZLjava/lang/String;ZLdev/duoime/core/voice/VoiceEngineKind;Ldev/duoime/core/voice/VoiceLanguageHint;Ldev/duoime/core/voice/VoicePolishPreset;ZZZZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/duoime/runtime/settings/EngineBackend;
+	public final fun component10 ()Z
+	public final fun component11 ()F
+	public final fun component12 ()Z
+	public final fun component13 ()Ljava/lang/Integer;
+	public final fun component14 ()Z
+	public final fun component15 ()Ljava/util/Set;
+	public final fun component16 ()Z
+	public final fun component17 ()I
+	public final fun component18 ()Z
+	public final fun component19 ()Ldev/duoime/ui/feedback/KeySoundStyle;
+	public final fun component2 ()Ldev/duoime/ui/theme/DuoThemePreset;
+	public final fun component20 ()F
+	public final fun component21 ()Z
+	public final fun component22 ()Ljava/lang/String;
+	public final fun component23 ()Z
+	public final fun component24 ()Ldev/duoime/core/voice/VoiceEngineKind;
+	public final fun component25 ()Ldev/duoime/core/voice/VoiceLanguageHint;
+	public final fun component26 ()Ldev/duoime/core/voice/VoicePolishPreset;
+	public final fun component27 ()Z
+	public final fun component28 ()Z
+	public final fun component29 ()Z
+	public final fun component3 ()Ldev/duoime/runtime/settings/AppLanguage;
+	public final fun component30 ()Z
+	public final fun component31 ()Ljava/lang/String;
+	public final fun component32 ()Ljava/lang/String;
+	public final fun component33 ()Z
+	public final fun component34 ()Ljava/lang/String;
+	public final fun component35 ()Ljava/lang/String;
+	public final fun component36 ()Ljava/lang/String;
+	public final fun component4 ()Z
+	public final fun component5 ()Z
+	public final fun component6 ()Ldev/duoime/core/model/Language;
+	public final fun component7 ()Ldev/duoime/core/model/ChineseScheme;
+	public final fun component8 ()Ldev/duoime/core/model/ChineseVariant;
+	public final fun component9 ()Ldev/duoime/core/sketch/SketchMode;
+	public final fun copy (Ldev/duoime/runtime/settings/EngineBackend;Ldev/duoime/ui/theme/DuoThemePreset;Ldev/duoime/runtime/settings/AppLanguage;ZZLdev/duoime/core/model/Language;Ldev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/ChineseVariant;Ldev/duoime/core/sketch/SketchMode;ZFZLjava/lang/Integer;ZLjava/util/Set;ZIZLdev/duoime/ui/feedback/KeySoundStyle;FZLjava/lang/String;ZLdev/duoime/core/voice/VoiceEngineKind;Ldev/duoime/core/voice/VoiceLanguageHint;Ldev/duoime/core/voice/VoicePolishPreset;ZZZZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/duoime/runtime/settings/DuoImeSettings;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/settings/DuoImeSettings;Ldev/duoime/runtime/settings/EngineBackend;Ldev/duoime/ui/theme/DuoThemePreset;Ldev/duoime/runtime/settings/AppLanguage;ZZLdev/duoime/core/model/Language;Ldev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/ChineseVariant;Ldev/duoime/core/sketch/SketchMode;ZFZLjava/lang/Integer;ZLjava/util/Set;ZIZLdev/duoime/ui/feedback/KeySoundStyle;FZLjava/lang/String;ZLdev/duoime/core/voice/VoiceEngineKind;Ldev/duoime/core/voice/VoiceLanguageHint;Ldev/duoime/core/voice/VoicePolishPreset;ZZZZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;IILjava/lang/Object;)Ldev/duoime/runtime/settings/DuoImeSettings;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAlwaysIncognito ()Z
+	public final fun getAppLanguage ()Ldev/duoime/runtime/settings/AppLanguage;
+	public final fun getChineseScheme ()Ldev/duoime/core/model/ChineseScheme;
+	public final fun getChineseVariant ()Ldev/duoime/core/model/ChineseVariant;
+	public final fun getClipboardEnabled ()Z
+	public final fun getCustomRimeSchemaId ()Ljava/lang/String;
+	public final fun getDarkTheme ()Z
+	public final fun getEngineBackend ()Ldev/duoime/runtime/settings/EngineBackend;
+	public final fun getFollowSystemRingerMode ()Z
+	public final fun getHapticEnabled ()Z
+	public final fun getHapticStrength ()I
+	public final fun getHeightFraction ()F
+	public final fun getIncludeNumberRow ()Z
+	public final fun getManualSystemImePin ()Z
+	public final fun getPairedPeerDisplayId ()Ljava/lang/Integer;
+	public final fun getPerAppInlinePackages ()Ljava/util/Set;
+	public final fun getPreferredLanguage ()Ldev/duoime/core/model/Language;
+	public final fun getPreferredSketchMode ()Ldev/duoime/core/sketch/SketchMode;
+	public final fun getReverseFlickDirection ()Z
+	public final fun getSoundEnabled ()Z
+	public final fun getSoundStyle ()Ldev/duoime/ui/feedback/KeySoundStyle;
+	public final fun getSoundVolume ()F
+	public final fun getSwapToSameScreen ()Z
+	public final fun getThemePreset ()Ldev/duoime/ui/theme/DuoThemePreset;
+	public final fun getVoiceAllowLanHttp ()Z
+	public final fun getVoiceAlwaysPreview ()Z
+	public final fun getVoiceEngineKind ()Ldev/duoime/core/voice/VoiceEngineKind;
+	public final fun getVoiceLanguageHint ()Ldev/duoime/core/voice/VoiceLanguageHint;
+	public final fun getVoiceLivePreview ()Z
+	public final fun getVoicePolishBaseUrl ()Ljava/lang/String;
+	public final fun getVoicePolishCustomPrompt ()Ljava/lang/String;
+	public final fun getVoicePolishModel ()Ljava/lang/String;
+	public final fun getVoicePolishPreset ()Ldev/duoime/core/voice/VoicePolishPreset;
+	public final fun getVoicePolishReuseStt ()Z
+	public final fun getVoiceSilenceAutoStop ()Z
+	public final fun getVoiceSttBaseUrl ()Ljava/lang/String;
+	public final fun getVoiceSttModel ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun toFeedbackOptions ()Ldev/duoime/ui/feedback/KeyFeedbackOptions;
+	public final fun toKeyboardPrefs ()Ldev/duoime/core/model/KeyboardPrefs;
+	public fun toString ()Ljava/lang/String;
+	public final fun withKeyboardPrefs (Ldev/duoime/core/model/KeyboardPrefs;)Ldev/duoime/runtime/settings/DuoImeSettings;
+}
+
+public abstract interface class dev/duoime/runtime/settings/DuoImeSettingsStore {
+	public abstract fun load ()Ldev/duoime/runtime/settings/DuoImeSettings;
+	public abstract fun observe (Lkotlin/jvm/functions/Function1;)Ljava/lang/AutoCloseable;
+	public abstract fun save (Ldev/duoime/runtime/settings/DuoImeSettings;)V
+	public abstract fun saveGeneralSettingsPreservingKeyboardPrefs (Ldev/duoime/runtime/settings/DuoImeSettings;)Ldev/duoime/runtime/settings/DuoImeSettings;
+	public abstract fun toggleSwapToSameScreen ()Ldev/duoime/runtime/settings/DuoImeSettings;
+	public abstract fun updateHeightFraction (F)Ldev/duoime/runtime/settings/DuoImeSettings;
+	public abstract fun updateKeyboardPrefs (Ldev/duoime/core/model/KeyboardPrefs;)Ldev/duoime/runtime/settings/DuoImeSettings;
+	public abstract fun updateRimeSchemaSelection (Ljava/lang/String;)Ldev/duoime/runtime/settings/DuoImeSettings;
+	public abstract fun updateVoiceQuickSelection (Ldev/duoime/core/voice/VoiceEngineKind;Ldev/duoime/core/voice/VoiceLanguageHint;Ldev/duoime/core/voice/VoicePolishPreset;)Ldev/duoime/runtime/settings/DuoImeSettings;
+}
+
+public final class dev/duoime/runtime/settings/DuoImeSettingsStore$DefaultImpls {
+	public static fun saveGeneralSettingsPreservingKeyboardPrefs (Ldev/duoime/runtime/settings/DuoImeSettingsStore;Ldev/duoime/runtime/settings/DuoImeSettings;)Ldev/duoime/runtime/settings/DuoImeSettings;
+	public static fun toggleSwapToSameScreen (Ldev/duoime/runtime/settings/DuoImeSettingsStore;)Ldev/duoime/runtime/settings/DuoImeSettings;
+	public static fun updateHeightFraction (Ldev/duoime/runtime/settings/DuoImeSettingsStore;F)Ldev/duoime/runtime/settings/DuoImeSettings;
+	public static fun updateKeyboardPrefs (Ldev/duoime/runtime/settings/DuoImeSettingsStore;Ldev/duoime/core/model/KeyboardPrefs;)Ldev/duoime/runtime/settings/DuoImeSettings;
+	public static fun updateRimeSchemaSelection (Ldev/duoime/runtime/settings/DuoImeSettingsStore;Ljava/lang/String;)Ldev/duoime/runtime/settings/DuoImeSettings;
+	public static fun updateVoiceQuickSelection (Ldev/duoime/runtime/settings/DuoImeSettingsStore;Ldev/duoime/core/voice/VoiceEngineKind;Ldev/duoime/core/voice/VoiceLanguageHint;Ldev/duoime/core/voice/VoicePolishPreset;)Ldev/duoime/runtime/settings/DuoImeSettings;
+	public static synthetic fun updateVoiceQuickSelection$default (Ldev/duoime/runtime/settings/DuoImeSettingsStore;Ldev/duoime/core/voice/VoiceEngineKind;Ldev/duoime/core/voice/VoiceLanguageHint;Ldev/duoime/core/voice/VoicePolishPreset;ILjava/lang/Object;)Ldev/duoime/runtime/settings/DuoImeSettings;
+}
+
+public final class dev/duoime/runtime/settings/EngineBackend : java/lang/Enum {
+	public static final field Companion Ldev/duoime/runtime/settings/EngineBackend$Companion;
+	public static final field LITE Ldev/duoime/runtime/settings/EngineBackend;
+	public static final field RIME Ldev/duoime/runtime/settings/EngineBackend;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/runtime/settings/EngineBackend;
+	public static fun values ()[Ldev/duoime/runtime/settings/EngineBackend;
+}
+
+public final class dev/duoime/runtime/settings/EngineBackend$Companion {
+	public final fun fromNameOrDefault (Ljava/lang/String;Ldev/duoime/runtime/settings/EngineBackend;)Ldev/duoime/runtime/settings/EngineBackend;
+	public static synthetic fun fromNameOrDefault$default (Ldev/duoime/runtime/settings/EngineBackend$Companion;Ljava/lang/String;Ldev/duoime/runtime/settings/EngineBackend;ILjava/lang/Object;)Ldev/duoime/runtime/settings/EngineBackend;
+}
+
+public final class dev/duoime/runtime/settings/SharedPreferencesDuoImeSettingsStore : dev/duoime/runtime/settings/DuoImeSettingsStore {
+	public static final field Companion Ldev/duoime/runtime/settings/SharedPreferencesDuoImeSettingsStore$Companion;
+	public static final field DEFAULT_PREFS_NAME Ljava/lang/String;
+	public static final field KEY_ALWAYS_INCOGNITO Ljava/lang/String;
+	public static final field KEY_APP_LANGUAGE Ljava/lang/String;
+	public static final field KEY_CHINESE_SCHEME Ljava/lang/String;
+	public static final field KEY_CHINESE_VARIANT Ljava/lang/String;
+	public static final field KEY_CLIPBOARD_ENABLED Ljava/lang/String;
+	public static final field KEY_CUSTOM_RIME_SCHEMA_ID Ljava/lang/String;
+	public static final field KEY_DARK_THEME Ljava/lang/String;
+	public static final field KEY_ENGINE_BACKEND Ljava/lang/String;
+	public static final field KEY_FOLLOW_SYSTEM_RINGER_MODE Ljava/lang/String;
+	public static final field KEY_HAPTIC_ENABLED Ljava/lang/String;
+	public static final field KEY_HAPTIC_STRENGTH Ljava/lang/String;
+	public static final field KEY_HEIGHT_FRACTION Ljava/lang/String;
+	public static final field KEY_LEGACY_INPUT_MODE Ljava/lang/String;
+	public static final field KEY_MANUAL_SYSTEM_IME_PIN Ljava/lang/String;
+	public static final field KEY_NUMBER_ROW Ljava/lang/String;
+	public static final field KEY_PAIRED_PEER_DISPLAY_ID Ljava/lang/String;
+	public static final field KEY_PER_APP_INLINE_PACKAGES Ljava/lang/String;
+	public static final field KEY_PREFERRED_LANGUAGE Ljava/lang/String;
+	public static final field KEY_PREFERRED_SKETCH_MODE Ljava/lang/String;
+	public static final field KEY_REVERSE_FLICK_DIRECTION Ljava/lang/String;
+	public static final field KEY_SOUND_ENABLED Ljava/lang/String;
+	public static final field KEY_SOUND_STYLE Ljava/lang/String;
+	public static final field KEY_SOUND_VOLUME Ljava/lang/String;
+	public static final field KEY_SWAP_TO_SAME_SCREEN Ljava/lang/String;
+	public static final field KEY_THEME_PRESET Ljava/lang/String;
+	public static final field KEY_VOICE_ALLOW_LAN_HTTP Ljava/lang/String;
+	public static final field KEY_VOICE_ALWAYS_PREVIEW Ljava/lang/String;
+	public static final field KEY_VOICE_ENGINE_KIND Ljava/lang/String;
+	public static final field KEY_VOICE_LANGUAGE_HINT Ljava/lang/String;
+	public static final field KEY_VOICE_LIVE_PREVIEW Ljava/lang/String;
+	public static final field KEY_VOICE_POLISH_BASE_URL Ljava/lang/String;
+	public static final field KEY_VOICE_POLISH_CUSTOM_PROMPT Ljava/lang/String;
+	public static final field KEY_VOICE_POLISH_MODEL Ljava/lang/String;
+	public static final field KEY_VOICE_POLISH_PRESET Ljava/lang/String;
+	public static final field KEY_VOICE_POLISH_REUSE_STT Ljava/lang/String;
+	public static final field KEY_VOICE_SILENCE_AUTO_STOP Ljava/lang/String;
+	public static final field KEY_VOICE_STT_BASE_URL Ljava/lang/String;
+	public static final field KEY_VOICE_STT_MODEL Ljava/lang/String;
+	public fun <init> (Landroid/content/Context;Ljava/lang/String;)V
+	public synthetic fun <init> (Landroid/content/Context;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Landroid/content/SharedPreferences;)V
+	public fun load ()Ldev/duoime/runtime/settings/DuoImeSettings;
+	public fun observe (Lkotlin/jvm/functions/Function1;)Ljava/lang/AutoCloseable;
+	public fun save (Ldev/duoime/runtime/settings/DuoImeSettings;)V
+	public fun saveGeneralSettingsPreservingKeyboardPrefs (Ldev/duoime/runtime/settings/DuoImeSettings;)Ldev/duoime/runtime/settings/DuoImeSettings;
+	public fun toggleSwapToSameScreen ()Ldev/duoime/runtime/settings/DuoImeSettings;
+	public fun updateHeightFraction (F)Ldev/duoime/runtime/settings/DuoImeSettings;
+	public fun updateKeyboardPrefs (Ldev/duoime/core/model/KeyboardPrefs;)Ldev/duoime/runtime/settings/DuoImeSettings;
+	public fun updateRimeSchemaSelection (Ljava/lang/String;)Ldev/duoime/runtime/settings/DuoImeSettings;
+	public fun updateVoiceQuickSelection (Ldev/duoime/core/voice/VoiceEngineKind;Ldev/duoime/core/voice/VoiceLanguageHint;Ldev/duoime/core/voice/VoicePolishPreset;)Ldev/duoime/runtime/settings/DuoImeSettings;
+}
+
+public final class dev/duoime/runtime/settings/SharedPreferencesDuoImeSettingsStore$Companion {
+}
+
+public final class dev/duoime/runtime/sketch/CachedSketchPng {
+	public fun <init> (Ljava/io/File;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/io/File;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/io/File;Ljava/lang/String;)Ldev/duoime/runtime/sketch/CachedSketchPng;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/sketch/CachedSketchPng;Ljava/io/File;Ljava/lang/String;ILjava/lang/Object;)Ldev/duoime/runtime/sketch/CachedSketchPng;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getContentUri ()Ljava/lang/String;
+	public final fun getFile ()Ljava/io/File;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/sketch/SketchBackgroundImporter {
+	public static final field INSTANCE Ldev/duoime/runtime/sketch/SketchBackgroundImporter;
+	public static final field MAX_BACKGROUND_DIM_PX I
+	public static final field MAX_IMAGE_STREAM_BYTES J
+	public final fun computeSampleSize (III)I
+	public static synthetic fun computeSampleSize$default (Ldev/duoime/runtime/sketch/SketchBackgroundImporter;IIIILjava/lang/Object;)I
+	public final fun computeTargetDecodeSize (III)Lkotlin/Pair;
+	public static synthetic fun computeTargetDecodeSize$default (Ldev/duoime/runtime/sketch/SketchBackgroundImporter;IIIILjava/lang/Object;)Lkotlin/Pair;
+	public final fun decodeBoundedSoftwareBitmap (Landroid/content/Context;Landroid/net/Uri;IJ)Landroid/graphics/Bitmap;
+	public final fun decodeBoundedSoftwareBitmap ([BI)Landroid/graphics/Bitmap;
+	public static synthetic fun decodeBoundedSoftwareBitmap$default (Ldev/duoime/runtime/sketch/SketchBackgroundImporter;Landroid/content/Context;Landroid/net/Uri;IJILjava/lang/Object;)Landroid/graphics/Bitmap;
+	public static synthetic fun decodeBoundedSoftwareBitmap$default (Ldev/duoime/runtime/sketch/SketchBackgroundImporter;[BIILjava/lang/Object;)Landroid/graphics/Bitmap;
+	public final fun extractClipboardImageUri (Landroid/content/ClipData;Lkotlin/jvm/functions/Function1;)Landroid/net/Uri;
+	public static synthetic fun extractClipboardImageUri$default (Ldev/duoime/runtime/sketch/SketchBackgroundImporter;Landroid/content/ClipData;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Landroid/net/Uri;
+	public final fun hasAnyImageMime (Ljava/util/List;)Z
+	public final fun readBoundedStreamBytes (Ljava/io/InputStream;J)[B
+	public static synthetic fun readBoundedStreamBytes$default (Ldev/duoime/runtime/sketch/SketchBackgroundImporter;Ljava/io/InputStream;JILjava/lang/Object;)[B
+	public final fun readClipboardImageUri (Landroid/content/Context;)Landroid/net/Uri;
+	public final fun resolveExifOrientation (I)Ldev/duoime/runtime/sketch/SketchBackgroundImporter$ExifOrientationOp;
+}
+
+public final class dev/duoime/runtime/sketch/SketchBackgroundImporter$ExifOrientationOp {
+	public fun <init> ()V
+	public fun <init> (FZZ)V
+	public synthetic fun <init> (FZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()F
+	public final fun component2 ()Z
+	public final fun component3 ()Z
+	public final fun copy (FZZ)Ldev/duoime/runtime/sketch/SketchBackgroundImporter$ExifOrientationOp;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/sketch/SketchBackgroundImporter$ExifOrientationOp;FZZILjava/lang/Object;)Ldev/duoime/runtime/sketch/SketchBackgroundImporter$ExifOrientationOp;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFlipHorizontal ()Z
+	public final fun getFlipVertical ()Z
+	public final fun getRotationDegrees ()F
+	public fun hashCode ()I
+	public final fun isIdentity ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/sketch/SketchCacheManager {
+	public static final field Companion Ldev/duoime/runtime/sketch/SketchCacheManager$Companion;
+	public static final field DEFAULT_MAX_FILES I
+	public static final field DEFAULT_MAX_TOTAL_BYTES J
+	public static final field EXPORT_SUBDIR Ljava/lang/String;
+	public fun <init> (Ljava/io/File;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;IJLkotlin/jvm/functions/Function0;)V
+	public synthetic fun <init> (Ljava/io/File;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;IJLkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun writePng ([B)Ldev/duoime/runtime/sketch/CachedSketchPng;
+}
+
+public final class dev/duoime/runtime/sketch/SketchCacheManager$Companion {
+	public final fun defaultExportDir (Landroid/content/Context;)Ljava/io/File;
+}
+
+public final class dev/duoime/runtime/voice/VoiceAudioMetrics {
+	public static final field CHUNK_DURATION_MS J
+	public static final field CHUNK_SAMPLES I
+	public static final field INSTANCE Ldev/duoime/runtime/voice/VoiceAudioMetrics;
+	public static final field LIVE_PREVIEW_MIN_SPEECH_MS J
+	public static final field LIVE_PREVIEW_SPEECH_THRESHOLD_DBFS F
+	public static final field MAX_DURATION_MS J
+	public static final field MAX_SAMPLES I
+	public static final field MIN_SPEECH_BEFORE_AUTO_STOP_MS J
+	public static final field SAMPLE_RATE_HZ I
+	public static final field SILENCE_AUTO_STOP_MS J
+	public static final field SILENCE_THRESHOLD_DBFS F
+	public static final field WARNING_DURATION_MS J
+	public final fun computeRmsDbfs ([SII)F
+	public static synthetic fun computeRmsDbfs$default (Ldev/duoime/runtime/voice/VoiceAudioMetrics;[SIIILjava/lang/Object;)F
+	public final fun dbfsToNormalizedLevel (F)F
+	public final fun samplesToDurationMs (II)J
+	public static synthetic fun samplesToDurationMs$default (Ldev/duoime/runtime/voice/VoiceAudioMetrics;IIILjava/lang/Object;)J
+}
+
+public final class dev/duoime/runtime/voice/VoiceCaptureProgress {
+	public fun <init> (JFFZJJ)V
+	public synthetic fun <init> (JFFZJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()J
+	public final fun component2 ()F
+	public final fun component3 ()F
+	public final fun component4 ()Z
+	public final fun component5 ()J
+	public final fun component6 ()J
+	public final fun copy (JFFZJJ)Ldev/duoime/runtime/voice/VoiceCaptureProgress;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/voice/VoiceCaptureProgress;JFFZJJILjava/lang/Object;)Ldev/duoime/runtime/voice/VoiceCaptureProgress;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getActiveSpeechMs ()J
+	public final fun getDbfs ()F
+	public final fun getElapsedMs ()J
+	public final fun getNormalizedLevel ()F
+	public final fun getSpeechDetected ()Z
+	public final fun getTrailingSilenceMs ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/duoime/runtime/voice/VoiceCaptureResult {
+}
+
+public final class dev/duoime/runtime/voice/VoiceCaptureResult$Cancelled : dev/duoime/runtime/voice/VoiceCaptureResult {
+	public static final field INSTANCE Ldev/duoime/runtime/voice/VoiceCaptureResult$Cancelled;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/voice/VoiceCaptureResult$Completed : dev/duoime/runtime/voice/VoiceCaptureResult {
+	public fun <init> ([SJLdev/duoime/runtime/voice/VoiceStopReason;)V
+	public final fun component1 ()[S
+	public final fun component2 ()J
+	public final fun component3 ()Ldev/duoime/runtime/voice/VoiceStopReason;
+	public final fun copy ([SJLdev/duoime/runtime/voice/VoiceStopReason;)Ldev/duoime/runtime/voice/VoiceCaptureResult$Completed;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/voice/VoiceCaptureResult$Completed;[SJLdev/duoime/runtime/voice/VoiceStopReason;ILjava/lang/Object;)Ldev/duoime/runtime/voice/VoiceCaptureResult$Completed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDurationMs ()J
+	public final fun getPcm16 ()[S
+	public final fun getStopReason ()Ldev/duoime/runtime/voice/VoiceStopReason;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/voice/VoiceCaptureResult$Unavailable : dev/duoime/runtime/voice/VoiceCaptureResult {
+	public static final field INSTANCE Ldev/duoime/runtime/voice/VoiceCaptureResult$Unavailable;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/voice/VoiceLiveActivityTracker {
+	public fun <init> ()V
+	public fun <init> (FJ)V
+	public synthetic fun <init> (FJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getHasDetectedSpeech ()Z
+	public final fun getSilenceSinceSpeechMs ()J
+	public final fun getTotalSpeechMs ()J
+	public final fun onFrame (FJ)V
+	public final fun reset ()V
+}
+
+public final class dev/duoime/runtime/voice/VoiceLiveAudioSnapshot {
+	public fun <init> ([SIZ)V
+	public final fun component1 ()[S
+	public final fun component2 ()I
+	public final fun component3 ()Z
+	public final fun copy ([SIZ)Ldev/duoime/runtime/voice/VoiceLiveAudioSnapshot;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/voice/VoiceLiveAudioSnapshot;[SIZILjava/lang/Object;)Ldev/duoime/runtime/voice/VoiceLiveAudioSnapshot;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPcm16 ()[S
+	public final fun getTotalSamplesCaptured ()I
+	public final fun getTruncatedHead ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/voice/VoiceLivePreviewConfig {
+	public fun <init> ()V
+	public fun <init> (JJJJJI)V
+	public synthetic fun <init> (JJJJJIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()J
+	public final fun component2 ()J
+	public final fun component3 ()J
+	public final fun component4 ()J
+	public final fun component5 ()J
+	public final fun component6 ()I
+	public final fun copy (JJJJJI)Ldev/duoime/runtime/voice/VoiceLivePreviewConfig;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/voice/VoiceLivePreviewConfig;JJJJJIILjava/lang/Object;)Ldev/duoime/runtime/voice/VoiceLivePreviewConfig;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEinkIntervalMs ()J
+	public final fun getMaxWindowSamples ()I
+	public final fun getMinFirstElapsedMs ()J
+	public final fun getMinNewSpeechMs ()J
+	public final fun getNormalIntervalMs ()J
+	public final fun getPauseCatchUpSilenceMs ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/voice/VoiceLivePreviewScheduler {
+	public fun <init> ()V
+	public fun <init> (Ldev/duoime/runtime/voice/VoiceLivePreviewConfig;)V
+	public synthetic fun <init> (Ldev/duoime/runtime/voice/VoiceLivePreviewConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun disableForTurn ()V
+	public final fun getConfig ()Ldev/duoime/runtime/voice/VoiceLivePreviewConfig;
+	public final fun markFinished (JJ)V
+	public final fun markStarted (JJ)V
+	public final fun reset ()V
+	public final fun shouldLaunchPreview (Ldev/duoime/runtime/voice/VoiceCaptureProgress;JZ)Z
+}
+
+public final class dev/duoime/runtime/voice/VoiceLivePreviewSchedulerKt {
+	public static final fun formatLivePreviewDisplay (Ljava/lang/String;Z)Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/voice/VoiceSilenceDetector {
+	public fun <init> ()V
+	public fun <init> (FJJ)V
+	public synthetic fun <init> (FJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getHasDetectedSpeech ()Z
+	public final fun onFrame (FJZZ)Z
+	public final fun reset ()V
+}
+
+public final class dev/duoime/runtime/voice/VoiceStopReason : java/lang/Enum {
+	public static final field MAX_DURATION_REACHED Ldev/duoime/runtime/voice/VoiceStopReason;
+	public static final field SILENCE_TIMEOUT Ldev/duoime/runtime/voice/VoiceStopReason;
+	public static final field USER_STOPPED Ldev/duoime/runtime/voice/VoiceStopReason;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/runtime/voice/VoiceStopReason;
+	public static fun values ()[Ldev/duoime/runtime/voice/VoiceStopReason;
+}
+
