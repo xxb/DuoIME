@@ -54,6 +54,7 @@ import dev.duoime.app.dualscreen.RawDisplayInfo
 import dev.duoime.app.dualscreen.SystemImePinDetector
 import dev.duoime.app.ime.DuoImeEngineStatusRegistry
 import dev.duoime.app.settings.AppLanguage
+import dev.duoime.app.settings.BackupSettingsCard
 import dev.duoime.app.settings.DisplayCalibrationCard
 import dev.duoime.app.settings.DuoImePreferences
 import dev.duoime.app.settings.DuoImeSettings
@@ -117,6 +118,11 @@ class MainActivity : ComponentActivity() {
                                 )
                                 recreate()
                             }
+                        },
+                        onBackupRestored = { restored ->
+                            val langChanged = restored.appLanguage != settings.appLanguage
+                            settings = restored
+                            if (langChanged) recreate()
                         }
                     )
                 }
@@ -165,7 +171,8 @@ private fun queryOnboardingSnapshot(context: Context): DeviceOnboardingSnapshot 
 private fun DuoImeSettingsScreen(
     settings: DuoImeSettings,
     onSettingsChanged: (DuoImeSettings) -> Unit,
-    onAppLanguageSelected: (AppLanguage) -> Unit
+    onAppLanguageSelected: (AppLanguage) -> Unit,
+    onBackupRestored: (DuoImeSettings) -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -281,6 +288,8 @@ private fun DuoImeSettingsScreen(
                 onSettingsChanged(settings.copy(perAppInlinePackages = settings.perAppInlinePackages - pkg))
             }
         )
+
+        BackupSettingsCard(onSettingsRestored = onBackupRestored)
 
         PrivacyLicenseCard()
     }

@@ -1,0 +1,278 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Strict SemVer release tag (e.g. v0.1.0)"
+        required: true
+        type: string
+      prerelease:
+        description: "Mark GitHub Release as a pre-release"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-publish:
+    name: Build, Verify & Publish Release APKs
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve and validate release tag & signing secrets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          FULL_REF: ${{ github.ref }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            RELEASE_TAG="$REF_NAME"
+            IS_PRERELEASE="false"
+          else
+            if [[ "$FULL_REF" != "refs/heads/main" && "$FULL_REF" != refs/tags/v* ]]; then
+              echo "ERROR: workflow_dispatch releases may only run from main or a version tag (got $FULL_REF)." >&2
+              exit 1
+            fi
+            RELEASE_TAG="$INPUT_TAG"
+            IS_PRERELEASE="$INPUT_PRERELEASE"
+          fi
+
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "ERROR: Release tag must strictly match vX.Y.Z (got '$RELEASE_TAG')." >&2
+            exit 1
+          fi
+
+          if git rev-parse -q --verify "refs/tags/${RELEASE_TAG}" >/dev/null 2>&1; then
+            TAG_COMMIT="$(git rev-list -n 1 "${RELEASE_TAG}")"
+            HEAD_COMMIT="$(git rev-parse HEAD)"
+            if [[ "$TAG_COMMIT" != "$HEAD_COMMIT" ]]; then
+              echo "ERROR: Existing tag '${RELEASE_TAG}' points to ${TAG_COMMIT}, not HEAD ${HEAD_COMMIT}." >&2
+              exit 1
+            fi
+          fi
+
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "ERROR: GitHub Release '${RELEASE_TAG}' already exists; refusing to overwrite." >&2
+            exit 1
+          fi
+
+          if [[ -z "$KEYSTORE_B64" || -z "$STORE_PASS" || -z "$KEY_ALIAS" || -z "$KEY_PASS" ]]; then
+            echo "ERROR: Official releases require all 4 signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD)." >&2
+            exit 1
+          fi
+
+          {
+            echo "RELEASE_TAG=${RELEASE_TAG}"
+            echo "VERSION_NAME=${RELEASE_TAG#v}"
+            echo "IS_PRERELEASE=${IS_PRERELEASE}"
+          } >> "$GITHUB_ENV"
+          echo "Validated release tag ${RELEASE_TAG} (prerelease=${IS_PRERELEASE})."
+
+      - name: Gitleaks secret scan (pinned v8.30.1, reports in RUNNER_TEMP)
+        run: |
+          GITLEAKS_VER="8.30.1"
+          GITLEAKS_SHA256="551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+          GITLEAKS_DIR="${RUNNER_TEMP}/gitleaks"
+          mkdir -p "$GITLEAKS_DIR"
+          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VER}/gitleaks_${GITLEAKS_VER}_linux_x64.tar.gz" \
+            -o "${GITLEAKS_DIR}/gitleaks.tar.gz"
+          echo "${GITLEAKS_SHA256}  ${GITLEAKS_DIR}/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "${GITLEAKS_DIR}/gitleaks.tar.gz" -C "$GITLEAKS_DIR" gitleaks
+          "${GITLEAKS_DIR}/gitleaks" git \
+            --no-banner \
+            --redact \
+            --log-opts="-1 HEAD" \
+            --report-format sarif \
+            --report-path "${RUNNER_TEMP}/gitleaks-git.sarif" \
+            .
+          "${GITLEAKS_DIR}/gitleaks" dir \
+            --no-banner \
+            --redact \
+            --report-format sarif \
+            --report-path "${RUNNER_TEMP}/gitleaks-dir.sarif" \
+            .
+
+      - name: Run PII scanner self-tests
+        run: bash scripts/test_pii_check.sh
+
+      - name: Run PII & license hygiene gates
+        env:
+          PII_EXTRA_PATTERNS: ${{ secrets.PII_EXTRA_PATTERNS }}
+        run: |
+          bash scripts/pii_check.sh --no-commits
+          bash scripts/license_check.sh
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Accept Android SDK licenses
+        run: |
+          if [[ ! -f "$ANDROID_HOME/licenses/android-sdk-license" ]]; then
+            SDKM=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager | sort -V | tail -n 1)
+            yes | "$SDKM" --licenses >/dev/null || true
+          fi
+
+      - name: Run fast static checks (ShellCheck, ktlint, detekt)
+        run: bash scripts/check.sh --ci-fast
+
+      - name: Cache native Rime prebuilt
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/rime-prebuilt
+          key: rime-prebuilt-${{ hashFiles('native/rime/prebuilt.env') }}
+
+      - name: Fetch verified native Rime prebuilt into RUNNER_TEMP
+        run: bash scripts/fetch_rime_prebuilt.sh --output-dir "${RUNNER_TEMP}/rime-prebuilt"
+
+      - name: Cache offline handwriting model
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/handwriting-model
+          key: handwriting-model-${{ hashFiles('native/handwriting/model.env') }}
+
+      - name: Fetch verified PP-OCRv5 handwriting model into RUNNER_TEMP
+        run: bash scripts/fetch_handwriting_model.sh --output-dir "${RUNNER_TEMP}/handwriting-model"
+
+      - name: Decode release signing keystore in RUNNER_TEMP
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          KEYSTORE_FILE="${RUNNER_TEMP}/duoime-release-signing.p12"
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$KEYSTORE_FILE"
+          chmod 600 "$KEYSTORE_FILE"
+          {
+            echo "SIGNING_STORE_FILE=${KEYSTORE_FILE}"
+            echo "SIGNING_STORE_PASSWORD=${STORE_PASS}"
+            echo "SIGNING_KEY_ALIAS=${KEY_ALIAS}"
+            echo "SIGNING_KEY_PASSWORD=${KEY_PASS}"
+          } >> "$GITHUB_ENV"
+
+      - name: Run unit tests, Android Lint, and assemble signed Release APKs & AARs
+        run: |
+          ./gradlew \
+            :core:test \
+            :engine-lite:test \
+            :engine-voice-online:test \
+            testDebugUnitTest \
+            :app:testOfflineDebugUnitTest \
+            :app:testOnlineDebugUnitTest \
+            :app:lintOfflineDebug \
+            :app:lintOnlineDebug \
+            :app:assembleOfflineRelease \
+            :app:assembleOnlineRelease \
+            :duoime-embed:assembleRelease \
+            :engine-rime:assembleRelease \
+            :engine-handwriting:assembleRelease \
+            :engine-voice-offline:assembleRelease \
+            -PduoimeVersion="${VERSION_NAME}" \
+            -PappVersionName="${VERSION_NAME}" \
+            -Pduoime.rimePrebuiltDir="${RUNNER_TEMP}/rime-prebuilt" \
+            -PrequireRimeNative=true \
+            -Pduoime.handwritingModelDir="${RUNNER_TEMP}/handwriting-model" \
+            -PrequireHandwritingModel=true \
+            -PrequireReleaseSigning=true
+
+      - name: Verify signed offline & online Release APKs, 16 KB libs, models, permissions & AAR hygiene
+        run: bash scripts/verify_artifacts.sh --flavor both --require-release-signed --require-rime-native --require-handwriting-model
+
+      - name: Stage release assets and checksums
+        run: |
+          ASSET_DIR="${RUNNER_TEMP}/release-assets"
+          mkdir -p "$ASSET_DIR"
+          cp "app/build/outputs/apk/offline/release/app-offline-release.apk" \
+            "${ASSET_DIR}/DuoIME-${RELEASE_TAG}-offline-arm64-v8a.apk"
+          cp "app/build/outputs/apk/online/release/app-online-release.apk" \
+            "${ASSET_DIR}/DuoIME-${RELEASE_TAG}-online-arm64-v8a.apk"
+          (cd "$ASSET_DIR" && sha256sum *.apk > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
+          ls -lh "$ASSET_DIR"
+
+      - name: Prepare release notes and publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ASSET_DIR="${RUNNER_TEMP}/release-assets"
+          NOTES_FILE="${RUNNER_TEMP}/release-notes.md"
+          cat > "$NOTES_FILE" <<EOF
+          ## DuoIME ${RELEASE_TAG}
+
+          Dual-screen-first Android IME built with 100% Jetpack Compose under **BSD-3-Clause**.
+
+          ### Flavors (both use package \`dev.duoime.app\` — choose one)
+          - **\`DuoIME-${RELEASE_TAG}-offline-arm64-v8a.apk\`**: Zero \`INTERNET\` permission. Full local Rime + Lua + OpenCC, offline PP-OCRv5 handwriting + whiteboard, and offline ONNX ASR (import model via SAF).
+          - **\`DuoIME-${RELEASE_TAG}-online-arm64-v8a.apk\`**: Opt-in \`INTERNET\` permission strictly for user-configured OpenAI-compatible STT/LLM endpoints and verified HTTPS offline model downloads.
+
+          ### Highlights
+          - Opposite-display overlay keyboard (40%–95% height), one-tap screen swap, and automatic inline fallback when hosts restrict overlays.
+          - Rime T9/26-key/Xiaohe Shuangpin + SAF custom schema import + lightweight Kotlin fallback engine.
+          - Offline handwriting & whiteboard canvas with PNG export.
+          - Dual-screen voice panel (streaming offline preview + anytime send + user Incognito/host opt-out controls).
+          - Local SAF Backup & Restore for settings, Rime user schemas/userdb, and imported offline models.
+
+          ### Integrity & Verification
+          Verify downloaded APKs against \`SHA256SUMS.txt\` before installing:
+          \`\`\`bash
+          sha256sum -c SHA256SUMS.txt
+          \`\`\`
+          EOF
+
+          RELEASE_ARGS=(
+            "$RELEASE_TAG"
+            "${ASSET_DIR}/DuoIME-${RELEASE_TAG}-offline-arm64-v8a.apk"
+            "${ASSET_DIR}/DuoIME-${RELEASE_TAG}-online-arm64-v8a.apk"
+            "${ASSET_DIR}/SHA256SUMS.txt"
+            --target "${GITHUB_SHA}"
+            --title "DuoIME ${RELEASE_TAG}"
+            --notes-file "$NOTES_FILE"
+          )
+          if [[ "$IS_PRERELEASE" == "true" ]]; then
+            RELEASE_ARGS+=(--prerelease)
+          fi
+          gh release create "${RELEASE_ARGS[@]}"
+
+      - name: Clean up temporary release signing keystore in RUNNER_TEMP
+        if: always()
+        run: |
+          KEYSTORE_FILE="${RUNNER_TEMP}/duoime-release-signing.p12"
+          if [[ -e "$KEYSTORE_FILE" ]]; then
+            shred -u "$KEYSTORE_FILE" 2>/dev/null || rm -f "$KEYSTORE_FILE"
+          fi
+
+      - name: Ensure clean worktree
+        run: |
+          git status --short
+          test -z "$(git status --porcelain)"

@@ -239,4 +239,15 @@
     <string name="voice_model_err_forbidden_type">包含禁止的可執行檔或二進位檔案類型，已攔截。</string>
     <string name="voice_model_err_io">無法讀取所選檔案。</string>
     <string name="voice_model_err_validation_failed">ONNX Runtime 驗證未通過 — 請確認檔案為相符的 sherpa-onnx SenseVoice-Small 或 Paraformer-zh 模型與 tokens.txt。</string>
+
+    <string name="card_backup_title">10. 本機備份與還原</string>
+    <string name="backup_description">透過系統檔案選擇器匯出或還原應用設定、Rime 使用者方案與詞頻庫、離線語音模型及自訂手寫模型（安全區儲存的 API 金鑰與剪貼簿歷史不會匯出）。</string>
+    <string name="btn_export_backup">匯出備份</string>
+    <string name="btn_import_backup">還原備份</string>
+    <string name="backup_busy_exporting">正在打包本機備份檔…</string>
+    <string name="backup_busy_importing">正在驗證並還原備份…</string>
+    <string name="backup_feedback_exported">備份匯出完成（Rime 檔案 %1$d 個、語音模型 %2$d 個、手寫模型 %3$d 個）。</string>
+    <string name="backup_feedback_imported">備份還原完成。</string>
+    <string name="backup_feedback_imported_partial">設定已還原，但部分項目出現提示：%1$s</string>
+    <string name="backup_feedback_failed">備份作業失敗：%1$s</string>
 </resources>

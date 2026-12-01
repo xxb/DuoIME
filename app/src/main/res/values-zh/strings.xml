@@ -239,4 +239,15 @@
     <string name="voice_model_err_forbidden_type">包含禁止的可执行或二进制文件类型，已拦截。</string>
     <string name="voice_model_err_io">无法读取所选文件。</string>
     <string name="voice_model_err_validation_failed">ONNX Runtime 校验未通过 — 请确认文件为匹配的 sherpa-onnx SenseVoice-Small 或 Paraformer-zh 模型与 tokens.txt。</string>
+
+    <string name="card_backup_title">10. 本地备份与恢复</string>
+    <string name="backup_description">通过系统文件选择器导出或恢复应用设置、Rime 用户方案与词频库、离线语音模型及自定义手写模型（安全区保存的 API 密钥与剪贴板历史不会导出）。</string>
+    <string name="btn_export_backup">导出备份</string>
+    <string name="btn_import_backup">恢复备份</string>
+    <string name="backup_busy_exporting">正在打包本地备份文件…</string>
+    <string name="backup_busy_importing">正在校验并恢复备份…</string>
+    <string name="backup_feedback_exported">备份导出成功（Rime 文件 %1$d 个、语音模型 %2$d 个、手写模型 %3$d 个）。</string>
+    <string name="backup_feedback_imported">备份恢复完成。</string>
+    <string name="backup_feedback_imported_partial">设置已恢复，但部分项出现提示：%1$s</string>
+    <string name="backup_feedback_failed">备份操作失败：%1$s</string>
 </resources>
