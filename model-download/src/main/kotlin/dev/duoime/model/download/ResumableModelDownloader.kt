@@ -8,11 +8,15 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.InetAddress
+import java.net.Socket
 import java.net.SocketTimeoutException
 import java.net.URI
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLSocketFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
@@ -75,6 +79,8 @@ public sealed interface ModelDownloadResult {
 public object ResumableModelDownloader {
     private const val CONNECT_TIMEOUT_MS: Int = 15_000
     private const val READ_TIMEOUT_MS: Int = 30_000
+    private const val LOOPBACK_READ_SLICE_MS: Int = 300
+    private const val NANOS_PER_MS: Long = 1_000_000L
     private const val MAX_REDIRECTS: Int = 5
     private const val BUFFER_BYTES: Int = 32 * 1024
     private const val PROGRESS_EMIT_INTERVAL_BYTES: Long = 128L * 1024L
@@ -175,35 +181,42 @@ public object ResumableModelDownloader {
         allowLocalHttpForTesting: Boolean
     ): ModelDownloadResult = coroutineScope {
         val activeConn = AtomicReference<HttpURLConnection?>(null)
+        val activeSocket = AtomicReference<Socket?>(null)
         val cancelledFlag = AtomicBoolean(false)
         val completedFlag = AtomicBoolean(false)
+        val session = DownloadSession(
+            activeConn = activeConn,
+            activeSocket = activeSocket,
+            cancelledFlag = cancelledFlag,
+            allowLocalHttpForTesting = allowLocalHttpForTesting,
+            readSliceTimeoutMs = if (allowLocalHttpForTesting) LOOPBACK_READ_SLICE_MS else READ_TIMEOUT_MS
+        )
         val cancelWatchdog = launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
             try {
                 awaitCancellation()
             } finally {
                 if (!completedFlag.get()) {
                     cancelledFlag.set(true)
+                    runCatching { activeSocket.getAndSet(null)?.close() }
                     runCatching { activeConn.get()?.disconnect() }
                 }
             }
         }
         try {
-            downloadAllArtifacts(entry, destDir, onProgress, activeConn, cancelledFlag, allowLocalHttpForTesting)
+            downloadAllArtifacts(entry, destDir, onProgress, session)
         } finally {
             completedFlag.set(true)
             cancelWatchdog.cancel()
+            runCatching { activeSocket.getAndSet(null)?.close() }
             runCatching { activeConn.getAndSet(null)?.disconnect() }
         }
     }
 
-    @Suppress("LongParameterList")
     private suspend fun downloadAllArtifacts(
         entry: ModelCatalogEntry,
         destDir: File,
         onProgress: (ModelDownloadProgress) -> Unit,
-        activeConn: AtomicReference<HttpURLConnection?>,
-        cancelledFlag: AtomicBoolean,
-        allowLocalHttpForTesting: Boolean
+        session: DownloadSession
     ): ModelDownloadResult {
         if (!destDir.exists() && !destDir.mkdirs()) {
             return ModelDownloadResult.Failure(
@@ -225,14 +238,7 @@ public object ResumableModelDownloader {
         for ((index, spec) in artifacts.withIndex()) {
             val targetFile = File(destDir, spec.targetFileName)
             val progressCtx = ArtifactProgressContext(index + 1, artifacts.size, priorBytes, totalExpected, onProgress)
-            val err = ensureArtifactDownloaded(
-                spec = spec,
-                targetFile = targetFile,
-                progressCtx = progressCtx,
-                activeConn = activeConn,
-                cancelledFlag = cancelledFlag,
-                allowLocalHttpForTesting = allowLocalHttpForTesting
-            )
+            val err = ensureArtifactDownloaded(spec, targetFile, progressCtx, session)
             if (err != null) return err
             resolvedFiles[spec.targetFileName] = targetFile
             priorBytes += targetFile.length()
@@ -242,14 +248,11 @@ public object ResumableModelDownloader {
         return ModelDownloadResult.Success(resolvedFiles)
     }
 
-    @Suppress("LongParameterList")
     private suspend fun ensureArtifactDownloaded(
         spec: ModelArtifactSpec,
         targetFile: File,
         progressCtx: ArtifactProgressContext,
-        activeConn: AtomicReference<HttpURLConnection?>,
-        cancelledFlag: AtomicBoolean,
-        allowLocalHttpForTesting: Boolean
+        session: DownloadSession
     ): ModelDownloadResult.Failure? {
         if (targetFile.isFile && targetFile.length() <= spec.maxBytes && matchesSha256(targetFile, spec.sha256Hex)) {
             cleanupPartFiles(targetFile)
@@ -259,33 +262,22 @@ public object ResumableModelDownloader {
             targetFile.delete()
         }
 
-        val initial = ModelDownloadPolicy.validateUrlInternal(spec.url, allowLocalHttpForTesting)
+        val initial = ModelDownloadPolicy.validateUrlInternal(spec.url, session.allowLocalHttpForTesting)
         if (initial !is ModelDownloadUrlValidation.Valid) {
             return ModelDownloadResult.Failure(
                 ModelDownloadFailureReason.UNSAFE_URL,
                 (initial as ModelDownloadUrlValidation.Invalid).reason
             )
         }
-        return downloadArtifactWithResume(
-            initialUri = initial.uri,
-            spec = spec,
-            targetFile = targetFile,
-            progressCtx = progressCtx,
-            activeConn = activeConn,
-            cancelledFlag = cancelledFlag,
-            allowLocalHttpForTesting = allowLocalHttpForTesting
-        )
+        return downloadArtifactWithResume(initial.uri, spec, targetFile, progressCtx, session)
     }
 
-    @Suppress("LongParameterList")
     private suspend fun downloadArtifactWithResume(
         initialUri: URI,
         spec: ModelArtifactSpec,
         targetFile: File,
         progressCtx: ArtifactProgressContext,
-        activeConn: AtomicReference<HttpURLConnection?>,
-        cancelledFlag: AtomicBoolean,
-        allowLocalHttpForTesting: Boolean
+        session: DownloadSession
     ): ModelDownloadResult.Failure? {
         val partFile = File(targetFile.parentFile, "${targetFile.name}.part")
         val metaFile = File(targetFile.parentFile, "${targetFile.name}.part.meta")
@@ -304,17 +296,7 @@ public object ResumableModelDownloader {
         while (true) {
             currentCoroutineContext().ensureActive()
             val resumeState = readResumeState(partFile, metaFile, spec.maxBytes)
-            val hop =
-                openAndStreamHop(
-                    currentUri,
-                    spec,
-                    partFile,
-                    metaFile,
-                    resumeState,
-                    progressCtx,
-                    activeConn,
-                    cancelledFlag
-                )
+            val hop = openAndStreamHop(currentUri, spec, partFile, metaFile, resumeState, progressCtx, session)
             when (hop) {
                 is DownloadHop.Completed -> {
                     promotePartFile(partFile, metaFile, targetFile)
@@ -340,7 +322,7 @@ public object ResumableModelDownloader {
                     val next = ModelDownloadPolicy.resolveRedirectInternal(
                         currentUri,
                         hop.location,
-                        allowLocalHttpForTesting
+                        session.allowLocalHttpForTesting
                     )
                     if (next !is ModelDownloadUrlValidation.Valid) {
                         return ModelDownloadResult.Failure(
@@ -363,25 +345,12 @@ public object ResumableModelDownloader {
         metaFile: File,
         resumeState: ResumeState,
         progressCtx: ArtifactProgressContext,
-        activeConn: AtomicReference<HttpURLConnection?>,
-        cancelledFlag: AtomicBoolean
+        session: DownloadSession
     ): DownloadHop {
-        val conn = (uri.toURL().openConnection() as HttpURLConnection).apply {
-            instanceFollowRedirects = false
-            requestMethod = "GET"
-            connectTimeout = CONNECT_TIMEOUT_MS
-            readTimeout = READ_TIMEOUT_MS
-            useCaches = false
-            setRequestProperty("User-Agent", "DuoIME-ModelDownloader")
-            if (resumeState.offset > 0L) {
-                setRequestProperty("Range", "bytes=${resumeState.offset}-")
-                resumeState.ifRangeValidator?.let { setRequestProperty("If-Range", it) }
-            }
-        }
-        activeConn.set(conn)
-        if (cancelledFlag.get()) {
-            runCatching { conn.disconnect() }
-            activeConn.compareAndSet(conn, null)
+        val conn = openConnection(uri, resumeState, session)
+        session.activeConn.set(conn)
+        if (session.cancelledFlag.get()) {
+            closeActiveConnection(conn, session)
             throw CancellationException("Model download cancelled before I/O")
         }
         return try {
@@ -389,23 +358,61 @@ public object ResumableModelDownloader {
             val location = conn.getHeaderField("Location")
             when {
                 code in REDIRECT_CODES && !location.isNullOrBlank() -> {
-                    runCatching { (conn.errorStream ?: conn.inputStream)?.close() }
+                    closeQuietly(conn)
                     DownloadHop.Redirect(location)
                 }
                 code == HTTP_RANGE_NOT_SATISFIABLE && resumeState.offset > 0L -> {
-                    runCatching { (conn.errorStream ?: conn.inputStream)?.close() }
+                    closeQuietly(conn)
                     DownloadHop.RestartFromZero
                 }
                 code != HTTP_OK && code != HTTP_PARTIAL_CONTENT -> {
                     runCatching { conn.errorStream?.close() }
                     DownloadHop.Failed(ModelDownloadResult.Failure(ModelDownloadFailureReason.HTTP_ERROR, "HTTP $code"))
                 }
-                else -> handleSuccessResponse(conn, code, spec, partFile, metaFile, resumeState.offset, progressCtx)
+                else -> handleSuccessResponse(
+                    conn,
+                    code,
+                    spec,
+                    partFile,
+                    metaFile,
+                    resumeState.offset,
+                    progressCtx,
+                    session
+                )
             }
         } finally {
-            runCatching { conn.disconnect() }
-            activeConn.compareAndSet(conn, null)
+            closeActiveConnection(conn, session)
         }
+    }
+
+    private fun openConnection(uri: URI, resumeState: ResumeState, session: DownloadSession): HttpURLConnection =
+        (uri.toURL().openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
+            requestMethod = "GET"
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = session.readSliceTimeoutMs
+            useCaches = false
+            setRequestProperty("User-Agent", "DuoIME-ModelDownloader")
+            if (this is HttpsURLConnection) {
+                sslSocketFactory = TrackingSSLSocketFactory(
+                    delegate = HttpsURLConnection.getDefaultSSLSocketFactory(),
+                    activeSocket = session.activeSocket
+                )
+            }
+            if (resumeState.offset > 0L) {
+                setRequestProperty("Range", "bytes=${resumeState.offset}-")
+                resumeState.ifRangeValidator?.let { setRequestProperty("If-Range", it) }
+            }
+        }
+
+    private fun closeActiveConnection(conn: HttpURLConnection, session: DownloadSession) {
+        runCatching { session.activeSocket.getAndSet(null)?.close() }
+        runCatching { conn.disconnect() }
+        session.activeConn.compareAndSet(conn, null)
+    }
+
+    private fun closeQuietly(conn: HttpURLConnection) {
+        runCatching { (conn.errorStream ?: conn.inputStream)?.close() }
     }
 
     @Suppress("LongParameterList")
@@ -416,7 +423,8 @@ public object ResumableModelDownloader {
         partFile: File,
         metaFile: File,
         requestedOffset: Long,
-        progressCtx: ArtifactProgressContext
+        progressCtx: ArtifactProgressContext,
+        session: DownloadSession
     ): DownloadHop {
         val isPartialAppend = code == HTTP_PARTIAL_CONTENT && requestedOffset > 0L
         validateSuccessHeaders(conn, spec, partFile.parentFile, isPartialAppend, requestedOffset)
@@ -426,11 +434,8 @@ public object ResumableModelDownloader {
         val startOffset = if (isPartialAppend) requestedOffset else 0L
         saveValidatorMeta(conn, metaFile, isPartialAppend = isPartialAppend)
         val digest = if (!isPartialAppend) MessageDigest.getInstance("SHA-256") else null
-        val copyResult = conn.inputStream.use { input ->
-            FileOutputStream(partFile, isPartialAppend).use { output ->
-                copyBounded(input, output, spec, startOffset, digest, progressCtx)
-            }
-        }
+        val copyResult =
+            readStreamSafely(conn, spec, partFile, isPartialAppend, startOffset, digest, progressCtx, session)
         if (copyResult is CopyResult.Failed) {
             if (copyResult.failure.reason == ModelDownloadFailureReason.SIZE_LIMIT_EXCEEDED) {
                 cleanupPartFiles(partFile.parentFile, spec.targetFileName)
@@ -447,6 +452,34 @@ public object ResumableModelDownloader {
             )
         }
         return verifyCompletedSha256(spec, partFile, digest)
+    }
+
+    @Suppress("LongParameterList")
+    private suspend fun readStreamSafely(
+        conn: HttpURLConnection,
+        spec: ModelArtifactSpec,
+        partFile: File,
+        isPartialAppend: Boolean,
+        startOffset: Long,
+        digest: MessageDigest?,
+        progressCtx: ArtifactProgressContext,
+        session: DownloadSession
+    ): CopyResult {
+        val input = conn.inputStream
+        var completedCleanly = false
+        try {
+            val result = FileOutputStream(partFile, isPartialAppend).use { output ->
+                copyBounded(input, output, spec, startOffset, digest, progressCtx, session)
+            }
+            completedCleanly = result is CopyResult.Completed
+            return result
+        } finally {
+            if (!completedCleanly) {
+                runCatching { session.activeSocket.getAndSet(null)?.close() }
+                runCatching { conn.disconnect() }
+            }
+            runCatching { input.close() }
+        }
     }
 
     private fun validateSuccessHeaders(
@@ -499,16 +532,32 @@ public object ResumableModelDownloader {
         spec: ModelArtifactSpec,
         startOffset: Long,
         digest: MessageDigest?,
-        progressCtx: ArtifactProgressContext
+        progressCtx: ArtifactProgressContext,
+        session: DownloadSession
     ): CopyResult {
         val buffer = ByteArray(BUFFER_BYTES)
         var written = startOffset
         var lastReported = startOffset
+        var lastProgressNs = System.nanoTime()
         progressCtx.emit(written)
         while (true) {
             currentCoroutineContext().ensureActive()
-            val read = input.read(buffer)
+            val read = try {
+                input.read(buffer)
+            } catch (timeout: SocketTimeoutException) {
+                currentCoroutineContext().ensureActive()
+                if (session.cancelledFlag.get()) {
+                    throw CancellationException("Model download cancelled")
+                }
+                if ((System.nanoTime() - lastProgressNs) / NANOS_PER_MS >= READ_TIMEOUT_MS.toLong()) {
+                    throw timeout
+                }
+                continue
+            }
             if (read < 0) break
+            if (read > 0) {
+                lastProgressNs = System.nanoTime()
+            }
             written += read
             if (written > spec.maxBytes) {
                 return CopyResult.Failed(
@@ -589,6 +638,43 @@ public object ResumableModelDownloader {
             }
         }
         return digest.digest().toLowerHex()
+    }
+
+    private class DownloadSession(
+        val activeConn: AtomicReference<HttpURLConnection?>,
+        val activeSocket: AtomicReference<Socket?>,
+        val cancelledFlag: AtomicBoolean,
+        val allowLocalHttpForTesting: Boolean,
+        val readSliceTimeoutMs: Int
+    )
+
+    private class TrackingSSLSocketFactory(
+        private val delegate: SSLSocketFactory,
+        private val activeSocket: AtomicReference<Socket?>
+    ) : SSLSocketFactory() {
+        override fun getDefaultCipherSuites(): Array<String> = delegate.defaultCipherSuites
+
+        override fun getSupportedCipherSuites(): Array<String> = delegate.supportedCipherSuites
+
+        override fun createSocket(): Socket = record(delegate.createSocket())
+
+        override fun createSocket(s: Socket, host: String, port: Int, autoClose: Boolean): Socket =
+            record(delegate.createSocket(s, host, port, autoClose))
+
+        override fun createSocket(host: String, port: Int): Socket = record(delegate.createSocket(host, port))
+
+        override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket =
+            record(delegate.createSocket(host, port, localHost, localPort))
+
+        override fun createSocket(host: InetAddress, port: Int): Socket = record(delegate.createSocket(host, port))
+
+        override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int): Socket =
+            record(delegate.createSocket(address, port, localAddress, localPort))
+
+        private fun record(socket: Socket): Socket {
+            activeSocket.set(socket)
+            return socket
+        }
     }
 
     private data class ResumeState(

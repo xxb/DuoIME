@@ -204,6 +204,10 @@ if (( HAS_JAVA == 1 && HAS_ANDROID_SDK == 1 )); then
         :engine-lite:publishToMavenLocal \
         :keyboard-ui:publishToMavenLocal \
         :duoime-embed:publishToMavenLocal \
+        :engine-rime:publishToMavenLocal \
+        :engine-handwriting:publishToMavenLocal \
+        :engine-voice-offline:publishToMavenLocal \
+        :engine-voice-online:publishToMavenLocal \
         -PduoimeVersion=0.0.0-ci \
         "${RELEASE_SIGNING_ARGS[@]}" \
         "${GRADLE_ARGS[@]}"

@@ -128,7 +128,7 @@ override fun performPrivateCommand(action: String?, data: Bundle?): Boolean {
 
 ### 2.2 Public Static Maven Repository & Local Development
 
-Released artifacts (`dev.duoime:core`, `dev.duoime:engine-lite`, `dev.duoime:keyboard-ui`, and `dev.duoime:duoime-embed`) are published to an unauthenticated GitHub Pages Maven repository (with a portable `DuoIME-vX.Y.Z-maven-repo.zip` attached to every GitHub Release):
+Released artifacts (`dev.duoime:core`, `dev.duoime:model-download`, `dev.duoime:engine-lite`, `dev.duoime:keyboard-ui`, `dev.duoime:duoime-embed`, `dev.duoime:engine-rime`, `dev.duoime:engine-handwriting`, `dev.duoime:engine-voice-offline`, and `dev.duoime:engine-voice-online`) are published to an unauthenticated GitHub Pages Maven repository (with a portable `DuoIME-vX.Y.Z-maven-repo.zip` attached to every GitHub Release). Both `:engine-handwriting` and `:engine-voice-offline` AARs ship **zero bundled `.onnx` weights** and store downloaded or SAF-imported models inside versioned workspaces (`models/<modelId>/<version>/` + `active.json`):
 
 ```kotlin
 // settings.gradle.kts
@@ -149,20 +149,30 @@ dependencyResolutionManagement {
 For local co-development, you can either use Gradle composite builds (`includeBuild(...)` with `dependencySubstitution`) or publish locally to `~/.m2/repository`:
 
 ```bash
-# Publish :core, :engine-lite, :keyboard-ui, and :duoime-embed to ~/.m2/repository
+# Publish DuoIME core, embed, downloader, and engine modules to ~/.m2/repository
 ./gradlew \
   :core:publishToMavenLocal \
+  :model-download:publishToMavenLocal \
   :engine-lite:publishToMavenLocal \
   :keyboard-ui:publishToMavenLocal \
   :duoime-embed:publishToMavenLocal \
-  -PduoimeVersion=0.1.0-SNAPSHOT
+  :engine-rime:publishToMavenLocal \
+  :engine-handwriting:publishToMavenLocal \
+  :engine-voice-offline:publishToMavenLocal \
+  :engine-voice-online:publishToMavenLocal \
+  -PduoimeVersion=0.3.0
 ```
 
 Then declare the dependency in your app module:
 
 ```kotlin
 dependencies {
-    implementation("dev.duoime:duoime-embed:0.2.0")
+    implementation("dev.duoime:duoime-embed:0.3.0")
+    // Optional engine & downloader modules:
+    // implementation("dev.duoime:engine-rime:0.3.0")
+    // implementation("dev.duoime:engine-handwriting:0.3.0")
+    // implementation("dev.duoime:engine-voice-offline:0.3.0")
+    // implementation("dev.duoime:model-download:0.3.0")
 }
 ```
 

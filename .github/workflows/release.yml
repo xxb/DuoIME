@@ -214,6 +214,10 @@ jobs:
             :engine-lite:publishAllPublicationsToStaticRepoRepository \
             :keyboard-ui:publishAllPublicationsToStaticRepoRepository \
             :duoime-embed:publishAllPublicationsToStaticRepoRepository \
+            :engine-rime:publishAllPublicationsToStaticRepoRepository \
+            :engine-handwriting:publishAllPublicationsToStaticRepoRepository \
+            :engine-voice-offline:publishAllPublicationsToStaticRepoRepository \
+            :engine-voice-online:publishAllPublicationsToStaticRepoRepository \
             -PduoimeVersion="${VERSION_NAME}" \
             -Pduoime.mavenRepoDir="${RUNNER_TEMP}/release-maven-staging" \
             -PappVersionName="${VERSION_NAME}" \
@@ -233,6 +237,7 @@ jobs:
           ./gradlew -p scripts/consumer-smoke verifyConsumer \
             -PduoimeMavenUrl="file://${STAGING_DIR}" \
             -PduoimeVersion="${VERSION_NAME}" \
+            -PrequireRimeAarNative=true \
             --refresh-dependencies
 
       - name: Stage release assets and checksums
@@ -301,12 +306,13 @@ jobs:
             echo "ERROR: Timed out waiting for ${META_URL} to expose <version>${VERSION_NAME}</version>." >&2
             exit 1
           fi
-          for artifact in core engine-lite keyboard-ui duoime-embed; do
+          for artifact in core model-download engine-lite keyboard-ui duoime-embed engine-rime engine-handwriting engine-voice-offline engine-voice-online; do
             curl -fsSL "https://xxb.github.io/duoime-maven/dev/duoime/${artifact}/maven-metadata.xml" | grep -Fq "<version>${VERSION_NAME}</version>"
           done
           ./gradlew -p scripts/consumer-smoke verifyConsumer \
             -PduoimeMavenUrl="https://xxb.github.io/duoime-maven" \
             -PduoimeVersion="${VERSION_NAME}" \
+            -PrequireRimeAarNative=true \
             --refresh-dependencies
 
       - name: Prepare release notes and publish GitHub Release
@@ -321,11 +327,11 @@ jobs:
           Dual-screen-first Android IME built with 100% Jetpack Compose under **BSD-3-Clause**.
 
           ### Flavors (both use package \`dev.duoime.app\` — choose one)
-          - **\`DuoIME-${RELEASE_TAG}-offline-arm64-v8a.apk\`**: Zero \`INTERNET\` permission. Full local Rime + Lua + OpenCC, offline PP-OCRv5 handwriting + whiteboard, and offline ONNX ASR (import model via SAF).
-          - **\`DuoIME-${RELEASE_TAG}-online-arm64-v8a.apk\`**: Opt-in \`INTERNET\` permission strictly for user-configured OpenAI-compatible STT/LLM endpoints and verified HTTPS offline model downloads.
+          - **\`DuoIME-${RELEASE_TAG}-offline-arm64-v8a.apk\`**: Zero \`INTERNET\` permission. Full local Rime + Lua + OpenCC, bundled Apache-2.0 PP-OCRv5 handwriting + whiteboard, and offline ONNX ASR (import model via SAF).
+          - **\`DuoIME-${RELEASE_TAG}-online-arm64-v8a.apk\`**: Opt-in \`INTERNET\` permission strictly for user-configured OpenAI-compatible STT/LLM endpoints and one-tap SHA-256-verified HTTPS downloads (with HTTP Range resume) for both offline ASR and PP-OCRv5 handwriting models.
 
           ### Library Packages (Unauthenticated Static Maven & Portable Archive)
-          - Public Maven repository: \`https://xxb.github.io/duoime-maven\` (\`dev.duoime:{core,engine-lite,keyboard-ui,duoime-embed}:${VERSION_NAME}\`)
+          - Public Maven repository: \`https://xxb.github.io/duoime-maven\` (\`dev.duoime:{core,model-download,engine-lite,keyboard-ui,duoime-embed,engine-rime,engine-handwriting,engine-voice-offline,engine-voice-online}:${VERSION_NAME}\`)
           - Portable offline repository archive: \`DuoIME-${RELEASE_TAG}-maven-repo.zip\`
 
           ### Highlights
