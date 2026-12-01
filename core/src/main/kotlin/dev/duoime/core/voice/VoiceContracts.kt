@@ -8,7 +8,7 @@ import dev.duoime.core.model.ChineseVariant
  * Voice recognition backend selected by the user (only [OFFLINE] is available in the `offline`
  * flavor; `online` flavor supports switching between [OFFLINE] and [ONLINE]).
  */
-enum class VoiceEngineKind {
+public enum class VoiceEngineKind {
     OFFLINE,
     ONLINE
 }
@@ -16,7 +16,7 @@ enum class VoiceEngineKind {
 /**
  * Runtime readiness state for a [VoiceRecognizer].
  */
-enum class VoiceRecognizerStatus {
+public enum class VoiceRecognizerStatus {
     READY,
     MODEL_NOT_INSTALLED,
     NOT_CONFIGURED,
@@ -27,7 +27,7 @@ enum class VoiceRecognizerStatus {
 /**
  * Lifecycle phase rendered by `DuoVoicePanel`.
  */
-enum class VoicePhase {
+public enum class VoicePhase {
     IDLE,
     RECORDING,
     TRANSCRIBING,
@@ -40,7 +40,7 @@ enum class VoicePhase {
  * Fail-closed voice lockout reason blocking both offline mic capture and online network I/O when
  * the user explicitly enables Incognito mode or a host opts out via `"allowVoice": false`.
  */
-enum class VoiceLockoutReason {
+public enum class VoiceLockoutReason {
     NONE,
     INCOGNITO,
     HOST_DISABLED
@@ -49,7 +49,7 @@ enum class VoiceLockoutReason {
 /**
  * Optional Stage-2 LLM polish preset (`online` flavor only).
  */
-enum class VoicePolishPreset {
+public enum class VoicePolishPreset {
     OFF,
     CLEAN,
     CONCISE,
@@ -60,7 +60,7 @@ enum class VoicePolishPreset {
 /**
  * Optional spoken-language hint passed to ASR / polish backends.
  */
-enum class VoiceLanguageHint {
+public enum class VoiceLanguageHint {
     AUTO,
     CHINESE,
     ENGLISH
@@ -69,7 +69,7 @@ enum class VoiceLanguageHint {
 /**
  * Structured error & actionable inline card codes for `DuoVoicePanel`.
  */
-enum class VoiceErrorCode {
+public enum class VoiceErrorCode {
     NO_PERMISSION,
     PERMISSION_PERMANENTLY_DENIED,
     NO_MODEL,
@@ -89,7 +89,7 @@ enum class VoiceErrorCode {
  * Callers own the backing [pcm16Samples] array and MUST zero it (`pcm16Samples.fill(0)`) once
  * recognition finishes, cancels, or fails.
  */
-data class VoiceRecognitionRequest(
+public data class VoiceRecognitionRequest(
     val pcm16Samples: ShortArray,
     val sampleRateHz: Int = DEFAULT_SAMPLE_RATE_HZ,
     val languageHint: VoiceLanguageHint = VoiceLanguageHint.AUTO,
@@ -112,8 +112,8 @@ data class VoiceRecognitionRequest(
         return result
     }
 
-    companion object {
-        const val DEFAULT_SAMPLE_RATE_HZ: Int = 16_000
+    public companion object {
+        public const val DEFAULT_SAMPLE_RATE_HZ: Int = 16_000
     }
 }
 
@@ -123,7 +123,7 @@ data class VoiceRecognitionRequest(
  * Recognizers return cleaned raw text WITHOUT running OpenCC S2T so `VoiceTranscriptPostProcessor`
  * remains the single owner of strict single-pass S2T conversion.
  */
-data class VoiceRecognitionResult(
+public data class VoiceRecognitionResult(
     val rawText: String,
     val status: VoiceRecognizerStatus = VoiceRecognizerStatus.READY,
     val errorCode: VoiceErrorCode? = null,
@@ -138,25 +138,25 @@ data class VoiceRecognitionResult(
  * Decoupled ASR recognizer contract implemented by `:engine-voice-offline` (M4-2) and
  * `:engine-voice-online` (M4-3) so `:core`, `:keyboard-ui`, and `:duoime-embed` stay pure Kotlin.
  */
-interface VoiceRecognizer : AutoCloseable {
-    val kind: VoiceEngineKind
-    val status: VoiceRecognizerStatus
+public interface VoiceRecognizer : AutoCloseable {
+    public val kind: VoiceEngineKind
+    public val status: VoiceRecognizerStatus
 
-    suspend fun recognize(request: VoiceRecognitionRequest): VoiceRecognitionResult
+    public suspend fun recognize(request: VoiceRecognitionRequest): VoiceRecognitionResult
 
-    fun warmUpSession() {}
+    public fun warmUpSession() {}
 
-    fun cancelWarmUp() {}
+    public fun cancelWarmUp() {}
 
-    fun reloadModel(): VoiceRecognizerStatus
+    public fun reloadModel(): VoiceRecognizerStatus
 
-    fun unloadSession()
+    public fun unloadSession()
 }
 
 /**
  * Immutable Stage-2 LLM polish request (`online` flavor only).
  */
-data class VoicePolishRequest(
+public data class VoicePolishRequest(
     val rawText: String,
     val preset: VoicePolishPreset,
     val targetVariant: ChineseVariant,
@@ -170,7 +170,7 @@ data class VoicePolishRequest(
  * When [targetVariantApplied] is `true` and the active variant is [ChineseVariant.TRADITIONAL],
  * callers MUST skip local OpenCC S2T to avoid non-idempotent double conversion.
  */
-data class VoicePolishResult(
+public data class VoicePolishResult(
     val polishedText: String?,
     val targetVariantApplied: Boolean = false,
     val fellBackToRaw: Boolean = false,
@@ -181,17 +181,17 @@ data class VoicePolishResult(
 /**
  * Decoupled optional Stage-2 LLM text polisher contract (`online` flavor only).
  */
-interface VoiceTextPolisher : AutoCloseable {
-    suspend fun polish(request: VoicePolishRequest): VoicePolishResult
+public interface VoiceTextPolisher : AutoCloseable {
+    public suspend fun polish(request: VoicePolishRequest): VoicePolishResult
 
-    override fun close() = Unit
+    public override fun close(): Unit = Unit
 }
 
 /**
  * Immutable UI state snapshot rendered by `DuoVoicePanel` (marked Compose-stable via
  * `config/compose/stability.conf`).
  */
-data class VoicePanelState(
+public data class VoicePanelState(
     val available: Boolean = true,
     val phase: VoicePhase = VoicePhase.IDLE,
     val engineKind: VoiceEngineKind = VoiceEngineKind.OFFLINE,
@@ -225,53 +225,53 @@ data class VoicePanelState(
     val activePreviewText: String
         get() = if (showingRaw || polishedText.isNullOrBlank()) rawText else polishedText
 
-    companion object {
-        const val DEFAULT_MAX_DURATION_MS: Long = 60_000L
-        const val DEFAULT_WARNING_DURATION_MS: Long = 50_000L
+    public companion object {
+        public const val DEFAULT_MAX_DURATION_MS: Long = 60_000L
+        public const val DEFAULT_WARNING_DURATION_MS: Long = 50_000L
 
-        val UNAVAILABLE: VoicePanelState = VoicePanelState(available = false)
+        public val UNAVAILABLE: VoicePanelState = VoicePanelState(available = false)
     }
 }
 
 /**
  * Semantic UI actions emitted by `DuoVoicePanel` to the voice session host.
  */
-sealed interface VoiceUiAction {
-    data object StartRecording : VoiceUiAction
+public sealed interface VoiceUiAction {
+    public data object StartRecording : VoiceUiAction
 
-    data object PromoteToPushToTalk : VoiceUiAction
+    public data object PromoteToPushToTalk : VoiceUiAction
 
-    data object StopRecording : VoiceUiAction
+    public data object StopRecording : VoiceUiAction
 
-    data object Cancel : VoiceUiAction
+    public data object Cancel : VoiceUiAction
 
-    data object InsertActive : VoiceUiAction
+    public data object InsertActive : VoiceUiAction
 
-    data object InsertRaw : VoiceUiAction
+    public data object InsertRaw : VoiceUiAction
 
-    data object SubmitEnter : VoiceUiAction
+    public data object SubmitEnter : VoiceUiAction
 
-    data object SubmitNewline : VoiceUiAction
+    public data object SubmitNewline : VoiceUiAction
 
-    data object Redo : VoiceUiAction
+    public data object Redo : VoiceUiAction
 
-    data object UndoLastInsert : VoiceUiAction
+    public data object UndoLastInsert : VoiceUiAction
 
-    data object ClearUndoBanner : VoiceUiAction
+    public data object ClearUndoBanner : VoiceUiAction
 
-    data class SelectEngine(val kind: VoiceEngineKind) : VoiceUiAction
+    public data class SelectEngine(val kind: VoiceEngineKind) : VoiceUiAction
 
-    data class SelectLanguageHint(val hint: VoiceLanguageHint) : VoiceUiAction
+    public data class SelectLanguageHint(val hint: VoiceLanguageHint) : VoiceUiAction
 
-    data class SelectPolishPreset(val preset: VoicePolishPreset) : VoiceUiAction
+    public data class SelectPolishPreset(val preset: VoicePolishPreset) : VoiceUiAction
 
-    data class SetShowingRaw(val showRaw: Boolean) : VoiceUiAction
+    public data class SetShowingRaw(val showRaw: Boolean) : VoiceUiAction
 
-    data object RequestPermission : VoiceUiAction
+    public data object RequestPermission : VoiceUiAction
 
-    data object OpenAppSettings : VoiceUiAction
+    public data object OpenAppSettings : VoiceUiAction
 
-    data object OpenVoiceSettings : VoiceUiAction
+    public data object OpenVoiceSettings : VoiceUiAction
 
-    data object ClosePanel : VoiceUiAction
+    public data object ClosePanel : VoiceUiAction
 }

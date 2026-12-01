@@ -1,0 +1,564 @@
+public final class dev/duoime/engine/lite/AutoCorrectAction {
+	public fun <init> (ILjava/lang/String;Ljava/lang/String;C)V
+	public final fun component1 ()I
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()C
+	public final fun copy (ILjava/lang/String;Ljava/lang/String;C)Ldev/duoime/engine/lite/AutoCorrectAction;
+	public static synthetic fun copy$default (Ldev/duoime/engine/lite/AutoCorrectAction;ILjava/lang/String;Ljava/lang/String;CILjava/lang/Object;)Ldev/duoime/engine/lite/AutoCorrectAction;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCorrectedWord ()Ljava/lang/String;
+	public final fun getDeleteCodePoints ()I
+	public final fun getDelimiter ()C
+	public final fun getOriginalWord ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/engine/lite/AutoCorrectUndoAction {
+	public fun <init> (ILjava/lang/String;Ljava/lang/String;C)V
+	public final fun component1 ()I
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()C
+	public final fun copy (ILjava/lang/String;Ljava/lang/String;C)Ldev/duoime/engine/lite/AutoCorrectUndoAction;
+	public static synthetic fun copy$default (Ldev/duoime/engine/lite/AutoCorrectUndoAction;ILjava/lang/String;Ljava/lang/String;CILjava/lang/Object;)Ldev/duoime/engine/lite/AutoCorrectUndoAction;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCorrectedWord ()Ljava/lang/String;
+	public final fun getDeleteCodePoints ()I
+	public final fun getRestoredWord ()Ljava/lang/String;
+	public final fun getTrailingChar ()C
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/engine/lite/AutoCorrectionRecord {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;C)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()C
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;C)Ldev/duoime/engine/lite/AutoCorrectionRecord;
+	public static synthetic fun copy$default (Ldev/duoime/engine/lite/AutoCorrectionRecord;Ljava/lang/String;Ljava/lang/String;CILjava/lang/Object;)Ldev/duoime/engine/lite/AutoCorrectionRecord;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCorrectedWord ()Ljava/lang/String;
+	public final fun getOriginalWord ()Ljava/lang/String;
+	public final fun getTrailingChar ()C
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/engine/lite/CandidateRowLayout {
+	public static final field INSTANCE Ldev/duoime/engine/lite/CandidateRowLayout;
+	public final fun measureCandidateCellUnits (Ljava/lang/String;Z)F
+	public final fun measureCandidateTextUnits (Ljava/lang/String;)F
+	public final fun packRows (Ljava/util/List;FIZ)Ljava/util/List;
+	public static synthetic fun packRows$default (Ldev/duoime/engine/lite/CandidateRowLayout;Ljava/util/List;FIZILjava/lang/Object;)Ljava/util/List;
+	public final fun resolveMaxRowUnits (FFF)F
+	public static synthetic fun resolveMaxRowUnits$default (Ldev/duoime/engine/lite/CandidateRowLayout;FFFILjava/lang/Object;)F
+}
+
+public final class dev/duoime/engine/lite/ChineseConverter {
+	public static final field Companion Ldev/duoime/engine/lite/ChineseConverter$Companion;
+	public fun <init> ()V
+	public fun <init> (Ljava/util/Map;Ljava/util/Map;I)V
+	public synthetic fun <init> (Ljava/util/Map;Ljava/util/Map;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun toTraditional (Ljava/lang/String;)Ljava/lang/String;
+}
+
+public final class dev/duoime/engine/lite/ChineseConverter$Companion {
+	public final fun fromStream (Ljava/io/InputStream;)Ldev/duoime/engine/lite/ChineseConverter;
+}
+
+public final class dev/duoime/engine/lite/EnglishLexicon {
+	public static final field Companion Ldev/duoime/engine/lite/EnglishLexicon$Companion;
+	public synthetic fun <init> (Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun contains (Ljava/lang/String;)Z
+	public final fun frequencyOf (Ljava/lang/String;)J
+	public final fun getEntryCount ()I
+	public final fun isProtectedCliToken (Ljava/lang/String;)Z
+	public final fun resolveAutoCorrection (Ljava/lang/String;)Ljava/lang/String;
+	public final fun suggest (Ljava/lang/String;I)Ldev/duoime/engine/lite/EnglishSuggestionResult;
+	public static synthetic fun suggest$default (Ldev/duoime/engine/lite/EnglishLexicon;Ljava/lang/String;IILjava/lang/Object;)Ldev/duoime/engine/lite/EnglishSuggestionResult;
+}
+
+public final class dev/duoime/engine/lite/EnglishLexicon$Companion {
+	public final fun empty ()Ldev/duoime/engine/lite/EnglishLexicon;
+	public final fun fromStream (Ljava/io/InputStream;)Ldev/duoime/engine/lite/EnglishLexicon;
+}
+
+public final class dev/duoime/engine/lite/EnglishShadowState {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;ZLjava/util/List;Ldev/duoime/engine/lite/AutoCorrectionRecord;)V
+	public synthetic fun <init> (Ljava/lang/String;ZLjava/util/List;Ldev/duoime/engine/lite/AutoCorrectionRecord;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Z
+	public final fun component3 ()Ljava/util/List;
+	public final fun component4 ()Ldev/duoime/engine/lite/AutoCorrectionRecord;
+	public final fun copy (Ljava/lang/String;ZLjava/util/List;Ldev/duoime/engine/lite/AutoCorrectionRecord;)Ldev/duoime/engine/lite/EnglishShadowState;
+	public static synthetic fun copy$default (Ldev/duoime/engine/lite/EnglishShadowState;Ljava/lang/String;ZLjava/util/List;Ldev/duoime/engine/lite/AutoCorrectionRecord;ILjava/lang/Object;)Ldev/duoime/engine/lite/EnglishShadowState;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCanUndoAutoCorrect ()Z
+	public final fun getLastAutoCorrection ()Ldev/duoime/engine/lite/AutoCorrectionRecord;
+	public final fun getShadowWord ()Ljava/lang/String;
+	public final fun getSuggestions ()Ljava/util/List;
+	public fun hashCode ()I
+	public final fun isTokenExempt ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/engine/lite/EnglishShadowTracker {
+	public static final field Companion Ldev/duoime/engine/lite/EnglishShadowTracker$Companion;
+	public fun <init> ()V
+	public fun <init> (Ldev/duoime/engine/lite/EnglishLexicon;)V
+	public fun <init> (Lkotlin/jvm/functions/Function0;)V
+	public synthetic fun <init> (Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun currentSuggestions (I)Ljava/util/List;
+	public static synthetic fun currentSuggestions$default (Ldev/duoime/engine/lite/EnglishShadowTracker;IILjava/lang/Object;)Ljava/util/List;
+	public final fun getLastAutoCorrection ()Ldev/duoime/engine/lite/AutoCorrectionRecord;
+	public final fun getShadowWord ()Ljava/lang/String;
+	public final fun getState ()Ldev/duoime/engine/lite/EnglishShadowState;
+	public final fun getSuggestions ()Ljava/util/List;
+	public final fun isTokenExempt ()Z
+	public final fun onBackspace (ZZ)Ldev/duoime/engine/lite/AutoCorrectUndoAction;
+	public static synthetic fun onBackspace$default (Ldev/duoime/engine/lite/EnglishShadowTracker;ZZILjava/lang/Object;)Ldev/duoime/engine/lite/AutoCorrectUndoAction;
+	public final fun onChar (CZZZ)V
+	public static synthetic fun onChar$default (Ldev/duoime/engine/lite/EnglishShadowTracker;CZZZILjava/lang/Object;)V
+	public final fun onCommitBoundary (CZZZ)Ldev/duoime/engine/lite/AutoCorrectAction;
+	public final fun onSuggestionApplied (Ljava/lang/String;ZZ)I
+	public static synthetic fun onSuggestionApplied$default (Ldev/duoime/engine/lite/EnglishShadowTracker;Ljava/lang/String;ZZILjava/lang/Object;)I
+	public final fun onSwipeUpAdjusted (ILjava/lang/String;ZZ)V
+	public static synthetic fun onSwipeUpAdjusted$default (Ldev/duoime/engine/lite/EnglishShadowTracker;ILjava/lang/String;ZZILjava/lang/Object;)V
+	public final fun reset ()V
+	public final fun restoreBeforeBoundaryAutoCorrect (Ldev/duoime/engine/lite/AutoCorrectionRecord;)V
+}
+
+public final class dev/duoime/engine/lite/EnglishShadowTracker$Companion {
+}
+
+public final class dev/duoime/engine/lite/EnglishSuggestionResult {
+	public fun <init> (Ljava/lang/String;ZLjava/util/List;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Z
+	public final fun component3 ()Ljava/util/List;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;ZLjava/util/List;Ljava/lang/String;)Ldev/duoime/engine/lite/EnglishSuggestionResult;
+	public static synthetic fun copy$default (Ldev/duoime/engine/lite/EnglishSuggestionResult;Ljava/lang/String;ZLjava/util/List;Ljava/lang/String;ILjava/lang/Object;)Ldev/duoime/engine/lite/EnglishSuggestionResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAutoCorrection ()Ljava/lang/String;
+	public final fun getInput ()Ljava/lang/String;
+	public final fun getSuggestions ()Ljava/util/List;
+	public fun hashCode ()I
+	public final fun isExactWord ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/engine/lite/LearnedEntry {
+	public static final field Companion Ldev/duoime/engine/lite/LearnedEntry$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;IJ)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()I
+	public final fun component4 ()J
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;IJ)Ldev/duoime/engine/lite/LearnedEntry;
+	public static synthetic fun copy$default (Ldev/duoime/engine/lite/LearnedEntry;Ljava/lang/String;Ljava/lang/String;IJILjava/lang/Object;)Ldev/duoime/engine/lite/LearnedEntry;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCount ()I
+	public final fun getLastUsedEpochMs ()J
+	public final fun getPinyinKey ()Ljava/lang/String;
+	public final fun getWord ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public synthetic class dev/duoime/engine/lite/LearnedEntry$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/duoime/engine/lite/LearnedEntry$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/duoime/engine/lite/LearnedEntry;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/duoime/engine/lite/LearnedEntry;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/duoime/engine/lite/LearnedEntry$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/duoime/engine/lite/LexiconWord {
+	public fun <init> (Ljava/lang/String;ILjava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()I
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;ILjava/lang/String;)Ldev/duoime/engine/lite/LexiconWord;
+	public static synthetic fun copy$default (Ldev/duoime/engine/lite/LexiconWord;Ljava/lang/String;ILjava/lang/String;ILjava/lang/Object;)Ldev/duoime/engine/lite/LexiconWord;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFrequency ()I
+	public final fun getPinyinKey ()Ljava/lang/String;
+	public final fun getWord ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/engine/lite/LiteBundledResources {
+	public static final field CORE_DICT_RESOURCE Ljava/lang/String;
+	public static final field ENGLISH_WORDS_RESOURCE Ljava/lang/String;
+	public static final field INSTANCE Ldev/duoime/engine/lite/LiteBundledResources;
+	public static final field S2T_RESOURCE Ljava/lang/String;
+	public final fun defaultBundle ()Ldev/duoime/engine/lite/LiteDictionaryBundle;
+	public final fun loadFromClasspath (Ljava/lang/ClassLoader;)Ldev/duoime/engine/lite/LiteDictionaryBundle;
+	public static synthetic fun loadFromClasspath$default (Ldev/duoime/engine/lite/LiteBundledResources;Ljava/lang/ClassLoader;ILjava/lang/Object;)Ldev/duoime/engine/lite/LiteDictionaryBundle;
+	public final fun loadFromStreams (Ljava/io/InputStream;Ljava/io/InputStream;Ljava/io/InputStream;)Ldev/duoime/engine/lite/LiteDictionaryBundle;
+	public static synthetic fun loadFromStreams$default (Ldev/duoime/engine/lite/LiteBundledResources;Ljava/io/InputStream;Ljava/io/InputStream;Ljava/io/InputStream;ILjava/lang/Object;)Ldev/duoime/engine/lite/LiteDictionaryBundle;
+	public final fun openResource (Ljava/lang/String;Ljava/lang/ClassLoader;)Ljava/io/InputStream;
+	public static synthetic fun openResource$default (Ldev/duoime/engine/lite/LiteBundledResources;Ljava/lang/String;Ljava/lang/ClassLoader;ILjava/lang/Object;)Ljava/io/InputStream;
+}
+
+public final class dev/duoime/engine/lite/LiteCandidate {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;IIJZLjava/lang/String;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;IIJZLjava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun component5 ()J
+	public final fun component6 ()Z
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Z
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;IIJZLjava/lang/String;Z)Ldev/duoime/engine/lite/LiteCandidate;
+	public static synthetic fun copy$default (Ldev/duoime/engine/lite/LiteCandidate;Ljava/lang/String;Ljava/lang/String;IIJZLjava/lang/String;ZILjava/lang/Object;)Ldev/duoime/engine/lite/LiteCandidate;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getConsumedRawLength ()I
+	public final fun getMatchedSyllables ()I
+	public final fun getPinyin ()Ljava/lang/String;
+	public final fun getScore ()J
+	public final fun getSimplifiedText ()Ljava/lang/String;
+	public final fun getSkipUserLearning ()Z
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun isFullSentence ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/engine/lite/LiteDictionaryBundle {
+	public fun <init> (Ldev/duoime/engine/lite/PinyinDictionary;Ldev/duoime/engine/lite/ChineseConverter;Ldev/duoime/engine/lite/EnglishLexicon;)V
+	public final fun component1 ()Ldev/duoime/engine/lite/PinyinDictionary;
+	public final fun component2 ()Ldev/duoime/engine/lite/ChineseConverter;
+	public final fun component3 ()Ldev/duoime/engine/lite/EnglishLexicon;
+	public final fun copy (Ldev/duoime/engine/lite/PinyinDictionary;Ldev/duoime/engine/lite/ChineseConverter;Ldev/duoime/engine/lite/EnglishLexicon;)Ldev/duoime/engine/lite/LiteDictionaryBundle;
+	public static synthetic fun copy$default (Ldev/duoime/engine/lite/LiteDictionaryBundle;Ldev/duoime/engine/lite/PinyinDictionary;Ldev/duoime/engine/lite/ChineseConverter;Ldev/duoime/engine/lite/EnglishLexicon;ILjava/lang/Object;)Ldev/duoime/engine/lite/LiteDictionaryBundle;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getChineseConverter ()Ldev/duoime/engine/lite/ChineseConverter;
+	public final fun getEnglishLexicon ()Ldev/duoime/engine/lite/EnglishLexicon;
+	public final fun getPinyinDictionary ()Ldev/duoime/engine/lite/PinyinDictionary;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/engine/lite/LiteEngineMetadata {
+	public static final field ENGINE_ID Ljava/lang/String;
+	public static final field INSTANCE Ldev/duoime/engine/lite/LiteEngineMetadata;
+	public final fun getProtocolKey ()Ljava/lang/String;
+}
+
+public final class dev/duoime/engine/lite/LiteEngineSnapshot {
+	public fun <init> ()V
+	public fun <init> (Ldev/duoime/engine/lite/LiteSchemaMode;Ldev/duoime/core/model/ChineseVariant;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;IIIILjava/util/List;Ljava/util/List;Ljava/util/List;Ljava/lang/String;)V
+	public synthetic fun <init> (Ldev/duoime/engine/lite/LiteSchemaMode;Ldev/duoime/core/model/ChineseVariant;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;IIIILjava/util/List;Ljava/util/List;Ljava/util/List;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/duoime/engine/lite/LiteSchemaMode;
+	public final fun component10 ()Ljava/util/List;
+	public final fun component11 ()Ljava/util/List;
+	public final fun component12 ()Ljava/util/List;
+	public final fun component13 ()Ljava/lang/String;
+	public final fun component2 ()Ldev/duoime/core/model/ChineseVariant;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/util/List;
+	public final fun component6 ()I
+	public final fun component7 ()I
+	public final fun component8 ()I
+	public final fun component9 ()I
+	public final fun copy (Ldev/duoime/engine/lite/LiteSchemaMode;Ldev/duoime/core/model/ChineseVariant;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;IIIILjava/util/List;Ljava/util/List;Ljava/util/List;Ljava/lang/String;)Ldev/duoime/engine/lite/LiteEngineSnapshot;
+	public static synthetic fun copy$default (Ldev/duoime/engine/lite/LiteEngineSnapshot;Ldev/duoime/engine/lite/LiteSchemaMode;Ldev/duoime/core/model/ChineseVariant;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;IIIILjava/util/List;Ljava/util/List;Ljava/util/List;Ljava/lang/String;ILjava/lang/Object;)Ldev/duoime/engine/lite/LiteEngineSnapshot;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getActiveRowIndex ()I
+	public final fun getActiveSyllableFilter ()Ljava/lang/String;
+	public final fun getCandidatePage ()I
+	public final fun getCandidateSubPage ()I
+	public final fun getCandidates ()Ljava/util/List;
+	public final fun getFormattedPreEdit ()Ljava/lang/String;
+	public final fun getHasNextPage ()Z
+	public final fun getHasNextSubPage ()Z
+	public final fun getHasPreEdit ()Z
+	public final fun getHasPrevPage ()Z
+	public final fun getHasPrevSubPage ()Z
+	public final fun getHighlightedCandidate ()Ldev/duoime/engine/lite/LiteCandidate;
+	public final fun getHighlightedIndex ()I
+	public final fun getLockedT9Syllables ()Ljava/util/List;
+	public final fun getMode ()Ldev/duoime/engine/lite/LiteSchemaMode;
+	public final fun getPageCandidates ()Ljava/util/List;
+	public final fun getPageSize ()I
+	public final fun getPageStartIndex ()I
+	public final fun getRawBuffer ()Ljava/lang/String;
+	public final fun getRowRanges ()Ljava/util/List;
+	public final fun getT9SyllableOptions ()Ljava/util/List;
+	public final fun getTotalPages ()I
+	public final fun getTotalRowCount ()I
+	public final fun getTotalSubPages ()I
+	public final fun getVariant ()Ldev/duoime/core/model/ChineseVariant;
+	public final fun getWindowRows ()I
+	public fun hashCode ()I
+	public final fun isExpandedWindow ()Z
+	public final fun isSecondRowSubPage ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/engine/lite/LiteInputEngine : dev/duoime/core/engine/InputEngine {
+	public static final field Companion Ldev/duoime/engine/lite/LiteInputEngine$Companion;
+	public static final field OPTION_ASCII_MODE Ljava/lang/String;
+	public static final field OPTION_COMPACT_SINGLE_ROW_PAGING Ljava/lang/String;
+	public static final field OPTION_DISABLE_USER_DICT Ljava/lang/String;
+	public static final field OPTION_INCOGNITO Ljava/lang/String;
+	public static final field OPTION_TRADITIONALIZATION Ljava/lang/String;
+	public static final field SCHEMA_ENGLISH Ljava/lang/String;
+	public static final field SCHEMA_PINYIN_26 Ljava/lang/String;
+	public static final field SCHEMA_T9_PINYIN Ljava/lang/String;
+	public static final field SCHEMA_XIAOHE Ljava/lang/String;
+	public fun <init> (Ldev/duoime/engine/lite/LocalChineseInputEngine;Ljava/lang/String;)V
+	public synthetic fun <init> (Ldev/duoime/engine/lite/LocalChineseInputEngine;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun close ()V
+	public final fun getLocalSnapshot ()Ldev/duoime/engine/lite/LiteEngineSnapshot;
+	public fun getState ()Lkotlinx/coroutines/flow/StateFlow;
+	public fun isClosed ()Z
+	public fun onKey (Ldev/duoime/core/engine/EngineKeyEvent;)Ldev/duoime/core/model/KeyProcessResult;
+	public fun page (Z)Z
+	public fun reset ()V
+	public fun selectCandidate (I)Ldev/duoime/core/model/KeyProcessResult;
+	public fun selectSchema (Ljava/lang/String;)Z
+	public fun selectSyllable (I)Z
+	public final fun selectT9Syllable (Ljava/lang/String;)Z
+	public final fun setCandidateRowWidthBudget (Ljava/lang/Float;Ljava/lang/Float;)V
+	public static synthetic fun setCandidateRowWidthBudget$default (Ldev/duoime/engine/lite/LiteInputEngine;Ljava/lang/Float;Ljava/lang/Float;ILjava/lang/Object;)V
+	public final fun setCandidateWindowRows (I)Z
+	public fun setOption (Ljava/lang/String;Z)V
+	public fun unlockSyllablesFrom (I)Z
+	public final fun unlockT9SyllablesFrom (I)Z
+}
+
+public final class dev/duoime/engine/lite/LiteInputEngine$Companion {
+	public final fun canonicalSchemaId (Ljava/lang/String;)Ljava/lang/String;
+	public final fun createDefault (Ldev/duoime/engine/lite/UserLearningStore;Ljava/lang/String;Ldev/duoime/core/model/ChineseVariant;Ldev/duoime/engine/lite/LiteDictionaryBundle;)Ldev/duoime/engine/lite/LiteInputEngine;
+	public static synthetic fun createDefault$default (Ldev/duoime/engine/lite/LiteInputEngine$Companion;Ldev/duoime/engine/lite/UserLearningStore;Ljava/lang/String;Ldev/duoime/core/model/ChineseVariant;Ldev/duoime/engine/lite/LiteDictionaryBundle;ILjava/lang/Object;)Ldev/duoime/engine/lite/LiteInputEngine;
+}
+
+public abstract interface class dev/duoime/engine/lite/LiteKeyResult {
+}
+
+public final class dev/duoime/engine/lite/LiteKeyResult$CommitText : dev/duoime/engine/lite/LiteKeyResult {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/duoime/engine/lite/LiteKeyResult$CommitText;
+	public static synthetic fun copy$default (Ldev/duoime/engine/lite/LiteKeyResult$CommitText;Ljava/lang/String;ILjava/lang/Object;)Ldev/duoime/engine/lite/LiteKeyResult$CommitText;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/engine/lite/LiteKeyResult$Consumed : dev/duoime/engine/lite/LiteKeyResult {
+	public static final field INSTANCE Ldev/duoime/engine/lite/LiteKeyResult$Consumed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/engine/lite/LiteKeyResult$PassThrough : dev/duoime/engine/lite/LiteKeyResult {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/duoime/engine/lite/LiteKeyResult$PassThrough;
+	public static synthetic fun copy$default (Ldev/duoime/engine/lite/LiteKeyResult$PassThrough;Ljava/lang/String;ILjava/lang/Object;)Ldev/duoime/engine/lite/LiteKeyResult$PassThrough;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/duoime/engine/lite/LiteLocalEngine {
+	public abstract fun clearPreEdit ()V
+	public abstract fun getSnapshot ()Ldev/duoime/engine/lite/LiteEngineSnapshot;
+	public abstract fun moveCandidateHighlightHorizontal (Z)Z
+	public abstract fun moveCandidateHighlightVertical (Z)Z
+	public abstract fun nextCandidatePage ()Z
+	public abstract fun nextCandidateSubPage ()Z
+	public abstract fun onBackspace ()Z
+	public abstract fun onCharacter (C)Ldev/duoime/engine/lite/LiteKeyResult;
+	public abstract fun onEnter ()Ldev/duoime/engine/lite/LiteKeyResult;
+	public abstract fun onReplaceLastCharacter (C)Ldev/duoime/engine/lite/LiteKeyResult;
+	public abstract fun onSpace ()Ldev/duoime/engine/lite/LiteKeyResult;
+	public abstract fun prevCandidatePage ()Z
+	public abstract fun prevCandidateSubPage ()Z
+	public abstract fun selectCandidate (I)Ldev/duoime/engine/lite/LiteKeyResult;
+	public abstract fun selectSyllableFilter (Ljava/lang/String;)Z
+	public abstract fun setCandidateRowWidthBudget (Ljava/lang/Float;Ljava/lang/Float;)V
+	public abstract fun setCandidateWindowRows (I)Z
+	public abstract fun setChineseVariant (Ldev/duoime/core/model/ChineseVariant;)V
+	public abstract fun setCompactSingleRowPaging (Z)V
+	public abstract fun setLearningEnabled (Z)V
+	public abstract fun setMode (Ldev/duoime/engine/lite/LiteSchemaMode;)V
+	public abstract fun toggleChineseEnglish ()Ldev/duoime/engine/lite/LiteSchemaMode;
+	public abstract fun toggleChineseVariant ()Ldev/duoime/core/model/ChineseVariant;
+	public abstract fun unlockT9SyllablesFrom (I)Z
+}
+
+public final class dev/duoime/engine/lite/LiteLocalEngine$DefaultImpls {
+	public static fun moveCandidateHighlightHorizontal (Ldev/duoime/engine/lite/LiteLocalEngine;Z)Z
+	public static fun moveCandidateHighlightVertical (Ldev/duoime/engine/lite/LiteLocalEngine;Z)Z
+	public static fun nextCandidatePage (Ldev/duoime/engine/lite/LiteLocalEngine;)Z
+	public static fun nextCandidateSubPage (Ldev/duoime/engine/lite/LiteLocalEngine;)Z
+	public static fun prevCandidatePage (Ldev/duoime/engine/lite/LiteLocalEngine;)Z
+	public static fun prevCandidateSubPage (Ldev/duoime/engine/lite/LiteLocalEngine;)Z
+	public static fun selectSyllableFilter (Ldev/duoime/engine/lite/LiteLocalEngine;Ljava/lang/String;)Z
+	public static fun setCandidateRowWidthBudget (Ldev/duoime/engine/lite/LiteLocalEngine;Ljava/lang/Float;Ljava/lang/Float;)V
+	public static synthetic fun setCandidateRowWidthBudget$default (Ldev/duoime/engine/lite/LiteLocalEngine;Ljava/lang/Float;Ljava/lang/Float;ILjava/lang/Object;)V
+	public static fun setCandidateWindowRows (Ldev/duoime/engine/lite/LiteLocalEngine;I)Z
+	public static fun setCompactSingleRowPaging (Ldev/duoime/engine/lite/LiteLocalEngine;Z)V
+	public static fun setLearningEnabled (Ldev/duoime/engine/lite/LiteLocalEngine;Z)V
+	public static fun unlockT9SyllablesFrom (Ldev/duoime/engine/lite/LiteLocalEngine;I)Z
+}
+
+public final class dev/duoime/engine/lite/LiteModelsKt {
+	public static final field CANDIDATE_COLS_PER_ROW I
+	public static final field CANDIDATE_DEFAULT_WINDOW_ROWS I
+	public static final field CANDIDATE_EXPANDED_ROWS I
+	public static final field CANDIDATE_PAGE_SIZE I
+}
+
+public final class dev/duoime/engine/lite/LiteSchemaMode : java/lang/Enum {
+	public static final field ENGLISH Ldev/duoime/engine/lite/LiteSchemaMode;
+	public static final field QUANPIN Ldev/duoime/engine/lite/LiteSchemaMode;
+	public static final field T9_PINYIN Ldev/duoime/engine/lite/LiteSchemaMode;
+	public static final field XIAOHE_SHUANGPIN Ldev/duoime/engine/lite/LiteSchemaMode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/engine/lite/LiteSchemaMode;
+	public static fun values ()[Ldev/duoime/engine/lite/LiteSchemaMode;
+}
+
+public final class dev/duoime/engine/lite/LocalChineseInputEngine : dev/duoime/engine/lite/LiteLocalEngine {
+	public fun <init> (Ldev/duoime/engine/lite/PinyinDictionary;Ldev/duoime/engine/lite/ChineseConverter;Ldev/duoime/engine/lite/UserLearningStore;Ldev/duoime/engine/lite/LiteSchemaMode;Ldev/duoime/core/model/ChineseVariant;Ldev/duoime/engine/lite/LiteSchemaMode;ZLdev/duoime/engine/lite/EnglishLexicon;)V
+	public synthetic fun <init> (Ldev/duoime/engine/lite/PinyinDictionary;Ldev/duoime/engine/lite/ChineseConverter;Ldev/duoime/engine/lite/UserLearningStore;Ldev/duoime/engine/lite/LiteSchemaMode;Ldev/duoime/core/model/ChineseVariant;Ldev/duoime/engine/lite/LiteSchemaMode;ZLdev/duoime/engine/lite/EnglishLexicon;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun clearPreEdit ()V
+	public fun getSnapshot ()Ldev/duoime/engine/lite/LiteEngineSnapshot;
+	public fun moveCandidateHighlightHorizontal (Z)Z
+	public fun moveCandidateHighlightVertical (Z)Z
+	public fun nextCandidatePage ()Z
+	public fun nextCandidateSubPage ()Z
+	public fun onBackspace ()Z
+	public fun onCharacter (C)Ldev/duoime/engine/lite/LiteKeyResult;
+	public fun onEnter ()Ldev/duoime/engine/lite/LiteKeyResult;
+	public fun onReplaceLastCharacter (C)Ldev/duoime/engine/lite/LiteKeyResult;
+	public fun onSpace ()Ldev/duoime/engine/lite/LiteKeyResult;
+	public fun prevCandidatePage ()Z
+	public fun prevCandidateSubPage ()Z
+	public fun selectCandidate (I)Ldev/duoime/engine/lite/LiteKeyResult;
+	public fun selectSyllableFilter (Ljava/lang/String;)Z
+	public fun setCandidateRowWidthBudget (Ljava/lang/Float;Ljava/lang/Float;)V
+	public fun setCandidateWindowRows (I)Z
+	public fun setChineseVariant (Ldev/duoime/core/model/ChineseVariant;)V
+	public fun setCompactSingleRowPaging (Z)V
+	public fun setLearningEnabled (Z)V
+	public fun setMode (Ldev/duoime/engine/lite/LiteSchemaMode;)V
+	public fun toggleChineseEnglish ()Ldev/duoime/engine/lite/LiteSchemaMode;
+	public fun toggleChineseVariant ()Ldev/duoime/core/model/ChineseVariant;
+	public fun unlockT9SyllablesFrom (I)Z
+}
+
+public final class dev/duoime/engine/lite/PinyinDictionary {
+	public static final field Companion Ldev/duoime/engine/lite/PinyinDictionary$Companion;
+	public synthetic fun <init> (Ldev/duoime/engine/lite/PinyinDictionary$TrieNode;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getEntryCount ()I
+	public final fun query (Ljava/util/List;Ldev/duoime/core/model/ChineseVariant;Ldev/duoime/engine/lite/ChineseConverter;Ldev/duoime/engine/lite/UserLearningStore;I)Ljava/util/List;
+	public static synthetic fun query$default (Ldev/duoime/engine/lite/PinyinDictionary;Ljava/util/List;Ldev/duoime/core/model/ChineseVariant;Ldev/duoime/engine/lite/ChineseConverter;Ldev/duoime/engine/lite/UserLearningStore;IILjava/lang/Object;)Ljava/util/List;
+	public final fun queryMultiPath (Ljava/util/List;Ldev/duoime/core/model/ChineseVariant;Ldev/duoime/engine/lite/ChineseConverter;Ldev/duoime/engine/lite/UserLearningStore;I)Ljava/util/List;
+	public static synthetic fun queryMultiPath$default (Ldev/duoime/engine/lite/PinyinDictionary;Ljava/util/List;Ldev/duoime/core/model/ChineseVariant;Ldev/duoime/engine/lite/ChineseConverter;Ldev/duoime/engine/lite/UserLearningStore;IILjava/lang/Object;)Ljava/util/List;
+}
+
+public final class dev/duoime/engine/lite/PinyinDictionary$Companion {
+	public final fun fromStream (Ljava/io/InputStream;)Ldev/duoime/engine/lite/PinyinDictionary;
+}
+
+public final class dev/duoime/engine/lite/PinyinTokenizer {
+	public static final field INSTANCE Ldev/duoime/engine/lite/PinyinTokenizer;
+	public final fun canLockLeadingT9Syllable (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun canLockT9SyllableAt (Ljava/lang/String;ILjava/lang/String;)Ljava/lang/Integer;
+	public final fun charToT9Digit (C)Ljava/lang/Character;
+	public final fun decodeXiaohePair (Ljava/lang/String;)Ljava/util/List;
+	public final fun getVALID_SYLLABLES ()Ljava/util/Set;
+	public final fun hasRemainingT9Digits (Ljava/lang/String;I)Z
+	public final fun missingT9DigitsForCompletionAt (Ljava/lang/String;ILjava/lang/String;)Ljava/lang/String;
+	public final fun t9CodeOf (Ljava/lang/String;)Ljava/lang/String;
+	public final fun t9PrefixCompletionsAt (Ljava/lang/String;II)Ljava/util/List;
+	public static synthetic fun t9PrefixCompletionsAt$default (Ldev/duoime/engine/lite/PinyinTokenizer;Ljava/lang/String;IIILjava/lang/Object;)Ljava/util/List;
+	public final fun tokenize (Ljava/lang/String;Ldev/duoime/engine/lite/LiteSchemaMode;)Ljava/util/List;
+	public final fun tokenizeQuanpin (Ljava/lang/String;)Ljava/util/List;
+	public final fun tokenizeQuanpinPaths (Ljava/lang/String;I)Ljava/util/List;
+	public static synthetic fun tokenizeQuanpinPaths$default (Ldev/duoime/engine/lite/PinyinTokenizer;Ljava/lang/String;IILjava/lang/Object;)Ljava/util/List;
+	public final fun tokenizeT9Paths (Ljava/lang/String;Ljava/lang/String;I)Ljava/util/List;
+	public static synthetic fun tokenizeT9Paths$default (Ldev/duoime/engine/lite/PinyinTokenizer;Ljava/lang/String;Ljava/lang/String;IILjava/lang/Object;)Ljava/util/List;
+	public final fun tokenizeT9PathsWithPrefix (Ljava/lang/String;Ljava/util/List;I)Ldev/duoime/engine/lite/T9PrefixTokenizeResult;
+	public static synthetic fun tokenizeT9PathsWithPrefix$default (Ldev/duoime/engine/lite/PinyinTokenizer;Ljava/lang/String;Ljava/util/List;IILjava/lang/Object;)Ldev/duoime/engine/lite/T9PrefixTokenizeResult;
+	public final fun tokenizeXiaohe (Ljava/lang/String;)Ljava/util/List;
+	public final fun trailingT9ChunkAt (Ljava/lang/String;I)Ljava/lang/String;
+}
+
+public final class dev/duoime/engine/lite/SyllableToken {
+	public fun <init> (Ljava/util/List;IIZ)V
+	public synthetic fun <init> (Ljava/util/List;IIZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()Z
+	public final fun copy (Ljava/util/List;IIZ)Ldev/duoime/engine/lite/SyllableToken;
+	public static synthetic fun copy$default (Ldev/duoime/engine/lite/SyllableToken;Ljava/util/List;IIZILjava/lang/Object;)Ldev/duoime/engine/lite/SyllableToken;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDisplay ()Ljava/lang/String;
+	public final fun getOptions ()Ljava/util/List;
+	public final fun getRawEnd ()I
+	public final fun getRawLength ()I
+	public final fun getRawStart ()I
+	public fun hashCode ()I
+	public final fun isPrefixOnly ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/engine/lite/T9PrefixTokenizeResult {
+	public fun <init> (Ljava/util/List;Ljava/util/List;I)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()I
+	public final fun copy (Ljava/util/List;Ljava/util/List;I)Ldev/duoime/engine/lite/T9PrefixTokenizeResult;
+	public static synthetic fun copy$default (Ldev/duoime/engine/lite/T9PrefixTokenizeResult;Ljava/util/List;Ljava/util/List;IILjava/lang/Object;)Ldev/duoime/engine/lite/T9PrefixTokenizeResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getNextUnlockRawIndex ()I
+	public final fun getPaths ()Ljava/util/List;
+	public final fun getValidLockedSyllables ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/engine/lite/UserLearningStore {
+	public static final field Companion Ldev/duoime/engine/lite/UserLearningStore$Companion;
+	public fun <init> ()V
+	public fun <init> (Ljava/io/File;Ljava/util/concurrent/Executor;)V
+	public synthetic fun <init> (Ljava/io/File;Ljava/util/concurrent/Executor;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun entriesForPinyin (Ljava/lang/String;)Ljava/util/List;
+	public final fun getBoost (Ljava/lang/String;Ljava/lang/String;)J
+	public final fun load ()V
+	public final fun matchingEntriesForTokens (Ljava/util/List;)Ljava/util/List;
+	public final fun recordCommit (Ljava/lang/String;Ljava/lang/String;J)V
+	public static synthetic fun recordCommit$default (Ldev/duoime/engine/lite/UserLearningStore;Ljava/lang/String;Ljava/lang/String;JILjava/lang/Object;)V
+	public final fun save ()V
+}
+
+public final class dev/duoime/engine/lite/UserLearningStore$Companion {
+}
+

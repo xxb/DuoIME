@@ -14,7 +14,7 @@ import kotlin.math.abs
 /**
  * Suggestion and auto-correction lookup result for a lowercase English token.
  */
-data class EnglishSuggestionResult(
+public data class EnglishSuggestionResult(
     val input: String,
     val isExactWord: Boolean,
     val suggestions: List<String>,
@@ -25,7 +25,7 @@ data class EnglishSuggestionResult(
  * Pure-Kotlin offline English + developer/CLI lexicon with prefix completion
  * and Damerau-Levenshtein (`<= 1`) + QWERTY-adjacency typo correction.
  */
-class EnglishLexicon private constructor(
+public class EnglishLexicon private constructor(
     private val wordFreq: Map<String, Long>,
     private val wordsByLength: Map<Int, List<WordEntry>>,
     private val prefix2Buckets: Map<String, List<WordEntry>>,
@@ -51,15 +51,15 @@ class EnglishLexicon private constructor(
         val score: Long
     )
 
-    val entryCount: Int get() = wordFreq.size
+    public val entryCount: Int get() = wordFreq.size
 
-    fun contains(word: String): Boolean = wordFreq.containsKey(word)
+    public fun contains(word: String): Boolean = wordFreq.containsKey(word)
 
-    fun frequencyOf(word: String): Long = wordFreq[word] ?: 0L
+    public fun frequencyOf(word: String): Long = wordFreq[word] ?: 0L
 
-    fun isProtectedCliToken(word: String): Boolean = word in PROTECTED_CLI_TOKENS
+    public fun isProtectedCliToken(word: String): Boolean = word in PROTECTED_CLI_TOKENS
 
-    fun suggest(word: String, maxResults: Int = DEFAULT_MAX_RESULTS): EnglishSuggestionResult {
+    public fun suggest(word: String, maxResults: Int = DEFAULT_MAX_RESULTS): EnglishSuggestionResult {
         val limit = maxResults.coerceAtLeast(0)
         if (limit == 0 || word.isEmpty() || !isLowerAsciiAlpha(word)) {
             return EnglishSuggestionResult(word, isExactWord = false, suggestions = emptyList(), autoCorrection = null)
@@ -98,7 +98,7 @@ class EnglishLexicon private constructor(
         )
     }
 
-    fun resolveAutoCorrection(word: String): String? {
+    public fun resolveAutoCorrection(word: String): String? {
         if (word.length < MIN_AUTOCORRECT_LENGTH || !isLowerAsciiAlpha(word)) return null
         if (word in PROTECTED_CLI_TOKENS) return null
 
@@ -334,7 +334,7 @@ class EnglishLexicon private constructor(
         return true
     }
 
-    companion object {
+    public companion object {
         private const val DEFAULT_MAX_RESULTS = 3
         private const val MIN_SUGGEST_LENGTH = 2
         private const val MIN_AUTOCORRECT_LENGTH = 3
@@ -401,14 +401,14 @@ class EnglishLexicon private constructor(
             "systmed" to "systemd"
         )
 
-        fun empty(): EnglishLexicon = EnglishLexicon(
+        public fun empty(): EnglishLexicon = EnglishLexicon(
             wordFreq = emptyMap(),
             wordsByLength = emptyMap(),
             prefix2Buckets = emptyMap(),
             maxFrequency = 1L
         )
 
-        fun fromStream(inputStream: InputStream): EnglishLexicon {
+        public fun fromStream(inputStream: InputStream): EnglishLexicon {
             val wordFreq = HashMap<String, Long>(5_120)
             var maxFrequency = 1L
 

@@ -8,7 +8,7 @@ package dev.duoime.core.sketch
 /**
  * Normalized point in sketch board coordinates (`[0, 1] x [0, 1]`).
  */
-data class SketchPoint(
+public data class SketchPoint(
     val x: Float,
     val y: Float
 )
@@ -16,7 +16,7 @@ data class SketchPoint(
 /**
  * Active drawing tool inside the unified sketch canvas.
  */
-enum class SketchTool {
+public enum class SketchTool {
     PEN,
     ARROW,
     ERASER,
@@ -27,7 +27,7 @@ enum class SketchTool {
  * Theme-mapped ink color token identifier. Concrete RGB colors are resolved per
  * `DuoThemePreset` (`DARK` / `LIGHT` / `EINK`) inside `:keyboard-ui`.
  */
-enum class SketchColorId {
+public enum class SketchColorId {
     INK_PRIMARY,
     ACCENT_CYAN,
     ACCENT_RED,
@@ -37,7 +37,7 @@ enum class SketchColorId {
 /**
  * Geometric shape kinds recognized by Whiteboard hold-to-snap.
  */
-enum class SketchShapeKind {
+public enum class SketchShapeKind {
     LINE,
     CIRCLE,
     RECTANGLE,
@@ -48,7 +48,7 @@ enum class SketchShapeKind {
 /**
  * Parameterized geometric shape produced when a freehand pen stroke snaps on hold.
  */
-data class RecognizedSketchShape(
+public data class RecognizedSketchShape(
     val kind: SketchShapeKind,
     val snappedPoints: List<SketchPoint>
 )
@@ -56,7 +56,7 @@ data class RecognizedSketchShape(
 /**
  * Single immutable stroke on the unified sketch canvas.
  */
-data class SketchStroke(
+public data class SketchStroke(
     val id: Long = 0L,
     val tool: SketchTool = SketchTool.PEN,
     val colorId: SketchColorId = SketchColorId.INK_PRIMARY,
@@ -67,15 +67,15 @@ data class SketchStroke(
 ) {
     val isSnapped: Boolean get() = shapeKind != null
 
-    companion object {
-        const val DEFAULT_STROKE_WIDTH_FRACTION: Float = 0.011f
+    public companion object {
+        public const val DEFAULT_STROKE_WIDTH_FRACTION: Float = 0.011f
     }
 }
 
 /**
  * Axis-aligned bounding rectangle in pixel or normalized coordinates.
  */
-data class SketchRect(
+public data class SketchRect(
     val left: Float,
     val top: Float,
     val width: Float,
@@ -90,7 +90,7 @@ data class SketchRect(
 /**
  * Wing coordinates for rendering an arrow head in pixel coordinates.
  */
-data class ArrowHeadGeometry(
+public data class ArrowHeadGeometry(
     val wing1X: Float,
     val wing1Y: Float,
     val wing2X: Float,
@@ -100,7 +100,7 @@ data class ArrowHeadGeometry(
 /**
  * Operating mode for the unified [dev.duoime.core.model.KeyboardPanel.SKETCH] panel.
  */
-enum class SketchMode {
+public enum class SketchMode {
     HANDWRITING,
     WHITEBOARD
 }
@@ -108,7 +108,7 @@ enum class SketchMode {
 /**
  * Whiteboard export destinations wired via capability-gated host callbacks (implemented in M3-3).
  */
-enum class SketchExportTarget {
+public enum class SketchExportTarget {
     COMMIT_CONTENT,
     CLIPBOARD_PNG,
     SAVE_GALLERY
@@ -118,7 +118,7 @@ enum class SketchExportTarget {
  * Typed, locale-neutral status notification emitted by the sketch canvas and formatted via
  * localized string resources in `:keyboard-ui`.
  */
-enum class SketchStatusCode {
+public enum class SketchStatusCode {
     SNAPPED_LINE,
     SNAPPED_CIRCLE,
     SNAPPED_RECTANGLE,

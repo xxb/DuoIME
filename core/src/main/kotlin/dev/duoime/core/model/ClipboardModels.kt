@@ -5,7 +5,7 @@ package dev.duoime.core.model
 /**
  * Single offline clipboard history entry stored locally on-device.
  */
-data class ClipboardEntry(
+public data class ClipboardEntry(
     val id: String,
     val text: String,
     val pinned: Boolean = false,
@@ -17,7 +17,7 @@ data class ClipboardEntry(
  * Active reason why automatic clipboard recording is paused (highest precedence first:
  * [DISABLED] > [PASSWORD_FIELD] > [INCOGNITO] > [NONE]).
  */
-enum class ClipboardPauseReason {
+public enum class ClipboardPauseReason {
     NONE,
     DISABLED,
     INCOGNITO,
@@ -27,7 +27,7 @@ enum class ClipboardPauseReason {
 /**
  * Immutable clipboard UI snapshot surfaced to `:keyboard-ui`.
  */
-data class ClipboardState(
+public data class ClipboardState(
     val entries: List<ClipboardEntry> = emptyList(),
     val recordingEnabled: Boolean = true,
     val pauseReason: ClipboardPauseReason = ClipboardPauseReason.NONE

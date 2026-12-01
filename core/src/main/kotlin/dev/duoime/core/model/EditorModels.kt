@@ -7,16 +7,16 @@ import dev.duoime.core.protocol.ExtensionConfig
 /**
  * Platform-independent Enter key action resolved from [EditorContext.imeOptions].
  */
-sealed interface EnterBehavior {
-    data object Newline : EnterBehavior
+public sealed interface EnterBehavior {
+    public data object Newline : EnterBehavior
 
-    data class EditorAction(val actionId: Int) : EnterBehavior
+    public data class EditorAction(val actionId: Int) : EnterBehavior
 }
 
 /**
  * Platform-independent snapshot of the focused editor or embedded host context.
  */
-data class EditorContext(
+public data class EditorContext(
     val packageName: String? = null,
     val inputType: Int = 0,
     val imeOptions: Int = 0,
@@ -34,7 +34,7 @@ data class EditorContext(
      * - Otherwise mask with [IME_MASK_ACTION]; if [IME_ACTION_UNSPECIFIED] or [IME_ACTION_NONE],
      *   insert a newline; otherwise trigger the masked editor action.
      */
-    fun resolveEnterBehavior(): EnterBehavior {
+    public fun resolveEnterBehavior(): EnterBehavior {
         if ((imeOptions and IME_FLAG_NO_ENTER_ACTION) != 0) {
             return EnterBehavior.Newline
         }
@@ -55,7 +55,7 @@ data class EditorContext(
      * - Single-line text fields return `true` only when no explicit editor action is requested.
      */
     @JvmOverloads
-    fun supportsNewline(effectiveKindOverride: FieldKind? = null): Boolean {
+    public fun supportsNewline(effectiveKindOverride: FieldKind? = null): Boolean {
         val effectiveKind = mergeFieldKindConstraint(
             platformKind = effectiveKindOverride ?: fieldKind,
             extensionKind = extension?.fieldKind,
@@ -83,27 +83,27 @@ data class EditorContext(
         return resolveEnterBehavior() == EnterBehavior.Newline
     }
 
-    companion object {
-        const val IME_MASK_ACTION: Int = 0x000000ff
-        const val IME_ACTION_UNSPECIFIED: Int = 0x00000000
-        const val IME_ACTION_NONE: Int = 0x00000001
-        const val IME_ACTION_GO: Int = 0x00000002
-        const val IME_ACTION_SEARCH: Int = 0x00000003
-        const val IME_ACTION_SEND: Int = 0x00000004
-        const val IME_ACTION_NEXT: Int = 0x00000005
-        const val IME_ACTION_DONE: Int = 0x00000006
-        const val IME_ACTION_PREVIOUS: Int = 0x00000007
-        const val IME_FLAG_NO_ENTER_ACTION: Int = 0x40000000
-        const val IME_FLAG_NO_EXTRACT_UI: Int = 0x10000000
-        const val IME_FLAG_FORCE_ASCII: Int = Int.MIN_VALUE
+    public companion object {
+        public const val IME_MASK_ACTION: Int = 0x000000ff
+        public const val IME_ACTION_UNSPECIFIED: Int = 0x00000000
+        public const val IME_ACTION_NONE: Int = 0x00000001
+        public const val IME_ACTION_GO: Int = 0x00000002
+        public const val IME_ACTION_SEARCH: Int = 0x00000003
+        public const val IME_ACTION_SEND: Int = 0x00000004
+        public const val IME_ACTION_NEXT: Int = 0x00000005
+        public const val IME_ACTION_DONE: Int = 0x00000006
+        public const val IME_ACTION_PREVIOUS: Int = 0x00000007
+        public const val IME_FLAG_NO_ENTER_ACTION: Int = 0x40000000
+        public const val IME_FLAG_NO_EXTRACT_UI: Int = 0x10000000
+        public const val IME_FLAG_FORCE_ASCII: Int = Int.MIN_VALUE
 
-        const val TYPE_MASK_CLASS: Int = 0x0000000f
-        const val TYPE_CLASS_TEXT: Int = 0x00000001
-        const val TYPE_CLASS_NUMBER: Int = 0x00000002
-        const val TYPE_CLASS_PHONE: Int = 0x00000003
-        const val TYPE_CLASS_DATETIME: Int = 0x00000004
-        const val TYPE_TEXT_FLAG_MULTI_LINE: Int = 0x00020000
-        const val TYPE_TEXT_FLAG_IME_MULTI_LINE: Int = 0x00040000
+        public const val TYPE_MASK_CLASS: Int = 0x0000000f
+        public const val TYPE_CLASS_TEXT: Int = 0x00000001
+        public const val TYPE_CLASS_NUMBER: Int = 0x00000002
+        public const val TYPE_CLASS_PHONE: Int = 0x00000003
+        public const val TYPE_CLASS_DATETIME: Int = 0x00000004
+        public const val TYPE_TEXT_FLAG_MULTI_LINE: Int = 0x00020000
+        public const val TYPE_TEXT_FLAG_IME_MULTI_LINE: Int = 0x00040000
     }
 }
 
@@ -115,7 +115,7 @@ data class EditorContext(
  * - Platform `TEXT` may be specialized by any [extensionKind]; `URI`/`EMAIL` may tighten into
  *   `TERMINAL`, numeric kinds, or `PASSWORD`, but never relax back to `TEXT`.
  */
-fun mergeFieldKindConstraint(
+public fun mergeFieldKindConstraint(
     platformKind: FieldKind,
     extensionKind: FieldKind?,
     platformIsPassword: Boolean = false
@@ -146,7 +146,7 @@ fun mergeFieldKindConstraint(
  * fail-closed, while text-capable fields (including `PASSWORD` and `IME_FLAG_FORCE_ASCII`) default
  * to `Language.ENGLISH` without locking manual language switching.
  */
-fun EditorContext.toInputConstraints(): InputConstraints {
+public fun EditorContext.toInputConstraints(): InputConstraints {
     val ext = extension
     val effectiveKind = mergeFieldKindConstraint(
         platformKind = fieldKind,
@@ -178,7 +178,7 @@ fun EditorContext.toInputConstraints(): InputConstraints {
  * Returns `true` when this [FieldKind] supports inserting a literal newline via the dedicated
  * newline key (`PASSWORD`, `URI`, and `EMAIL` fields disable it).
  */
-fun FieldKind.allowsNewline(): Boolean = when (this) {
+public fun FieldKind.allowsNewline(): Boolean = when (this) {
     FieldKind.PASSWORD, FieldKind.URI, FieldKind.EMAIL -> false
     else -> true
 }
@@ -208,13 +208,13 @@ private fun resolveInitialLanguage(kind: FieldKind, forceAscii: Boolean, extInit
  * Capabilities supported by an [dev.duoime.core.engine.InputSink] implementation.
  * For example, terminal hosts disable inline composing and accept raw navigation/control keys.
  */
-data class SinkCapabilities(
+public data class SinkCapabilities(
     val composing: Boolean = true,
     val imageMimeTypes: List<String> = emptyList(),
     val rawKeys: Boolean = false
 ) {
-    companion object {
-        val STANDARD_IME: SinkCapabilities = SinkCapabilities()
-        val TERMINAL: SinkCapabilities = SinkCapabilities(composing = false, rawKeys = true)
+    public companion object {
+        public val STANDARD_IME: SinkCapabilities = SinkCapabilities()
+        public val TERMINAL: SinkCapabilities = SinkCapabilities(composing = false, rawKeys = true)
     }
 }

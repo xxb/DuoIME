@@ -11,7 +11,10 @@ import java.io.BufferedReader
 import java.io.InputStream
 import java.io.InputStreamReader
 
-data class LexiconWord(
+/**
+ * Single dictionary entry with frequency weight and space-delimited Pinyin key.
+ */
+public data class LexiconWord(
     val word: String,
     val frequency: Int,
     val pinyinKey: String
@@ -20,9 +23,9 @@ data class LexiconWord(
 /**
  * Syllable-level Prefix Trie dictionary with Viterbi multi-word sentence composition.
  */
-class PinyinDictionary private constructor(
+public class PinyinDictionary private constructor(
     private val root: TrieNode,
-    val entryCount: Int
+    public val entryCount: Int
 ) {
     private class TrieNode {
         val children = HashMap<String, TrieNode>(4)
@@ -119,7 +122,7 @@ class PinyinDictionary private constructor(
         }
     }
 
-    fun query(
+    public fun query(
         tokens: List<SyllableToken>,
         variant: ChineseVariant,
         converter: ChineseConverter,
@@ -136,7 +139,7 @@ class PinyinDictionary private constructor(
         )
     }
 
-    fun queryMultiPath(
+    public fun queryMultiPath(
         tokenPaths: List<List<SyllableToken>>,
         variant: ChineseVariant,
         converter: ChineseConverter,
@@ -410,11 +413,11 @@ class PinyinDictionary private constructor(
         }
     }
 
-    companion object {
+    public companion object {
         private const val MAX_TRIE_VISITS_PER_START = 3_500
         private const val MAX_PHRASE_SYLLABLES = 6
 
-        fun fromStream(inputStream: InputStream): PinyinDictionary {
+        public fun fromStream(inputStream: InputStream): PinyinDictionary {
             val root = TrieNode()
             var count = 0
 

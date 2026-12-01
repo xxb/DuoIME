@@ -8,7 +8,7 @@ import dev.duoime.core.DuoImeCoreInfo
  * Classification of a connected Android display.
  * Only [BUILT_IN] displays are eligible targets for opposite-screen IME overlays.
  */
-enum class DisplayKind {
+public enum class DisplayKind {
     BUILT_IN,
     EXTERNAL,
     VIRTUAL,
@@ -18,7 +18,7 @@ enum class DisplayKind {
 /**
  * Platform-neutral description of a display inspected by [DisplayPlacementPolicy].
  */
-data class DisplayCandidate(
+public data class DisplayCandidate(
     val displayId: Int,
     val kind: DisplayKind,
     val isOn: Boolean,
@@ -33,7 +33,7 @@ data class DisplayCandidate(
  * [PlacementReason.USER_SWAPPED_TO_SAME_SCREEN]), while password privacy lockouts are enforced
  * via `EditorContext`.
  */
-data class DisplayPlacementInput(
+public data class DisplayPlacementInput(
     val displays: List<DisplayCandidate>,
     val sourceDisplayId: Int,
     val hasOverlayPermission: Boolean,
@@ -48,7 +48,7 @@ data class DisplayPlacementInput(
 /**
  * Auditable reason explaining why a particular placement decision was chosen.
  */
-enum class PlacementReason {
+public enum class PlacementReason {
     OPPOSITE_DISPLAY,
     API_BELOW_30,
     NO_OVERLAY_PERMISSION,
@@ -62,16 +62,16 @@ enum class PlacementReason {
 /**
  * Output of [DisplayPlacementPolicy.resolve].
  */
-sealed interface PlacementDecision {
-    val reason: PlacementReason
-    val warnSystemImePin: Boolean
+public sealed interface PlacementDecision {
+    public val reason: PlacementReason
+    public val warnSystemImePin: Boolean
 
-    data class Inline(
+    public data class Inline(
         override val reason: PlacementReason,
         override val warnSystemImePin: Boolean = false
     ) : PlacementDecision
 
-    data class Overlay(
+    public data class Overlay(
         val targetDisplayId: Int,
         val heightFraction: Float,
         override val reason: PlacementReason = PlacementReason.OPPOSITE_DISPLAY,
@@ -84,18 +84,18 @@ sealed interface PlacementDecision {
  * Never hard-codes display IDs (such as 0 or 2) and degrades safely to [PlacementDecision.Inline]
  * whenever overlay rendering is unsupported, blocked, restricted, or lacks an active built-in peer display.
  */
-object DisplayPlacementPolicy {
-    const val MIN_OVERLAY_API_LEVEL: Int = 30
-    const val MIN_HEIGHT_FRACTION: Float = DuoImeCoreInfo.MIN_OVERLAY_HEIGHT_FRACTION
-    const val MAX_HEIGHT_FRACTION: Float = DuoImeCoreInfo.MAX_OVERLAY_HEIGHT_FRACTION
-    const val DEFAULT_HEIGHT_FRACTION: Float = 0.75f
+public object DisplayPlacementPolicy {
+    public const val MIN_OVERLAY_API_LEVEL: Int = 30
+    public const val MIN_HEIGHT_FRACTION: Float = DuoImeCoreInfo.MIN_OVERLAY_HEIGHT_FRACTION
+    public const val MAX_HEIGHT_FRACTION: Float = DuoImeCoreInfo.MAX_OVERLAY_HEIGHT_FRACTION
+    public const val DEFAULT_HEIGHT_FRACTION: Float = 0.75f
 
-    fun clampHeightFraction(fraction: Float): Float {
+    public fun clampHeightFraction(fraction: Float): Float {
         if (!fraction.isFinite()) return DEFAULT_HEIGHT_FRACTION
         return fraction.coerceIn(MIN_HEIGHT_FRACTION, MAX_HEIGHT_FRACTION)
     }
 
-    fun resolve(input: DisplayPlacementInput): PlacementDecision {
+    public fun resolve(input: DisplayPlacementInput): PlacementDecision {
         val source = input.displays.firstOrNull { it.displayId == input.sourceDisplayId }
         if (source != null && source.kind != DisplayKind.BUILT_IN) {
             return PlacementDecision.Inline(

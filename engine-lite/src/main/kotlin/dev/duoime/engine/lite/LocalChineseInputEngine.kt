@@ -17,7 +17,7 @@ import kotlin.math.abs
  * - T9_PINYIN (9-key Pinyin with progressive syllable locking)
  * - SIMPLIFIED / TRADITIONAL conversion, 2D candidate navigation, and local user learning.
  */
-class LocalChineseInputEngine
+public class LocalChineseInputEngine
 @Suppress("LongParameterList")
 constructor(
     private val dictionary: PinyinDictionary,

@@ -7,7 +7,7 @@ import java.io.InputStream
 /**
  * Immutable read-only dictionaries bundled inside `:engine-lite` JVM classpath resources.
  */
-data class LiteDictionaryBundle(
+public data class LiteDictionaryBundle(
     val pinyinDictionary: PinyinDictionary,
     val chineseConverter: ChineseConverter,
     val englishLexicon: EnglishLexicon
@@ -17,10 +17,10 @@ data class LiteDictionaryBundle(
  * ClassLoader resource loader for bundled MIT/Apache-2.0 `:engine-lite` dictionaries.
  * Works identically across JVM tests, `:app`, and `:duoime-embed` without `AssetManager` coupling.
  */
-object LiteBundledResources {
-    const val CORE_DICT_RESOURCE: String = "duoime/dict/core_dict.tsv"
-    const val ENGLISH_WORDS_RESOURCE: String = "duoime/dict/en_words.tsv"
-    const val S2T_RESOURCE: String = "duoime/dict/s2t.tsv"
+public object LiteBundledResources {
+    public const val CORE_DICT_RESOURCE: String = "duoime/dict/core_dict.tsv"
+    public const val ENGLISH_WORDS_RESOURCE: String = "duoime/dict/en_words.tsv"
+    public const val S2T_RESOURCE: String = "duoime/dict/s2t.tsv"
 
     private val sharedDefaultBundle: LiteDictionaryBundle by lazy { loadFromClasspath() }
 
@@ -31,7 +31,7 @@ object LiteBundledResources {
      * dictionary TSVs (~100–300 ms on Android, including initial APK zip scanning). **Never call
      * on the Android main thread** — prewarm on a background dispatcher (such as `Dispatchers.Default`).
      */
-    fun defaultBundle(): LiteDictionaryBundle = sharedDefaultBundle
+    public fun defaultBundle(): LiteDictionaryBundle = sharedDefaultBundle
 
     /**
      * Loads a fresh [LiteDictionaryBundle] from the bundled classpath resources.
@@ -39,7 +39,7 @@ object LiteBundledResources {
      * **Threading:** Performs blocking classpath I/O and dictionary parsing (~100–300 ms on Android).
      * **Never call on the Android main thread.**
      */
-    fun loadFromClasspath(classLoader: ClassLoader = defaultClassLoader()): LiteDictionaryBundle {
+    public fun loadFromClasspath(classLoader: ClassLoader = defaultClassLoader()): LiteDictionaryBundle {
         val dict = openResource(CORE_DICT_RESOURCE, classLoader).use { PinyinDictionary.fromStream(it) }
         val converter = openResource(S2T_RESOURCE, classLoader).use { ChineseConverter.fromStream(it) }
         val lexicon = openResource(ENGLISH_WORDS_RESOURCE, classLoader).use { EnglishLexicon.fromStream(it) }
@@ -54,7 +54,7 @@ object LiteBundledResources {
      * Loads a [LiteDictionaryBundle] from caller-provided streams, guaranteeing all provided
      * streams are closed even if an earlier stream fails during parsing.
      */
-    fun loadFromStreams(
+    public fun loadFromStreams(
         coreDictStream: InputStream,
         s2tStream: InputStream,
         englishWordsStream: InputStream? = null
@@ -87,7 +87,7 @@ object LiteBundledResources {
     /**
      * Opens a bundled resource from the classpath, throwing [IllegalStateException] if missing.
      */
-    fun openResource(resourcePath: String, classLoader: ClassLoader = defaultClassLoader()): InputStream {
+    public fun openResource(resourcePath: String, classLoader: ClassLoader = defaultClassLoader()): InputStream {
         val normalizedPath = resourcePath.removePrefix("/")
         return classLoader.getResourceAsStream(normalizedPath)
             ?: throw IllegalStateException("Missing bundled :engine-lite resource '$normalizedPath' on classpath")

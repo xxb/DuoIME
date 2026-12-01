@@ -1,0 +1,2211 @@
+public final class dev/duoime/core/DuoImeCoreInfo {
+	public static final field EXTENSION_SCHEMA_KEY Ljava/lang/String;
+	public static final field INSTANCE Ldev/duoime/core/DuoImeCoreInfo;
+	public static final field MAX_OVERLAY_HEIGHT_FRACTION F
+	public static final field MIN_OVERLAY_HEIGHT_FRACTION F
+}
+
+public final class dev/duoime/core/engine/CursorDispatchOutcome : java/lang/Enum {
+	public static final field CONSUMED_NOOP Ldev/duoime/core/engine/CursorDispatchOutcome;
+	public static final field FALLBACK_KEY Ldev/duoime/core/engine/CursorDispatchOutcome;
+	public static final field MOVED Ldev/duoime/core/engine/CursorDispatchOutcome;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/engine/CursorDispatchOutcome;
+	public static fun values ()[Ldev/duoime/core/engine/CursorDispatchOutcome;
+}
+
+public abstract interface class dev/duoime/core/engine/CursorMoveDecision {
+}
+
+public final class dev/duoime/core/engine/CursorMoveDecision$ConfirmWindowEnd : dev/duoime/core/engine/CursorMoveDecision {
+	public static final field INSTANCE Ldev/duoime/core/engine/CursorMoveDecision$ConfirmWindowEnd;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/engine/CursorMoveDecision$ConsumeNoOp : dev/duoime/core/engine/CursorMoveDecision {
+	public static final field INSTANCE Ldev/duoime/core/engine/CursorMoveDecision$ConsumeNoOp;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/engine/CursorMoveDecision$FallbackKeyEvent : dev/duoime/core/engine/CursorMoveDecision {
+	public static final field INSTANCE Ldev/duoime/core/engine/CursorMoveDecision$FallbackKeyEvent;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/engine/CursorMoveDecision$SetSelection : dev/duoime/core/engine/CursorMoveDecision {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Ldev/duoime/core/engine/CursorMoveDecision$SetSelection;
+	public static synthetic fun copy$default (Ldev/duoime/core/engine/CursorMoveDecision$SetSelection;IILjava/lang/Object;)Ldev/duoime/core/engine/CursorMoveDecision$SetSelection;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getOffset ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/engine/CursorNavigation {
+	public static final field INSTANCE Ldev/duoime/core/engine/CursorNavigation;
+	public static final field SURROUNDING_WINDOW_CHARS I
+	public final fun dispatchCursorMove (IIZLdev/duoime/core/engine/CursorNavigationBridge;)Ldev/duoime/core/engine/CursorDispatchOutcome;
+	public final fun isDpadKeyCode (I)Z
+	public final fun resolveMove (Ldev/duoime/core/engine/CursorTextWindow;I)Ldev/duoime/core/engine/CursorMoveDecision;
+	public final fun shouldConsumeBoundaryFallback (ILjava/lang/CharSequence;Ljava/lang/CharSequence;Z)Z
+}
+
+public abstract interface class dev/duoime/core/engine/CursorNavigationBridge {
+	public abstract fun getCursorTextWindow (I)Ldev/duoime/core/engine/CursorTextWindow;
+	public abstract fun getTextAfterCursor (I)Ljava/lang/CharSequence;
+	public abstract fun getTextBeforeCursor (I)Ljava/lang/CharSequence;
+	public abstract fun hasCollapsedSelection ()Z
+	public abstract fun setSelection (II)Z
+}
+
+public final class dev/duoime/core/engine/CursorNavigationBridge$DefaultImpls {
+	public static fun getCursorTextWindow (Ldev/duoime/core/engine/CursorNavigationBridge;I)Ldev/duoime/core/engine/CursorTextWindow;
+	public static synthetic fun getCursorTextWindow$default (Ldev/duoime/core/engine/CursorNavigationBridge;IILjava/lang/Object;)Ldev/duoime/core/engine/CursorTextWindow;
+	public static fun getTextAfterCursor (Ldev/duoime/core/engine/CursorNavigationBridge;I)Ljava/lang/CharSequence;
+	public static fun getTextBeforeCursor (Ldev/duoime/core/engine/CursorNavigationBridge;I)Ljava/lang/CharSequence;
+	public static fun hasCollapsedSelection (Ldev/duoime/core/engine/CursorNavigationBridge;)Z
+	public static fun setSelection (Ldev/duoime/core/engine/CursorNavigationBridge;II)Z
+}
+
+public final class dev/duoime/core/engine/CursorTextWindow {
+	public fun <init> (Ljava/lang/CharSequence;III)V
+	public final fun component1 ()Ljava/lang/CharSequence;
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun copy (Ljava/lang/CharSequence;III)Ldev/duoime/core/engine/CursorTextWindow;
+	public static synthetic fun copy$default (Ldev/duoime/core/engine/CursorTextWindow;Ljava/lang/CharSequence;IIIILjava/lang/Object;)Ldev/duoime/core/engine/CursorTextWindow;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSelectionEnd ()I
+	public final fun getSelectionStart ()I
+	public final fun getText ()Ljava/lang/CharSequence;
+	public final fun getWindowStartOffset ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/engine/EngineKeyEvent {
+	public static final field Companion Ldev/duoime/core/engine/EngineKeyEvent$Companion;
+	public fun <init> (IILjava/lang/String;)V
+	public synthetic fun <init> (IILjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (IILjava/lang/String;)Ldev/duoime/core/engine/EngineKeyEvent;
+	public static synthetic fun copy$default (Ldev/duoime/core/engine/EngineKeyEvent;IILjava/lang/String;ILjava/lang/Object;)Ldev/duoime/core/engine/EngineKeyEvent;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKeysym ()I
+	public final fun getLabel ()Ljava/lang/String;
+	public final fun getMask ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/engine/EngineKeyEvent$Companion {
+	public final fun fromChar (CI)Ldev/duoime/core/engine/EngineKeyEvent;
+	public static synthetic fun fromChar$default (Ldev/duoime/core/engine/EngineKeyEvent$Companion;CIILjava/lang/Object;)Ldev/duoime/core/engine/EngineKeyEvent;
+}
+
+public final class dev/duoime/core/engine/EngineOptions {
+	public static final field ASCII_MODE Ljava/lang/String;
+	public static final field DISABLE_USER_DICT Ljava/lang/String;
+	public static final field INCOGNITO Ljava/lang/String;
+	public static final field INSTANCE Ldev/duoime/core/engine/EngineOptions;
+	public static final field TRADITIONALIZATION Ljava/lang/String;
+}
+
+public final class dev/duoime/core/engine/EngineSchemas {
+	public static final field DOUBLE_PINYIN_FLYPY Ljava/lang/String;
+	public static final field ENGLISH Ljava/lang/String;
+	public static final field INSTANCE Ldev/duoime/core/engine/EngineSchemas;
+	public static final field PINYIN_26 Ljava/lang/String;
+	public static final field T9_PINYIN Ljava/lang/String;
+	public final fun getDEFAULT_MODE_MAP ()Ljava/util/Map;
+}
+
+public abstract interface class dev/duoime/core/engine/InputEngine : java/lang/AutoCloseable {
+	public abstract fun close ()V
+	public abstract fun getState ()Lkotlinx/coroutines/flow/StateFlow;
+	public abstract fun isClosed ()Z
+	public abstract fun onKey (Ldev/duoime/core/engine/EngineKeyEvent;)Ldev/duoime/core/model/KeyProcessResult;
+	public abstract fun page (Z)Z
+	public abstract fun reset ()V
+	public abstract fun selectCandidate (I)Ldev/duoime/core/model/KeyProcessResult;
+	public abstract fun selectSchema (Ljava/lang/String;)Z
+	public abstract fun selectSyllable (I)Z
+	public abstract fun setOption (Ljava/lang/String;Z)V
+	public abstract fun unlockSyllablesFrom (I)Z
+}
+
+public final class dev/duoime/core/engine/InputEngine$DefaultImpls {
+	public static fun close (Ldev/duoime/core/engine/InputEngine;)V
+	public static fun isClosed (Ldev/duoime/core/engine/InputEngine;)Z
+	public static fun selectSyllable (Ldev/duoime/core/engine/InputEngine;I)Z
+	public static fun unlockSyllablesFrom (Ldev/duoime/core/engine/InputEngine;I)Z
+}
+
+public abstract interface class dev/duoime/core/engine/InputSink {
+	public abstract fun commitImage (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z
+	public abstract fun commitText (Ljava/lang/CharSequence;)V
+	public abstract fun commitTextConfirmed (Ljava/lang/CharSequence;)Z
+	public abstract fun deleteBackward (I)V
+	public abstract fun deleteTrailingText (Ljava/lang/String;)Ldev/duoime/core/engine/TrailingDeleteResult;
+	public abstract fun getCapabilities ()Ldev/duoime/core/model/SinkCapabilities;
+	public abstract fun performEditorAction (I)V
+	public abstract fun sendHostCommand (Ljava/lang/String;Ljava/lang/String;)Z
+	public abstract fun sendKey (II)V
+	public abstract fun setComposing (Ljava/lang/CharSequence;)V
+}
+
+public final class dev/duoime/core/engine/InputSink$DefaultImpls {
+	public static fun commitImage (Ldev/duoime/core/engine/InputSink;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z
+	public static synthetic fun commitImage$default (Ldev/duoime/core/engine/InputSink;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Z
+	public static fun commitTextConfirmed (Ldev/duoime/core/engine/InputSink;Ljava/lang/CharSequence;)Z
+	public static synthetic fun deleteBackward$default (Ldev/duoime/core/engine/InputSink;IILjava/lang/Object;)V
+	public static fun deleteTrailingText (Ldev/duoime/core/engine/InputSink;Ljava/lang/String;)Ldev/duoime/core/engine/TrailingDeleteResult;
+	public static fun sendHostCommand (Ldev/duoime/core/engine/InputSink;Ljava/lang/String;Ljava/lang/String;)Z
+	public static synthetic fun sendKey$default (Ldev/duoime/core/engine/InputSink;IIILjava/lang/Object;)V
+}
+
+public final class dev/duoime/core/engine/PassThroughEngine : dev/duoime/core/engine/InputEngine {
+	public static final field Companion Ldev/duoime/core/engine/PassThroughEngine$Companion;
+	public fun <init> ()V
+	public fun close ()V
+	public fun getState ()Lkotlinx/coroutines/flow/StateFlow;
+	public fun isClosed ()Z
+	public fun onKey (Ldev/duoime/core/engine/EngineKeyEvent;)Ldev/duoime/core/model/KeyProcessResult;
+	public fun page (Z)Z
+	public fun reset ()V
+	public fun selectCandidate (I)Ldev/duoime/core/model/KeyProcessResult;
+	public fun selectSchema (Ljava/lang/String;)Z
+	public fun selectSyllable (I)Z
+	public fun setOption (Ljava/lang/String;Z)V
+	public fun unlockSyllablesFrom (I)Z
+}
+
+public final class dev/duoime/core/engine/PassThroughEngine$Companion {
+}
+
+public final class dev/duoime/core/engine/TrailingDeleteResult : java/lang/Enum {
+	public static final field ABORTED Ldev/duoime/core/engine/TrailingDeleteResult;
+	public static final field DELETED Ldev/duoime/core/engine/TrailingDeleteResult;
+	public static final field UNSUPPORTED Ldev/duoime/core/engine/TrailingDeleteResult;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/engine/TrailingDeleteResult;
+	public static fun values ()[Ldev/duoime/core/engine/TrailingDeleteResult;
+}
+
+public final class dev/duoime/core/handwriting/HandwritingCandidate {
+	public fun <init> (Ljava/lang/String;F)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()F
+	public final fun copy (Ljava/lang/String;F)Ldev/duoime/core/handwriting/HandwritingCandidate;
+	public static synthetic fun copy$default (Ldev/duoime/core/handwriting/HandwritingCandidate;Ljava/lang/String;FILjava/lang/Object;)Ldev/duoime/core/handwriting/HandwritingCandidate;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getScore ()F
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/duoime/core/handwriting/HandwritingRecognizer : java/lang/AutoCloseable {
+	public abstract fun getStatus ()Ldev/duoime/core/handwriting/HandwritingStatus;
+	public abstract fun recognize (Ldev/duoime/core/handwriting/HandwritingRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun reloadModel ()Ldev/duoime/core/handwriting/HandwritingStatus;
+}
+
+public final class dev/duoime/core/handwriting/HandwritingRequest {
+	public static final field Companion Ldev/duoime/core/handwriting/HandwritingRequest$Companion;
+	public static final field DEFAULT_MAX_CANDIDATES I
+	public fun <init> (Ljava/util/List;FLdev/duoime/core/model/ChineseVariant;I)V
+	public synthetic fun <init> (Ljava/util/List;FLdev/duoime/core/model/ChineseVariant;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()F
+	public final fun component3 ()Ldev/duoime/core/model/ChineseVariant;
+	public final fun component4 ()I
+	public final fun copy (Ljava/util/List;FLdev/duoime/core/model/ChineseVariant;I)Ldev/duoime/core/handwriting/HandwritingRequest;
+	public static synthetic fun copy$default (Ldev/duoime/core/handwriting/HandwritingRequest;Ljava/util/List;FLdev/duoime/core/model/ChineseVariant;IILjava/lang/Object;)Ldev/duoime/core/handwriting/HandwritingRequest;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAspectRatio ()F
+	public final fun getMaxCandidates ()I
+	public final fun getStrokes ()Ljava/util/List;
+	public final fun getVariant ()Ldev/duoime/core/model/ChineseVariant;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/handwriting/HandwritingRequest$Companion {
+}
+
+public final class dev/duoime/core/handwriting/HandwritingResult {
+	public fun <init> (Ljava/util/List;Ldev/duoime/core/handwriting/HandwritingStatus;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()Ldev/duoime/core/handwriting/HandwritingStatus;
+	public final fun copy (Ljava/util/List;Ldev/duoime/core/handwriting/HandwritingStatus;)Ldev/duoime/core/handwriting/HandwritingResult;
+	public static synthetic fun copy$default (Ldev/duoime/core/handwriting/HandwritingResult;Ljava/util/List;Ldev/duoime/core/handwriting/HandwritingStatus;ILjava/lang/Object;)Ldev/duoime/core/handwriting/HandwritingResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCandidates ()Ljava/util/List;
+	public final fun getStatus ()Ldev/duoime/core/handwriting/HandwritingStatus;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/handwriting/HandwritingStatus : java/lang/Enum {
+	public static final field ERROR Ldev/duoime/core/handwriting/HandwritingStatus;
+	public static final field INITIALIZING Ldev/duoime/core/handwriting/HandwritingStatus;
+	public static final field MODEL_NOT_INSTALLED Ldev/duoime/core/handwriting/HandwritingStatus;
+	public static final field READY Ldev/duoime/core/handwriting/HandwritingStatus;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/handwriting/HandwritingStatus;
+	public static fun values ()[Ldev/duoime/core/handwriting/HandwritingStatus;
+}
+
+public final class dev/duoime/core/layout/BuiltInLayouts {
+	public static final field CURSOR_PAD_KEY_ID Ljava/lang/String;
+	public static final field INSTANCE Ldev/duoime/core/layout/BuiltInLayouts;
+	public static final field T9_LEFT_SLOT_ID Ljava/lang/String;
+	public final fun defaultToolbarKeys ()Ljava/util/List;
+	public final fun numberPad (Ldev/duoime/core/model/FieldKind;Ldev/duoime/core/model/InputMode;)Ldev/duoime/core/layout/LayoutSpec;
+	public static synthetic fun numberPad$default (Ldev/duoime/core/layout/BuiltInLayouts;Ldev/duoime/core/model/FieldKind;Ldev/duoime/core/model/InputMode;ILjava/lang/Object;)Ldev/duoime/core/layout/LayoutSpec;
+	public final fun numberPadV0 (Ldev/duoime/core/model/InputMode;)Ldev/duoime/core/layout/LayoutSpec;
+	public static synthetic fun numberPadV0$default (Ldev/duoime/core/layout/BuiltInLayouts;Ldev/duoime/core/model/InputMode;ILjava/lang/Object;)Ldev/duoime/core/layout/LayoutSpec;
+	public final fun qwerty (ZZZLdev/duoime/core/model/ChineseVariant;Ldev/duoime/core/model/FieldKind;ZLdev/duoime/core/model/LangKeyPlacement;Z)Ldev/duoime/core/layout/LayoutSpec;
+	public static synthetic fun qwerty$default (Ldev/duoime/core/layout/BuiltInLayouts;ZZZLdev/duoime/core/model/ChineseVariant;Ldev/duoime/core/model/FieldKind;ZLdev/duoime/core/model/LangKeyPlacement;ZILjava/lang/Object;)Ldev/duoime/core/layout/LayoutSpec;
+	public final fun symbolsV0 (Ldev/duoime/core/model/InputMode;)Ldev/duoime/core/layout/LayoutSpec;
+	public static synthetic fun symbolsV0$default (Ldev/duoime/core/layout/BuiltInLayouts;Ldev/duoime/core/model/InputMode;ILjava/lang/Object;)Ldev/duoime/core/layout/LayoutSpec;
+	public final fun t9 (ZLdev/duoime/core/model/ChineseVariant;ZLdev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/Language;Z)Ldev/duoime/core/layout/LayoutSpec;
+	public static synthetic fun t9$default (Ldev/duoime/core/layout/BuiltInLayouts;ZLdev/duoime/core/model/ChineseVariant;ZLdev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/Language;ZILjava/lang/Object;)Ldev/duoime/core/layout/LayoutSpec;
+}
+
+public final class dev/duoime/core/layout/KeyCodes {
+	public static final field INSTANCE Ldev/duoime/core/layout/KeyCodes;
+	public static final field KEYCODE_BACK I
+	public static final field KEYCODE_DEL I
+	public static final field KEYCODE_DPAD_DOWN I
+	public static final field KEYCODE_DPAD_LEFT I
+	public static final field KEYCODE_DPAD_RIGHT I
+	public static final field KEYCODE_DPAD_UP I
+	public static final field KEYCODE_ENTER I
+	public static final field KEYCODE_ESCAPE I
+	public static final field KEYCODE_SPACE I
+	public static final field KEYCODE_TAB I
+	public static final field KEYSYM_APOSTROPHE I
+	public static final field KEYSYM_BACKSPACE I
+	public static final field KEYSYM_ESCAPE I
+	public static final field KEYSYM_NO_SYMBOL I
+	public static final field KEYSYM_RETURN I
+	public static final field KEYSYM_SPACE I
+	public static final field KEYSYM_TAB I
+	public static final field MASK_ALT I
+	public static final field MASK_CONTROL I
+	public static final field MASK_LOCK I
+	public static final field MASK_RELEASE I
+	public static final field MASK_SHIFT I
+	public static final field MASK_SUPER I
+	public final fun charForKeysym (I)Ljava/lang/Character;
+	public final fun keysymForChar (C)I
+}
+
+public final class dev/duoime/core/layout/KeyRowSpec {
+	public fun <init> (Ljava/util/List;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun copy (Ljava/util/List;)Ldev/duoime/core/layout/KeyRowSpec;
+	public static synthetic fun copy$default (Ldev/duoime/core/layout/KeyRowSpec;Ljava/util/List;ILjava/lang/Object;)Ldev/duoime/core/layout/KeyRowSpec;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKeys ()Ljava/util/List;
+	public final fun getTotalWeight ()F
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/layout/KeySpec {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/duoime/core/model/KeyAction;Ldev/duoime/core/model/KeyAction;Ljava/lang/String;Ldev/duoime/core/model/KeyAction;FLdev/duoime/core/model/FeedbackZone;ZIZZZZ)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/duoime/core/model/KeyAction;Ldev/duoime/core/model/KeyAction;Ljava/lang/String;Ldev/duoime/core/model/KeyAction;FLdev/duoime/core/model/FeedbackZone;ZIZZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()Z
+	public final fun component11 ()I
+	public final fun component12 ()Z
+	public final fun component13 ()Z
+	public final fun component14 ()Z
+	public final fun component15 ()Z
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ldev/duoime/core/model/KeyAction;
+	public final fun component5 ()Ldev/duoime/core/model/KeyAction;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Ldev/duoime/core/model/KeyAction;
+	public final fun component8 ()F
+	public final fun component9 ()Ldev/duoime/core/model/FeedbackZone;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/duoime/core/model/KeyAction;Ldev/duoime/core/model/KeyAction;Ljava/lang/String;Ldev/duoime/core/model/KeyAction;FLdev/duoime/core/model/FeedbackZone;ZIZZZZ)Ldev/duoime/core/layout/KeySpec;
+	public static synthetic fun copy$default (Ldev/duoime/core/layout/KeySpec;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/duoime/core/model/KeyAction;Ldev/duoime/core/model/KeyAction;Ljava/lang/String;Ldev/duoime/core/model/KeyAction;FLdev/duoime/core/model/FeedbackZone;ZIZZZZILjava/lang/Object;)Ldev/duoime/core/layout/KeySpec;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAction ()Ldev/duoime/core/model/KeyAction;
+	public final fun getAllowLongPress ()Z
+	public final fun getEnabled ()Z
+	public final fun getHighlighted ()Z
+	public final fun getId ()Ljava/lang/String;
+	public final fun getLabel ()Ljava/lang/String;
+	public final fun getRepeatable ()Z
+	public final fun getRowSpan ()I
+	public final fun getSecondaryAction ()Ldev/duoime/core/model/KeyAction;
+	public final fun getSecondaryLabel ()Ljava/lang/String;
+	public final fun getTertiaryAction ()Ldev/duoime/core/model/KeyAction;
+	public final fun getTertiaryLabel ()Ljava/lang/String;
+	public final fun getWeight ()F
+	public final fun getZone ()Ldev/duoime/core/model/FeedbackZone;
+	public fun hashCode ()I
+	public final fun isSlot ()Z
+	public final fun resolveSecondaryAction ()Ldev/duoime/core/model/KeyAction;
+	public final fun resolveTertiaryAction ()Ldev/duoime/core/model/KeyAction;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/layout/LayoutSpec {
+	public fun <init> (Ljava/lang/String;Ldev/duoime/core/model/InputMode;Ljava/util/List;Ldev/duoime/core/model/KeyboardPanel;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Ldev/duoime/core/model/InputMode;Ljava/util/List;Ldev/duoime/core/model/KeyboardPanel;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ldev/duoime/core/model/InputMode;
+	public final fun component3 ()Ljava/util/List;
+	public final fun component4 ()Ldev/duoime/core/model/KeyboardPanel;
+	public final fun component5 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Ldev/duoime/core/model/InputMode;Ljava/util/List;Ldev/duoime/core/model/KeyboardPanel;Ljava/util/List;)Ldev/duoime/core/layout/LayoutSpec;
+	public static synthetic fun copy$default (Ldev/duoime/core/layout/LayoutSpec;Ljava/lang/String;Ldev/duoime/core/model/InputMode;Ljava/util/List;Ldev/duoime/core/model/KeyboardPanel;Ljava/util/List;ILjava/lang/Object;)Ldev/duoime/core/layout/LayoutSpec;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getColumnWeights ()Ljava/util/List;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getMode ()Ldev/duoime/core/model/InputMode;
+	public final fun getPanel ()Ldev/duoime/core/model/KeyboardPanel;
+	public final fun getRows ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/layout/SymbolCatalog {
+	public static final field INSTANCE Ldev/duoime/core/layout/SymbolCatalog;
+	public final fun orderedTabsFor (Ldev/duoime/core/model/FieldKind;Ldev/duoime/core/model/Language;)Ljava/util/List;
+	public final fun symbolsFor (Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/FieldKind;Ldev/duoime/core/model/Language;)Ljava/util/List;
+}
+
+public final class dev/duoime/core/layout/SymbolTabDescriptor {
+	public fun <init> (Ldev/duoime/core/model/SymbolTabId;Ljava/lang/String;)V
+	public final fun component1 ()Ldev/duoime/core/model/SymbolTabId;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ldev/duoime/core/model/SymbolTabId;Ljava/lang/String;)Ldev/duoime/core/layout/SymbolTabDescriptor;
+	public static synthetic fun copy$default (Ldev/duoime/core/layout/SymbolTabDescriptor;Ldev/duoime/core/model/SymbolTabId;Ljava/lang/String;ILjava/lang/Object;)Ldev/duoime/core/layout/SymbolTabDescriptor;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()Ldev/duoime/core/model/SymbolTabId;
+	public final fun getLabel ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/CandidateItem {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;I)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()I
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;I)Ldev/duoime/core/model/CandidateItem;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/CandidateItem;Ljava/lang/String;Ljava/lang/String;IILjava/lang/Object;)Ldev/duoime/core/model/CandidateItem;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getComment ()Ljava/lang/String;
+	public final fun getIndexOnPage ()I
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/CandidatePaging : java/lang/Enum {
+	public static final field PAGED Ldev/duoime/core/model/CandidatePaging;
+	public static final field SCROLL Ldev/duoime/core/model/CandidatePaging;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/model/CandidatePaging;
+	public static fun values ()[Ldev/duoime/core/model/CandidatePaging;
+}
+
+public final class dev/duoime/core/model/ChineseScheme : java/lang/Enum {
+	public static final field PINYIN_26 Ldev/duoime/core/model/ChineseScheme;
+	public static final field PINYIN_T9 Ldev/duoime/core/model/ChineseScheme;
+	public static final field XIAOHE_SHUANGPIN Ldev/duoime/core/model/ChineseScheme;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/model/ChineseScheme;
+	public static fun values ()[Ldev/duoime/core/model/ChineseScheme;
+}
+
+public final class dev/duoime/core/model/ChineseVariant : java/lang/Enum {
+	public static final field SIMPLIFIED Ldev/duoime/core/model/ChineseVariant;
+	public static final field TRADITIONAL Ldev/duoime/core/model/ChineseVariant;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/model/ChineseVariant;
+	public static fun values ()[Ldev/duoime/core/model/ChineseVariant;
+}
+
+public final class dev/duoime/core/model/ClipboardEntry {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;ZJJ)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Z
+	public final fun component4 ()J
+	public final fun component5 ()J
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;ZJJ)Ldev/duoime/core/model/ClipboardEntry;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/ClipboardEntry;Ljava/lang/String;Ljava/lang/String;ZJJILjava/lang/Object;)Ldev/duoime/core/model/ClipboardEntry;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCreatedAtMillis ()J
+	public final fun getId ()Ljava/lang/String;
+	public final fun getPinned ()Z
+	public final fun getText ()Ljava/lang/String;
+	public final fun getUpdatedAtMillis ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/ClipboardPauseReason : java/lang/Enum {
+	public static final field DISABLED Ldev/duoime/core/model/ClipboardPauseReason;
+	public static final field INCOGNITO Ldev/duoime/core/model/ClipboardPauseReason;
+	public static final field NONE Ldev/duoime/core/model/ClipboardPauseReason;
+	public static final field PASSWORD_FIELD Ldev/duoime/core/model/ClipboardPauseReason;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/model/ClipboardPauseReason;
+	public static fun values ()[Ldev/duoime/core/model/ClipboardPauseReason;
+}
+
+public final class dev/duoime/core/model/ClipboardState {
+	public fun <init> ()V
+	public fun <init> (Ljava/util/List;ZLdev/duoime/core/model/ClipboardPauseReason;)V
+	public synthetic fun <init> (Ljava/util/List;ZLdev/duoime/core/model/ClipboardPauseReason;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()Z
+	public final fun component3 ()Ldev/duoime/core/model/ClipboardPauseReason;
+	public final fun copy (Ljava/util/List;ZLdev/duoime/core/model/ClipboardPauseReason;)Ldev/duoime/core/model/ClipboardState;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/ClipboardState;Ljava/util/List;ZLdev/duoime/core/model/ClipboardPauseReason;ILjava/lang/Object;)Ldev/duoime/core/model/ClipboardState;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEntries ()Ljava/util/List;
+	public final fun getPauseReason ()Ldev/duoime/core/model/ClipboardPauseReason;
+	public final fun getPinnedCount ()I
+	public final fun getRecordingEnabled ()Z
+	public final fun getUnpinnedCount ()I
+	public fun hashCode ()I
+	public final fun isPaused ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/DerivedKeyboardState {
+	public fun <init> (Ldev/duoime/core/model/Language;Ldev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/InputMode;Ljava/lang/String;Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;ZLdev/duoime/core/model/ShiftState;ZZZLdev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ldev/duoime/core/model/FieldKind;ZZZZZLdev/duoime/core/sketch/SketchMode;Z)V
+	public synthetic fun <init> (Ldev/duoime/core/model/Language;Ldev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/InputMode;Ljava/lang/String;Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;ZLdev/duoime/core/model/ShiftState;ZZZLdev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ldev/duoime/core/model/FieldKind;ZZZZZLdev/duoime/core/sketch/SketchMode;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/duoime/core/model/Language;
+	public final fun component10 ()Z
+	public final fun component11 ()Z
+	public final fun component12 ()Z
+	public final fun component13 ()Ldev/duoime/core/model/LangKeyPlacement;
+	public final fun component14 ()Ldev/duoime/core/model/CandidatePaging;
+	public final fun component15 ()Ldev/duoime/core/model/FieldKind;
+	public final fun component16 ()Z
+	public final fun component17 ()Z
+	public final fun component18 ()Z
+	public final fun component19 ()Z
+	public final fun component2 ()Ldev/duoime/core/model/ChineseScheme;
+	public final fun component20 ()Z
+	public final fun component21 ()Ldev/duoime/core/sketch/SketchMode;
+	public final fun component22 ()Z
+	public final fun component3 ()Ldev/duoime/core/model/InputMode;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ldev/duoime/core/model/KeyboardPanel;
+	public final fun component6 ()Z
+	public final fun component7 ()Ldev/duoime/core/model/SymbolTabId;
+	public final fun component8 ()Z
+	public final fun component9 ()Ldev/duoime/core/model/ShiftState;
+	public final fun copy (Ldev/duoime/core/model/Language;Ldev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/InputMode;Ljava/lang/String;Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;ZLdev/duoime/core/model/ShiftState;ZZZLdev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ldev/duoime/core/model/FieldKind;ZZZZZLdev/duoime/core/sketch/SketchMode;Z)Ldev/duoime/core/model/DerivedKeyboardState;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/DerivedKeyboardState;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/InputMode;Ljava/lang/String;Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;ZLdev/duoime/core/model/ShiftState;ZZZLdev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ldev/duoime/core/model/FieldKind;ZZZZZLdev/duoime/core/sketch/SketchMode;ZILjava/lang/Object;)Ldev/duoime/core/model/DerivedKeyboardState;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getActiveMode ()Ldev/duoime/core/model/InputMode;
+	public final fun getActiveSchemaId ()Ljava/lang/String;
+	public final fun getCanToggleIncognito ()Z
+	public final fun getCanToggleLanguage ()Z
+	public final fun getCandidatePaging ()Ldev/duoime/core/model/CandidatePaging;
+	public final fun getCandidatesExpanded ()Z
+	public final fun getDrawerOpen ()Z
+	public final fun getEffectiveChineseScheme ()Ldev/duoime/core/model/ChineseScheme;
+	public final fun getEffectiveIncognito ()Z
+	public final fun getEffectiveLanguage ()Ldev/duoime/core/model/Language;
+	public final fun getFieldKind ()Ldev/duoime/core/model/FieldKind;
+	public final fun getIncludeNumberRow ()Z
+	public final fun getLangKeyPlacement ()Ldev/duoime/core/model/LangKeyPlacement;
+	public final fun getPanel ()Ldev/duoime/core/model/KeyboardPanel;
+	public final fun getPanelLocked ()Z
+	public final fun getReverseFlickDirection ()Z
+	public final fun getShiftState ()Ldev/duoime/core/model/ShiftState;
+	public final fun getShifted ()Z
+	public final fun getSketchExpanded ()Z
+	public final fun getSketchMode ()Ldev/duoime/core/sketch/SketchMode;
+	public final fun getSymbolTab ()Ldev/duoime/core/model/SymbolTabId;
+	public final fun getUserIncognito ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/EditorContext {
+	public static final field Companion Ldev/duoime/core/model/EditorContext$Companion;
+	public static final field IME_ACTION_DONE I
+	public static final field IME_ACTION_GO I
+	public static final field IME_ACTION_NEXT I
+	public static final field IME_ACTION_NONE I
+	public static final field IME_ACTION_PREVIOUS I
+	public static final field IME_ACTION_SEARCH I
+	public static final field IME_ACTION_SEND I
+	public static final field IME_ACTION_UNSPECIFIED I
+	public static final field IME_FLAG_FORCE_ASCII I
+	public static final field IME_FLAG_NO_ENTER_ACTION I
+	public static final field IME_FLAG_NO_EXTRACT_UI I
+	public static final field IME_MASK_ACTION I
+	public static final field TYPE_CLASS_DATETIME I
+	public static final field TYPE_CLASS_NUMBER I
+	public static final field TYPE_CLASS_PHONE I
+	public static final field TYPE_CLASS_TEXT I
+	public static final field TYPE_MASK_CLASS I
+	public static final field TYPE_TEXT_FLAG_IME_MULTI_LINE I
+	public static final field TYPE_TEXT_FLAG_MULTI_LINE I
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;IIZZLdev/duoime/core/protocol/ExtensionConfig;Ldev/duoime/core/model/FieldKind;)V
+	public synthetic fun <init> (Ljava/lang/String;IIZZLdev/duoime/core/protocol/ExtensionConfig;Ldev/duoime/core/model/FieldKind;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()Z
+	public final fun component5 ()Z
+	public final fun component6 ()Ldev/duoime/core/protocol/ExtensionConfig;
+	public final fun component7 ()Ldev/duoime/core/model/FieldKind;
+	public final fun copy (Ljava/lang/String;IIZZLdev/duoime/core/protocol/ExtensionConfig;Ldev/duoime/core/model/FieldKind;)Ldev/duoime/core/model/EditorContext;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/EditorContext;Ljava/lang/String;IIZZLdev/duoime/core/protocol/ExtensionConfig;Ldev/duoime/core/model/FieldKind;ILjava/lang/Object;)Ldev/duoime/core/model/EditorContext;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getExtension ()Ldev/duoime/core/protocol/ExtensionConfig;
+	public final fun getFieldKind ()Ldev/duoime/core/model/FieldKind;
+	public final fun getImeOptions ()I
+	public final fun getIncognito ()Z
+	public final fun getInputType ()I
+	public final fun getPackageName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun isPassword ()Z
+	public final fun resolveEnterBehavior ()Ldev/duoime/core/model/EnterBehavior;
+	public final fun supportsNewline ()Z
+	public final fun supportsNewline (Ldev/duoime/core/model/FieldKind;)Z
+	public static synthetic fun supportsNewline$default (Ldev/duoime/core/model/EditorContext;Ldev/duoime/core/model/FieldKind;ILjava/lang/Object;)Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/EditorContext$Companion {
+}
+
+public final class dev/duoime/core/model/EditorModelsKt {
+	public static final fun allowsNewline (Ldev/duoime/core/model/FieldKind;)Z
+	public static final fun mergeFieldKindConstraint (Ldev/duoime/core/model/FieldKind;Ldev/duoime/core/model/FieldKind;Z)Ldev/duoime/core/model/FieldKind;
+	public static synthetic fun mergeFieldKindConstraint$default (Ldev/duoime/core/model/FieldKind;Ldev/duoime/core/model/FieldKind;ZILjava/lang/Object;)Ldev/duoime/core/model/FieldKind;
+	public static final fun toInputConstraints (Ldev/duoime/core/model/EditorContext;)Ldev/duoime/core/model/InputConstraints;
+}
+
+public final class dev/duoime/core/model/EngineSnapshot {
+	public static final field Companion Ldev/duoime/core/model/EngineSnapshot$Companion;
+	public fun <init> ()V
+	public fun <init> (Ldev/duoime/core/model/InputMode;Ldev/duoime/core/model/ChineseVariant;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;IIZZLjava/util/List;IZLjava/util/List;)V
+	public synthetic fun <init> (Ldev/duoime/core/model/InputMode;Ldev/duoime/core/model/ChineseVariant;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;IIZZLjava/util/List;IZLjava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/duoime/core/model/InputMode;
+	public final fun component10 ()Z
+	public final fun component11 ()Ljava/util/List;
+	public final fun component12 ()I
+	public final fun component13 ()Z
+	public final fun component14 ()Ljava/util/List;
+	public final fun component2 ()Ldev/duoime/core/model/ChineseVariant;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/util/List;
+	public final fun component7 ()I
+	public final fun component8 ()I
+	public final fun component9 ()Z
+	public final fun copy (Ldev/duoime/core/model/InputMode;Ldev/duoime/core/model/ChineseVariant;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;IIZZLjava/util/List;IZLjava/util/List;)Ldev/duoime/core/model/EngineSnapshot;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/EngineSnapshot;Ldev/duoime/core/model/InputMode;Ldev/duoime/core/model/ChineseVariant;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;IIZZLjava/util/List;IZLjava/util/List;ILjava/lang/Object;)Ldev/duoime/core/model/EngineSnapshot;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCandidates ()Ljava/util/List;
+	public final fun getComposingText ()Ljava/lang/String;
+	public final fun getHasNextPage ()Z
+	public final fun getHasPrevPage ()Z
+	public final fun getHighlightedIndex ()I
+	public final fun getLockedSyllables ()Ljava/util/List;
+	public final fun getMode ()Ldev/duoime/core/model/InputMode;
+	public final fun getPageIndex ()I
+	public final fun getPreedit ()Ljava/lang/String;
+	public final fun getSchemaId ()Ljava/lang/String;
+	public final fun getSelectedSyllableIndex ()I
+	public final fun getSyllables ()Ljava/util/List;
+	public final fun getVariant ()Ldev/duoime/core/model/ChineseVariant;
+	public fun hashCode ()I
+	public final fun isComposing ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/EngineSnapshot$Companion {
+	public final fun getEMPTY ()Ldev/duoime/core/model/EngineSnapshot;
+}
+
+public abstract interface class dev/duoime/core/model/EnterBehavior {
+}
+
+public final class dev/duoime/core/model/EnterBehavior$EditorAction : dev/duoime/core/model/EnterBehavior {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Ldev/duoime/core/model/EnterBehavior$EditorAction;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/EnterBehavior$EditorAction;IILjava/lang/Object;)Ldev/duoime/core/model/EnterBehavior$EditorAction;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getActionId ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/EnterBehavior$Newline : dev/duoime/core/model/EnterBehavior {
+	public static final field INSTANCE Ldev/duoime/core/model/EnterBehavior$Newline;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/FeedbackKey {
+	public fun <init> (Ldev/duoime/core/model/KeyAction;Ljava/lang/String;Ldev/duoime/core/model/FeedbackZone;)V
+	public final fun component1 ()Ldev/duoime/core/model/KeyAction;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ldev/duoime/core/model/FeedbackZone;
+	public final fun copy (Ldev/duoime/core/model/KeyAction;Ljava/lang/String;Ldev/duoime/core/model/FeedbackZone;)Ldev/duoime/core/model/FeedbackKey;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/FeedbackKey;Ldev/duoime/core/model/KeyAction;Ljava/lang/String;Ldev/duoime/core/model/FeedbackZone;ILjava/lang/Object;)Ldev/duoime/core/model/FeedbackKey;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAction ()Ldev/duoime/core/model/KeyAction;
+	public final fun getLabel ()Ljava/lang/String;
+	public final fun getZone ()Ldev/duoime/core/model/FeedbackZone;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/FeedbackZone : java/lang/Enum {
+	public static final field ACTION Ldev/duoime/core/model/FeedbackZone;
+	public static final field BACKSPACE Ldev/duoime/core/model/FeedbackZone;
+	public static final field CANDIDATE Ldev/duoime/core/model/FeedbackZone;
+	public static final field DIGIT Ldev/duoime/core/model/FeedbackZone;
+	public static final field ENTER Ldev/duoime/core/model/FeedbackZone;
+	public static final field LETTER Ldev/duoime/core/model/FeedbackZone;
+	public static final field SPACE Ldev/duoime/core/model/FeedbackZone;
+	public static final field SYMBOL Ldev/duoime/core/model/FeedbackZone;
+	public static final field TOOLBAR Ldev/duoime/core/model/FeedbackZone;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/model/FeedbackZone;
+	public static fun values ()[Ldev/duoime/core/model/FeedbackZone;
+}
+
+public final class dev/duoime/core/model/FieldKind : java/lang/Enum {
+	public static final field DATETIME Ldev/duoime/core/model/FieldKind;
+	public static final field DECIMAL Ldev/duoime/core/model/FieldKind;
+	public static final field EMAIL Ldev/duoime/core/model/FieldKind;
+	public static final field NUMBER Ldev/duoime/core/model/FieldKind;
+	public static final field PASSWORD Ldev/duoime/core/model/FieldKind;
+	public static final field PHONE Ldev/duoime/core/model/FieldKind;
+	public static final field SIGNED_NUMBER Ldev/duoime/core/model/FieldKind;
+	public static final field TERMINAL Ldev/duoime/core/model/FieldKind;
+	public static final field TEXT Ldev/duoime/core/model/FieldKind;
+	public static final field URI Ldev/duoime/core/model/FieldKind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/model/FieldKind;
+	public static fun values ()[Ldev/duoime/core/model/FieldKind;
+}
+
+public final class dev/duoime/core/model/InputConstraints {
+	public fun <init> ()V
+	public fun <init> (Ldev/duoime/core/model/FieldKind;ZLdev/duoime/core/model/KeyboardPanel;ZZLdev/duoime/core/model/Language;Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;)V
+	public synthetic fun <init> (Ldev/duoime/core/model/FieldKind;ZLdev/duoime/core/model/KeyboardPanel;ZZLdev/duoime/core/model/Language;Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/duoime/core/model/FieldKind;
+	public final fun component2 ()Z
+	public final fun component3 ()Ldev/duoime/core/model/KeyboardPanel;
+	public final fun component4 ()Z
+	public final fun component5 ()Z
+	public final fun component6 ()Ldev/duoime/core/model/Language;
+	public final fun component7 ()Ldev/duoime/core/model/SymbolTabId;
+	public final fun component8 ()Ldev/duoime/core/model/LangKeyPlacement;
+	public final fun component9 ()Ldev/duoime/core/model/CandidatePaging;
+	public final fun copy (Ldev/duoime/core/model/FieldKind;ZLdev/duoime/core/model/KeyboardPanel;ZZLdev/duoime/core/model/Language;Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;)Ldev/duoime/core/model/InputConstraints;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/InputConstraints;Ldev/duoime/core/model/FieldKind;ZLdev/duoime/core/model/KeyboardPanel;ZZLdev/duoime/core/model/Language;Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;ILjava/lang/Object;)Ldev/duoime/core/model/InputConstraints;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAllowChinese ()Z
+	public final fun getCandidatePagingOverride ()Ldev/duoime/core/model/CandidatePaging;
+	public final fun getDefaultSymbolTab ()Ldev/duoime/core/model/SymbolTabId;
+	public final fun getForceNumberRow ()Z
+	public final fun getForcedPanel ()Ldev/duoime/core/model/KeyboardPanel;
+	public final fun getInitialLanguage ()Ldev/duoime/core/model/Language;
+	public final fun getKind ()Ldev/duoime/core/model/FieldKind;
+	public final fun getLangKeyPlacementOverride ()Ldev/duoime/core/model/LangKeyPlacement;
+	public final fun getNoLearning ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/InputMode : java/lang/Enum {
+	public static final field ENGLISH Ldev/duoime/core/model/InputMode;
+	public static final field PINYIN_26 Ldev/duoime/core/model/InputMode;
+	public static final field PINYIN_T9 Ldev/duoime/core/model/InputMode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/model/InputMode;
+	public static fun values ()[Ldev/duoime/core/model/InputMode;
+}
+
+public final class dev/duoime/core/model/InputModelsKt {
+	public static final fun migrateLegacyInputMode (Ljava/lang/String;)Lkotlin/Pair;
+}
+
+public abstract interface class dev/duoime/core/model/KeyAction {
+}
+
+public final class dev/duoime/core/model/KeyAction$Backspace : dev/duoime/core/model/KeyAction {
+	public static final field INSTANCE Ldev/duoime/core/model/KeyAction$Backspace;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$ClearClipboard : dev/duoime/core/model/KeyAction {
+	public fun <init> ()V
+	public fun <init> (Z)V
+	public synthetic fun <init> (ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Z
+	public final fun copy (Z)Ldev/duoime/core/model/KeyAction$ClearClipboard;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/KeyAction$ClearClipboard;ZILjava/lang/Object;)Ldev/duoime/core/model/KeyAction$ClearClipboard;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getIncludePinned ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$ClearPreedit : dev/duoime/core/model/KeyAction {
+	public static final field INSTANCE Ldev/duoime/core/model/KeyAction$ClearPreedit;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$ClosePanel : dev/duoime/core/model/KeyAction {
+	public static final field INSTANCE Ldev/duoime/core/model/KeyAction$ClosePanel;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$Code : dev/duoime/core/model/KeyAction {
+	public fun <init> (II)V
+	public synthetic fun <init> (IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun copy (II)Ldev/duoime/core/model/KeyAction$Code;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/KeyAction$Code;IIILjava/lang/Object;)Ldev/duoime/core/model/KeyAction$Code;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKeyCode ()I
+	public final fun getMetaState ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$CollapseCandidates : dev/duoime/core/model/KeyAction {
+	public static final field INSTANCE Ldev/duoime/core/model/KeyAction$CollapseCandidates;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$CommitClipboardEntry : dev/duoime/core/model/KeyAction {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Z
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Z)Ldev/duoime/core/model/KeyAction$CommitClipboardEntry;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/KeyAction$CommitClipboardEntry;Ljava/lang/String;Ljava/lang/String;ZILjava/lang/Object;)Ldev/duoime/core/model/KeyAction$CommitClipboardEntry;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()Ljava/lang/String;
+	public final fun getKeepOpen ()Z
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$CommitPanelSymbol : dev/duoime/core/model/KeyAction {
+	public fun <init> (Ljava/lang/String;Z)V
+	public synthetic fun <init> (Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Z
+	public final fun copy (Ljava/lang/String;Z)Ldev/duoime/core/model/KeyAction$CommitPanelSymbol;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/KeyAction$CommitPanelSymbol;Ljava/lang/String;ZILjava/lang/Object;)Ldev/duoime/core/model/KeyAction$CommitPanelSymbol;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKeepOpen ()Z
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$Custom : dev/duoime/core/model/KeyAction {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/duoime/core/model/KeyAction$Custom;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/KeyAction$Custom;Ljava/lang/String;ILjava/lang/Object;)Ldev/duoime/core/model/KeyAction$Custom;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$CycleHeight : dev/duoime/core/model/KeyAction {
+	public static final field INSTANCE Ldev/duoime/core/model/KeyAction$CycleHeight;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$DeleteClipboardEntry : dev/duoime/core/model/KeyAction {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/duoime/core/model/KeyAction$DeleteClipboardEntry;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/KeyAction$DeleteClipboardEntry;Ljava/lang/String;ILjava/lang/Object;)Ldev/duoime/core/model/KeyAction$DeleteClipboardEntry;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$Dismiss : dev/duoime/core/model/KeyAction {
+	public static final field INSTANCE Ldev/duoime/core/model/KeyAction$Dismiss;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$Engine : dev/duoime/core/model/KeyAction {
+	public fun <init> (II)V
+	public synthetic fun <init> (IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun copy (II)Ldev/duoime/core/model/KeyAction$Engine;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/KeyAction$Engine;IIILjava/lang/Object;)Ldev/duoime/core/model/KeyAction$Engine;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKeysym ()I
+	public final fun getMask ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$Enter : dev/duoime/core/model/KeyAction {
+	public static final field INSTANCE Ldev/duoime/core/model/KeyAction$Enter;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$Newline : dev/duoime/core/model/KeyAction {
+	public static final field INSTANCE Ldev/duoime/core/model/KeyAction$Newline;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$OpenPanel : dev/duoime/core/model/KeyAction {
+	public fun <init> (Ldev/duoime/core/model/KeyboardPanel;Ldev/duoime/core/model/SymbolTabId;)V
+	public synthetic fun <init> (Ldev/duoime/core/model/KeyboardPanel;Ldev/duoime/core/model/SymbolTabId;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/duoime/core/model/KeyboardPanel;
+	public final fun component2 ()Ldev/duoime/core/model/SymbolTabId;
+	public final fun copy (Ldev/duoime/core/model/KeyboardPanel;Ldev/duoime/core/model/SymbolTabId;)Ldev/duoime/core/model/KeyAction$OpenPanel;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/KeyAction$OpenPanel;Ldev/duoime/core/model/KeyboardPanel;Ldev/duoime/core/model/SymbolTabId;ILjava/lang/Object;)Ldev/duoime/core/model/KeyAction$OpenPanel;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPanel ()Ldev/duoime/core/model/KeyboardPanel;
+	public final fun getTab ()Ldev/duoime/core/model/SymbolTabId;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$PasteLatestClipboard : dev/duoime/core/model/KeyAction {
+	public static final field INSTANCE Ldev/duoime/core/model/KeyAction$PasteLatestClipboard;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$PasteSketchBackground : dev/duoime/core/model/KeyAction {
+	public static final field INSTANCE Ldev/duoime/core/model/KeyAction$PasteSketchBackground;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$PickSketchBackground : dev/duoime/core/model/KeyAction {
+	public static final field INSTANCE Ldev/duoime/core/model/KeyAction$PickSketchBackground;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$RequestSketchExport : dev/duoime/core/model/KeyAction {
+	public fun <init> (Ldev/duoime/core/sketch/SketchExportTarget;)V
+	public final fun component1 ()Ldev/duoime/core/sketch/SketchExportTarget;
+	public final fun copy (Ldev/duoime/core/sketch/SketchExportTarget;)Ldev/duoime/core/model/KeyAction$RequestSketchExport;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/KeyAction$RequestSketchExport;Ldev/duoime/core/sketch/SketchExportTarget;ILjava/lang/Object;)Ldev/duoime/core/model/KeyAction$RequestSketchExport;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getTarget ()Ldev/duoime/core/sketch/SketchExportTarget;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$SelectChineseScheme : dev/duoime/core/model/KeyAction {
+	public fun <init> (Ldev/duoime/core/model/ChineseScheme;)V
+	public final fun component1 ()Ldev/duoime/core/model/ChineseScheme;
+	public final fun copy (Ldev/duoime/core/model/ChineseScheme;)Ldev/duoime/core/model/KeyAction$SelectChineseScheme;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/KeyAction$SelectChineseScheme;Ldev/duoime/core/model/ChineseScheme;ILjava/lang/Object;)Ldev/duoime/core/model/KeyAction$SelectChineseScheme;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getScheme ()Ldev/duoime/core/model/ChineseScheme;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$SelectSyllable : dev/duoime/core/model/KeyAction {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Ldev/duoime/core/model/KeyAction$SelectSyllable;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/KeyAction$SelectSyllable;IILjava/lang/Object;)Ldev/duoime/core/model/KeyAction$SelectSyllable;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getIndex ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$SelectSymbolTab : dev/duoime/core/model/KeyAction {
+	public fun <init> (Ldev/duoime/core/model/SymbolTabId;)V
+	public final fun component1 ()Ldev/duoime/core/model/SymbolTabId;
+	public final fun copy (Ldev/duoime/core/model/SymbolTabId;)Ldev/duoime/core/model/KeyAction$SelectSymbolTab;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/KeyAction$SelectSymbolTab;Ldev/duoime/core/model/SymbolTabId;ILjava/lang/Object;)Ldev/duoime/core/model/KeyAction$SelectSymbolTab;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getTab ()Ldev/duoime/core/model/SymbolTabId;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$SetHeightFraction : dev/duoime/core/model/KeyAction {
+	public fun <init> (FZ)V
+	public synthetic fun <init> (FZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()F
+	public final fun component2 ()Z
+	public final fun copy (FZ)Ldev/duoime/core/model/KeyAction$SetHeightFraction;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/KeyAction$SetHeightFraction;FZILjava/lang/Object;)Ldev/duoime/core/model/KeyAction$SetHeightFraction;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFraction ()F
+	public final fun getPersist ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$SetSketchMode : dev/duoime/core/model/KeyAction {
+	public fun <init> (Ldev/duoime/core/sketch/SketchMode;)V
+	public final fun component1 ()Ldev/duoime/core/sketch/SketchMode;
+	public final fun copy (Ldev/duoime/core/sketch/SketchMode;)Ldev/duoime/core/model/KeyAction$SetSketchMode;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/KeyAction$SetSketchMode;Ldev/duoime/core/sketch/SketchMode;ILjava/lang/Object;)Ldev/duoime/core/model/KeyAction$SetSketchMode;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMode ()Ldev/duoime/core/sketch/SketchMode;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$Shift : dev/duoime/core/model/KeyAction {
+	public static final field INSTANCE Ldev/duoime/core/model/KeyAction$Shift;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$Space : dev/duoime/core/model/KeyAction {
+	public static final field INSTANCE Ldev/duoime/core/model/KeyAction$Space;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$SwapScreen : dev/duoime/core/model/KeyAction {
+	public static final field INSTANCE Ldev/duoime/core/model/KeyAction$SwapScreen;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$SwitchIme : dev/duoime/core/model/KeyAction {
+	public static final field INSTANCE Ldev/duoime/core/model/KeyAction$SwitchIme;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$SwitchMode : dev/duoime/core/model/KeyAction {
+	public fun <init> (Ldev/duoime/core/model/InputMode;)V
+	public final fun component1 ()Ldev/duoime/core/model/InputMode;
+	public final fun copy (Ldev/duoime/core/model/InputMode;)Ldev/duoime/core/model/KeyAction$SwitchMode;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/KeyAction$SwitchMode;Ldev/duoime/core/model/InputMode;ILjava/lang/Object;)Ldev/duoime/core/model/KeyAction$SwitchMode;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getTargetMode ()Ldev/duoime/core/model/InputMode;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$SwitchVariant : dev/duoime/core/model/KeyAction {
+	public static final field INSTANCE Ldev/duoime/core/model/KeyAction$SwitchVariant;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$Text : dev/duoime/core/model/KeyAction {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/duoime/core/model/KeyAction$Text;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/KeyAction$Text;Ljava/lang/String;ILjava/lang/Object;)Ldev/duoime/core/model/KeyAction$Text;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$ToggleCandidateExpand : dev/duoime/core/model/KeyAction {
+	public static final field INSTANCE Ldev/duoime/core/model/KeyAction$ToggleCandidateExpand;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$ToggleClipboardPin : dev/duoime/core/model/KeyAction {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/duoime/core/model/KeyAction$ToggleClipboardPin;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/KeyAction$ToggleClipboardPin;Ljava/lang/String;ILjava/lang/Object;)Ldev/duoime/core/model/KeyAction$ToggleClipboardPin;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$ToggleCursorPad : dev/duoime/core/model/KeyAction {
+	public static final field INSTANCE Ldev/duoime/core/model/KeyAction$ToggleCursorPad;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$ToggleDrawer : dev/duoime/core/model/KeyAction {
+	public static final field INSTANCE Ldev/duoime/core/model/KeyAction$ToggleDrawer;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$ToggleIncognito : dev/duoime/core/model/KeyAction {
+	public static final field INSTANCE Ldev/duoime/core/model/KeyAction$ToggleIncognito;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$ToggleLanguage : dev/duoime/core/model/KeyAction {
+	public static final field INSTANCE Ldev/duoime/core/model/KeyAction$ToggleLanguage;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$ToggleNumberRow : dev/duoime/core/model/KeyAction {
+	public static final field INSTANCE Ldev/duoime/core/model/KeyAction$ToggleNumberRow;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$TogglePanelLock : dev/duoime/core/model/KeyAction {
+	public static final field INSTANCE Ldev/duoime/core/model/KeyAction$TogglePanelLock;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$ToggleReverseFlick : dev/duoime/core/model/KeyAction {
+	public static final field INSTANCE Ldev/duoime/core/model/KeyAction$ToggleReverseFlick;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$ToggleSketchExpand : dev/duoime/core/model/KeyAction {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/Boolean;)V
+	public synthetic fun <init> (Ljava/lang/Boolean;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/Boolean;
+	public final fun copy (Ljava/lang/Boolean;)Ldev/duoime/core/model/KeyAction$ToggleSketchExpand;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/KeyAction$ToggleSketchExpand;Ljava/lang/Boolean;ILjava/lang/Object;)Ldev/duoime/core/model/KeyAction$ToggleSketchExpand;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getExpanded ()Ljava/lang/Boolean;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$ToggleToolbar : dev/duoime/core/model/KeyAction {
+	public static final field INSTANCE Ldev/duoime/core/model/KeyAction$ToggleToolbar;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$UnlockSyllablesFrom : dev/duoime/core/model/KeyAction {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Ldev/duoime/core/model/KeyAction$UnlockSyllablesFrom;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/KeyAction$UnlockSyllablesFrom;IILjava/lang/Object;)Ldev/duoime/core/model/KeyAction$UnlockSyllablesFrom;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFromIndex ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/duoime/core/model/KeyProcessResult {
+}
+
+public final class dev/duoime/core/model/KeyProcessResult$CommitText : dev/duoime/core/model/KeyProcessResult {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/duoime/core/model/KeyProcessResult$CommitText;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/KeyProcessResult$CommitText;Ljava/lang/String;ILjava/lang/Object;)Ldev/duoime/core/model/KeyProcessResult$CommitText;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyProcessResult$Consumed : dev/duoime/core/model/KeyProcessResult {
+	public static final field INSTANCE Ldev/duoime/core/model/KeyProcessResult$Consumed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyProcessResult$PassThrough : dev/duoime/core/model/KeyProcessResult {
+	public static final field INSTANCE Ldev/duoime/core/model/KeyProcessResult$PassThrough;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyboardNavReducer {
+	public static final field INSTANCE Ldev/duoime/core/model/KeyboardNavReducer;
+	public final fun closePanel (Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/InputConstraints;)Ldev/duoime/core/model/KeyboardNavUpdate;
+	public final fun collapseCandidates (Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;)Ldev/duoime/core/model/KeyboardNavUpdate;
+	public final fun consumeOneShotShift (Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;)Ldev/duoime/core/model/KeyboardNavUpdate;
+	public final fun cycleChineseScheme (Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/InputConstraints;)Ldev/duoime/core/model/KeyboardNavUpdate;
+	public final fun enterEditor (Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/InputConstraints;Ldev/duoime/core/model/Language;Z)Ldev/duoime/core/model/KeyboardNavUpdate;
+	public final fun openPanel (Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/InputConstraints;Ldev/duoime/core/model/KeyboardPanel;Ldev/duoime/core/model/SymbolTabId;)Ldev/duoime/core/model/KeyboardNavUpdate;
+	public static synthetic fun openPanel$default (Ldev/duoime/core/model/KeyboardNavReducer;Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/InputConstraints;Ldev/duoime/core/model/KeyboardPanel;Ldev/duoime/core/model/SymbolTabId;ILjava/lang/Object;)Ldev/duoime/core/model/KeyboardNavUpdate;
+	public final fun selectChineseScheme (Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/InputConstraints;Ldev/duoime/core/model/ChineseScheme;)Ldev/duoime/core/model/KeyboardNavUpdate;
+	public final fun selectSymbolTab (Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/SymbolTabId;)Ldev/duoime/core/model/KeyboardNavUpdate;
+	public final fun setIncognito (Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/InputConstraints;Z)Ldev/duoime/core/model/KeyboardNavUpdate;
+	public final fun setLanguage (Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/InputConstraints;Ldev/duoime/core/model/Language;)Ldev/duoime/core/model/KeyboardNavUpdate;
+	public final fun setSketchMode (Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/sketch/SketchMode;)Ldev/duoime/core/model/KeyboardNavUpdate;
+	public final fun toggleCandidateExpand (Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/InputConstraints;)Ldev/duoime/core/model/KeyboardNavUpdate;
+	public final fun toggleDrawer (Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;)Ldev/duoime/core/model/KeyboardNavUpdate;
+	public final fun toggleIncognito (Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/InputConstraints;)Ldev/duoime/core/model/KeyboardNavUpdate;
+	public final fun toggleLanguage (Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/InputConstraints;)Ldev/duoime/core/model/KeyboardNavUpdate;
+	public final fun togglePanelLock (Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/InputConstraints;)Ldev/duoime/core/model/KeyboardNavUpdate;
+	public final fun toggleShift (Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;)Ldev/duoime/core/model/KeyboardNavUpdate;
+	public final fun toggleSketchExpand (Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/InputConstraints;Ljava/lang/Boolean;)Ldev/duoime/core/model/KeyboardNavUpdate;
+	public static synthetic fun toggleSketchExpand$default (Ldev/duoime/core/model/KeyboardNavReducer;Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/InputConstraints;Ljava/lang/Boolean;ILjava/lang/Object;)Ldev/duoime/core/model/KeyboardNavUpdate;
+}
+
+public final class dev/duoime/core/model/KeyboardNavStateKt {
+	public static final fun deriveKeyboardState (Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/InputConstraints;Ljava/util/Map;Ljava/util/Map;)Ldev/duoime/core/model/DerivedKeyboardState;
+	public static synthetic fun deriveKeyboardState$default (Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/InputConstraints;Ljava/util/Map;Ljava/util/Map;ILjava/lang/Object;)Ldev/duoime/core/model/DerivedKeyboardState;
+	public static final fun resolveEffectiveLangKeyPlacement (Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/ToolbarMode;)Ldev/duoime/core/model/LangKeyPlacement;
+}
+
+public final class dev/duoime/core/model/KeyboardNavUpdate {
+	public fun <init> (Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;)V
+	public final fun component1 ()Ldev/duoime/core/model/KeyboardPrefs;
+	public final fun component2 ()Ldev/duoime/core/model/SessionState;
+	public final fun copy (Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;)Ldev/duoime/core/model/KeyboardNavUpdate;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/KeyboardNavUpdate;Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;ILjava/lang/Object;)Ldev/duoime/core/model/KeyboardNavUpdate;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPrefs ()Ldev/duoime/core/model/KeyboardPrefs;
+	public final fun getSession ()Ldev/duoime/core/model/SessionState;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyboardPanel : java/lang/Enum {
+	public static final field CLIPBOARD Ldev/duoime/core/model/KeyboardPanel;
+	public static final field NUMBER Ldev/duoime/core/model/KeyboardPanel;
+	public static final field PRIMARY Ldev/duoime/core/model/KeyboardPanel;
+	public static final field SKETCH Ldev/duoime/core/model/KeyboardPanel;
+	public static final field SYMBOL Ldev/duoime/core/model/KeyboardPanel;
+	public static final field VOICE Ldev/duoime/core/model/KeyboardPanel;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/model/KeyboardPanel;
+	public static fun values ()[Ldev/duoime/core/model/KeyboardPanel;
+}
+
+public final class dev/duoime/core/model/KeyboardPrefs {
+	public fun <init> ()V
+	public fun <init> (Ldev/duoime/core/model/Language;Ldev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/ChineseVariant;ZZZLdev/duoime/core/sketch/SketchMode;)V
+	public synthetic fun <init> (Ldev/duoime/core/model/Language;Ldev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/ChineseVariant;ZZZLdev/duoime/core/sketch/SketchMode;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/duoime/core/model/Language;
+	public final fun component2 ()Ldev/duoime/core/model/ChineseScheme;
+	public final fun component3 ()Ldev/duoime/core/model/ChineseVariant;
+	public final fun component4 ()Z
+	public final fun component5 ()Z
+	public final fun component6 ()Z
+	public final fun component7 ()Ldev/duoime/core/sketch/SketchMode;
+	public final fun copy (Ldev/duoime/core/model/Language;Ldev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/ChineseVariant;ZZZLdev/duoime/core/sketch/SketchMode;)Ldev/duoime/core/model/KeyboardPrefs;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/ChineseVariant;ZZZLdev/duoime/core/sketch/SketchMode;ILjava/lang/Object;)Ldev/duoime/core/model/KeyboardPrefs;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getChineseScheme ()Ldev/duoime/core/model/ChineseScheme;
+	public final fun getIncludeNumberRow ()Z
+	public final fun getIncognito ()Z
+	public final fun getLanguage ()Ldev/duoime/core/model/Language;
+	public final fun getPreferredSketchMode ()Ldev/duoime/core/sketch/SketchMode;
+	public final fun getReverseFlickDirection ()Z
+	public final fun getVariant ()Ldev/duoime/core/model/ChineseVariant;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/LangKeyPlacement : java/lang/Enum {
+	public static final field GRID Ldev/duoime/core/model/LangKeyPlacement;
+	public static final field HOST Ldev/duoime/core/model/LangKeyPlacement;
+	public static final field TOOLBAR Ldev/duoime/core/model/LangKeyPlacement;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/model/LangKeyPlacement;
+	public static fun values ()[Ldev/duoime/core/model/LangKeyPlacement;
+}
+
+public final class dev/duoime/core/model/Language : java/lang/Enum {
+	public static final field CHINESE Ldev/duoime/core/model/Language;
+	public static final field ENGLISH Ldev/duoime/core/model/Language;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/model/Language;
+	public static fun values ()[Ldev/duoime/core/model/Language;
+}
+
+public final class dev/duoime/core/model/QuickPin : java/lang/Enum {
+	public static final field CLIPBOARD Ldev/duoime/core/model/QuickPin;
+	public static final field HEIGHT Ldev/duoime/core/model/QuickPin;
+	public static final field NUMBER_ROW Ldev/duoime/core/model/QuickPin;
+	public static final field SCHEME_SWITCH Ldev/duoime/core/model/QuickPin;
+	public static final field SKETCH Ldev/duoime/core/model/QuickPin;
+	public static final field SWAP_SCREEN Ldev/duoime/core/model/QuickPin;
+	public static final field SWITCH_IME Ldev/duoime/core/model/QuickPin;
+	public static final field VARIANT Ldev/duoime/core/model/QuickPin;
+	public static final field VOICE Ldev/duoime/core/model/QuickPin;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/model/QuickPin;
+	public static fun values ()[Ldev/duoime/core/model/QuickPin;
+}
+
+public final class dev/duoime/core/model/SessionState {
+	public fun <init> ()V
+	public fun <init> (Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/ShiftState;Ldev/duoime/core/model/Language;ZZLdev/duoime/core/sketch/SketchMode;Z)V
+	public synthetic fun <init> (Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/ShiftState;Ldev/duoime/core/model/Language;ZZLdev/duoime/core/sketch/SketchMode;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/duoime/core/model/KeyboardPanel;
+	public final fun component2 ()Z
+	public final fun component3 ()Ldev/duoime/core/model/SymbolTabId;
+	public final fun component4 ()Ldev/duoime/core/model/ShiftState;
+	public final fun component5 ()Ldev/duoime/core/model/Language;
+	public final fun component6 ()Z
+	public final fun component7 ()Z
+	public final fun component8 ()Ldev/duoime/core/sketch/SketchMode;
+	public final fun component9 ()Z
+	public final fun copy (Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/ShiftState;Ldev/duoime/core/model/Language;ZZLdev/duoime/core/sketch/SketchMode;Z)Ldev/duoime/core/model/SessionState;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/ShiftState;Ldev/duoime/core/model/Language;ZZLdev/duoime/core/sketch/SketchMode;ZILjava/lang/Object;)Ldev/duoime/core/model/SessionState;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCandidatesExpanded ()Z
+	public final fun getDrawerOpen ()Z
+	public final fun getLanguageOverride ()Ldev/duoime/core/model/Language;
+	public final fun getPanel ()Ldev/duoime/core/model/KeyboardPanel;
+	public final fun getPanelLocked ()Z
+	public final fun getShiftState ()Ldev/duoime/core/model/ShiftState;
+	public final fun getSketchExpanded ()Z
+	public final fun getSketchMode ()Ldev/duoime/core/sketch/SketchMode;
+	public final fun getSymbolTab ()Ldev/duoime/core/model/SymbolTabId;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/ShiftState : java/lang/Enum {
+	public static final field LOCKED Ldev/duoime/core/model/ShiftState;
+	public static final field OFF Ldev/duoime/core/model/ShiftState;
+	public static final field ONCE Ldev/duoime/core/model/ShiftState;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/model/ShiftState;
+	public static fun values ()[Ldev/duoime/core/model/ShiftState;
+}
+
+public final class dev/duoime/core/model/SinkCapabilities {
+	public static final field Companion Ldev/duoime/core/model/SinkCapabilities$Companion;
+	public fun <init> ()V
+	public fun <init> (ZLjava/util/List;Z)V
+	public synthetic fun <init> (ZLjava/util/List;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Z
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Z
+	public final fun copy (ZLjava/util/List;Z)Ldev/duoime/core/model/SinkCapabilities;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/SinkCapabilities;ZLjava/util/List;ZILjava/lang/Object;)Ldev/duoime/core/model/SinkCapabilities;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getComposing ()Z
+	public final fun getImageMimeTypes ()Ljava/util/List;
+	public final fun getRawKeys ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/SinkCapabilities$Companion {
+	public final fun getSTANDARD_IME ()Ldev/duoime/core/model/SinkCapabilities;
+	public final fun getTERMINAL ()Ldev/duoime/core/model/SinkCapabilities;
+}
+
+public final class dev/duoime/core/model/SymbolTabId : java/lang/Enum {
+	public static final field ARROW_SPECIAL Ldev/duoime/core/model/SymbolTabId;
+	public static final field CHINESE Ldev/duoime/core/model/SymbolTabId;
+	public static final field CLI Ldev/duoime/core/model/SymbolTabId;
+	public static final field COMMON Ldev/duoime/core/model/SymbolTabId;
+	public static final field ENGLISH Ldev/duoime/core/model/SymbolTabId;
+	public static final field GREEK_PHONETIC Ldev/duoime/core/model/SymbolTabId;
+	public static final field MATH_UNIT Ldev/duoime/core/model/SymbolTabId;
+	public static final field PAIR Ldev/duoime/core/model/SymbolTabId;
+	public static final field SEQUENCE Ldev/duoime/core/model/SymbolTabId;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/model/SymbolTabId;
+	public static fun values ()[Ldev/duoime/core/model/SymbolTabId;
+}
+
+public final class dev/duoime/core/model/ToolbarMode : java/lang/Enum {
+	public static final field CANDIDATE_ONLY Ldev/duoime/core/model/ToolbarMode;
+	public static final field FULL Ldev/duoime/core/model/ToolbarMode;
+	public static final field NONE Ldev/duoime/core/model/ToolbarMode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/model/ToolbarMode;
+	public static fun values ()[Ldev/duoime/core/model/ToolbarMode;
+}
+
+public final class dev/duoime/core/model/WindowCandidateItem {
+	public fun <init> (IIILjava/lang/String;Ljava/lang/String;Z)V
+	public synthetic fun <init> (IIILjava/lang/String;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Z
+	public final fun copy (IIILjava/lang/String;Ljava/lang/String;Z)Ldev/duoime/core/model/WindowCandidateItem;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/WindowCandidateItem;IIILjava/lang/String;Ljava/lang/String;ZILjava/lang/Object;)Ldev/duoime/core/model/WindowCandidateItem;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getComment ()Ljava/lang/String;
+	public final fun getGlobalIndex ()I
+	public final fun getHighlighted ()Z
+	public final fun getIndexOnPage ()I
+	public final fun getPageIndex ()I
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/policy/DisplayCandidate {
+	public fun <init> (ILdev/duoime/core/policy/DisplayKind;ZII)V
+	public synthetic fun <init> (ILdev/duoime/core/policy/DisplayKind;ZIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()Ldev/duoime/core/policy/DisplayKind;
+	public final fun component3 ()Z
+	public final fun component4 ()I
+	public final fun component5 ()I
+	public final fun copy (ILdev/duoime/core/policy/DisplayKind;ZII)Ldev/duoime/core/policy/DisplayCandidate;
+	public static synthetic fun copy$default (Ldev/duoime/core/policy/DisplayCandidate;ILdev/duoime/core/policy/DisplayKind;ZIIILjava/lang/Object;)Ldev/duoime/core/policy/DisplayCandidate;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDisplayId ()I
+	public final fun getHeightPx ()I
+	public final fun getKind ()Ldev/duoime/core/policy/DisplayKind;
+	public final fun getWidthPx ()I
+	public fun hashCode ()I
+	public final fun isOn ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/policy/DisplayKind : java/lang/Enum {
+	public static final field BUILT_IN Ldev/duoime/core/policy/DisplayKind;
+	public static final field EXTERNAL Ldev/duoime/core/policy/DisplayKind;
+	public static final field PRESENTATION_ONLY Ldev/duoime/core/policy/DisplayKind;
+	public static final field VIRTUAL Ldev/duoime/core/policy/DisplayKind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/policy/DisplayKind;
+	public static fun values ()[Ldev/duoime/core/policy/DisplayKind;
+}
+
+public final class dev/duoime/core/policy/DisplayPlacementInput {
+	public fun <init> (Ljava/util/List;IZLjava/lang/Boolean;ZZZIF)V
+	public synthetic fun <init> (Ljava/util/List;IZLjava/lang/Boolean;ZZZIFILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()I
+	public final fun component3 ()Z
+	public final fun component4 ()Ljava/lang/Boolean;
+	public final fun component5 ()Z
+	public final fun component6 ()Z
+	public final fun component7 ()Z
+	public final fun component8 ()I
+	public final fun component9 ()F
+	public final fun copy (Ljava/util/List;IZLjava/lang/Boolean;ZZZIF)Ldev/duoime/core/policy/DisplayPlacementInput;
+	public static synthetic fun copy$default (Ldev/duoime/core/policy/DisplayPlacementInput;Ljava/util/List;IZLjava/lang/Boolean;ZZZIFILjava/lang/Object;)Ldev/duoime/core/policy/DisplayPlacementInput;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getApiLevel ()I
+	public final fun getDisplays ()Ljava/util/List;
+	public final fun getHasOverlayPermission ()Z
+	public final fun getHeightFraction ()F
+	public final fun getOverlayHiddenByHost ()Z
+	public final fun getPerAppInlineOverride ()Z
+	public final fun getSourceDisplayId ()I
+	public final fun getSwapToSameScreen ()Z
+	public final fun getSystemImePin ()Ljava/lang/Boolean;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/policy/DisplayPlacementPolicy {
+	public static final field DEFAULT_HEIGHT_FRACTION F
+	public static final field INSTANCE Ldev/duoime/core/policy/DisplayPlacementPolicy;
+	public static final field MAX_HEIGHT_FRACTION F
+	public static final field MIN_HEIGHT_FRACTION F
+	public static final field MIN_OVERLAY_API_LEVEL I
+	public final fun clampHeightFraction (F)F
+	public final fun resolve (Ldev/duoime/core/policy/DisplayPlacementInput;)Ldev/duoime/core/policy/PlacementDecision;
+}
+
+public abstract interface class dev/duoime/core/policy/PlacementDecision {
+	public abstract fun getReason ()Ldev/duoime/core/policy/PlacementReason;
+	public abstract fun getWarnSystemImePin ()Z
+}
+
+public final class dev/duoime/core/policy/PlacementDecision$Inline : dev/duoime/core/policy/PlacementDecision {
+	public fun <init> (Ldev/duoime/core/policy/PlacementReason;Z)V
+	public synthetic fun <init> (Ldev/duoime/core/policy/PlacementReason;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/duoime/core/policy/PlacementReason;
+	public final fun component2 ()Z
+	public final fun copy (Ldev/duoime/core/policy/PlacementReason;Z)Ldev/duoime/core/policy/PlacementDecision$Inline;
+	public static synthetic fun copy$default (Ldev/duoime/core/policy/PlacementDecision$Inline;Ldev/duoime/core/policy/PlacementReason;ZILjava/lang/Object;)Ldev/duoime/core/policy/PlacementDecision$Inline;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getReason ()Ldev/duoime/core/policy/PlacementReason;
+	public fun getWarnSystemImePin ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/policy/PlacementDecision$Overlay : dev/duoime/core/policy/PlacementDecision {
+	public fun <init> (IFLdev/duoime/core/policy/PlacementReason;Z)V
+	public synthetic fun <init> (IFLdev/duoime/core/policy/PlacementReason;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()F
+	public final fun component3 ()Ldev/duoime/core/policy/PlacementReason;
+	public final fun component4 ()Z
+	public final fun copy (IFLdev/duoime/core/policy/PlacementReason;Z)Ldev/duoime/core/policy/PlacementDecision$Overlay;
+	public static synthetic fun copy$default (Ldev/duoime/core/policy/PlacementDecision$Overlay;IFLdev/duoime/core/policy/PlacementReason;ZILjava/lang/Object;)Ldev/duoime/core/policy/PlacementDecision$Overlay;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHeightFraction ()F
+	public fun getReason ()Ldev/duoime/core/policy/PlacementReason;
+	public final fun getTargetDisplayId ()I
+	public fun getWarnSystemImePin ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/policy/PlacementReason : java/lang/Enum {
+	public static final field API_BELOW_30 Ldev/duoime/core/policy/PlacementReason;
+	public static final field NO_ELIGIBLE_OPPOSITE_DISPLAY Ldev/duoime/core/policy/PlacementReason;
+	public static final field NO_OVERLAY_PERMISSION Ldev/duoime/core/policy/PlacementReason;
+	public static final field OPPOSITE_DISPLAY Ldev/duoime/core/policy/PlacementReason;
+	public static final field OVERLAY_HIDDEN_BY_HOST Ldev/duoime/core/policy/PlacementReason;
+	public static final field PER_APP_INLINE_OVERRIDE Ldev/duoime/core/policy/PlacementReason;
+	public static final field SYSTEM_IME_PIN_ACTIVE Ldev/duoime/core/policy/PlacementReason;
+	public static final field USER_SWAPPED_TO_SAME_SCREEN Ldev/duoime/core/policy/PlacementReason;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/policy/PlacementReason;
+	public static fun values ()[Ldev/duoime/core/policy/PlacementReason;
+}
+
+public final class dev/duoime/core/protocol/ExtensionActionType : java/lang/Enum {
+	public static final field HOST_COMMAND Ldev/duoime/core/protocol/ExtensionActionType;
+	public static final field SEND_KEY Ldev/duoime/core/protocol/ExtensionActionType;
+	public static final field SEND_TEXT Ldev/duoime/core/protocol/ExtensionActionType;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/protocol/ExtensionActionType;
+	public static fun values ()[Ldev/duoime/core/protocol/ExtensionActionType;
+}
+
+public final class dev/duoime/core/protocol/ExtensionConfig {
+	public static final field Companion Ldev/duoime/core/protocol/ExtensionConfig$Companion;
+	public static final field SUPPORTED_SCHEMA_VERSION I
+	public fun <init> ()V
+	public fun <init> (ILjava/lang/String;Ljava/util/List;ZLjava/util/List;Ldev/duoime/core/model/FieldKind;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ljava/lang/Boolean;Ljava/lang/Boolean;)V
+	public synthetic fun <init> (ILjava/lang/String;Ljava/util/List;ZLjava/util/List;Ldev/duoime/core/model/FieldKind;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ljava/lang/Boolean;Ljava/lang/Boolean;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component10 ()Ldev/duoime/core/model/CandidatePaging;
+	public final fun component11 ()Ljava/lang/Boolean;
+	public final fun component12 ()Ljava/lang/Boolean;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/util/List;
+	public final fun component4 ()Z
+	public final fun component5 ()Ljava/util/List;
+	public final fun component6 ()Ldev/duoime/core/model/FieldKind;
+	public final fun component7 ()Ldev/duoime/core/model/Language;
+	public final fun component8 ()Ldev/duoime/core/model/SymbolTabId;
+	public final fun component9 ()Ldev/duoime/core/model/LangKeyPlacement;
+	public final fun copy (ILjava/lang/String;Ljava/util/List;ZLjava/util/List;Ldev/duoime/core/model/FieldKind;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ljava/lang/Boolean;Ljava/lang/Boolean;)Ldev/duoime/core/protocol/ExtensionConfig;
+	public static synthetic fun copy$default (Ldev/duoime/core/protocol/ExtensionConfig;ILjava/lang/String;Ljava/util/List;ZLjava/util/List;Ldev/duoime/core/model/FieldKind;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ljava/lang/Boolean;Ljava/lang/Boolean;ILjava/lang/Object;)Ldev/duoime/core/protocol/ExtensionConfig;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAcceptImageMimes ()Ljava/util/List;
+	public final fun getAllowVoice ()Ljava/lang/Boolean;
+	public final fun getCandidatePaging ()Ldev/duoime/core/model/CandidatePaging;
+	public final fun getDefaultSymbolTab ()Ldev/duoime/core/model/SymbolTabId;
+	public final fun getFieldKind ()Ldev/duoime/core/model/FieldKind;
+	public final fun getHostName ()Ljava/lang/String;
+	public final fun getInitialLanguage ()Ldev/duoime/core/model/Language;
+	public final fun getLangKeyPlacement ()Ldev/duoime/core/model/LangKeyPlacement;
+	public final fun getNoLearning ()Ljava/lang/Boolean;
+	public final fun getPreferInline ()Z
+	public final fun getSchemaVersion ()I
+	public final fun getToolbarButtons ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/protocol/ExtensionConfig$Companion {
+}
+
+public final class dev/duoime/core/protocol/ExtensionConfigParser {
+	public static final field INSTANCE Ldev/duoime/core/protocol/ExtensionConfigParser;
+	public static final field MAX_HOST_NAME_LENGTH I
+	public static final field MAX_ID_LENGTH I
+	public static final field MAX_IMAGE_MIMES I
+	public static final field MAX_LABEL_LENGTH I
+	public static final field MAX_RAW_JSON_BYTES I
+	public static final field MAX_TOOLBAR_BUTTONS I
+	public static final field MAX_VALUE_LENGTH I
+	public final fun parse (Ljava/lang/String;)Ldev/duoime/core/protocol/ExtensionConfig;
+}
+
+public final class dev/duoime/core/protocol/ExtensionToolbarButton {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/duoime/core/protocol/ExtensionActionType;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/duoime/core/protocol/ExtensionActionType;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ldev/duoime/core/protocol/ExtensionActionType;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ldev/duoime/core/protocol/ExtensionActionType;Ljava/lang/String;)Ldev/duoime/core/protocol/ExtensionToolbarButton;
+	public static synthetic fun copy$default (Ldev/duoime/core/protocol/ExtensionToolbarButton;Ljava/lang/String;Ljava/lang/String;Ldev/duoime/core/protocol/ExtensionActionType;Ljava/lang/String;ILjava/lang/Object;)Ldev/duoime/core/protocol/ExtensionToolbarButton;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getActionType ()Ldev/duoime/core/protocol/ExtensionActionType;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getLabel ()Ljava/lang/String;
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/sketch/ArrowHeadGeometry {
+	public fun <init> (FFFF)V
+	public final fun component1 ()F
+	public final fun component2 ()F
+	public final fun component3 ()F
+	public final fun component4 ()F
+	public final fun copy (FFFF)Ldev/duoime/core/sketch/ArrowHeadGeometry;
+	public static synthetic fun copy$default (Ldev/duoime/core/sketch/ArrowHeadGeometry;FFFFILjava/lang/Object;)Ldev/duoime/core/sketch/ArrowHeadGeometry;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWing1X ()F
+	public final fun getWing1Y ()F
+	public final fun getWing2X ()F
+	public final fun getWing2Y ()F
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/sketch/RecognizedSketchShape {
+	public fun <init> (Ldev/duoime/core/sketch/SketchShapeKind;Ljava/util/List;)V
+	public final fun component1 ()Ldev/duoime/core/sketch/SketchShapeKind;
+	public final fun component2 ()Ljava/util/List;
+	public final fun copy (Ldev/duoime/core/sketch/SketchShapeKind;Ljava/util/List;)Ldev/duoime/core/sketch/RecognizedSketchShape;
+	public static synthetic fun copy$default (Ldev/duoime/core/sketch/RecognizedSketchShape;Ldev/duoime/core/sketch/SketchShapeKind;Ljava/util/List;ILjava/lang/Object;)Ldev/duoime/core/sketch/RecognizedSketchShape;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKind ()Ldev/duoime/core/sketch/SketchShapeKind;
+	public final fun getSnappedPoints ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/sketch/SketchColorId : java/lang/Enum {
+	public static final field ACCENT_AMBER Ldev/duoime/core/sketch/SketchColorId;
+	public static final field ACCENT_CYAN Ldev/duoime/core/sketch/SketchColorId;
+	public static final field ACCENT_RED Ldev/duoime/core/sketch/SketchColorId;
+	public static final field INK_PRIMARY Ldev/duoime/core/sketch/SketchColorId;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/sketch/SketchColorId;
+	public static fun values ()[Ldev/duoime/core/sketch/SketchColorId;
+}
+
+public final class dev/duoime/core/sketch/SketchExportTarget : java/lang/Enum {
+	public static final field CLIPBOARD_PNG Ldev/duoime/core/sketch/SketchExportTarget;
+	public static final field COMMIT_CONTENT Ldev/duoime/core/sketch/SketchExportTarget;
+	public static final field SAVE_GALLERY Ldev/duoime/core/sketch/SketchExportTarget;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/sketch/SketchExportTarget;
+	public static fun values ()[Ldev/duoime/core/sketch/SketchExportTarget;
+}
+
+public final class dev/duoime/core/sketch/SketchMimeMatcher {
+	public static final field INSTANCE Ldev/duoime/core/sketch/SketchMimeMatcher;
+	public final fun acceptsImageMime (Ljava/util/List;Ljava/lang/String;)Z
+	public static synthetic fun acceptsImageMime$default (Ldev/duoime/core/sketch/SketchMimeMatcher;Ljava/util/List;Ljava/lang/String;ILjava/lang/Object;)Z
+}
+
+public final class dev/duoime/core/sketch/SketchMode : java/lang/Enum {
+	public static final field HANDWRITING Ldev/duoime/core/sketch/SketchMode;
+	public static final field WHITEBOARD Ldev/duoime/core/sketch/SketchMode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/sketch/SketchMode;
+	public static fun values ()[Ldev/duoime/core/sketch/SketchMode;
+}
+
+public final class dev/duoime/core/sketch/SketchPoint {
+	public fun <init> (FF)V
+	public final fun component1 ()F
+	public final fun component2 ()F
+	public final fun copy (FF)Ldev/duoime/core/sketch/SketchPoint;
+	public static synthetic fun copy$default (Ldev/duoime/core/sketch/SketchPoint;FFILjava/lang/Object;)Ldev/duoime/core/sketch/SketchPoint;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getX ()F
+	public final fun getY ()F
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/sketch/SketchRect {
+	public fun <init> (FFFF)V
+	public final fun component1 ()F
+	public final fun component2 ()F
+	public final fun component3 ()F
+	public final fun component4 ()F
+	public final fun copy (FFFF)Ldev/duoime/core/sketch/SketchRect;
+	public static synthetic fun copy$default (Ldev/duoime/core/sketch/SketchRect;FFFFILjava/lang/Object;)Ldev/duoime/core/sketch/SketchRect;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBottom ()F
+	public final fun getCenterX ()F
+	public final fun getCenterY ()F
+	public final fun getHeight ()F
+	public final fun getLeft ()F
+	public final fun getRight ()F
+	public final fun getTop ()F
+	public final fun getWidth ()F
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/sketch/SketchShapeKind : java/lang/Enum {
+	public static final field CIRCLE Ldev/duoime/core/sketch/SketchShapeKind;
+	public static final field LINE Ldev/duoime/core/sketch/SketchShapeKind;
+	public static final field RECTANGLE Ldev/duoime/core/sketch/SketchShapeKind;
+	public static final field TRAPEZOID Ldev/duoime/core/sketch/SketchShapeKind;
+	public static final field TRIANGLE Ldev/duoime/core/sketch/SketchShapeKind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/sketch/SketchShapeKind;
+	public static fun values ()[Ldev/duoime/core/sketch/SketchShapeKind;
+}
+
+public final class dev/duoime/core/sketch/SketchStatusCode : java/lang/Enum {
+	public static final field BG_IMPORTED Ldev/duoime/core/sketch/SketchStatusCode;
+	public static final field BG_LOAD_FAILED Ldev/duoime/core/sketch/SketchStatusCode;
+	public static final field BG_NO_CLIPBOARD_IMAGE Ldev/duoime/core/sketch/SketchStatusCode;
+	public static final field BG_PASTED Ldev/duoime/core/sketch/SketchStatusCode;
+	public static final field BOARD_CLEARED Ldev/duoime/core/sketch/SketchStatusCode;
+	public static final field ERASED_STROKES Ldev/duoime/core/sketch/SketchStatusCode;
+	public static final field EXPORT_COPIED Ldev/duoime/core/sketch/SketchStatusCode;
+	public static final field EXPORT_COPIED_FALLBACK Ldev/duoime/core/sketch/SketchStatusCode;
+	public static final field EXPORT_EMPTY Ldev/duoime/core/sketch/SketchStatusCode;
+	public static final field EXPORT_FAILED Ldev/duoime/core/sketch/SketchStatusCode;
+	public static final field EXPORT_SAVED_GALLERY Ldev/duoime/core/sketch/SketchStatusCode;
+	public static final field EXPORT_SENT Ldev/duoime/core/sketch/SketchStatusCode;
+	public static final field EXPORT_SHARED Ldev/duoime/core/sketch/SketchStatusCode;
+	public static final field SNAPPED_CIRCLE Ldev/duoime/core/sketch/SketchStatusCode;
+	public static final field SNAPPED_LINE Ldev/duoime/core/sketch/SketchStatusCode;
+	public static final field SNAPPED_RECTANGLE Ldev/duoime/core/sketch/SketchStatusCode;
+	public static final field SNAPPED_TRAPEZOID Ldev/duoime/core/sketch/SketchStatusCode;
+	public static final field SNAPPED_TRIANGLE Ldev/duoime/core/sketch/SketchStatusCode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/sketch/SketchStatusCode;
+	public static fun values ()[Ldev/duoime/core/sketch/SketchStatusCode;
+}
+
+public final class dev/duoime/core/sketch/SketchStroke {
+	public static final field Companion Ldev/duoime/core/sketch/SketchStroke$Companion;
+	public static final field DEFAULT_STROKE_WIDTH_FRACTION F
+	public fun <init> (JLdev/duoime/core/sketch/SketchTool;Ldev/duoime/core/sketch/SketchColorId;Ljava/util/List;FLdev/duoime/core/sketch/SketchShapeKind;Ldev/duoime/core/sketch/SketchMode;)V
+	public synthetic fun <init> (JLdev/duoime/core/sketch/SketchTool;Ldev/duoime/core/sketch/SketchColorId;Ljava/util/List;FLdev/duoime/core/sketch/SketchShapeKind;Ldev/duoime/core/sketch/SketchMode;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()J
+	public final fun component2 ()Ldev/duoime/core/sketch/SketchTool;
+	public final fun component3 ()Ldev/duoime/core/sketch/SketchColorId;
+	public final fun component4 ()Ljava/util/List;
+	public final fun component5 ()F
+	public final fun component6 ()Ldev/duoime/core/sketch/SketchShapeKind;
+	public final fun component7 ()Ldev/duoime/core/sketch/SketchMode;
+	public final fun copy (JLdev/duoime/core/sketch/SketchTool;Ldev/duoime/core/sketch/SketchColorId;Ljava/util/List;FLdev/duoime/core/sketch/SketchShapeKind;Ldev/duoime/core/sketch/SketchMode;)Ldev/duoime/core/sketch/SketchStroke;
+	public static synthetic fun copy$default (Ldev/duoime/core/sketch/SketchStroke;JLdev/duoime/core/sketch/SketchTool;Ldev/duoime/core/sketch/SketchColorId;Ljava/util/List;FLdev/duoime/core/sketch/SketchShapeKind;Ldev/duoime/core/sketch/SketchMode;ILjava/lang/Object;)Ldev/duoime/core/sketch/SketchStroke;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getColorId ()Ldev/duoime/core/sketch/SketchColorId;
+	public final fun getId ()J
+	public final fun getOriginMode ()Ldev/duoime/core/sketch/SketchMode;
+	public final fun getPoints ()Ljava/util/List;
+	public final fun getShapeKind ()Ldev/duoime/core/sketch/SketchShapeKind;
+	public final fun getStrokeWidthFraction ()F
+	public final fun getTool ()Ldev/duoime/core/sketch/SketchTool;
+	public fun hashCode ()I
+	public final fun isSnapped ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/sketch/SketchStroke$Companion {
+}
+
+public final class dev/duoime/core/sketch/SketchTool : java/lang/Enum {
+	public static final field ARROW Ldev/duoime/core/sketch/SketchTool;
+	public static final field ERASER Ldev/duoime/core/sketch/SketchTool;
+	public static final field LASSO Ldev/duoime/core/sketch/SketchTool;
+	public static final field PEN Ldev/duoime/core/sketch/SketchTool;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/sketch/SketchTool;
+	public static fun values ()[Ldev/duoime/core/sketch/SketchTool;
+}
+
+public final class dev/duoime/core/voice/VoiceEngineKind : java/lang/Enum {
+	public static final field OFFLINE Ldev/duoime/core/voice/VoiceEngineKind;
+	public static final field ONLINE Ldev/duoime/core/voice/VoiceEngineKind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/voice/VoiceEngineKind;
+	public static fun values ()[Ldev/duoime/core/voice/VoiceEngineKind;
+}
+
+public final class dev/duoime/core/voice/VoiceErrorCode : java/lang/Enum {
+	public static final field AUDIO_UNAVAILABLE Ldev/duoime/core/voice/VoiceErrorCode;
+	public static final field EMPTY_SPEECH Ldev/duoime/core/voice/VoiceErrorCode;
+	public static final field LOCKED_OUT Ldev/duoime/core/voice/VoiceErrorCode;
+	public static final field NETWORK_ERROR Ldev/duoime/core/voice/VoiceErrorCode;
+	public static final field NOT_CONFIGURED Ldev/duoime/core/voice/VoiceErrorCode;
+	public static final field NO_MODEL Ldev/duoime/core/voice/VoiceErrorCode;
+	public static final field NO_PERMISSION Ldev/duoime/core/voice/VoiceErrorCode;
+	public static final field PERMISSION_PERMANENTLY_DENIED Ldev/duoime/core/voice/VoiceErrorCode;
+	public static final field RECOGNITION_FAILED Ldev/duoime/core/voice/VoiceErrorCode;
+	public static final field TIMEOUT Ldev/duoime/core/voice/VoiceErrorCode;
+	public static final field TOO_SHORT Ldev/duoime/core/voice/VoiceErrorCode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/voice/VoiceErrorCode;
+	public static fun values ()[Ldev/duoime/core/voice/VoiceErrorCode;
+}
+
+public final class dev/duoime/core/voice/VoiceLanguageHint : java/lang/Enum {
+	public static final field AUTO Ldev/duoime/core/voice/VoiceLanguageHint;
+	public static final field CHINESE Ldev/duoime/core/voice/VoiceLanguageHint;
+	public static final field ENGLISH Ldev/duoime/core/voice/VoiceLanguageHint;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/voice/VoiceLanguageHint;
+	public static fun values ()[Ldev/duoime/core/voice/VoiceLanguageHint;
+}
+
+public final class dev/duoime/core/voice/VoiceLockoutPolicyKt {
+	public static final fun resolveVoiceLockoutReason (Ldev/duoime/core/model/DerivedKeyboardState;Ldev/duoime/core/model/EditorContext;)Ldev/duoime/core/voice/VoiceLockoutReason;
+}
+
+public final class dev/duoime/core/voice/VoiceLockoutReason : java/lang/Enum {
+	public static final field HOST_DISABLED Ldev/duoime/core/voice/VoiceLockoutReason;
+	public static final field INCOGNITO Ldev/duoime/core/voice/VoiceLockoutReason;
+	public static final field NONE Ldev/duoime/core/voice/VoiceLockoutReason;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/voice/VoiceLockoutReason;
+	public static fun values ()[Ldev/duoime/core/voice/VoiceLockoutReason;
+}
+
+public final class dev/duoime/core/voice/VoicePanelState {
+	public static final field Companion Ldev/duoime/core/voice/VoicePanelState$Companion;
+	public static final field DEFAULT_MAX_DURATION_MS J
+	public static final field DEFAULT_WARNING_DURATION_MS J
+	public fun <init> ()V
+	public fun <init> (ZLdev/duoime/core/voice/VoicePhase;Ldev/duoime/core/voice/VoiceEngineKind;ZLdev/duoime/core/voice/VoiceLanguageHint;Ldev/duoime/core/voice/VoicePolishPreset;Ldev/duoime/core/voice/VoiceLockoutReason;Ldev/duoime/core/voice/VoiceErrorCode;Ljava/lang/String;JJJLjava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLjava/lang/String;Ljava/lang/Long;Ljava/lang/Long;ZZ)V
+	public synthetic fun <init> (ZLdev/duoime/core/voice/VoicePhase;Ldev/duoime/core/voice/VoiceEngineKind;ZLdev/duoime/core/voice/VoiceLanguageHint;Ldev/duoime/core/voice/VoicePolishPreset;Ldev/duoime/core/voice/VoiceLockoutReason;Ldev/duoime/core/voice/VoiceErrorCode;Ljava/lang/String;JJJLjava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLjava/lang/String;Ljava/lang/Long;Ljava/lang/Long;ZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Z
+	public final fun component10 ()J
+	public final fun component11 ()J
+	public final fun component12 ()J
+	public final fun component13 ()Ljava/util/List;
+	public final fun component14 ()Ljava/lang/String;
+	public final fun component15 ()Ljava/lang/String;
+	public final fun component16 ()Ljava/lang/String;
+	public final fun component17 ()Z
+	public final fun component18 ()Z
+	public final fun component19 ()Ljava/lang/String;
+	public final fun component2 ()Ldev/duoime/core/voice/VoicePhase;
+	public final fun component20 ()Ljava/lang/Long;
+	public final fun component21 ()Ljava/lang/Long;
+	public final fun component22 ()Z
+	public final fun component23 ()Z
+	public final fun component3 ()Ldev/duoime/core/voice/VoiceEngineKind;
+	public final fun component4 ()Z
+	public final fun component5 ()Ldev/duoime/core/voice/VoiceLanguageHint;
+	public final fun component6 ()Ldev/duoime/core/voice/VoicePolishPreset;
+	public final fun component7 ()Ldev/duoime/core/voice/VoiceLockoutReason;
+	public final fun component8 ()Ldev/duoime/core/voice/VoiceErrorCode;
+	public final fun component9 ()Ljava/lang/String;
+	public final fun copy (ZLdev/duoime/core/voice/VoicePhase;Ldev/duoime/core/voice/VoiceEngineKind;ZLdev/duoime/core/voice/VoiceLanguageHint;Ldev/duoime/core/voice/VoicePolishPreset;Ldev/duoime/core/voice/VoiceLockoutReason;Ldev/duoime/core/voice/VoiceErrorCode;Ljava/lang/String;JJJLjava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLjava/lang/String;Ljava/lang/Long;Ljava/lang/Long;ZZ)Ldev/duoime/core/voice/VoicePanelState;
+	public static synthetic fun copy$default (Ldev/duoime/core/voice/VoicePanelState;ZLdev/duoime/core/voice/VoicePhase;Ldev/duoime/core/voice/VoiceEngineKind;ZLdev/duoime/core/voice/VoiceLanguageHint;Ldev/duoime/core/voice/VoicePolishPreset;Ldev/duoime/core/voice/VoiceLockoutReason;Ldev/duoime/core/voice/VoiceErrorCode;Ljava/lang/String;JJJLjava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLjava/lang/String;Ljava/lang/Long;Ljava/lang/Long;ZZILjava/lang/Object;)Ldev/duoime/core/voice/VoicePanelState;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getActivePreviewText ()Ljava/lang/String;
+	public final fun getAvailable ()Z
+	public final fun getCanOpenSettings ()Z
+	public final fun getElapsedMs ()J
+	public final fun getEngineKind ()Ldev/duoime/core/voice/VoiceEngineKind;
+	public final fun getErrorCode ()Ldev/duoime/core/voice/VoiceErrorCode;
+	public final fun getErrorDetail ()Ljava/lang/String;
+	public final fun getInterimText ()Ljava/lang/String;
+	public final fun getLanguageHint ()Ldev/duoime/core/voice/VoiceLanguageHint;
+	public final fun getLastAutoInsertedText ()Ljava/lang/String;
+	public final fun getLockoutReason ()Ldev/duoime/core/voice/VoiceLockoutReason;
+	public final fun getMaxDurationMs ()J
+	public final fun getOnlineSupported ()Z
+	public final fun getPhase ()Ldev/duoime/core/voice/VoicePhase;
+	public final fun getPolishFellBackNotice ()Z
+	public final fun getPolishLatencyMs ()Ljava/lang/Long;
+	public final fun getPolishPreset ()Ldev/duoime/core/voice/VoicePolishPreset;
+	public final fun getPolishedText ()Ljava/lang/String;
+	public final fun getRawText ()Ljava/lang/String;
+	public final fun getRecognitionLatencyMs ()Ljava/lang/Long;
+	public final fun getShowingRaw ()Z
+	public final fun getWarningDurationMs ()J
+	public final fun getWaveformLevels ()Ljava/util/List;
+	public fun hashCode ()I
+	public final fun isLockedOut ()Z
+	public final fun isNearLimit ()Z
+	public final fun isPushToTalkActive ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/voice/VoicePanelState$Companion {
+	public final fun getUNAVAILABLE ()Ldev/duoime/core/voice/VoicePanelState;
+}
+
+public final class dev/duoime/core/voice/VoicePhase : java/lang/Enum {
+	public static final field ERROR Ldev/duoime/core/voice/VoicePhase;
+	public static final field IDLE Ldev/duoime/core/voice/VoicePhase;
+	public static final field POLISHING Ldev/duoime/core/voice/VoicePhase;
+	public static final field PREVIEW Ldev/duoime/core/voice/VoicePhase;
+	public static final field RECORDING Ldev/duoime/core/voice/VoicePhase;
+	public static final field TRANSCRIBING Ldev/duoime/core/voice/VoicePhase;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/voice/VoicePhase;
+	public static fun values ()[Ldev/duoime/core/voice/VoicePhase;
+}
+
+public final class dev/duoime/core/voice/VoicePolishPreset : java/lang/Enum {
+	public static final field CLEAN Ldev/duoime/core/voice/VoicePolishPreset;
+	public static final field CONCISE Ldev/duoime/core/voice/VoicePolishPreset;
+	public static final field CUSTOM Ldev/duoime/core/voice/VoicePolishPreset;
+	public static final field OFF Ldev/duoime/core/voice/VoicePolishPreset;
+	public static final field TRANSLATE_EN_ZH Ldev/duoime/core/voice/VoicePolishPreset;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/voice/VoicePolishPreset;
+	public static fun values ()[Ldev/duoime/core/voice/VoicePolishPreset;
+}
+
+public final class dev/duoime/core/voice/VoicePolishRequest {
+	public fun <init> (Ljava/lang/String;Ldev/duoime/core/voice/VoicePolishPreset;Ldev/duoime/core/model/ChineseVariant;Ldev/duoime/core/voice/VoiceLanguageHint;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ldev/duoime/core/voice/VoicePolishPreset;Ldev/duoime/core/model/ChineseVariant;Ldev/duoime/core/voice/VoiceLanguageHint;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ldev/duoime/core/voice/VoicePolishPreset;
+	public final fun component3 ()Ldev/duoime/core/model/ChineseVariant;
+	public final fun component4 ()Ldev/duoime/core/voice/VoiceLanguageHint;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ldev/duoime/core/voice/VoicePolishPreset;Ldev/duoime/core/model/ChineseVariant;Ldev/duoime/core/voice/VoiceLanguageHint;Ljava/lang/String;)Ldev/duoime/core/voice/VoicePolishRequest;
+	public static synthetic fun copy$default (Ldev/duoime/core/voice/VoicePolishRequest;Ljava/lang/String;Ldev/duoime/core/voice/VoicePolishPreset;Ldev/duoime/core/model/ChineseVariant;Ldev/duoime/core/voice/VoiceLanguageHint;Ljava/lang/String;ILjava/lang/Object;)Ldev/duoime/core/voice/VoicePolishRequest;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCustomPrompt ()Ljava/lang/String;
+	public final fun getLanguageHint ()Ldev/duoime/core/voice/VoiceLanguageHint;
+	public final fun getPreset ()Ldev/duoime/core/voice/VoicePolishPreset;
+	public final fun getRawText ()Ljava/lang/String;
+	public final fun getTargetVariant ()Ldev/duoime/core/model/ChineseVariant;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/voice/VoicePolishResult {
+	public fun <init> (Ljava/lang/String;ZZLdev/duoime/core/voice/VoiceErrorCode;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;ZZLdev/duoime/core/voice/VoiceErrorCode;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Z
+	public final fun component3 ()Z
+	public final fun component4 ()Ldev/duoime/core/voice/VoiceErrorCode;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;ZZLdev/duoime/core/voice/VoiceErrorCode;Ljava/lang/String;)Ldev/duoime/core/voice/VoicePolishResult;
+	public static synthetic fun copy$default (Ldev/duoime/core/voice/VoicePolishResult;Ljava/lang/String;ZZLdev/duoime/core/voice/VoiceErrorCode;Ljava/lang/String;ILjava/lang/Object;)Ldev/duoime/core/voice/VoicePolishResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getErrorCode ()Ldev/duoime/core/voice/VoiceErrorCode;
+	public final fun getErrorDetail ()Ljava/lang/String;
+	public final fun getFellBackToRaw ()Z
+	public final fun getPolishedText ()Ljava/lang/String;
+	public final fun getTargetVariantApplied ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/voice/VoiceRecognitionRequest {
+	public static final field Companion Ldev/duoime/core/voice/VoiceRecognitionRequest$Companion;
+	public static final field DEFAULT_SAMPLE_RATE_HZ I
+	public fun <init> ([SILdev/duoime/core/voice/VoiceLanguageHint;Ldev/duoime/core/model/ChineseVariant;)V
+	public synthetic fun <init> ([SILdev/duoime/core/voice/VoiceLanguageHint;Ldev/duoime/core/model/ChineseVariant;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()[S
+	public final fun component2 ()I
+	public final fun component3 ()Ldev/duoime/core/voice/VoiceLanguageHint;
+	public final fun component4 ()Ldev/duoime/core/model/ChineseVariant;
+	public final fun copy ([SILdev/duoime/core/voice/VoiceLanguageHint;Ldev/duoime/core/model/ChineseVariant;)Ldev/duoime/core/voice/VoiceRecognitionRequest;
+	public static synthetic fun copy$default (Ldev/duoime/core/voice/VoiceRecognitionRequest;[SILdev/duoime/core/voice/VoiceLanguageHint;Ldev/duoime/core/model/ChineseVariant;ILjava/lang/Object;)Ldev/duoime/core/voice/VoiceRecognitionRequest;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLanguageHint ()Ldev/duoime/core/voice/VoiceLanguageHint;
+	public final fun getPcm16Samples ()[S
+	public final fun getSampleRateHz ()I
+	public final fun getVariant ()Ldev/duoime/core/model/ChineseVariant;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/voice/VoiceRecognitionRequest$Companion {
+}
+
+public final class dev/duoime/core/voice/VoiceRecognitionResult {
+	public fun <init> (Ljava/lang/String;Ldev/duoime/core/voice/VoiceRecognizerStatus;Ldev/duoime/core/voice/VoiceErrorCode;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ldev/duoime/core/voice/VoiceRecognizerStatus;Ldev/duoime/core/voice/VoiceErrorCode;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ldev/duoime/core/voice/VoiceRecognizerStatus;
+	public final fun component3 ()Ldev/duoime/core/voice/VoiceErrorCode;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ldev/duoime/core/voice/VoiceRecognizerStatus;Ldev/duoime/core/voice/VoiceErrorCode;Ljava/lang/String;Ljava/lang/String;)Ldev/duoime/core/voice/VoiceRecognitionResult;
+	public static synthetic fun copy$default (Ldev/duoime/core/voice/VoiceRecognitionResult;Ljava/lang/String;Ldev/duoime/core/voice/VoiceRecognizerStatus;Ldev/duoime/core/voice/VoiceErrorCode;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/duoime/core/voice/VoiceRecognitionResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDetectedLanguage ()Ljava/lang/String;
+	public final fun getErrorCode ()Ldev/duoime/core/voice/VoiceErrorCode;
+	public final fun getErrorDetail ()Ljava/lang/String;
+	public final fun getRawText ()Ljava/lang/String;
+	public final fun getStatus ()Ldev/duoime/core/voice/VoiceRecognizerStatus;
+	public fun hashCode ()I
+	public final fun isSuccess ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/duoime/core/voice/VoiceRecognizer : java/lang/AutoCloseable {
+	public abstract fun cancelWarmUp ()V
+	public abstract fun getKind ()Ldev/duoime/core/voice/VoiceEngineKind;
+	public abstract fun getStatus ()Ldev/duoime/core/voice/VoiceRecognizerStatus;
+	public abstract fun recognize (Ldev/duoime/core/voice/VoiceRecognitionRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun reloadModel ()Ldev/duoime/core/voice/VoiceRecognizerStatus;
+	public abstract fun unloadSession ()V
+	public abstract fun warmUpSession ()V
+}
+
+public final class dev/duoime/core/voice/VoiceRecognizer$DefaultImpls {
+	public static fun cancelWarmUp (Ldev/duoime/core/voice/VoiceRecognizer;)V
+	public static fun warmUpSession (Ldev/duoime/core/voice/VoiceRecognizer;)V
+}
+
+public final class dev/duoime/core/voice/VoiceRecognizerStatus : java/lang/Enum {
+	public static final field ERROR Ldev/duoime/core/voice/VoiceRecognizerStatus;
+	public static final field INITIALIZING Ldev/duoime/core/voice/VoiceRecognizerStatus;
+	public static final field MODEL_NOT_INSTALLED Ldev/duoime/core/voice/VoiceRecognizerStatus;
+	public static final field NOT_CONFIGURED Ldev/duoime/core/voice/VoiceRecognizerStatus;
+	public static final field READY Ldev/duoime/core/voice/VoiceRecognizerStatus;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/voice/VoiceRecognizerStatus;
+	public static fun values ()[Ldev/duoime/core/voice/VoiceRecognizerStatus;
+}
+
+public abstract interface class dev/duoime/core/voice/VoiceTextPolisher : java/lang/AutoCloseable {
+	public abstract fun close ()V
+	public abstract fun polish (Ldev/duoime/core/voice/VoicePolishRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/duoime/core/voice/VoiceTextPolisher$DefaultImpls {
+	public static fun close (Ldev/duoime/core/voice/VoiceTextPolisher;)V
+}
+
+public final class dev/duoime/core/voice/VoiceTranscriptPostProcessor {
+	public static final field INSTANCE Ldev/duoime/core/voice/VoiceTranscriptPostProcessor;
+	public final fun applySinglePassVariant (Ljava/lang/String;Ldev/duoime/core/model/ChineseVariant;ZLkotlin/jvm/functions/Function1;)Ljava/lang/String;
+	public static synthetic fun applySinglePassVariant$default (Ldev/duoime/core/voice/VoiceTranscriptPostProcessor;Ljava/lang/String;Ldev/duoime/core/model/ChineseVariant;ZLkotlin/jvm/functions/Function1;ILjava/lang/Object;)Ljava/lang/String;
+	public final fun cleanRawTranscript (Ljava/lang/String;)Ljava/lang/String;
+	public final fun processRawTranscript (Ljava/lang/String;Ldev/duoime/core/model/ChineseVariant;Lkotlin/jvm/functions/Function1;)Lkotlin/Pair;
+	public static synthetic fun processRawTranscript$default (Ldev/duoime/core/voice/VoiceTranscriptPostProcessor;Ljava/lang/String;Ldev/duoime/core/model/ChineseVariant;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lkotlin/Pair;
+}
+
+public abstract interface class dev/duoime/core/voice/VoiceUiAction {
+}
+
+public final class dev/duoime/core/voice/VoiceUiAction$Cancel : dev/duoime/core/voice/VoiceUiAction {
+	public static final field INSTANCE Ldev/duoime/core/voice/VoiceUiAction$Cancel;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/voice/VoiceUiAction$ClearUndoBanner : dev/duoime/core/voice/VoiceUiAction {
+	public static final field INSTANCE Ldev/duoime/core/voice/VoiceUiAction$ClearUndoBanner;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/voice/VoiceUiAction$ClosePanel : dev/duoime/core/voice/VoiceUiAction {
+	public static final field INSTANCE Ldev/duoime/core/voice/VoiceUiAction$ClosePanel;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/voice/VoiceUiAction$InsertActive : dev/duoime/core/voice/VoiceUiAction {
+	public static final field INSTANCE Ldev/duoime/core/voice/VoiceUiAction$InsertActive;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/voice/VoiceUiAction$InsertRaw : dev/duoime/core/voice/VoiceUiAction {
+	public static final field INSTANCE Ldev/duoime/core/voice/VoiceUiAction$InsertRaw;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/voice/VoiceUiAction$OpenAppSettings : dev/duoime/core/voice/VoiceUiAction {
+	public static final field INSTANCE Ldev/duoime/core/voice/VoiceUiAction$OpenAppSettings;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/voice/VoiceUiAction$OpenVoiceSettings : dev/duoime/core/voice/VoiceUiAction {
+	public static final field INSTANCE Ldev/duoime/core/voice/VoiceUiAction$OpenVoiceSettings;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/voice/VoiceUiAction$PromoteToPushToTalk : dev/duoime/core/voice/VoiceUiAction {
+	public static final field INSTANCE Ldev/duoime/core/voice/VoiceUiAction$PromoteToPushToTalk;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/voice/VoiceUiAction$Redo : dev/duoime/core/voice/VoiceUiAction {
+	public static final field INSTANCE Ldev/duoime/core/voice/VoiceUiAction$Redo;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/voice/VoiceUiAction$RequestPermission : dev/duoime/core/voice/VoiceUiAction {
+	public static final field INSTANCE Ldev/duoime/core/voice/VoiceUiAction$RequestPermission;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/voice/VoiceUiAction$SelectEngine : dev/duoime/core/voice/VoiceUiAction {
+	public fun <init> (Ldev/duoime/core/voice/VoiceEngineKind;)V
+	public final fun component1 ()Ldev/duoime/core/voice/VoiceEngineKind;
+	public final fun copy (Ldev/duoime/core/voice/VoiceEngineKind;)Ldev/duoime/core/voice/VoiceUiAction$SelectEngine;
+	public static synthetic fun copy$default (Ldev/duoime/core/voice/VoiceUiAction$SelectEngine;Ldev/duoime/core/voice/VoiceEngineKind;ILjava/lang/Object;)Ldev/duoime/core/voice/VoiceUiAction$SelectEngine;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKind ()Ldev/duoime/core/voice/VoiceEngineKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/voice/VoiceUiAction$SelectLanguageHint : dev/duoime/core/voice/VoiceUiAction {
+	public fun <init> (Ldev/duoime/core/voice/VoiceLanguageHint;)V
+	public final fun component1 ()Ldev/duoime/core/voice/VoiceLanguageHint;
+	public final fun copy (Ldev/duoime/core/voice/VoiceLanguageHint;)Ldev/duoime/core/voice/VoiceUiAction$SelectLanguageHint;
+	public static synthetic fun copy$default (Ldev/duoime/core/voice/VoiceUiAction$SelectLanguageHint;Ldev/duoime/core/voice/VoiceLanguageHint;ILjava/lang/Object;)Ldev/duoime/core/voice/VoiceUiAction$SelectLanguageHint;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHint ()Ldev/duoime/core/voice/VoiceLanguageHint;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/voice/VoiceUiAction$SelectPolishPreset : dev/duoime/core/voice/VoiceUiAction {
+	public fun <init> (Ldev/duoime/core/voice/VoicePolishPreset;)V
+	public final fun component1 ()Ldev/duoime/core/voice/VoicePolishPreset;
+	public final fun copy (Ldev/duoime/core/voice/VoicePolishPreset;)Ldev/duoime/core/voice/VoiceUiAction$SelectPolishPreset;
+	public static synthetic fun copy$default (Ldev/duoime/core/voice/VoiceUiAction$SelectPolishPreset;Ldev/duoime/core/voice/VoicePolishPreset;ILjava/lang/Object;)Ldev/duoime/core/voice/VoiceUiAction$SelectPolishPreset;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPreset ()Ldev/duoime/core/voice/VoicePolishPreset;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/voice/VoiceUiAction$SetShowingRaw : dev/duoime/core/voice/VoiceUiAction {
+	public fun <init> (Z)V
+	public final fun component1 ()Z
+	public final fun copy (Z)Ldev/duoime/core/voice/VoiceUiAction$SetShowingRaw;
+	public static synthetic fun copy$default (Ldev/duoime/core/voice/VoiceUiAction$SetShowingRaw;ZILjava/lang/Object;)Ldev/duoime/core/voice/VoiceUiAction$SetShowingRaw;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getShowRaw ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/voice/VoiceUiAction$StartRecording : dev/duoime/core/voice/VoiceUiAction {
+	public static final field INSTANCE Ldev/duoime/core/voice/VoiceUiAction$StartRecording;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/voice/VoiceUiAction$StopRecording : dev/duoime/core/voice/VoiceUiAction {
+	public static final field INSTANCE Ldev/duoime/core/voice/VoiceUiAction$StopRecording;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/voice/VoiceUiAction$SubmitEnter : dev/duoime/core/voice/VoiceUiAction {
+	public static final field INSTANCE Ldev/duoime/core/voice/VoiceUiAction$SubmitEnter;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/voice/VoiceUiAction$SubmitNewline : dev/duoime/core/voice/VoiceUiAction {
+	public static final field INSTANCE Ldev/duoime/core/voice/VoiceUiAction$SubmitNewline;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/voice/VoiceUiAction$UndoLastInsert : dev/duoime/core/voice/VoiceUiAction {
+	public static final field INSTANCE Ldev/duoime/core/voice/VoiceUiAction$UndoLastInsert;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+

@@ -9,7 +9,7 @@ import dev.duoime.core.model.SymbolTabId
 /**
  * Metadata for a symbol category tab inside `DuoSymbolPanel`.
  */
-data class SymbolTabDescriptor(
+public data class SymbolTabDescriptor(
     val id: SymbolTabId,
     val label: String
 )
@@ -18,7 +18,7 @@ data class SymbolTabDescriptor(
  * Pure-JVM symbol catalog providing context-aware tab ordering and curated symbol tiles for
  * Chinese, English, and terminal/CLI contexts.
  */
-object SymbolCatalog {
+public object SymbolCatalog {
     private val tabLabels: Map<SymbolTabId, String> = mapOf(
         SymbolTabId.COMMON to "常用",
         SymbolTabId.CHINESE to "中文",
@@ -87,7 +87,7 @@ object SymbolCatalog {
         "π", "ρ", "σ", "τ", "φ", "χ", "ψ", "ω", "Δ", "Θ", "Λ", "Ω"
     )
 
-    fun orderedTabsFor(fieldKind: FieldKind, language: Language): List<SymbolTabDescriptor> {
+    public fun orderedTabsFor(fieldKind: FieldKind, language: Language): List<SymbolTabDescriptor> {
         val ids = when {
             fieldKind == FieldKind.TERMINAL -> listOf(
                 SymbolTabId.CLI,
@@ -126,7 +126,7 @@ object SymbolCatalog {
         return ids.map { id -> SymbolTabDescriptor(id = id, label = tabLabels[id] ?: id.name) }
     }
 
-    fun symbolsFor(tab: SymbolTabId, fieldKind: FieldKind, language: Language): List<String> = when (tab) {
+    public fun symbolsFor(tab: SymbolTabId, fieldKind: FieldKind, language: Language): List<String> = when (tab) {
         SymbolTabId.COMMON -> when {
             fieldKind == FieldKind.TERMINAL -> cliSymbols
             language == Language.CHINESE -> commonChinese

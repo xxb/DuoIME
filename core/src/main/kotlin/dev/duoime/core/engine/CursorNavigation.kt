@@ -9,7 +9,7 @@ import java.text.BreakIterator
  * Text and selection window centered around the active editor cursor, using indices relative to
  * [text] (`0..text.length`) paired with [windowStartOffset] in the full editor document.
  */
-data class CursorTextWindow(
+public data class CursorTextWindow(
     val text: CharSequence,
     val windowStartOffset: Int,
     val selectionStart: Int,
@@ -19,24 +19,24 @@ data class CursorTextWindow(
 /**
  * Outcome resolved by [CursorNavigation.resolveMove] for a directional key press.
  */
-sealed interface CursorMoveDecision {
+public sealed interface CursorMoveDecision {
     /** Move the editor cursor directly to absolute document offset [offset]. */
-    data class SetSelection(val offset: Int) : CursorMoveDecision
+    public data class SetSelection(val offset: Int) : CursorMoveDecision
 
     /** Cursor is already at an editor boundary; swallow the direction step so host focus never escapes. */
-    data object ConsumeNoOp : CursorMoveDecision
+    public data object ConsumeNoOp : CursorMoveDecision
 
     /** Cursor sits at the end of [CursorTextWindow]; confirm document end via `getTextAfterCursor`. */
-    data object ConfirmWindowEnd : CursorMoveDecision
+    public data object ConfirmWindowEnd : CursorMoveDecision
 
     /** Not a navigable directional key or unsupported here; fall back to raw key event dispatch. */
-    data object FallbackKeyEvent : CursorMoveDecision
+    public data object FallbackKeyEvent : CursorMoveDecision
 }
 
 /**
  * Outcome returned by [CursorNavigation.dispatchCursorMove].
  */
-enum class CursorDispatchOutcome {
+public enum class CursorDispatchOutcome {
     /** Cursor selection was updated via `setSelection`. */
     MOVED,
 
@@ -50,20 +50,20 @@ enum class CursorDispatchOutcome {
 /**
  * Shared selection-navigation contract implemented by `:app` and `:duoime-embed` connection bridges.
  */
-interface CursorNavigationBridge {
-    fun getCursorTextWindow(maxAround: Int = CursorNavigation.SURROUNDING_WINDOW_CHARS): CursorTextWindow? = null
+public interface CursorNavigationBridge {
+    public fun getCursorTextWindow(maxAround: Int = CursorNavigation.SURROUNDING_WINDOW_CHARS): CursorTextWindow? = null
 
-    fun getTextBeforeCursor(length: Int): CharSequence? = null
+    public fun getTextBeforeCursor(length: Int): CharSequence? = null
 
-    fun getTextAfterCursor(length: Int): CharSequence? = null
+    public fun getTextAfterCursor(length: Int): CharSequence? = null
 
-    fun setSelection(start: Int, end: Int): Boolean = false
+    public fun setSelection(start: Int, end: Int): Boolean = false
 
     /**
      * Returns `true` only when the editor explicitly confirms a collapsed selection (zero selected
      * range); returns `false` when text is selected or selection state cannot be established.
      */
-    fun hasCollapsedSelection(): Boolean = false
+    public fun hasCollapsedSelection(): Boolean = false
 }
 
 /**
@@ -73,8 +73,8 @@ interface CursorNavigationBridge {
  * leak `KEYCODE_DPAD_*` into host `View.focusSearch` (which can steal focus out of the text field
  * and collapse the IME in apps like WeChat).
  */
-object CursorNavigation {
-    const val SURROUNDING_WINDOW_CHARS: Int = 1024
+public object CursorNavigation {
+    public const val SURROUNDING_WINDOW_CHARS: Int = 1024
     private const val GRAPHEME_SLICE_RADIUS: Int = 256
     private const val BOUNDARY_PEEK_CHARS: Int = 32
     private const val MIN_RTL_OR_BIDI_CODE_POINT: Int = 0x0590
@@ -83,9 +83,9 @@ object CursorNavigation {
     private const val BIDI_ISOLATE_START: Int = 0x2066
     private const val BIDI_ISOLATE_END: Int = 0x2069
 
-    fun isDpadKeyCode(keyCode: Int): Boolean = keyCode in KeyCodes.KEYCODE_DPAD_UP..KeyCodes.KEYCODE_DPAD_RIGHT
+    public fun isDpadKeyCode(keyCode: Int): Boolean = keyCode in KeyCodes.KEYCODE_DPAD_UP..KeyCodes.KEYCODE_DPAD_RIGHT
 
-    fun dispatchCursorMove(
+    public fun dispatchCursorMove(
         keyCode: Int,
         metaState: Int,
         rawKeys: Boolean,
@@ -126,7 +126,7 @@ object CursorNavigation {
         return if (blockedAtBoundary) CursorDispatchOutcome.CONSUMED_NOOP else CursorDispatchOutcome.FALLBACK_KEY
     }
 
-    fun resolveMove(window: CursorTextWindow, keyCode: Int): CursorMoveDecision {
+    public fun resolveMove(window: CursorTextWindow, keyCode: Int): CursorMoveDecision {
         val text = window.text
         val len = text.length
         val baseOffset = window.windowStartOffset.coerceAtLeast(0)
@@ -162,7 +162,7 @@ object CursorNavigation {
      * the peek before/after cursor is explicitly empty at the pressed boundary, consume the step
      * instead of injecting a raw `DPAD` key that could blur the input box.
      */
-    fun shouldConsumeBoundaryFallback(
+    public fun shouldConsumeBoundaryFallback(
         keyCode: Int,
         textBeforeCursor: CharSequence?,
         textAfterCursor: CharSequence?,

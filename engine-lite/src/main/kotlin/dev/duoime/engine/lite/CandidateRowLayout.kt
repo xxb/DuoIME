@@ -10,7 +10,7 @@ package dev.duoime.engine.lite
  * Pure width-estimation and row-packing engine for IME candidates so long phrases and whole
  * sentences never truncate into ellipsis, reducing items per row cleanly instead.
  */
-object CandidateRowLayout {
+public object CandidateRowLayout {
     private const val ASCII_CHAR_UNITS = 0.62f
     private const val FULLWIDTH_CHAR_UNITS = 1.04f
     private const val BADGE_CHROME_UNITS = 2.25f
@@ -20,7 +20,7 @@ object CandidateRowLayout {
     private const val REF_CHAR_DP = 19.5f
     private const val MIN_ROW_UNITS = 4f
 
-    fun measureCandidateTextUnits(text: String): Float {
+    public fun measureCandidateTextUnits(text: String): Float {
         var units = 0f
         var i = 0
         while (i < text.length) {
@@ -31,13 +31,13 @@ object CandidateRowLayout {
         return units
     }
 
-    fun measureCandidateCellUnits(text: String, showBadge: Boolean): Float {
+    public fun measureCandidateCellUnits(text: String, showBadge: Boolean): Float {
         val chrome = if (showBadge) BADGE_CHROME_UNITS else PLAIN_CHROME_UNITS
         val minUnits = if (showBadge) BADGE_MIN_CELL_UNITS else PLAIN_MIN_CELL_UNITS
         return maxOf(minUnits, measureCandidateTextUnits(text) + chrome)
     }
 
-    fun resolveMaxRowUnits(availableWidthDp: Float, typographyScale: Float = 1f, fontScale: Float = 1f): Float {
+    public fun resolveMaxRowUnits(availableWidthDp: Float, typographyScale: Float = 1f, fontScale: Float = 1f): Float {
         if (!availableWidthDp.isFinite() || availableWidthDp <= 0f) return 0f
         val safeTypo = if (typographyScale.isFinite()) typographyScale.coerceIn(0.72f, 1f) else 1f
         val safeFont = if (fontScale.isFinite()) fontScale.coerceIn(0.85f, 1.8f) else 1f
@@ -45,7 +45,7 @@ object CandidateRowLayout {
         return (availableWidthDp / refCharDp).coerceAtLeast(MIN_ROW_UNITS)
     }
 
-    fun packRows(
+    public fun packRows(
         candidates: List<LiteCandidate>,
         maxRowUnits: Float,
         maxColsPerRow: Int = CANDIDATE_COLS_PER_ROW,

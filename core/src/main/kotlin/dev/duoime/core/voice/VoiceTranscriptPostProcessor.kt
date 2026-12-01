@@ -11,7 +11,7 @@ import dev.duoime.core.model.ChineseVariant
  * MUST keep its cleaned pre-S2T form as canonical and pass through [applySinglePassVariant] at most
  * once — skipping S2T completely when Stage-2 LLM polish already produced Traditional output.
  */
-object VoiceTranscriptPostProcessor {
+public object VoiceTranscriptPostProcessor {
     private val SPECIAL_TAG_REGEX = Regex("""<\|[^|>]*\|>""")
     private val FORMAT_CHAR_REGEX = Regex("""\p{Cf}""")
     private val CONTROL_CHAR_REGEX = Regex("""\p{Cc}""")
@@ -22,7 +22,7 @@ object VoiceTranscriptPostProcessor {
      * `<|Speech|>`, `<|withitn|>`), strips invisible bidi/format characters (`\p{Cf}`), replaces
      * control characters with single ASCII spaces, and trims leading/trailing whitespace.
      */
-    fun cleanRawTranscript(raw: String): String {
+    public fun cleanRawTranscript(raw: String): String {
         if (raw.isEmpty()) return ""
         val withoutTags = SPECIAL_TAG_REGEX.replace(raw, "")
         val withoutFormat = FORMAT_CHAR_REGEX.replace(withoutTags, "")
@@ -34,7 +34,7 @@ object VoiceTranscriptPostProcessor {
      * Applies [s2tTransform] at most once on [cleanedText] when [targetVariant] is
      * [ChineseVariant.TRADITIONAL] and [alreadyInTargetVariant] is `false`.
      */
-    fun applySinglePassVariant(
+    public fun applySinglePassVariant(
         cleanedText: String,
         targetVariant: ChineseVariant,
         alreadyInTargetVariant: Boolean = false,
@@ -51,7 +51,7 @@ object VoiceTranscriptPostProcessor {
      * Convenience pipeline cleaning raw ASR output and formatting it in a single pass for
      * [targetVariant].
      */
-    fun processRawTranscript(
+    public fun processRawTranscript(
         raw: String,
         targetVariant: ChineseVariant,
         s2tTransform: ((String) -> String)? = null

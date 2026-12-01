@@ -9,7 +9,7 @@ package dev.duoime.engine.lite
 /**
  * Represents a parsed Pinyin syllable token mapped back to its raw input character span.
  */
-data class SyllableToken(
+public data class SyllableToken(
     val options: List<String>,
     val rawStart: Int,
     val rawEnd: Int,
@@ -23,15 +23,18 @@ data class SyllableToken(
  * Result of T9 prefix-locked segmentation: candidate [paths], the validated prefix of
  * [validLockedSyllables] that matches [raw], and [nextUnlockRawIndex] where remaining digits start.
  */
-data class T9PrefixTokenizeResult(
+public data class T9PrefixTokenizeResult(
     val paths: List<List<SyllableToken>>,
     val validLockedSyllables: List<String>,
     val nextUnlockRawIndex: Int
 )
 
-object PinyinTokenizer {
+/**
+ * Pure-Kotlin Pinyin tokenizer supporting Quanpin, Xiaohe Shuangpin, and T9 digit sequences.
+ */
+public object PinyinTokenizer {
 
-    val VALID_SYLLABLES: Set<String> = setOf(
+    public val VALID_SYLLABLES: Set<String> = setOf(
         "a", "ai", "an", "ang", "ao",
         "ba", "bai", "ban", "bang", "bao", "bei", "ben", "beng", "bi", "bian", "biao", "bie", "bin", "bing", "bo", "bu",
         "ca", "cai", "can", "cang", "cao", "ce", "cen", "ceng", "ci", "cong", "cou", "cu", "cuan", "cui", "cun", "cuo",
@@ -159,7 +162,7 @@ object PinyinTokenizer {
         T9_PREFIX_SYLLABLES = prefixMap
     }
 
-    fun charToT9Digit(ch: Char): Char? = when (ch.lowercaseChar()) {
+    public fun charToT9Digit(ch: Char): Char? = when (ch.lowercaseChar()) {
         'a', 'b', 'c' -> '2'
         'd', 'e', 'f' -> '3'
         'g', 'h', 'i' -> '4'
@@ -171,7 +174,7 @@ object PinyinTokenizer {
         else -> null
     }
 
-    fun t9CodeOf(syllable: String): String {
+    public fun t9CodeOf(syllable: String): String {
         val sb = StringBuilder(syllable.length)
         for (ch in syllable) {
             val d = charToT9Digit(ch) ?: return ""
@@ -180,7 +183,7 @@ object PinyinTokenizer {
         return sb.toString()
     }
 
-    fun tokenize(raw: String, mode: LiteSchemaMode): List<SyllableToken> {
+    public fun tokenize(raw: String, mode: LiteSchemaMode): List<SyllableToken> {
         if (raw.isEmpty()) return emptyList()
         return when (mode) {
             LiteSchemaMode.ENGLISH -> emptyList()
@@ -190,7 +193,7 @@ object PinyinTokenizer {
         }
     }
 
-    fun tokenizeT9Paths(
+    public fun tokenizeT9Paths(
         raw: String,
         lockedFirstSyllable: String? = null,
         maxPaths: Int = 6
@@ -199,7 +202,7 @@ object PinyinTokenizer {
         return tokenizeT9PathsWithPrefix(raw, locked, maxPaths).paths
     }
 
-    fun tokenizeT9PathsWithPrefix(
+    public fun tokenizeT9PathsWithPrefix(
         raw: String,
         lockedSyllables: List<String>,
         maxPaths: Int = 6
@@ -231,14 +234,15 @@ object PinyinTokenizer {
         )
     }
 
-    fun canLockLeadingT9Syllable(raw: String, syllable: String): Boolean = canLockT9SyllableAt(raw, 0, syllable) != null
+    public fun canLockLeadingT9Syllable(raw: String, syllable: String): Boolean =
+        canLockT9SyllableAt(raw, 0, syllable) != null
 
-    fun canLockT9SyllableAt(raw: String, fromIndex: Int, syllable: String): Int? =
+    public fun canLockT9SyllableAt(raw: String, fromIndex: Int, syllable: String): Int? =
         matchLockedT9SyllableAt(raw, fromIndex, syllable)?.rawEnd
 
-    fun hasRemainingT9Digits(raw: String, fromIndex: Int): Boolean = skipApostrophes(raw, fromIndex) < raw.length
+    public fun hasRemainingT9Digits(raw: String, fromIndex: Int): Boolean = skipApostrophes(raw, fromIndex) < raw.length
 
-    fun trailingT9ChunkAt(raw: String, fromIndex: Int): String? {
+    public fun trailingT9ChunkAt(raw: String, fromIndex: Int): String? {
         val start = skipApostrophes(raw, fromIndex)
         if (start >= raw.length) return null
         val chunkEnd = findChunkEnd(raw, start)
@@ -246,7 +250,7 @@ object PinyinTokenizer {
         return raw.substring(start, chunkEnd)
     }
 
-    fun missingT9DigitsForCompletionAt(raw: String, fromIndex: Int, syllable: String): String? {
+    public fun missingT9DigitsForCompletionAt(raw: String, fromIndex: Int, syllable: String): String? {
         if (syllable !in VALID_SYLLABLES) return null
         val remainingChunk = trailingT9ChunkAt(raw, fromIndex) ?: return null
         val code = t9CodeOf(syllable)
@@ -256,7 +260,7 @@ object PinyinTokenizer {
         return code.substring(remainingChunk.length)
     }
 
-    fun t9PrefixCompletionsAt(raw: String, fromIndex: Int, maxCount: Int = 12): List<String> {
+    public fun t9PrefixCompletionsAt(raw: String, fromIndex: Int, maxCount: Int = 12): List<String> {
         val remainingChunk = trailingT9ChunkAt(raw, fromIndex) ?: return emptyList()
         if (remainingChunk.length !in 1..5) return emptyList()
         val candidates = T9_PREFIX_SYLLABLES[remainingChunk] ?: return emptyList()
@@ -302,9 +306,9 @@ object PinyinTokenizer {
         return end
     }
 
-    fun tokenizeQuanpin(raw: String): List<SyllableToken> = tokenizeQuanpinPaths(raw).firstOrNull().orEmpty()
+    public fun tokenizeQuanpin(raw: String): List<SyllableToken> = tokenizeQuanpinPaths(raw).firstOrNull().orEmpty()
 
-    fun tokenizeQuanpinPaths(raw: String, maxPaths: Int = 6): List<List<SyllableToken>> =
+    public fun tokenizeQuanpinPaths(raw: String, maxPaths: Int = 6): List<List<SyllableToken>> =
         QuanpinPathSegmenter.tokenizePaths(raw, maxPaths)
 
     internal fun resolveQuanpinSyllable(sub: String): List<String>? {
@@ -318,7 +322,7 @@ object PinyinTokenizer {
     internal fun expandPrefixSyllables(prefix: String): List<String> =
         VALID_SYLLABLES.filter { it.startsWith(prefix) }.ifEmpty { listOf(prefix) }
 
-    fun tokenizeXiaohe(raw: String): List<SyllableToken> {
+    public fun tokenizeXiaohe(raw: String): List<SyllableToken> {
         val tokens = mutableListOf<SyllableToken>()
         var i = 0
         while (i < raw.length) {
@@ -376,7 +380,7 @@ object PinyinTokenizer {
         }
     }
 
-    fun decodeXiaohePair(pair: String): List<String> {
+    public fun decodeXiaohePair(pair: String): List<String> {
         if (pair.length != 2) return emptyList()
         XIAOHE_ZERO_INITIAL[pair]?.let { return listOf(it) }
 

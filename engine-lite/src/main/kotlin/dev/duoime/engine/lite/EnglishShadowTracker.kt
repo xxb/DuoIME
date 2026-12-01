@@ -6,27 +6,27 @@
  */
 package dev.duoime.engine.lite
 
-data class AutoCorrectAction(
+public data class AutoCorrectAction(
     val deleteCodePoints: Int,
     val originalWord: String,
     val correctedWord: String,
     val delimiter: Char
 )
 
-data class AutoCorrectUndoAction(
+public data class AutoCorrectUndoAction(
     val deleteCodePoints: Int,
     val restoredWord: String,
     val correctedWord: String,
     val trailingChar: Char
 )
 
-data class AutoCorrectionRecord(
+public data class AutoCorrectionRecord(
     val originalWord: String,
     val correctedWord: String,
     val trailingChar: Char
 )
 
-data class EnglishShadowState(
+public data class EnglishShadowState(
     val shadowWord: String = "",
     val isTokenExempt: Boolean = false,
     val suggestions: List<String> = emptyList(),
@@ -39,10 +39,10 @@ data class EnglishShadowState(
  * Pure-Kotlin non-blocking shadow word tracker and terminal-safety state machine
  * for English word suggestions and optional auto-correction.
  */
-class EnglishShadowTracker(
+public class EnglishShadowTracker(
     private val lexiconProvider: () -> EnglishLexicon? = { null }
 ) {
-    constructor(lexicon: EnglishLexicon) : this({ lexicon })
+    public constructor(lexicon: EnglishLexicon) : this({ lexicon })
 
     private val tokenBuilder = StringBuilder()
     private var tokenExempt: Boolean = false
@@ -50,19 +50,19 @@ class EnglishShadowTracker(
     private var suppressAutocorrectForToken: Boolean = false
     private var lastAutoCorrectionRecord: AutoCorrectionRecord? = null
 
-    val shadowWord: String
+    public val shadowWord: String
         get() = tokenBuilder.toString()
 
-    val isTokenExempt: Boolean
+    public val isTokenExempt: Boolean
         get() = tokenExempt
 
-    val lastAutoCorrection: AutoCorrectionRecord?
+    public val lastAutoCorrection: AutoCorrectionRecord?
         get() = lastAutoCorrectionRecord
 
-    val suggestions: List<String>
+    public val suggestions: List<String>
         get() = currentSuggestions()
 
-    val state: EnglishShadowState
+    public val state: EnglishShadowState
         get() = EnglishShadowState(
             shadowWord = shadowWord,
             isTokenExempt = tokenExempt,
@@ -70,13 +70,18 @@ class EnglishShadowTracker(
             lastAutoCorrection = lastAutoCorrectionRecord
         )
 
-    fun currentSuggestions(maxResults: Int = DEFAULT_MAX_SUGGESTIONS): List<String> {
+    public fun currentSuggestions(maxResults: Int = DEFAULT_MAX_SUGGESTIONS): List<String> {
         if (tokenExempt || tokenBuilder.length < MIN_SUGGESTION_TOKEN_LENGTH) return emptyList()
         val lexicon = lexiconProvider() ?: return emptyList()
         return lexicon.suggest(tokenBuilder.toString(), maxResults).suggestions
     }
 
-    fun onChar(ch: Char, isHiddenPrompt: Boolean = false, hasModifier: Boolean = false, isTuiActive: Boolean = false) {
+    public fun onChar(
+        ch: Char,
+        isHiddenPrompt: Boolean = false,
+        hasModifier: Boolean = false,
+        isTuiActive: Boolean = false
+    ) {
         if (hasModifier || isHiddenPrompt || isTuiActive) {
             reset()
             return
@@ -94,7 +99,7 @@ class EnglishShadowTracker(
         }
     }
 
-    fun onBackspace(isHiddenPrompt: Boolean = false, isTuiActive: Boolean = false): AutoCorrectUndoAction? {
+    public fun onBackspace(isHiddenPrompt: Boolean = false, isTuiActive: Boolean = false): AutoCorrectUndoAction? {
         if (isHiddenPrompt || isTuiActive) {
             reset()
             return null
@@ -119,7 +124,7 @@ class EnglishShadowTracker(
         return null
     }
 
-    fun onCommitBoundary(
+    public fun onCommitBoundary(
         delimiter: Char,
         autocorrectEnabled: Boolean,
         isTuiActive: Boolean,
@@ -162,7 +167,11 @@ class EnglishShadowTracker(
         )
     }
 
-    fun onSuggestionApplied(replacement: String, isTuiActive: Boolean = false, isHiddenPrompt: Boolean = false): Int {
+    public fun onSuggestionApplied(
+        replacement: String,
+        isTuiActive: Boolean = false,
+        isHiddenPrompt: Boolean = false
+    ): Int {
         if (isTuiActive || isHiddenPrompt) {
             reset()
             return 0
@@ -175,7 +184,7 @@ class EnglishShadowTracker(
         return deleteCount
     }
 
-    fun onSwipeUpAdjusted(
+    public fun onSwipeUpAdjusted(
         previousCodePoints: Int,
         replacementText: String,
         isHiddenPrompt: Boolean = false,
@@ -203,11 +212,11 @@ class EnglishShadowTracker(
         }
     }
 
-    fun restoreBeforeBoundaryAutoCorrect(record: AutoCorrectionRecord) {
+    public fun restoreBeforeBoundaryAutoCorrect(record: AutoCorrectionRecord) {
         restoreWordState(record.originalWord, suppressAutocorrect = false)
     }
 
-    fun reset() {
+    public fun reset() {
         clearCurrentToken()
         lastAutoCorrectionRecord = null
     }
@@ -238,7 +247,7 @@ class EnglishShadowTracker(
 
     private fun isTokenExemptChar(ch: Char): Boolean = ch !in 'a'..'z'
 
-    companion object {
+    public companion object {
         private const val DEFAULT_MAX_SUGGESTIONS = 3
         private const val MIN_SUGGESTION_TOKEN_LENGTH = 2
 

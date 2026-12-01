@@ -16,8 +16,11 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
+/**
+ * Persisted user word-frequency record stored by [UserLearningStore].
+ */
 @Serializable
-data class LearnedEntry(
+public data class LearnedEntry(
     val pinyinKey: String,
     val word: String,
     val count: Int,
@@ -28,7 +31,7 @@ data class LearnedEntry(
  * Pure local user frequency & custom phrase learning store.
  * Persists to a local JSON file when provided; zero network activity.
  */
-class UserLearningStore(
+public class UserLearningStore(
     private val backingFile: File? = null,
     private val asyncSaveExecutor: Executor? = null
 ) {
@@ -53,7 +56,7 @@ class UserLearningStore(
     private fun compositeKey(pinyinKey: String, word: String): String = "$pinyinKey|$word"
 
     @Synchronized
-    fun recordCommit(pinyinKey: String, simplifiedWord: String, nowMs: Long = System.currentTimeMillis()) {
+    public fun recordCommit(pinyinKey: String, simplifiedWord: String, nowMs: Long = System.currentTimeMillis()) {
         if (pinyinKey.isBlank() || simplifiedWord.isBlank()) return
         val k = compositeKey(pinyinKey, simplifiedWord)
         val prev = map[k]
@@ -74,16 +77,16 @@ class UserLearningStore(
     }
 
     @Synchronized
-    fun getBoost(pinyinKey: String, simplifiedWord: String): Long {
+    public fun getBoost(pinyinKey: String, simplifiedWord: String): Long {
         val entry = map[compositeKey(pinyinKey, simplifiedWord)] ?: return 0L
         return 250_000L + minOf(entry.count, 50) * 35_000L
     }
 
     @Synchronized
-    fun entriesForPinyin(pinyinKey: String): List<LearnedEntry> = map.values.filter { it.pinyinKey == pinyinKey }
+    public fun entriesForPinyin(pinyinKey: String): List<LearnedEntry> = map.values.filter { it.pinyinKey == pinyinKey }
 
     @Synchronized
-    fun matchingEntriesForTokens(tokens: List<SyllableToken>): List<LearnedEntry> {
+    public fun matchingEntriesForTokens(tokens: List<SyllableToken>): List<LearnedEntry> {
         if (tokens.isEmpty() || map.isEmpty()) return emptyList()
         val n = tokens.size
         return map.values.filter { entry ->
@@ -93,7 +96,7 @@ class UserLearningStore(
     }
 
     @Synchronized
-    fun load() {
+    public fun load() {
         val file = backingFile ?: return
         if (!file.exists()) return
         runCatching {
@@ -105,7 +108,7 @@ class UserLearningStore(
         }
     }
 
-    fun save() {
+    public fun save() {
         val file = backingFile ?: return
         val trimmed = synchronized(this) {
             saveDirty = false
@@ -204,7 +207,7 @@ class UserLearningStore(
         }
     }
 
-    companion object {
+    public companion object {
         private const val MAX_PERSISTED_ENTRIES = 2000
     }
 }

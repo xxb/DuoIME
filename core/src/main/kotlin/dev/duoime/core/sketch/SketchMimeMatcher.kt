@@ -6,14 +6,14 @@ package dev.duoime.core.sketch
  * Pure-JVM MIME capability matcher for whiteboard image export (`commitContent` and
  * `dev.duoime.ext.v1` `acceptImageMimes`).
  */
-object SketchMimeMatcher {
+public object SketchMimeMatcher {
 
     /**
      * Returns `true` when [declaredMimes] accepts [targetMime] via exact match, type wildcard
      * (e.g. image wildcard subtype), or full wildcard (case-insensitive, stripping `;parameter`
      * suffixes and ignoring empty/blank items).
      */
-    fun acceptsImageMime(declaredMimes: List<String>, targetMime: String = "image/png"): Boolean {
+    public fun acceptsImageMime(declaredMimes: List<String>, targetMime: String = "image/png"): Boolean {
         val target = normalizeMime(targetMime) ?: return false
         val targetType = target.substringBefore('/')
         val typeWildcard = "$targetType/*"
