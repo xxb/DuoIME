@@ -2,11 +2,16 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.core.protocol
 
+import dev.duoime.core.DuoImeCoreInfo
 import dev.duoime.core.model.CandidatePaging
 import dev.duoime.core.model.FieldKind
 import dev.duoime.core.model.LangKeyPlacement
 import dev.duoime.core.model.Language
 import dev.duoime.core.model.SymbolTabId
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
+import java.util.Base64
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -37,7 +42,8 @@ public data class ExtensionToolbarButton(
 )
 
 /**
- * Sandboxed configuration parsed from `EditorInfo.extras["dev.duoime.ext.v1"]`.
+ * Sandboxed configuration parsed from `EditorInfo.extras["dev.duoime.ext.v1"]` or, as a fallback
+ * when `EditorInfo.extras` is unavailable, from `EditorInfo.privateImeOptions`.
  *
  * Additive v1 fields (`fieldKind`, `initialLanguage`, `defaultSymbolTab`, `langKeyPlacement`,
  * `candidatePaging`, `noLearning`, `allowVoice`) fall back per-field to `null` when unrecognized
@@ -75,6 +81,7 @@ public data class ExtensionConfig(
  */
 public object ExtensionConfigParser {
     public const val MAX_RAW_JSON_BYTES: Int = 8_192
+    public const val MAX_PRIVATE_IME_OPTIONS_BYTES: Int = 32_768
     public const val MAX_TOOLBAR_BUTTONS: Int = 12
     public const val MAX_ID_LENGTH: Int = 48
     public const val MAX_LABEL_LENGTH: Int = 16
@@ -82,12 +89,63 @@ public object ExtensionConfigParser {
     public const val MAX_HOST_NAME_LENGTH: Int = 48
     public const val MAX_IMAGE_MIMES: Int = 8
 
+    private const val PRIVATE_IME_OPTION_PREFIX: String = "${DuoImeCoreInfo.EXTENSION_SCHEMA_KEY}="
+    private const val BASE64_VALUE_PREFIX: String = "base64:"
+
     private val safeIdRegex = Regex("""^[A-Za-z0-9._-]{1,48}$""")
     private val imageMimeRegex = Regex("""^image/[a-z0-9.+-]{1,48}$""")
     private val controlCharRegex = Regex("""[\p{Cc}\p{Cf}]""")
+    private val base64TokenRegex = Regex("""^[A-Za-z0-9+/_-]+={0,2}$""")
 
     private val json = Json {
         isLenient = false
+    }
+
+    /**
+     * Parses [rawExtrasJson] when present (failing closed if non-blank and invalid), falling back
+     * to `dev.duoime.ext.v1=...` inside [privateImeOptions] when [rawExtrasJson] is null or blank.
+     */
+    public fun parseWithFallback(rawExtrasJson: String?, privateImeOptions: String?): ExtensionConfig? =
+        if (!rawExtrasJson.isNullOrBlank()) {
+            parse(rawExtrasJson)
+        } else {
+            parseFromPrivateImeOptions(privateImeOptions)
+        }
+
+    /**
+     * Extracts and parses a `dev.duoime.ext.v1=<payload>` entry from `EditorInfo.privateImeOptions`.
+     *
+     * Supports raw inline JSON (`dev.duoime.ext.v1={...}`), RFC 3986 percent-encoded JSON
+     * (`dev.duoime.ext.v1=%7B...%7D`), and standard/URL-safe Base64 JSON (with optional `base64:`
+     * prefix). Returns `null` without throwing for missing, malformed, or oversized entries.
+     */
+    public fun parseFromPrivateImeOptions(privateImeOptions: String?): ExtensionConfig? =
+        parse(extractJsonFromPrivateImeOptions(privateImeOptions))
+
+    /**
+     * Extracts the decoded JSON object string for `dev.duoime.ext.v1=...` from
+     * [privateImeOptions], or `null` if absent, malformed, or exceeding size limits.
+     */
+    public fun extractJsonFromPrivateImeOptions(privateImeOptions: String?): String? {
+        if (privateImeOptions.isNullOrBlank()) return null
+        if (privateImeOptions.toByteArray(Charsets.UTF_8).size > MAX_PRIVATE_IME_OPTIONS_BYTES) return null
+
+        var idx = 0
+        val length = privateImeOptions.length
+        while (idx < length) {
+            idx = skipWhitespace(privateImeOptions, idx)
+            if (idx >= length) return null
+            if (privateImeOptions.startsWith(PRIVATE_IME_OPTION_PREFIX, startIndex = idx)) {
+                return decodePrivateImeOptionValue(
+                    source = privateImeOptions,
+                    valueStart = idx + PRIVATE_IME_OPTION_PREFIX.length
+                )
+            }
+            val nextComma = privateImeOptions.indexOf(',', startIndex = idx)
+            if (nextComma < 0) return null
+            idx = nextComma + 1
+        }
+        return null
     }
 
     /**
@@ -276,4 +334,111 @@ public object ExtensionConfigParser {
         val endIndex = cleaned.offsetByCodePoints(0, maxCodePoints)
         return cleaned.substring(0, endIndex)
     }
+
+    private fun skipWhitespace(source: String, startIndex: Int): Int {
+        var idx = startIndex
+        while (idx < source.length && source[idx].isWhitespace()) {
+            idx++
+        }
+        return idx
+    }
+
+    private fun decodePrivateImeOptionValue(source: String, valueStart: Int): String? {
+        val pos = skipWhitespace(source, valueStart)
+        if (pos >= source.length) return null
+        if (source[pos] == '{') {
+            return scanInlineJsonObjectToken(source, pos)
+        }
+        val nextComma = source.indexOf(',', startIndex = pos)
+        val tokenEnd = if (nextComma >= 0) nextComma else source.length
+        val token = source.substring(pos, tokenEnd).trim()
+        if (token.isEmpty()) return null
+        val decoded = decodeEncodedJsonToken(token) ?: return null
+        return decoded.takeIf { it.trimStart().startsWith("{") }
+    }
+
+    private fun scanInlineJsonObjectToken(source: String, startIndex: Int): String? {
+        var depth = 0
+        var inString = false
+        var escaped = false
+        val scanLimit = minOf(source.length, startIndex + MAX_RAW_JSON_BYTES * 2)
+        for (i in startIndex until scanLimit) {
+            val ch = source[i]
+            if (inString) {
+                when {
+                    escaped -> escaped = false
+                    ch == '\\' -> escaped = true
+                    ch == '"' -> inString = false
+                }
+                continue
+            }
+            when (ch) {
+                '"' -> inString = true
+                '{' -> depth++
+                '}' -> if (--depth == 0) return validateJsonObjectTokenBoundary(source, startIndex, i + 1)
+            }
+        }
+        return null
+    }
+
+    private fun validateJsonObjectTokenBoundary(source: String, startIndex: Int, endExclusive: Int): String? {
+        val after = skipWhitespace(source, endExclusive)
+        if (after < source.length && source[after] != ',') return null
+        return source.substring(startIndex, endExclusive)
+    }
+
+    private fun decodeEncodedJsonToken(token: String): String? = when {
+        token.startsWith("%") -> decodePercentEncodedUtf8(token)
+        token.startsWith(BASE64_VALUE_PREFIX, ignoreCase = true) ->
+            decodeBase64Utf8(token.substring(BASE64_VALUE_PREFIX.length))
+        else -> decodeBase64Utf8(token)
+    }
+
+    private fun decodePercentEncodedUtf8(raw: String): String? {
+        val out = ByteArrayOutputStream(minOf(raw.length, MAX_RAW_JSON_BYTES))
+        var i = 0
+        while (i < raw.length) {
+            val ch = raw[i]
+            if (ch == '%') {
+                if (i + 2 >= raw.length) return null
+                val hi = hexDigitValue(raw[i + 1])
+                val lo = hexDigitValue(raw[i + 2])
+                if (hi < 0 || lo < 0) return null
+                out.write((hi shl 4) or lo)
+                i += 3
+            } else if (ch.code < 0x80) {
+                out.write(ch.code)
+                i++
+            } else {
+                val utf8 = ch.toString().toByteArray(Charsets.UTF_8)
+                out.write(utf8, 0, utf8.size)
+                i++
+            }
+            if (out.size() > MAX_RAW_JSON_BYTES) return null
+        }
+        return decodeStrictUtf8(out.toByteArray())
+    }
+
+    private fun hexDigitValue(ch: Char): Int = when (ch) {
+        in '0'..'9' -> ch - '0'
+        in 'a'..'f' -> ch - 'a' + 10
+        in 'A'..'F' -> ch - 'A' + 10
+        else -> -1
+    }
+
+    private fun decodeBase64Utf8(raw: String): String? {
+        if (raw.isEmpty() || !base64TokenRegex.matches(raw)) return null
+        val decoder = if ('-' in raw || '_' in raw) Base64.getUrlDecoder() else Base64.getDecoder()
+        val bytes = runCatching { decoder.decode(raw) }.getOrNull() ?: return null
+        if (bytes.size > MAX_RAW_JSON_BYTES) return null
+        return decodeStrictUtf8(bytes)
+    }
+
+    private fun decodeStrictUtf8(bytes: ByteArray): String? = runCatching {
+        Charsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+            .decode(ByteBuffer.wrap(bytes))
+            .toString()
+    }.getOrNull()
 }

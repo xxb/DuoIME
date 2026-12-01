@@ -3,6 +3,8 @@
 package dev.duoime.embed
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import dev.duoime.core.engine.CursorTextWindow
 import dev.duoime.core.layout.KeyCodes
 import dev.duoime.core.model.CandidatePaging
@@ -21,7 +23,13 @@ import dev.duoime.core.model.SymbolTabId
 import dev.duoime.core.model.ToolbarMode
 import dev.duoime.core.protocol.ExtensionConfig
 import dev.duoime.engine.lite.LiteInputEngine
+import dev.duoime.ui.sketch.DuoDarkSketchPalette
+import dev.duoime.ui.sketch.DuoEinkSketchPalette
+import dev.duoime.ui.theme.DuoDarkColors
+import dev.duoime.ui.theme.DuoDefaultDimensions
+import dev.duoime.ui.theme.DuoDimensionTokens
 import dev.duoime.ui.theme.DuoThemePreset
+import java.util.Base64
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -824,6 +832,174 @@ class DuoImeEmbedSdkTest {
         )
         assertTrue(formPwdCaps.composing)
         assertFalse(formPwdCaps.rawKeys)
+    }
+
+    @Test
+    fun chromePolicyDecouplesVisualTokensAndEnforcesHostOwnsHeight() = runTest {
+        val transparentColors = DuoDarkColors.copy(keyboardBackground = Color.Transparent)
+        val customDims = DuoDimensionTokens(keyCornerRadius = 12.dp, toolbarHeight = 48.dp, candidateBarHeight = 48.dp)
+        val einkWithDarkExport = DuoEinkSketchPalette.copy(exportPalette = DuoDarkSketchPalette)
+        val policy = ChromePolicy(
+            pins = listOf(QuickPin.SKETCH, QuickPin.HEIGHT, QuickPin.SCHEME_SWITCH),
+            themePreset = DuoThemePreset.EINK,
+            colors = transparentColors,
+            dimensions = customDims,
+            sketchPalette = einkWithDarkExport,
+            hostOwnsHeight = true
+        )
+
+        // Behavioral EINK preset stays PAGED while visual tokens & exportPalette override independently
+        assertEquals(CandidatePaging.PAGED, policy.resolvedCandidatePaging(derivedOverride = null))
+        assertEquals(transparentColors, policy.resolvedColors())
+        assertEquals(Color.Transparent, policy.resolvedColors().keyboardBackground)
+        assertEquals(customDims, policy.resolvedDimensions())
+        assertEquals(einkWithDarkExport, policy.resolvedSketchPalette())
+        assertEquals(DuoDarkSketchPalette, policy.resolvedSketchPalette().resolvedExportPalette())
+        assertEquals(listOf(QuickPin.SKETCH, QuickPin.SCHEME_SWITCH), policy.resolvedPins())
+
+        // Default policy falls back to preset visual tokens and keeps QuickPin.HEIGHT when hostOwnsHeight=false
+        val defaults = ChromePolicy(pins = listOf(QuickPin.HEIGHT), themePreset = DuoThemePreset.DARK)
+        assertEquals(DuoDarkColors, defaults.resolvedColors())
+        assertEquals(DuoDefaultDimensions, defaults.resolvedDimensions())
+        assertEquals(DuoDarkSketchPalette, defaults.resolvedSketchPalette())
+        assertEquals(listOf(QuickPin.HEIGHT), defaults.resolvedPins())
+
+        // KeyboardController ignores CycleHeight, SetHeightFraction, updateHeightFraction, and sketch expand height
+        val heightChanges = mutableListOf<Float>()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val controller = KeyboardController(
+            scope = this,
+            config = KeyboardControllerConfig(
+                engineDispatcher = dispatcher,
+                sinkDispatcher = dispatcher,
+                initialHeightFraction = 0.65f
+            ),
+            engineFactory = { LiteInputEngine.createDefault() },
+            hostCallbacks = KeyboardHostCallbacks(onHeightFractionChanged = { heightChanges += it })
+        )
+        advanceUntilIdle()
+        controller.updateHostPolicy(hostOwnsHeight = true)
+        controller.dispatchKeyAction(KeyAction.CycleHeight)
+        controller.dispatchKeyAction(KeyAction.SetHeightFraction(0.90f, persist = true))
+        controller.updateHeightFraction(0.50f)
+        controller.dispatchKeyAction(KeyAction.OpenPanel(KeyboardPanel.SKETCH))
+        controller.dispatchKeyAction(KeyAction.ToggleSketchExpand(true))
+        advanceUntilIdle()
+
+        assertEquals(0.65f, controller.uiState.value.heightFraction, 0.0001f)
+        assertTrue("hostOwnsHeight=true must never emit onHeightFractionChanged", heightChanges.isEmpty())
+        controller.close()
+    }
+
+    @Test
+    fun forwardingHostCallbacksPreservesAllCallbacksIncludingClipboardAcrossUpdates() {
+        val log = mutableListOf<String>()
+        var current = KeyboardHostCallbacks(
+            onSwapScreenRequested = { log += "swap1" },
+            onSwitchImeRequested = { log += "ime1" },
+            onDismissRequested = { log += "dismiss1" },
+            onHeightFractionChanged = { log += "height1:$it" },
+            onPrefsChanged = { log += "prefs1:${it.includeNumberRow}" },
+            onFeedbackKey = { log += "fb1:${it.label}" },
+            onRepeatFeedbackKey = { log += "rfb1:${it.label}" },
+            onToggleClipboardPin = { log += "pin1:$it" },
+            onDeleteClipboardEntry = { log += "del1:$it" },
+            onClearClipboard = { log += "clear1:$it" },
+            readDirectPasteText = { "paste1" }
+        )
+        val forwarded = createForwardingHostCallbacks { current }
+        val key = FeedbackKey(KeyAction.Space, " ", FeedbackZone.SPACE)
+
+        forwarded.onSwapScreenRequested()
+        forwarded.onSwitchImeRequested()
+        forwarded.onDismissRequested()
+        forwarded.onHeightFractionChanged(0.8f)
+        forwarded.onPrefsChanged(KeyboardPrefs(includeNumberRow = true))
+        forwarded.onFeedbackKey(key)
+        forwarded.onRepeatFeedbackKey(key)
+        forwarded.onToggleClipboardPin("entry-1")
+        forwarded.onDeleteClipboardEntry("entry-2")
+        forwarded.onClearClipboard(true)
+        assertEquals("paste1", forwarded.readDirectPasteText())
+
+        assertEquals(
+            listOf(
+                "swap1",
+                "ime1",
+                "dismiss1",
+                "height1:0.8",
+                "prefs1:true",
+                "fb1: ",
+                "rfb1: ",
+                "pin1:entry-1",
+                "del1:entry-2",
+                "clear1:true"
+            ),
+            log
+        )
+
+        // Swapping backing callbacks live (matching rememberUpdatedState recomposition) routes clipboard hooks too
+        log.clear()
+        current = KeyboardHostCallbacks(
+            onToggleClipboardPin = { log += "pin2:$it" },
+            onDeleteClipboardEntry = { log += "del2:$it" },
+            onClearClipboard = { log += "clear2:$it" },
+            readDirectPasteText = { "paste2" }
+        )
+        forwarded.onToggleClipboardPin("entry-3")
+        forwarded.onDeleteClipboardEntry("entry-4")
+        forwarded.onClearClipboard(false)
+        assertEquals("paste2", forwarded.readDirectPasteText())
+        assertEquals(listOf("pin2:entry-3", "del2:entry-4", "clear2:false"), log)
+    }
+
+    @Test
+    fun embedEditorInfoMapperParsesPrivateImeOptionsFallbackWithExtrasPrecedence() {
+        val fallbackJson = """{"version":1,"hostName":"TermHost","fieldKind":"terminal","noLearning":true}"""
+        val b64Fallback = Base64.getUrlEncoder().withoutPadding().encodeToString(
+            fallbackJson.toByteArray(Charsets.UTF_8)
+        )
+
+        val fromInline = EmbedEditorInfoMapper.buildEditorContext(
+            packageName = "dev.example.term",
+            inputType = EmbedEditorInfoMapper.TYPE_CLASS_TEXT,
+            imeOptions = 0,
+            rawExtensionJson = null,
+            privateImeOptions = "nm,dev.duoime.ext.v1=$fallbackJson"
+        )
+        assertEquals("TermHost", fromInline.extension?.hostName)
+        assertEquals(FieldKind.TERMINAL, fromInline.fieldKind)
+        assertTrue(fromInline.incognito)
+
+        val fromB64 = EmbedEditorInfoMapper.buildEditorContext(
+            packageName = "dev.example.term",
+            inputType = EmbedEditorInfoMapper.TYPE_CLASS_TEXT,
+            imeOptions = 0,
+            rawExtensionJson = null,
+            privateImeOptions = "dev.duoime.ext.v1=$b64Fallback"
+        )
+        assertEquals(fromInline.extension, fromB64.extension)
+
+        val extrasWins = EmbedEditorInfoMapper.buildEditorContext(
+            packageName = "dev.example.term",
+            inputType = EmbedEditorInfoMapper.TYPE_CLASS_TEXT,
+            imeOptions = 0,
+            rawExtensionJson = """{"version":1,"hostName":"ExtrasHost"}""",
+            privateImeOptions = "dev.duoime.ext.v1=$fallbackJson"
+        )
+        assertEquals("ExtrasHost", extrasWins.extension?.hostName)
+        assertEquals(FieldKind.TEXT, extrasWins.fieldKind)
+
+        // Invalid non-blank extras fails closed without resurrecting privateImeOptions
+        val failedClosed = EmbedEditorInfoMapper.buildEditorContext(
+            packageName = "dev.example.term",
+            inputType = EmbedEditorInfoMapper.TYPE_CLASS_TEXT,
+            imeOptions = 0,
+            rawExtensionJson = """{"version":99}""",
+            privateImeOptions = "dev.duoime.ext.v1=$fallbackJson"
+        )
+        assertNull(failedClosed.extension)
+        assertEquals(FieldKind.TEXT, failedClosed.fieldKind)
     }
 
     private fun TestScope.createTestImeState(

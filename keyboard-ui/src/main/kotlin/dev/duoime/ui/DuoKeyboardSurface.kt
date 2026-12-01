@@ -22,6 +22,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
@@ -35,6 +37,7 @@ import dev.duoime.core.model.ClipboardState
 import dev.duoime.core.model.EngineSnapshot
 import dev.duoime.core.model.EnterBehavior
 import dev.duoime.core.model.FeedbackKey
+import dev.duoime.core.model.FeedbackKeyBounds
 import dev.duoime.core.model.FieldKind
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyboardPanel
@@ -80,6 +83,7 @@ import dev.duoime.ui.theme.DuoDimensionTokens
 import dev.duoime.ui.theme.LocalDuoColors
 import dev.duoime.ui.theme.LocalDuoDimensions
 import dev.duoime.ui.theme.resolveAdaptiveDimensions
+import dev.duoime.ui.theme.surfaceBackground
 import dev.duoime.ui.voice.DuoVoicePanel
 import kotlin.math.roundToInt
 
@@ -125,8 +129,31 @@ data class DuoKeyboardSurfaceState(
     val canUseVoice: Boolean = false,
     val voiceState: VoicePanelState = VoicePanelState.UNAVAILABLE,
     val canInsertNewline: Boolean = true,
-    val enterBehavior: EnterBehavior = EnterBehavior.Newline
+    val enterBehavior: EnterBehavior = EnterBehavior.Newline,
+    val hostOwnsHeight: Boolean = false
 )
+
+/**
+ * Lightweight mutable holder updated inside `onGloballyPositioned` without triggering Compose
+ * recomposition so non-grid buttons can attach exact window bounds to [FeedbackKey] callbacks.
+ */
+internal class FeedbackBoundsHolder {
+    var bounds: FeedbackKeyBounds? = null
+}
+
+internal fun LayoutCoordinates.toFeedbackKeyBounds(): FeedbackKeyBounds? {
+    if (!isAttached) return null
+    val rect = boundsInWindow()
+    if (!rect.left.isFinite() || !rect.top.isFinite() || rect.width <= 0f || rect.height <= 0f) {
+        return null
+    }
+    return FeedbackKeyBounds(
+        leftPx = rect.left,
+        topPx = rect.top,
+        rightPx = rect.right,
+        bottomPx = rect.bottom
+    )
+}
 
 /**
  * Pure-JVM locked reference row count for adaptive header sizing so `toolbarHeight`,
@@ -194,7 +221,8 @@ fun DuoKeyboardSurfaceState.toToolbarState(): DuoToolbarState = DuoToolbarState(
     canUseClipboard = canUseClipboard,
     canUseVoice = canUseVoice,
     isVoiceLockedOut = voiceState.isLockedOut,
-    activePanel = activePanel
+    activePanel = activePanel,
+    hostOwnsHeight = hostOwnsHeight
 )
 
 internal fun DuoKeyboardSurfaceState.showsExpandedCandidates(): Boolean = !drawerOpen &&
@@ -235,7 +263,8 @@ fun DuoKeyboardSurfaceState.toQuickDrawerState(): DuoQuickDrawerState = DuoQuick
     toolbarPins = toolbarPins,
     toolbarMode = toolbarMode,
     reverseFlickDirection = reverseFlickDirection,
-    canUseVoice = canUseVoice
+    canUseVoice = canUseVoice,
+    hostOwnsHeight = hostOwnsHeight
 )
 
 /**
@@ -304,7 +333,7 @@ fun DuoKeyboardSurface(
         }
 
         CompositionLocalProvider(LocalDuoDimensions provides resolvedDimensions) {
-            Column(modifier = columnModifier.background(colors.keyboardBackground)) {
+            Column(modifier = columnModifier.surfaceBackground(colors.keyboardBackground)) {
                 val snap = state.snapshot
                 if (hasHeader) {
                     Box(

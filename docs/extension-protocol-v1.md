@@ -14,7 +14,8 @@ DuoIME exposes two clean host-integration mechanisms from a single BSD-3-Clause 
 Attach a UTF-8 JSON object string to `EditorInfo.extras` inside your custom `View.onCreateInputConnection(outAttrs: EditorInfo)`:
 
 - **Bundle key**: `dev.duoime.ext.v1` (`DuoImeCoreInfo.EXTENSION_SCHEMA_KEY` / `EmbedEditorInfoMapper.EXTENSION_EXTRA_KEY`)
-- **Maximum UTF-8 byte size**: `8,192` bytes (`ExtensionConfigParser.MAX_RAW_JSON_BYTES`)
+- **`privateImeOptions` fallback**: When `EditorInfo.extras` is unavailable or does not contain a non-blank `dev.duoime.ext.v1` string, DuoIME falls back to parsing a `dev.duoime.ext.v1=<payload>` token inside `EditorInfo.privateImeOptions` (supporting inline JSON `{...}`, RFC 3986 percent-encoded JSON `%7B...%7D`, or standard/URL-safe Base64 with optional `base64:` prefix). If `EditorInfo.extras["dev.duoime.ext.v1"]` is non-blank, it always takes precedence and fails closed when invalid.
+- **Maximum UTF-8 byte size**: `8,192` bytes (`ExtensionConfigParser.MAX_RAW_JSON_BYTES`; `32,768` bytes max raw `privateImeOptions` envelope)
 - **Parser mode**: Strict JSON (`isLenient = false`). Oversized, malformed, non-object, wrong-typed core fields, or unsupported `version` payloads **fail closed to `null`** (DuoIME ignores the extension payload and falls back to standard IME behavior).
 - **Forward compatibility**: Unknown top-level keys are silently ignored. Additive optional v1 fields fail soft **per field** to `null` when unrecognized or wrong-typed without discarding the rest of the valid configuration.
 
@@ -185,15 +186,14 @@ fun EmbeddedEditorScreen() {
     var text by remember { mutableStateOf("") }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        DuoImeTextInputHost(
-            state = duoState,
-            modifier = Modifier.weight(1f)
-        ) {
-            BasicTextField(
-                value = text,
-                onValueChange = { text = it },
-                modifier = Modifier.fillMaxWidth().padding(16.dp)
-            )
+        Box(modifier = Modifier.weight(1f)) {
+            DuoImeTextInputHost(state = duoState) {
+                BasicTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    modifier = Modifier.fillMaxSize().padding(16.dp)
+                )
+            }
         }
         DuoImeKeyboard(
             state = duoState,

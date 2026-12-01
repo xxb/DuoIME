@@ -79,6 +79,7 @@ internal class KeyboardControllerActor(
     private var hostLangKeyPlacement: LangKeyPlacement = LangKeyPlacement.TOOLBAR
     private var hostInitialSymbolTab: SymbolTabId = SymbolTabId.COMMON
     private var hostToolbarMode: ToolbarMode = ToolbarMode.FULL
+    private var hostOwnsHeight: Boolean = false
     private var languageMemoryKey: String? = config.languageMemoryKey
     private val languageMemory = LanguageMemoryStore()
     private val candidateWindow = CandidateWindowTracker()
@@ -312,7 +313,14 @@ internal class KeyboardControllerActor(
     private fun handleHostStateChanged(engine: InputEngine, event: ControllerEvent.HostStateChanged) {
         event.isOverlay?.let { isOverlayMode = it }
         if (event.memoryKeyUpdate) languageMemoryKey = event.languageMemoryKey
-        event.heightFraction?.let { resolveHeightFractionUpdate(heightFraction, it)?.let { h -> heightFraction = h } }
+        if (!hostOwnsHeight) {
+            event.heightFraction?.let {
+                resolveHeightFractionUpdate(
+                    heightFraction,
+                    it
+                )?.let { h -> heightFraction = h }
+            }
+        }
         publishState(engine)
     }
 
@@ -321,6 +329,7 @@ internal class KeyboardControllerActor(
         hostLangKeyPlacement = event.langKeyPlacement
         hostInitialSymbolTab = event.initialSymbolTab
         hostToolbarMode = event.toolbarMode
+        hostOwnsHeight = event.hostOwnsHeight
         session = resolveHostPolicyUpdatedSession(session, prevTab, editorContext, effectiveConstraints())
         publishState(engine)
     }
@@ -515,8 +524,13 @@ internal class KeyboardControllerActor(
             is KeyAction.UnlockSyllablesFrom ->
                 handleSyllableMutation(engine) { engine.unlockSyllablesFrom(action.fromIndex) }
             is KeyAction.PasteLatestClipboard -> handlePasteLatestClipboard(engine)
-            is KeyAction.SetHeightFraction -> setHeightFraction(engine, action.fraction, action.persist)
-            is KeyAction.CycleHeight -> cycleHeightPreset(engine)
+            is KeyAction.SetHeightFraction -> applyHeightAction(engine, action.fraction, action.persist)
+            is KeyAction.CycleHeight ->
+                applyHeightAction(
+                    engine,
+                    nextHeightPresetFraction(heightFraction, KeyboardController.HEIGHT_PRESETS),
+                    true
+                )
             else -> dispatchHostCallbackAction(action, hostCallbacks, config.sinkDispatcher)
         }
     }
@@ -524,16 +538,14 @@ internal class KeyboardControllerActor(
     private suspend fun handlePasteLatestClipboard(engine: InputEngine) {
         val direct = resolveDirectPasteCandidate(hostCallbacks, clipboardEntries, config.sinkDispatcher)
         if (direct != null) {
-            handleDirectText(
-                engine,
-                direct
-            )
+            handleDirectText(engine, direct)
         } else {
             handleNavCommand(engine, NavCommand.OpenPanel(KeyboardPanel.CLIPBOARD, null))
         }
     }
 
-    private suspend fun setHeightFraction(engine: InputEngine, fraction: Float, persist: Boolean) {
+    private suspend fun applyHeightAction(engine: InputEngine, fraction: Float, persist: Boolean) {
+        if (hostOwnsHeight) return
         resolveHeightFractionUpdate(heightFraction, fraction)?.let { updated ->
             heightFraction = updated
             publishState(engine)
@@ -601,12 +613,6 @@ internal class KeyboardControllerActor(
     ) {
         if (result !is KeyProcessResult.PassThrough) sinkDispatcher.applyEngineResult(result, snap)
         publishState(engine)
-    }
-
-    private suspend fun cycleHeightPreset(engine: InputEngine) {
-        heightFraction = nextHeightPresetFraction(heightFraction, KeyboardController.HEIGHT_PRESETS)
-        publishState(engine)
-        withContext(config.sinkDispatcher) { hostCallbacks.onHeightFractionChanged(heightFraction) }
     }
 
     private fun syncEngineSchemaIfChanged(engine: InputEngine, derived: DerivedKeyboardState) {
@@ -679,7 +685,7 @@ internal class KeyboardControllerActor(
         return buildControllerUiState(
             isEngineReady, engineIssue, isUsingFallbackEngine, snapshot, heightFraction, isOverlayMode,
             editorContext, prefs, session, effective, derived, windowItems, hasMoreWindow,
-            clipboardEntries, clipboardRecordingEnabled, handwriting.status
+            clipboardEntries, clipboardRecordingEnabled, handwriting.status, hostOwnsHeight
         )
     }
 }

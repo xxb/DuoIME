@@ -44,18 +44,21 @@ object EditorInfoMapper {
     fun resolveSinkCapabilities(info: EditorInfo?): SinkCapabilities =
         EmbedEditorInfoMapper.resolveSinkCapabilities(info)
 
+    @Suppress("LongParameterList")
     fun buildEditorContext(
         packageName: String?,
         inputType: Int,
         imeOptions: Int,
         rawExtensionJson: String? = null,
-        userIncognito: Boolean = false
+        userIncognito: Boolean = false,
+        privateImeOptions: String? = null
     ): EditorContext = EmbedEditorInfoMapper.buildEditorContext(
         packageName = packageName,
         inputType = inputType,
         imeOptions = imeOptions,
         rawExtensionJson = rawExtensionJson,
-        userIncognito = userIncognito
+        userIncognito = userIncognito,
+        privateImeOptions = privateImeOptions
     )
 
     fun classifyFieldKind(inputType: Int, imeOptions: Int = EditorContext.IME_ACTION_UNSPECIFIED): FieldKind =

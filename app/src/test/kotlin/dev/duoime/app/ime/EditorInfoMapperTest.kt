@@ -496,4 +496,29 @@ class EditorInfoMapperTest {
         assertFalse(relaxCtx.isPassword)
         assertTrue(relaxCtx.toInputConstraints().noLearning)
     }
+
+    @Test
+    fun buildEditorContextFallsBackToPrivateImeOptionsWhenExtrasUnavailable() {
+        val fallbackCtx = EditorInfoMapper.buildEditorContext(
+            packageName = "dev.example.host",
+            inputType = EditorInfoMapper.TYPE_CLASS_TEXT,
+            imeOptions = 0,
+            rawExtensionJson = null,
+            privateImeOptions = """nm,dev.duoime.ext.v1={"version":1,"hostName":"FallbackHost","fieldKind":"terminal","allowVoice":false}"""
+        )
+        assertNotNull(fallbackCtx.extension)
+        assertEquals("FallbackHost", fallbackCtx.extension?.hostName)
+        assertEquals(FieldKind.TERMINAL, fallbackCtx.fieldKind)
+        assertEquals(false, fallbackCtx.extension?.allowVoice)
+
+        val extrasPreferredCtx = EditorInfoMapper.buildEditorContext(
+            packageName = "dev.example.host",
+            inputType = EditorInfoMapper.TYPE_CLASS_TEXT,
+            imeOptions = 0,
+            rawExtensionJson = """{"version":1,"hostName":"ExtrasPrimary"}""",
+            privateImeOptions = """dev.duoime.ext.v1={"version":1,"hostName":"FallbackHost","fieldKind":"terminal"}"""
+        )
+        assertEquals("ExtrasPrimary", extrasPreferredCtx.extension?.hostName)
+        assertEquals(FieldKind.TEXT, extrasPreferredCtx.fieldKind)
+    }
 }

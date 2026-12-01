@@ -2,21 +2,39 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.ui.theme
 
+import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.duoime.ui.sketch.DuoSketchPalette
+import dev.duoime.ui.sketch.LocalDuoSketchPalette
+import dev.duoime.ui.sketch.toSketchPalette
 
 /**
- * Visual color & interaction preset for DuoIME surfaces (decoupled from Material 3).
+ * Behavioral & default visual preset for DuoIME surfaces (decoupled from Material 3).
+ *
+ * Visual tokens ([DuoColorTokens], [DuoDimensionTokens], [DuoSketchPalette]) can be overridden
+ * independently via [DuoTheme] while preserving the behavioral preset (for example, keeping
+ * [EINK]'s animation-off and paged-candidate behavior with custom host colors or a dark export
+ * sketch palette).
  */
 enum class DuoThemePreset {
     DARK,
     LIGHT,
     EINK;
+
+    /** Whether ripples and continuous animations are disabled (true on [EINK]). */
+    val disableAnimations: Boolean
+        get() = this == EINK
+
+    /** Whether candidate browsing defaults to paged controls rather than continuous scroll. */
+    val defaultPagedCandidates: Boolean
+        get() = this == EINK
 
     fun toColorTokens(): DuoColorTokens = when (this) {
         DARK -> DuoDarkColors
@@ -65,6 +83,13 @@ data class DuoColorTokens(
  * (for readable keycap flick hints) never makes disabled buttons appear interactive.
  */
 internal fun DuoColorTokens.disabledTextColor(): Color = keySecondaryText.copy(alpha = 0.45f)
+
+/**
+ * Applies a surface background only when [color] has positive alpha so hosts passing
+ * [Color.Transparent] for [DuoColorTokens.keyboardBackground] or [DuoColorTokens.barBackground]
+ * incur zero opaque fill or redundant draw node.
+ */
+internal fun Modifier.surfaceBackground(color: Color): Modifier = if (color.alpha > 0f) background(color) else this
 
 @Immutable
 data class DuoDimensionTokens(
@@ -223,12 +248,14 @@ fun DuoTheme(
     preset: DuoThemePreset = DuoThemePreset.DARK,
     colors: DuoColorTokens = preset.toColorTokens(),
     dimensions: DuoDimensionTokens = DuoDefaultDimensions,
+    sketchPalette: DuoSketchPalette = preset.toSketchPalette(),
     content: @Composable () -> Unit
 ) {
     CompositionLocalProvider(
         LocalDuoThemePreset provides preset,
         LocalDuoColors provides colors,
         LocalDuoDimensions provides dimensions,
+        LocalDuoSketchPalette provides sketchPalette,
         content = content
     )
 }
@@ -238,12 +265,15 @@ fun DuoTheme(
     darkTheme: Boolean,
     colors: DuoColorTokens = if (darkTheme) DuoDarkColors else DuoLightColors,
     dimensions: DuoDimensionTokens = DuoDefaultDimensions,
+    sketchPalette: DuoSketchPalette = (if (darkTheme) DuoThemePreset.DARK else DuoThemePreset.LIGHT)
+        .toSketchPalette(),
     content: @Composable () -> Unit
 ) {
     DuoTheme(
         preset = if (darkTheme) DuoThemePreset.DARK else DuoThemePreset.LIGHT,
         colors = colors,
         dimensions = dimensions,
+        sketchPalette = sketchPalette,
         content = content
     )
 }

@@ -50,14 +50,18 @@ object EmbedEditorInfoMapper {
             inputType = info.inputType,
             imeOptions = info.imeOptions,
             rawExtensionJson = rawExt,
-            userIncognito = userIncognito
+            userIncognito = userIncognito,
+            privateImeOptions = info.privateImeOptions
         )
     }
 
     fun resolveSinkCapabilities(info: EditorInfo?): SinkCapabilities {
         if (info == null) return SinkCapabilities.STANDARD_IME
         val mimeTypes = EditorInfoCompat.getContentMimeTypes(info).toList()
-        val ext = ExtensionConfigParser.parse(info.extras?.getString(EXTENSION_EXTRA_KEY))
+        val ext = ExtensionConfigParser.parseWithFallback(
+            rawExtrasJson = info.extras?.getString(EXTENSION_EXTRA_KEY),
+            privateImeOptions = info.privateImeOptions
+        )
         return resolveSinkCapabilities(
             inputType = info.inputType,
             imeOptions = info.imeOptions,
@@ -66,12 +70,14 @@ object EmbedEditorInfoMapper {
         )
     }
 
+    @Suppress("LongParameterList")
     fun buildEditorContext(
         packageName: String?,
         inputType: Int,
         imeOptions: Int,
         rawExtensionJson: String? = null,
-        userIncognito: Boolean = false
+        userIncognito: Boolean = false,
+        privateImeOptions: String? = null
     ): EditorContext {
         val basePassword = isPasswordInputType(
             inputType = inputType,
@@ -82,7 +88,10 @@ object EmbedEditorInfoMapper {
             imeOptions = imeOptions
         )
         val noLearningFlag = (imeOptions and IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
-        val extension = ExtensionConfigParser.parse(rawExtensionJson)
+        val extension = ExtensionConfigParser.parseWithFallback(
+            rawExtrasJson = rawExtensionJson,
+            privateImeOptions = privateImeOptions
+        )
 
         // Monotonic fail-closed merge: authoritative platform constraints (PASSWORD, numeric,
         // phone, datetime, terminal) cannot be weakened by host extension hints.

@@ -5,6 +5,7 @@
 package dev.duoime.ui
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.duoime.core.layout.BuiltInLayouts
 import dev.duoime.core.layout.LayoutSpec
@@ -25,8 +26,10 @@ import dev.duoime.ui.grid.KeyGridGeometry
 import dev.duoime.ui.grid.T9LeftRailState
 import dev.duoime.ui.grid.buildT9SyllableRailItems
 import dev.duoime.ui.grid.clearSyllableFeedbackKey
+import dev.duoime.ui.grid.computeFeedbackKeyBounds
 import dev.duoime.ui.grid.dispatchT9RailItemClick
 import dev.duoime.ui.grid.formatT9SyllableLabel
+import dev.duoime.ui.grid.resolveCursorPadPalette
 import dev.duoime.ui.grid.resolveT9RailScrollTargetIndex
 import dev.duoime.ui.grid.resolveT9SyllableClick
 import dev.duoime.ui.grid.resolveT9SyllableItemHeightDp
@@ -41,7 +44,10 @@ import dev.duoime.ui.theme.disabledTextColor
 import dev.duoime.ui.theme.resolveAdaptiveDimensions
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -538,5 +544,72 @@ class DuoKeyboardUiSmokeTest {
         assertEquals(1, resolveT9RailScrollTargetIndex(4, 0))
         assertEquals(0, resolveT9RailScrollTargetIndex(0, 0))
         assertEquals(0, resolveT9RailScrollTargetIndex(-1, 3))
+    }
+
+    @Test
+    fun behaviorPresetDecouplesFromVisualTokensAndComputesFeedbackKeyBounds() {
+        assertTrue(DuoThemePreset.EINK.disableAnimations)
+        assertTrue(DuoThemePreset.EINK.defaultPagedCandidates)
+        assertFalse(DuoThemePreset.DARK.disableAnimations)
+        assertFalse(DuoThemePreset.DARK.defaultPagedCandidates)
+        assertFalse(DuoThemePreset.LIGHT.disableAnimations)
+
+        // Default cursor pad palettes stay untouched while custom transparent color tokens adapt cleanly
+        val defaultDarkPad = resolveCursorPadPalette(DuoThemePreset.DARK, DuoDarkColors)
+        assertEquals(Color(0xFF151B26), defaultDarkPad.cardBg)
+        assertEquals(10.dp, defaultDarkPad.elevationDp)
+
+        val customTransparentEinkColors = DuoDarkColors.copy(
+            keyboardBackground = Color.Transparent,
+            barBackground = Color.Transparent,
+            keyBackground = Color(0xFF202530)
+        )
+        val customPad = resolveCursorPadPalette(DuoThemePreset.EINK, customTransparentEinkColors)
+        assertEquals(Color(0xFF202530), customPad.cardBg)
+        assertEquals(0.dp, customPad.elevationDp)
+        assertEquals(2.dp, customPad.borderWidthDp)
+
+        // KeyGrid feedback bounds compute exact window rect + normalized grid center
+        val layout = BuiltInLayouts.qwerty(includeNumberRow = false)
+        val hitMap = KeyGridGeometry.computeHitMap(
+            layout = layout,
+            widthPx = 1000f,
+            heightPx = 400f,
+            horizontalGapPx = 4f,
+            verticalGapPx = 6f
+        )
+        assertNull(computeFeedbackKeyBounds(hitMap, keyIndex = -1, gridSize = IntSize(1000, 400)))
+        assertNull(computeFeedbackKeyBounds(hitMap, keyIndex = hitMap.size, gridSize = IntSize(1000, 400)))
+
+        val firstKeyBounds = computeFeedbackKeyBounds(
+            hitMap = hitMap,
+            keyIndex = 0,
+            gridSize = IntSize(1000, 400),
+            windowOriginX = 120f,
+            windowOriginY = 640f
+        )
+        assertNotNull(firstKeyBounds)
+        requireNotNull(firstKeyBounds)
+        assertEquals(120f + hitMap.left(0), firstKeyBounds.leftPx, 0.01f)
+        assertEquals(640f + hitMap.top(0), firstKeyBounds.topPx, 0.01f)
+        assertEquals(120f + hitMap.right(0), firstKeyBounds.rightPx, 0.01f)
+        assertEquals(640f + hitMap.bottom(0), firstKeyBounds.bottomPx, 0.01f)
+        assertTrue(firstKeyBounds.widthPx > 0f && firstKeyBounds.heightPx > 0f)
+        assertTrue(firstKeyBounds.normalizedCenterX in 0f..0.2f)
+        assertTrue(firstKeyBounds.normalizedCenterY in 0f..0.3f)
+
+        val lastIdx = hitMap.size - 1
+        val lastKeyBounds = computeFeedbackKeyBounds(
+            hitMap = hitMap,
+            keyIndex = lastIdx,
+            gridSize = IntSize(1000, 400),
+            windowOriginX = Float.NaN,
+            windowOriginY = Float.POSITIVE_INFINITY
+        )
+        requireNotNull(lastKeyBounds)
+        assertEquals(hitMap.left(lastIdx), lastKeyBounds.leftPx, 0.01f)
+        assertEquals(hitMap.top(lastIdx), lastKeyBounds.topPx, 0.01f)
+        assertTrue(lastKeyBounds.normalizedCenterX in 0.7f..1f)
+        assertTrue(lastKeyBounds.normalizedCenterY in 0.7f..1f)
     }
 }

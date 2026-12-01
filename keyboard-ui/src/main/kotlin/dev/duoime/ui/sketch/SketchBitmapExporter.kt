@@ -57,6 +57,16 @@ object SketchBitmapExporter {
         snapshot: SketchExportSnapshot,
         themePreset: DuoThemePreset,
         maxDimPx: Int = MAX_EXPORT_DIM_PX
+    ): Bitmap? = renderWhiteboardBitmap(
+        snapshot = snapshot,
+        palette = themePreset.toSketchPalette(),
+        maxDimPx = maxDimPx
+    )
+
+    fun renderWhiteboardBitmap(
+        snapshot: SketchExportSnapshot,
+        palette: DuoSketchPalette,
+        maxDimPx: Int = MAX_EXPORT_DIM_PX
     ): Bitmap? {
         if (snapshot.isEmpty) return null
         val bg = snapshot.backgroundBitmap?.takeUnless { it.isRecycled }
@@ -69,16 +79,16 @@ object SketchBitmapExporter {
             fallbackAspect = snapshot.aspectRatio,
             maxDimPx = maxDimPx
         )
-        val palette = themePreset.toSketchPalette()
+        val exportPalette = palette.resolvedExportPalette()
         val output = Bitmap.createBitmap(layout.widthPx, layout.heightPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
-        canvas.drawColor(palette.canvasBackground.toArgb())
+        canvas.drawColor(exportPalette.canvasBackground.toArgb())
 
         if (bg != null) {
             drawBackgroundBitmap(canvas, bg, layout.contentRect)
         }
         for (stroke in snapshot.strokes) {
-            drawStroke(canvas, stroke, layout.contentRect, palette)
+            drawStroke(canvas, stroke, layout.contentRect, exportPalette)
         }
         return output
     }
@@ -87,8 +97,18 @@ object SketchBitmapExporter {
         snapshot: SketchExportSnapshot,
         themePreset: DuoThemePreset,
         maxDimPx: Int = MAX_EXPORT_DIM_PX
+    ): RenderedSketchPng? = renderWhiteboardPng(
+        snapshot = snapshot,
+        palette = themePreset.toSketchPalette(),
+        maxDimPx = maxDimPx
+    )
+
+    fun renderWhiteboardPng(
+        snapshot: SketchExportSnapshot,
+        palette: DuoSketchPalette,
+        maxDimPx: Int = MAX_EXPORT_DIM_PX
     ): RenderedSketchPng? {
-        val bitmap = renderWhiteboardBitmap(snapshot, themePreset, maxDimPx) ?: return null
+        val bitmap = renderWhiteboardBitmap(snapshot, palette, maxDimPx) ?: return null
         return try {
             val width = bitmap.width
             val height = bitmap.height

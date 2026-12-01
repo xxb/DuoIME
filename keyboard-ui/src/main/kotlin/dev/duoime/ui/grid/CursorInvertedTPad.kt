@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -49,12 +50,14 @@ import androidx.compose.ui.unit.dp
 import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
+import dev.duoime.ui.FeedbackBoundsHolder
 import dev.duoime.ui.R
 import dev.duoime.ui.theme.DuoColorTokens
 import dev.duoime.ui.theme.DuoThemePreset
 import dev.duoime.ui.theme.LocalDuoColors
 import dev.duoime.ui.theme.LocalDuoThemePreset
 import dev.duoime.ui.theme.disabledTextColor
+import dev.duoime.ui.toFeedbackKeyBounds
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -101,7 +104,7 @@ data class KeyGridCursorCallbacks(
 )
 
 @Immutable
-private data class CursorPadPalette(
+internal data class CursorPadPalette(
     val cardBg: Color,
     val cardBorder: Color,
     val keyBg: Color,
@@ -115,7 +118,27 @@ private data class CursorPadPalette(
     val borderWidthDp: Dp
 )
 
-private fun resolveCursorPadPalette(preset: DuoThemePreset, colors: DuoColorTokens): CursorPadPalette {
+internal fun resolveCursorPadPalette(preset: DuoThemePreset, colors: DuoColorTokens): CursorPadPalette {
+    if (colors != preset.toColorTokens()) {
+        val cardBg = when {
+            colors.barBackground.alpha > 0f -> colors.barBackground
+            colors.keyboardBackground.alpha > 0f -> colors.keyboardBackground
+            else -> colors.keyBackground
+        }
+        return CursorPadPalette(
+            cardBg = cardBg,
+            cardBorder = colors.keyBorder,
+            keyBg = colors.keyBackground,
+            keyBorder = colors.keyBorder,
+            keyPressedBg = colors.accentKeyBackground,
+            keyIcon = colors.keyText,
+            keyPressedIcon = colors.accentKeyText,
+            dismissIcon = colors.keySecondaryText,
+            dismissPressedBg = colors.actionKeyPressedBackground,
+            elevationDp = if (preset == DuoThemePreset.EINK) 0.dp else 8.dp,
+            borderWidthDp = if (preset == DuoThemePreset.EINK) 2.dp else 1.dp
+        )
+    }
     return when (preset) {
         DuoThemePreset.DARK -> CursorPadPalette(
             cardBg = Color(0xFF151B26),
@@ -508,6 +531,7 @@ private fun CursorDismissKey(
     val currentDesc = rememberUpdatedState(closeDesc)
     val currentOnKeyPressDown = rememberUpdatedState(onKeyPressDown)
     val currentOnDismiss = rememberUpdatedState(onDismiss)
+    val boundsHolder = remember { FeedbackBoundsHolder() }
     var pressed by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
@@ -520,6 +544,7 @@ private fun CursorDismissKey(
     Box(
         modifier = Modifier
             .size(width = cellWidthDp, height = cellHeightDp)
+            .onGloballyPositioned { coords -> boundsHolder.bounds = coords.toFeedbackKeyBounds() }
             .clip(shape)
             .background(bg)
             .semantics {
@@ -527,7 +552,12 @@ private fun CursorDismissKey(
                 contentDescription = closeDesc
                 onClick(label = closeDesc) {
                     currentOnKeyPressDown.value(
-                        FeedbackKey(KeyAction.ToggleCursorPad, currentDesc.value, FeedbackZone.ACTION)
+                        FeedbackKey(
+                            KeyAction.ToggleCursorPad,
+                            currentDesc.value,
+                            FeedbackZone.ACTION,
+                            boundsHolder.bounds
+                        )
                     )
                     currentOnDismiss.value()
                     true
@@ -538,7 +568,12 @@ private fun CursorDismissKey(
                     awaitFirstDown(requireUnconsumed = true).consume()
                     pressed = true
                     currentOnKeyPressDown.value(
-                        FeedbackKey(KeyAction.ToggleCursorPad, currentDesc.value, FeedbackZone.ACTION)
+                        FeedbackKey(
+                            KeyAction.ToggleCursorPad,
+                            currentDesc.value,
+                            FeedbackZone.ACTION,
+                            boundsHolder.bounds
+                        )
                     )
                     try {
                         val up = waitForUpOrCancellation()
@@ -583,6 +618,7 @@ private fun CursorArrowKey(
     val currentOnKeyRepeat = rememberUpdatedState(onKeyRepeat)
     val scope = rememberCoroutineScope()
     val holdState = remember { ArrowKeyHoldState() }
+    val boundsHolder = remember { FeedbackBoundsHolder() }
     var pressed by remember { mutableStateOf(false) }
 
     DisposableEffect(holdState, enabled) {
@@ -615,14 +651,19 @@ private fun CursorArrowKey(
                 awaitFirstDown(requireUnconsumed = true).consume()
                 pressed = true
                 val label = currentDesc.value
-                val feedback = FeedbackKey(KeyAction.Code(direction.keyCode), label, FeedbackZone.ACTION)
+                val feedback = FeedbackKey(
+                    KeyAction.Code(direction.keyCode),
+                    label,
+                    FeedbackZone.ACTION,
+                    boundsHolder.bounds
+                )
                 currentOnKeyPressDown.value(feedback)
                 currentOnKeyAction.value(KeyAction.Code(direction.keyCode))
                 holdState.repeatJob?.cancel()
                 holdState.repeatJob = scope.launch {
                     delay(ARROW_HOLD_REPEAT_INITIAL_MS)
                     while (isActive) {
-                        currentOnKeyRepeat.value(feedback)
+                        currentOnKeyRepeat.value(feedback.copy(bounds = boundsHolder.bounds))
                         currentOnKeyAction.value(KeyAction.Code(direction.keyCode))
                         delay(ARROW_HOLD_REPEAT_INTERVAL_MS)
                     }
@@ -643,6 +684,7 @@ private fun CursorArrowKey(
     Box(
         modifier = Modifier
             .size(width = cellWidthDp, height = cellHeightDp)
+            .onGloballyPositioned { coords -> boundsHolder.bounds = coords.toFeedbackKeyBounds() }
             .clip(shape)
             .background(bg)
             .border(width = 1.dp, color = palette.keyBorder, shape = shape)
@@ -652,7 +694,9 @@ private fun CursorArrowKey(
                 if (enabled) {
                     onClick(label = desc) {
                         val action = KeyAction.Code(direction.keyCode)
-                        currentOnKeyPressDown.value(FeedbackKey(action, desc, FeedbackZone.ACTION))
+                        currentOnKeyPressDown.value(
+                            FeedbackKey(action, desc, FeedbackZone.ACTION, boundsHolder.bounds)
+                        )
                         currentOnKeyAction.value(action)
                         true
                     }

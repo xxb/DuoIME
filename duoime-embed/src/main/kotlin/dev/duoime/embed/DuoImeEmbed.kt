@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import dev.duoime.core.engine.InputSink
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.resolveEffectiveLangKeyPlacement
+import dev.duoime.core.policy.DisplayPlacementPolicy
 import dev.duoime.core.voice.VoiceUiAction
 import dev.duoime.engine.lite.LiteEngineMetadata
 import dev.duoime.ui.DuoKeyboardCallbacks
@@ -164,11 +165,18 @@ private fun DuoImeKeyboardContent(
         requested = chromePolicy.langKeyPlacement,
         toolbarMode = chromePolicy.toolbarMode
     )
-    LaunchedEffect(controller, effectiveHostLangPlacement, chromePolicy.initialSymbolTab, chromePolicy.toolbarMode) {
+    LaunchedEffect(
+        controller,
+        effectiveHostLangPlacement,
+        chromePolicy.initialSymbolTab,
+        chromePolicy.toolbarMode,
+        chromePolicy.hostOwnsHeight
+    ) {
         controller.updateHostPolicy(
             langKeyPlacement = effectiveHostLangPlacement,
             initialSymbolTab = chromePolicy.initialSymbolTab,
-            toolbarMode = chromePolicy.toolbarMode
+            toolbarMode = chromePolicy.toolbarMode,
+            hostOwnsHeight = chromePolicy.hostOwnsHeight
         )
     }
 
@@ -221,16 +229,49 @@ private fun DuoImeKeyboardContent(
         )
     }
 
+    val surfaceState = buildSurfaceState(
+        state = state,
+        chromePolicy = chromePolicy,
+        hostChrome = hostChrome,
+        effectiveHostLangPlacement = effectiveHostLangPlacement
+    )
+
+    DuoTheme(
+        preset = chromePolicy.themePreset,
+        colors = chromePolicy.resolvedColors(),
+        dimensions = chromePolicy.resolvedDimensions(),
+        sketchPalette = chromePolicy.resolvedSketchPalette()
+    ) {
+        DuoKeyboardSurface(
+            state = surfaceState,
+            callbacks = callbacks,
+            sketchBoardState = controller.sketchBoardState,
+            sketchCallbacks = sketchCallbacks,
+            modifier = modifier
+        )
+    }
+}
+
+internal fun buildSurfaceState(
+    state: KeyboardUiState,
+    chromePolicy: ChromePolicy,
+    hostChrome: HostChrome,
+    effectiveHostLangPlacement: dev.duoime.core.model.LangKeyPlacement
+): DuoKeyboardSurfaceState {
     val derived = state.derived
     val surfaceLangPlacement = resolveEffectiveLangKeyPlacement(
         requested = derived.langKeyPlacement ?: effectiveHostLangPlacement,
         toolbarMode = chromePolicy.toolbarMode
     )
-    val surfaceState = DuoKeyboardSurfaceState(
+    return DuoKeyboardSurfaceState(
         snapshot = state.snapshot,
         layout = state.activeLayout,
         isReady = state.isEngineReady,
-        heightFraction = state.heightFraction,
+        heightFraction = if (chromePolicy.hostOwnsHeight) {
+            DisplayPlacementPolicy.DEFAULT_HEIGHT_FRACTION
+        } else {
+            state.heightFraction
+        },
         isOverlayMode = state.isOverlayMode,
         extensionButtons = state.editorContext.extension?.toolbarButtons.orEmpty(),
         engineIssueTag = state.engineIssue?.tag,
@@ -251,7 +292,7 @@ private fun DuoImeKeyboardContent(
         candidatePaging = chromePolicy.resolvedCandidatePaging(derived.candidatePaging),
         windowCandidates = state.windowCandidates,
         hasMoreWindowCandidates = state.hasMoreWindowCandidates,
-        toolbarPins = chromePolicy.pins,
+        toolbarPins = chromePolicy.resolvedPins(),
         toolbarMode = chromePolicy.toolbarMode,
         langKeyPlacement = surfaceLangPlacement,
         isIncognito = derived.effectiveIncognito,
@@ -264,18 +305,9 @@ private fun DuoImeKeyboardContent(
         canUseVoice = hostChrome.canUseVoice,
         voiceState = hostChrome.voiceState,
         canInsertNewline = state.editorContext.supportsNewline(derived.fieldKind),
-        enterBehavior = state.editorContext.resolveEnterBehavior()
+        enterBehavior = state.editorContext.resolveEnterBehavior(),
+        hostOwnsHeight = chromePolicy.hostOwnsHeight
     )
-
-    DuoTheme(preset = chromePolicy.themePreset) {
-        DuoKeyboardSurface(
-            state = surfaceState,
-            callbacks = callbacks,
-            sketchBoardState = controller.sketchBoardState,
-            sketchCallbacks = sketchCallbacks,
-            modifier = modifier
-        )
-    }
 }
 
 internal fun buildKeyboardCallbacks(

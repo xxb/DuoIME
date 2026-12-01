@@ -124,7 +124,8 @@ internal sealed interface ControllerEvent {
     data class HostPolicyChanged(
         val langKeyPlacement: LangKeyPlacement,
         val initialSymbolTab: SymbolTabId,
-        val toolbarMode: ToolbarMode = ToolbarMode.FULL
+        val toolbarMode: ToolbarMode = ToolbarMode.FULL,
+        val hostOwnsHeight: Boolean = false
     ) : ControllerEvent
 
     data object DismissEngineError : ControllerEvent
@@ -584,8 +585,15 @@ internal fun resolveHostPolicyUpdatedSession(
     session
 }
 
-internal fun resolveEffectiveHeightFraction(persistedFraction: Float, derived: DerivedKeyboardState): Float =
-    if (derived.sketchExpanded) DisplayPlacementPolicy.MAX_HEIGHT_FRACTION else persistedFraction
+internal fun resolveEffectiveHeightFraction(
+    persistedFraction: Float,
+    derived: DerivedKeyboardState,
+    hostOwnsHeight: Boolean = false
+): Float = when {
+    hostOwnsHeight -> persistedFraction
+    derived.sketchExpanded -> DisplayPlacementPolicy.MAX_HEIGHT_FRACTION
+    else -> persistedFraction
+}
 
 internal suspend fun syncSketchBoardTransition(
     sketchBoardState: SketchBoardState,
@@ -1186,7 +1194,8 @@ internal fun buildControllerUiState(
     hasMoreWindow: Boolean,
     clipboardEntries: List<ClipboardEntry>,
     clipboardRecordingEnabled: Boolean,
-    handwritingStatus: dev.duoime.core.handwriting.HandwritingStatus
+    handwritingStatus: dev.duoime.core.handwriting.HandwritingStatus,
+    hostOwnsHeight: Boolean = false
 ): KeyboardUiState = KeyboardUiState(
     isEngineReady = isEngineReady,
     engineIssue = engineIssue,
@@ -1195,7 +1204,7 @@ internal fun buildControllerUiState(
     activeLayout = resolveKeyboardLayout(derived, prefs, isComposing = snapshot.isComposing),
     shifted = derived.shifted,
     includeNumberRow = derived.includeNumberRow,
-    heightFraction = resolveEffectiveHeightFraction(heightFraction, derived),
+    heightFraction = resolveEffectiveHeightFraction(heightFraction, derived, hostOwnsHeight),
     isOverlayMode = isOverlayMode,
     editorContext = editorContext,
     prefs = prefs,
