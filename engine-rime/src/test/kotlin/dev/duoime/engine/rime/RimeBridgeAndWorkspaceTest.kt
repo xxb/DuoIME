@@ -52,6 +52,8 @@ class RimeBridgeAndWorkspaceTest {
             return true
         }
 
+        override fun nativeImportUserDict(dictName: String, textFilePath: String): Int = 0
+
         override fun nativeCreateSession(): Long {
             val id = nextSessionId++
             activeSessions.add(id)
