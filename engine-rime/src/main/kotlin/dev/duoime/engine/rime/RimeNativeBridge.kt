@@ -44,6 +44,8 @@ internal interface RimeNativeBridge {
     fun acquireExclusiveRuntime(paths: RimeWorkspacePaths, distributionVersion: String): Boolean =
         acquireRuntime(paths, distributionVersion)
 
+    fun <T> runWhileQuiesced(block: () -> T): T = block()
+
     fun releaseRuntime()
 
     fun deployWorkspace(): Boolean
@@ -149,6 +151,13 @@ internal class RefCountedRimeBridge(
 
     override fun acquireExclusiveRuntime(paths: RimeWorkspacePaths, distributionVersion: String): Boolean =
         acquireLocked(paths, distributionVersion, exclusive = true)
+
+    override fun <T> runWhileQuiesced(block: () -> T): T = synchronized(lock) {
+        if (activeInstances > 0) {
+            throw RimeWorkspaceBusyException("Cannot run quiesced Rime action while native runtime is active")
+        }
+        block()
+    }
 
     private fun acquireLocked(paths: RimeWorkspacePaths, distributionVersion: String, exclusive: Boolean): Boolean =
         synchronized(lock) {
@@ -377,6 +386,17 @@ public object RimeNativeExecutor {
         } finally {
             runCatching { bridge.releaseRuntime() }
         }
+    }
+
+    /**
+     * Executes [block] on the dedicated native thread while holding the shared bridge lock and
+     * verifying no `librime` runtime instance is active (so `.userdb` files are completely closed).
+     */
+    public fun <T> runWhileOfflineQuiesced(block: () -> T): T =
+        runWhileOfflineQuiesced(JniRimeNativeBridge.sharedBridge, block)
+
+    internal fun <T> runWhileOfflineQuiesced(bridge: RimeNativeBridge, block: () -> T): T = runBlocking {
+        bridge.runWhileQuiesced(block)
     }
 }
 

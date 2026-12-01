@@ -254,11 +254,7 @@ public class RimeInputEngine internal constructor(
      */
     public fun <T> runWorkspaceTransaction(block: (RimeWorkspacePaths, RimeWorkspaceDeployer) -> T): T = invokeNative {
         check(!closed && sessionId != 0L) { "Cannot run workspace transaction on closed RimeInputEngine" }
-        t9Coordinator.clear()
-        val previousSession = sessionId
-        sessionId = 0L
-        runCatching { bridge.clearComposition(previousSession) }
-        runCatching { bridge.destroySession(previousSession) }
+        teardownActiveSessionLocked()
 
         val deployer = RimeWorkspaceDeployer {
             val deployed = bridge.deployWorkspace()
@@ -286,6 +282,42 @@ public class RimeInputEngine internal constructor(
     }
 
     /**
+     * Flushes and finalizes `librime` (closing all open LevelDB `.userdb` handles cleanly on the
+     * dedicated native thread), runs [block] while the runtime is quiesced, and cleanly re-opens
+     * `librime` and the active session afterward.
+     */
+    @Suppress("ThrowsCount")
+    public fun <T> runQuiescedWorkspaceAction(block: (RimeWorkspacePaths) -> T): T = invokeNative {
+        check(!closed && sessionId != 0L) { "Cannot quiesce closed RimeInputEngine" }
+        teardownActiveSessionLocked()
+        bridge.releaseRuntime()
+        var runtimeReacquired = false
+        var sessionRestored = false
+        try {
+            val (result, blockError) = invokeSafely { bridge.runWhileQuiesced { block(paths) } }
+            runtimeReacquired = bridge.acquireRuntime(paths, distributionVersion)
+            if (runtimeReacquired) {
+                sessionRestored = restoreSessionAfterDeployLocked()
+            }
+            if (blockError != null) throw blockError
+            check(runtimeReacquired && sessionRestored) {
+                "Failed to restore Rime runtime after quiesced workspace action"
+            }
+            @Suppress("UNCHECKED_CAST")
+            result as T
+        } finally {
+            if (!sessionRestored && !closed) {
+                if (runtimeReacquired) {
+                    closeLocked()
+                } else {
+                    closed = true
+                    _state.value = EngineSnapshot.EMPTY
+                }
+            }
+        }
+    }
+
+    /**
      * Triggers a synchronous Rime workspace re-deploy (for M2-2 schema reload / user import),
      * destroying the active native session prior to deploy and recreating it cleanly afterward so
      * no session handle remains bound to stale deployed tables.
@@ -295,11 +327,7 @@ public class RimeInputEngine internal constructor(
      */
     public fun deployWorkspace(): Boolean = invokeNative {
         if (closed || sessionId == 0L) return@invokeNative false
-        t9Coordinator.clear()
-        val previousSession = sessionId
-        sessionId = 0L
-        runCatching { bridge.clearComposition(previousSession) }
-        runCatching { bridge.destroySession(previousSession) }
+        teardownActiveSessionLocked()
 
         var sessionRestored = false
         try {
@@ -319,6 +347,14 @@ public class RimeInputEngine internal constructor(
 
     public override fun close(): Unit = invokeNative {
         closeLocked()
+    }
+
+    private fun teardownActiveSessionLocked() {
+        t9Coordinator.clear()
+        val previousSession = sessionId
+        sessionId = 0L
+        runCatching { bridge.clearComposition(previousSession) }
+        runCatching { bridge.destroySession(previousSession) }
     }
 
     private fun restoreSessionAfterDeployLocked(): Boolean {
@@ -645,29 +681,12 @@ public class RimeInputEngine internal constructor(
         }
     }
 
-    private fun buildCandidateItems(nativeSnap: RimeNativeSnapshot?): List<CandidateItem> =
-        nativeSnap?.candidateTexts?.mapIndexed { idx, text ->
-            CandidateItem(
-                text = text,
-                comment = nativeSnap.candidateComments.getOrNull(idx),
-                indexOnPage = idx
-            )
-        }.orEmpty()
-
-    private fun resolvePreeditText(nativeSnap: RimeNativeSnapshot?, isComposing: Boolean): String {
-        if (!isComposing || nativeSnap == null) return ""
-        return nativeSnap.preedit.ifEmpty { nativeSnap.rawInput }
-    }
-
     private fun resolveEffectiveVariant(nativeSnap: RimeNativeSnapshot?): ChineseVariant =
         if (nativeSnap?.isTraditional == true || traditional) {
             ChineseVariant.TRADITIONAL
         } else {
             ChineseVariant.SIMPLIFIED
         }
-
-    private fun resolveHighlightedIndex(items: List<CandidateItem>, rawIndex: Int): Int =
-        if (items.isEmpty()) 0 else rawIndex.coerceIn(0, items.lastIndex)
 
     private fun isDuoImeT9SchemaActive(): Boolean = logicalSchemaId == EngineSchemas.T9_PINYIN &&
         (
@@ -807,3 +826,20 @@ public class RimeInputEngine internal constructor(
         }
     }
 }
+
+private fun buildCandidateItems(nativeSnap: RimeNativeSnapshot?): List<CandidateItem> =
+    nativeSnap?.candidateTexts?.mapIndexed { idx, text ->
+        CandidateItem(
+            text = text,
+            comment = nativeSnap.candidateComments.getOrNull(idx),
+            indexOnPage = idx
+        )
+    }.orEmpty()
+
+private fun resolvePreeditText(nativeSnap: RimeNativeSnapshot?, isComposing: Boolean): String {
+    if (!isComposing || nativeSnap == null) return ""
+    return nativeSnap.preedit.ifEmpty { nativeSnap.rawInput }
+}
+
+private fun resolveHighlightedIndex(items: List<CandidateItem>, rawIndex: Int): Int =
+    if (items.isEmpty()) 0 else rawIndex.coerceIn(0, items.lastIndex)

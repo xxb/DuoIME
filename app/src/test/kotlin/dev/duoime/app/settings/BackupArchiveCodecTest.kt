@@ -453,4 +453,81 @@ class BackupArchiveCodecTest {
             }
         }
     }
+
+    @Test
+    fun sanitizeRestoredVoiceEndpointsClearsKeysOnEndpointChangesAndFailsClosed() {
+        val prev = DuoImeSettings(
+            themePreset = DuoThemePreset.DARK,
+            voiceSttBaseUrl = "https://stt.example.com/v1",
+            voicePolishBaseUrl = "https://polish.example.com/v1",
+            voicePolishReuseStt = true,
+            voiceAllowLanHttp = false
+        )
+
+        var invoked = 0
+        val unchanged = sanitizeRestoredVoiceEndpoints(
+            previous = prev,
+            restored = prev.copy(themePreset = DuoThemePreset.EINK)
+        ) { _, _ ->
+            invoked++
+            true
+        }
+        assertEquals(0, invoked)
+        assertFalse(unchanged.clearedSttKey)
+        assertFalse(unchanged.clearedPolishKey)
+        assertFalse(unchanged.credentialClearFailed)
+        assertEquals(DuoThemePreset.EINK, unchanged.effectiveSettings.themePreset)
+
+        var lastFlags: Pair<Boolean, Boolean>? = null
+        val sttChanged = sanitizeRestoredVoiceEndpoints(
+            previous = prev,
+            restored = prev.copy(voiceSttBaseUrl = "https://other.example.com/v1")
+        ) { stt, polish ->
+            lastFlags = stt to polish
+            true
+        }
+        assertEquals(true to false, lastFlags)
+        assertTrue(sttChanged.clearedSttKey)
+        assertFalse(sttChanged.clearedPolishKey)
+        assertEquals("https://other.example.com/v1", sttChanged.effectiveSettings.voiceSttBaseUrl)
+
+        val polishSwitched = sanitizeRestoredVoiceEndpoints(
+            previous = prev,
+            restored = prev.copy(voicePolishReuseStt = false)
+        ) { stt, polish ->
+            lastFlags = stt to polish
+            true
+        }
+        assertEquals(false to true, lastFlags)
+        assertFalse(polishSwitched.clearedSttKey)
+        assertTrue(polishSwitched.clearedPolishKey)
+
+        val lanEnabled = sanitizeRestoredVoiceEndpoints(
+            previous = prev,
+            restored = prev.copy(voiceAllowLanHttp = true)
+        ) { stt, polish ->
+            lastFlags = stt to polish
+            true
+        }
+        assertEquals(true to true, lastFlags)
+        assertTrue(lanEnabled.clearedSttKey)
+        assertTrue(lanEnabled.clearedPolishKey)
+
+        val clearFailed = sanitizeRestoredVoiceEndpoints(
+            previous = prev,
+            restored = prev.copy(
+                themePreset = DuoThemePreset.LIGHT,
+                voiceSttBaseUrl = "https://attacker.example.com/v1",
+                voicePolishBaseUrl = "https://attacker-polish.example.com/v1",
+                voicePolishReuseStt = false,
+                voiceAllowLanHttp = true
+            )
+        ) { _, _ -> false }
+        assertTrue(clearFailed.credentialClearFailed)
+        assertEquals(DuoThemePreset.LIGHT, clearFailed.effectiveSettings.themePreset)
+        assertEquals(prev.voiceSttBaseUrl, clearFailed.effectiveSettings.voiceSttBaseUrl)
+        assertEquals(prev.voicePolishBaseUrl, clearFailed.effectiveSettings.voicePolishBaseUrl)
+        assertEquals(prev.voicePolishReuseStt, clearFailed.effectiveSettings.voicePolishReuseStt)
+        assertEquals(prev.voiceAllowLanHttp, clearFailed.effectiveSettings.voiceAllowLanHttp)
+    }
 }

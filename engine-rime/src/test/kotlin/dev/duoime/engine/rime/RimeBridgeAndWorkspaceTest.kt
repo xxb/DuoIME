@@ -477,4 +477,64 @@ class RimeBridgeAndWorkspaceTest {
         bridge.releaseRuntime()
         assertEquals(0, bridge.activeInstanceCount)
     }
+
+    @Test
+    fun runQuiescedWorkspaceActionFinalizesNativeDbDuringSnapshotAndRejectsWhenOverlapped() {
+        val raw = FakeRawRimeCalls()
+        val bridge = RefCountedRimeBridge(raw)
+        val paths = tempWorkspacePaths()
+        File(paths.sharedDir, "duoime_pinyin_26.schema.yaml").writeText(
+            "schema:\n  schema_id: duoime_pinyin_26\n  name: \"26-Key\"\n"
+        )
+        File(paths.userDir, "user.yaml").writeText("var:\n  previously_selected_schema: duoime_pinyin_26\n")
+
+        val engine = RimeInputEngine(
+            bridge = bridge,
+            paths = paths,
+            distributionVersion = "0.1.0",
+            runNative = { block -> block() }
+        )
+        assertEquals(1, raw.initCount)
+        assertEquals(0, raw.finalizeCount)
+        assertEquals(1, bridge.activeInstanceCount)
+
+        var observedStateDuringQuiesce: Triple<Int, Int, Int>? = null
+        val snapshotMarker = engine.runQuiescedWorkspaceAction { txPaths ->
+            observedStateDuringQuiesce = Triple(raw.finalizeCount, bridge.activeInstanceCount, raw.activeSessions.size)
+            assertEquals(paths.userDir, txPaths.userDir)
+            "quiesced_ok"
+        }
+        assertEquals("quiesced_ok", snapshotMarker)
+        assertEquals(Triple(1, 0, 0), observedStateDuringQuiesce)
+        assertEquals(2, raw.initCount)
+        assertEquals(1, bridge.activeInstanceCount)
+        assertEquals(1, raw.activeSessions.size)
+        assertFalse(engine.isClosed)
+
+        // While an overlapping second runtime holder exists, quiesced run throws RimeWorkspaceBusyException
+        // and engine restores its own session cleanly without closing.
+        assertTrue(bridge.acquireRuntime(paths, "0.1.0"))
+        assertEquals(2, bridge.activeInstanceCount)
+        var overlapRan = false
+        val overlapErr = runCatching {
+            engine.runQuiescedWorkspaceAction { overlapRan = true }
+        }.exceptionOrNull()
+        assertTrue("Expected RimeWorkspaceBusyException, got $overlapErr", overlapErr is RimeWorkspaceBusyException)
+        assertFalse(overlapRan)
+        assertFalse(engine.isClosed)
+        assertEquals(2, bridge.activeInstanceCount)
+
+        val offlineBusyErr = runCatching {
+            RimeNativeExecutor.runWhileOfflineQuiesced(bridge) {}
+        }.exceptionOrNull()
+        assertTrue(
+            "Expected RimeWorkspaceBusyException, got $offlineBusyErr",
+            offlineBusyErr is RimeWorkspaceBusyException
+        )
+
+        bridge.releaseRuntime()
+        engine.close()
+        assertEquals(0, bridge.activeInstanceCount)
+        assertTrue(RimeNativeExecutor.runWhileOfflineQuiesced(bridge) { true })
+    }
 }

@@ -114,4 +114,12 @@ internal object VoiceFlavorBridge {
             onSettingsChanged = onSettingsChanged
         )
     }
+
+    fun clearOnlineApiKeysOnRestore(context: Context, clearStt: Boolean, clearPolish: Boolean): Boolean {
+        if (!clearStt && !clearPolish) return true
+        val store = AndroidKeystoreSecretStore.get(context.applicationContext)
+        val sttOk = !clearStt || store.clearSttApiKey()
+        val polishOk = !clearPolish || store.clearPolishApiKey()
+        return sttOk && polishOk
+    }
 }
