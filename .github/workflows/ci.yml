@@ -195,6 +195,10 @@ jobs:
             :engine-lite:publishToMavenLocal \
             :keyboard-ui:publishToMavenLocal \
             :duoime-embed:publishToMavenLocal \
+            :engine-rime:publishToMavenLocal \
+            :engine-handwriting:publishToMavenLocal \
+            :engine-voice-offline:publishToMavenLocal \
+            :engine-voice-online:publishToMavenLocal \
             -PduoimeVersion=0.0.0-ci \
             -Pduoime.rimePrebuiltDir="${RUNNER_TEMP}/rime-prebuilt" \
             -PrequireRimeNative=true \
@@ -217,9 +221,14 @@ jobs:
             :engine-lite:publishAllPublicationsToStaticRepoRepository \
             :keyboard-ui:publishAllPublicationsToStaticRepoRepository \
             :duoime-embed:publishAllPublicationsToStaticRepoRepository \
+            :engine-rime:publishAllPublicationsToStaticRepoRepository \
+            :engine-handwriting:publishAllPublicationsToStaticRepoRepository \
+            :engine-voice-offline:publishAllPublicationsToStaticRepoRepository \
+            :engine-voice-online:publishAllPublicationsToStaticRepoRepository \
             -PduoimeVersion=0.0.0-ci \
             -Pduoime.mavenRepoDir="$STATIC_REPO_DIR" \
             -Pduoime.rimePrebuiltDir="${RUNNER_TEMP}/rime-prebuilt" \
+            -PrequireRimeNative=true \
             -Pduoime.handwritingModelDir="${RUNNER_TEMP}/handwriting-model"
           python3 scripts/prune_static_maven_repo.py --repo-dir "$STATIC_REPO_DIR" --keep 20
 
@@ -228,6 +237,7 @@ jobs:
           ./gradlew -p scripts/consumer-smoke verifyConsumer \
             -PduoimeMavenUrl="file://${RUNNER_TEMP}/ci-maven-repo" \
             -PduoimeVersion=0.0.0-ci \
+            -PrequireRimeAarNative=true \
             --refresh-dependencies
 
       - name: Clean up temporary keystore in RUNNER_TEMP

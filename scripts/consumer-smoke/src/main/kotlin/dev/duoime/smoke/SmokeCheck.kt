@@ -4,15 +4,45 @@ package dev.duoime.smoke
 
 import dev.duoime.core.DuoImeCoreInfo
 import dev.duoime.core.model.ChineseVariant
+import dev.duoime.core.model.catalog.ModelCapability
+import dev.duoime.core.model.catalog.ModelCatalog
+import dev.duoime.core.model.catalog.VersionedActiveModel
+import dev.duoime.core.model.catalog.VersionedModelStore
 import dev.duoime.engine.lite.LiteBundledResources
 import dev.duoime.engine.lite.LiteEngineMetadata
 import dev.duoime.engine.lite.LiteKeyResult
 import dev.duoime.engine.lite.LiteSchemaMode
 import dev.duoime.engine.lite.LocalChineseInputEngine
+import dev.duoime.engine.voice.online.VoiceDownloadableModelId
+import dev.duoime.engine.voice.online.VoiceEndpointPolicy
+import dev.duoime.engine.voice.online.VoiceEndpointValidation
+import dev.duoime.engine.voice.online.VoiceModelHttpsDownloader
+import dev.duoime.model.download.ModelDownloadPolicy
+import dev.duoime.model.download.ModelDownloadUrlValidation
+import java.nio.file.Files
 
 public fun main() {
     check(DuoImeCoreInfo.EXTENSION_SCHEMA_KEY == "dev.duoime.ext.v1")
     check(LiteEngineMetadata.ENGINE_ID == "lite")
+
+    check(ModelCatalog.entries.size == 3) { "Expected 3 pinned entries in ModelCatalog" }
+    check(ModelCatalog.findById(ModelCatalog.PPOCRV5_HANDWRITING.modelId) != null)
+    check(ModelCatalog.findById(ModelCatalog.SENSE_VOICE_SMALL.modelId) != null)
+    check(ModelCatalog.findById(ModelCatalog.PARAFORMER_ZH.modelId) != null)
+
+    val tempWorkspace = Files.createTempDirectory("duoime_smoke_models").toFile()
+    try {
+        check(VersionedModelStore.resolveActive(tempWorkspace, ModelCapability.HANDWRITING) is VersionedActiveModel.None)
+    } finally {
+        tempWorkspace.deleteRecursively()
+    }
+
+    check(ModelDownloadPolicy.validateUrl("https://huggingface.co/test") is ModelDownloadUrlValidation.Valid)
+    check(ModelDownloadPolicy.validateUrl("http://example.com/test") is ModelDownloadUrlValidation.Invalid)
+
+    val svEntry = VoiceModelHttpsDownloader.catalogEntry(VoiceDownloadableModelId.SENSE_VOICE_SMALL)
+    check(svEntry.requiresFunAsrLicenseConsent)
+    check(VoiceEndpointPolicy.validateRequestUrl("https://api.openai.com/v1/audio/transcriptions") is VoiceEndpointValidation.Valid)
 
     val bundle = LiteBundledResources.defaultBundle()
     val engine = LocalChineseInputEngine(
@@ -35,5 +65,8 @@ public fun main() {
     check(committed.isNotEmpty()) {
         "Expected non-empty Chinese commit text, got $result"
     }
-    println("DuoIME consumer smoke check passed: 'ni' -> '$committed' (${snapshot.candidates.size} candidates)")
+    println(
+        "DuoIME 9-module consumer smoke check passed: 'ni' -> '$committed' " +
+            "(${snapshot.candidates.size} candidates, ${ModelCatalog.entries.size} catalog models)"
+    )
 }

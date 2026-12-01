@@ -17,15 +17,16 @@ An open-source, dual-screen-first Android input method editor (IME) built with *
 
 | Module | Type | Responsibility |
 |---|---|---|
-| `:core` | Pure JVM | Domain models, `InputEngine`, `InputSink`, keyboard layouts, `DisplayPlacementPolicy`, voice contracts/lockout policy, `dev.duoime.ext.v1` parser |
+| `:core` | Pure JVM | Domain models, `InputEngine`, `InputSink`, keyboard layouts, `DisplayPlacementPolicy`, `ModelCatalog` / `InstalledModelManifest` / `VersionedModelStore`, voice contracts/lockout policy, `dev.duoime.ext.v1` parser |
+| `:model-download` | Pure JVM (`online` flavor / host opt-in) | HTTPS-only resumable model downloader (`Range` + `If-Range`, streaming SHA-256 verification, byte caps, cooperative cancellation) |
 | `:engine-lite` | Pure JVM | Lightweight pure-Kotlin input engine (M1 brain & permanent fallback) |
 | `:keyboard-ui` | Android Library (Compose) | Theme tokens (Dark/Light/E-Ink), single-pointer `KeyGrid`, `CandidateBar`, toolbar, feedback, sketch/whiteboard & voice panels |
 | `:duoime-embed` | Android Library (AAR) | Pure-Kotlin Jetpack Compose embed API wrapping `:keyboard-ui` + `:engine-lite` (zero native `.so`, zero Material 3, zero permissions) |
 | `:engine-rime` | Android Library | Clean-room BSD-3 JNI consumer over self-built 16 KB-aligned `librime` + `librime-lua` + OpenCC (automatic fallback to `:engine-lite`) |
-| `:engine-handwriting` | Android Library | Offline PP-OCRv5 handwriting recognizer on ONNX Runtime `1.23.2` (pure-Kotlin preprocessing & CTC decoding) |
-| `:engine-voice-offline` | Android Library | Offline ONNX ASR frontend (pure-Kotlin Kaldi Fbank/LFR/CMVN + SenseVoice-Small / Paraformer-zh decoders + SAF atomic workspace manager) |
-| `:engine-voice-online` | Pure JVM (`online` flavor only) | Zero-OkHttp `HttpURLConnection` OpenAI-compatible STT, Stage-2 LLM text polisher, `VoiceEndpointPolicy`, and SHA-256 HTTPS model downloader |
-| `:app` | Android Application | System `InputMethodService`, dual-screen overlay & inline hosts, `offline` / `online` flavors, `AndroidKeyStore` secret store, settings & onboarding |
+| `:engine-handwriting` | Android Library (zero-weights AAR) | Offline PP-OCRv5 handwriting recognizer on ONNX Runtime `1.23.2` (versioned workspace + SAF/resumable install, zero bundled weights in AAR) |
+| `:engine-voice-offline` | Android Library (zero-weights AAR) | Offline ONNX ASR frontend (pure-Kotlin Kaldi Fbank/LFR/CMVN + SenseVoice-Small / Paraformer-zh decoders + versioned workspace manager) |
+| `:engine-voice-online` | Pure JVM (`online` flavor only) | Zero-OkHttp `HttpURLConnection` OpenAI-compatible STT, Stage-2 LLM text polisher, `VoiceEndpointPolicy`, and resumable HTTPS voice model downloader |
+| `:app` | Android Application | System `InputMethodService`, dual-screen overlay & inline hosts, `offline` (bundled PP-OCRv5, zero `INTERNET`) / `online` (zero-weights APKs + resumable HTTPS model downloads) flavors, `AndroidKeyStore` secret store, settings & onboarding |
 
 ## Milestone Status
 
@@ -54,8 +55,17 @@ bash scripts/check.sh
 ./gradlew :app:assembleOfflineRelease   # Default: ZERO INTERNET permission
 ./gradlew :app:assembleOnlineRelease    # Opt-in: OpenAI-compatible STT/LLM + verified HTTPS model downloads
 
-# Publish :duoime-embed (+ :core, :engine-lite, :keyboard-ui) to Maven Local
-./gradlew :core:publishToMavenLocal :engine-lite:publishToMavenLocal :keyboard-ui:publishToMavenLocal :duoime-embed:publishToMavenLocal
+# Publish all 9 library packages to Maven Local
+./gradlew \
+  :core:publishToMavenLocal \
+  :model-download:publishToMavenLocal \
+  :engine-lite:publishToMavenLocal \
+  :keyboard-ui:publishToMavenLocal \
+  :duoime-embed:publishToMavenLocal \
+  :engine-rime:publishToMavenLocal \
+  :engine-handwriting:publishToMavenLocal \
+  :engine-voice-offline:publishToMavenLocal \
+  :engine-voice-online:publishToMavenLocal
 
 # Consume released artifacts anonymously from the static Maven repository:
 # maven { url = uri("https://xxb.github.io/duoime-maven"); content { includeGroup("dev.duoime") } }

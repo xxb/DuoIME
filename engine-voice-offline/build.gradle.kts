@@ -5,6 +5,7 @@
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.android)
+    `maven-publish`
     alias(libs.plugins.ktlint)
     alias(libs.plugins.detekt)
 }
@@ -37,6 +38,12 @@ android {
         abortOnError = true
         checkDependencies = true
     }
+
+    publishing {
+        singleVariant("release") {
+            withSourcesJar()
+        }
+    }
 }
 
 dependencies {
@@ -46,4 +53,15 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+}
+
+afterEvaluate {
+    publishing {
+        publications {
+            create<MavenPublication>("release") {
+                artifactId = "engine-voice-offline"
+                from(components["release"])
+            }
+        }
+    }
 }

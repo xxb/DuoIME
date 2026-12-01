@@ -19,6 +19,7 @@ import org.gradle.process.ExecOperations
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.android)
+    `maven-publish`
     alias(libs.plugins.ktlint)
     alias(libs.plugins.detekt)
 }
@@ -154,6 +155,12 @@ android {
         abortOnError = true
         checkDependencies = true
     }
+
+    publishing {
+        singleVariant("release") {
+            withSourcesJar()
+        }
+    }
 }
 
 val generateRimeStarterAssets = tasks.register<GenerateRimeStarterAssetsTask>("generateRimeStarterAssets") {
@@ -185,4 +192,26 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+}
+
+afterEvaluate {
+    publishing {
+        publications {
+            create<MavenPublication>("release") {
+                artifactId = "engine-rime"
+                from(components["release"])
+            }
+        }
+    }
+    tasks.matching { it.name.contains("ToStaticRepoRepository") }.configureEach {
+        doFirst {
+            if (resolvedRimeJniLibsDir == null) {
+                throw GradleException(
+                    "Publishing :engine-rime to staticRepo requires native arm64-v8a/libduoime_rime.so. " +
+                        "Fetch prebuilt libs via 'bash scripts/fetch_rime_prebuilt.sh' and pass " +
+                        "-PrequireRimeNative=true with -Pduoime.rimePrebuiltDir=<dir>."
+                )
+            }
+        }
+    }
 }
