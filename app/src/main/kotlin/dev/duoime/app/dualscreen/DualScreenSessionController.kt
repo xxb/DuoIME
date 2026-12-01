@@ -39,8 +39,8 @@ data class PlacementEvaluationSnapshot(
  * Pure-JVM session lifecycle coordinator for dual-screen overlay vs. inline IME placement.
  *
  * Scopes host-hide suppression strictly to the active visible input-view session so same-session
- * `onStartInput` editor transitions apply immediately (e.g., password field or per-app inline
- * overrides) without clearing suppression or restarting an actively ticking host-hide probe.
+ * `onStartInput` editor transitions apply immediately (e.g., per-app inline overrides or
+ * host-hidden overlays) without clearing suppression or restarting an actively ticking host-hide probe.
  */
 class DualScreenSessionController(
     private val overlaySurface: OverlaySurface?,

@@ -4,7 +4,7 @@ An open-source, dual-screen-first Android input method editor (IME) built with *
 
 ## Highlights
 
-- **Dual-Screen Native UX**: Zero-height local IME window paired with an opposite-display overlay keyboard (40%–95% adjustable height), one-tap screen swap, and automatic inline fallback when overlay permission is absent, the opposite screen is off, or a host window restricts overlays (e.g., password fields).
+- **Dual-Screen Native UX**: Zero-height local IME window paired with an opposite-display overlay keyboard (40%–95% adjustable height), one-tap screen swap, and automatic inline fallback when overlay permission is absent, the opposite screen is off, or a host window restricts overlays (e.g., banking apps using `setHideOverlayWindows`).
 - **Single Codebase, Dual Output**: `:app` depends directly on `:duoime-embed`, so third-party Compose apps can embed the exact same keyboard (zero `.so`, zero Material 3, zero permissions) via `publishToMavenLocal`.
 - **Privacy & Permissive License First**:
   - **100% BSD-3-Clause** repository and default binaries (with MIT / Apache-2.0 / BSL-1.0 / BSD-2-Clause notices preserved for integrated permissive components).

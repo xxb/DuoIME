@@ -84,6 +84,7 @@ class DualScreenSessionControllerTest {
             DisplayCandidate(displayId = 2, kind = DisplayKind.BUILT_IN, isOn = true)
         )
         var isPasswordField: Boolean = false
+        var perAppInlineOverride: Boolean = false
         var swapToSameScreen: Boolean = false
         var themePreset: DuoThemePreset = DuoThemePreset.DARK
         val appliedDecisions = mutableListOf<PlacementDecision>()
@@ -104,6 +105,7 @@ class DualScreenSessionControllerTest {
                             hasOverlayPermission = true,
                             systemImePin = false,
                             isPasswordField = isPasswordField,
+                            perAppInlineOverride = perAppInlineOverride,
                             swapToSameScreen = swapToSameScreen,
                             overlayHiddenByHost = controller.overlayHiddenByHost,
                             apiLevel = 34,
@@ -179,26 +181,54 @@ class DualScreenSessionControllerTest {
         }
 
     @Test
-    fun sameSessionOnStartInputImmediatelyTransitionsForPasswordFieldAndBack() = runTest(StandardTestDispatcher()) {
+    fun sameSessionOnStartInputKeepsOverlayForPasswordFieldAndTransitionsForPerAppInline() =
+        runTest(StandardTestDispatcher()) {
+            val harness = TestHarness(this)
+            harness.surface.windowVisible = true
+
+            harness.controller.onStartInputView()
+            assertTrue(harness.controller.currentDecision is PlacementDecision.Overlay)
+            assertEquals(1, harness.surface.showCalls)
+
+            harness.isPasswordField = true
+            harness.controller.onStartInput()
+            assertTrue(harness.controller.currentDecision is PlacementDecision.Overlay)
+            assertEquals(1, harness.surface.showCalls)
+            assertEquals(0, harness.surface.hideCalls)
+
+            harness.perAppInlineOverride = true
+            harness.controller.onStartInput()
+            assertEquals(
+                PlacementDecision.Inline(reason = PlacementReason.PER_APP_INLINE_OVERRIDE),
+                harness.controller.currentDecision
+            )
+            assertEquals(1, harness.surface.hideCalls)
+
+            harness.perAppInlineOverride = false
+            harness.controller.onStartInput()
+            assertTrue(harness.controller.currentDecision is PlacementDecision.Overlay)
+            assertEquals(2, harness.surface.showCalls)
+        }
+
+    @Test
+    fun passwordFieldFallsBackToInlineWhenHostHidesOverlayAfterDebounce() = runTest(StandardTestDispatcher()) {
         val harness = TestHarness(this)
-        harness.surface.windowVisible = true
+        harness.isPasswordField = true
+        harness.surface.windowVisible = false
 
         harness.controller.onStartInputView()
         assertTrue(harness.controller.currentDecision is PlacementDecision.Overlay)
-        assertEquals(1, harness.surface.showCalls)
+        assertFalse(harness.controller.overlayHiddenByHost)
 
-        harness.isPasswordField = true
-        harness.controller.onStartInput()
+        advanceTimeBy(OverlayVisibilityDebouncer.DEFAULT_DEBOUNCE_MS)
+        runCurrent()
+
+        assertTrue(harness.controller.overlayHiddenByHost)
         assertEquals(
-            PlacementDecision.Inline(reason = PlacementReason.PASSWORD_FIELD),
+            PlacementDecision.Inline(reason = PlacementReason.OVERLAY_HIDDEN_BY_HOST),
             harness.controller.currentDecision
         )
         assertEquals(1, harness.surface.hideCalls)
-
-        harness.isPasswordField = false
-        harness.controller.onStartInput()
-        assertTrue(harness.controller.currentDecision is PlacementDecision.Overlay)
-        assertEquals(2, harness.surface.showCalls)
     }
 
     @Test

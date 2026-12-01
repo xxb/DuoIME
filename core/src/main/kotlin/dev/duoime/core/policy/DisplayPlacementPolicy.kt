@@ -28,6 +28,9 @@ data class DisplayCandidate(
 
 /**
  * Immutable input snapshot evaluated by [DisplayPlacementPolicy.resolve].
+ * Note: [isPasswordField] is retained for caller/snapshot compatibility; password fields remain
+ * eligible for opposite-display overlays (and fall back cleanly via [PlacementReason.OVERLAY_HIDDEN_BY_HOST]
+ * when a host restricts overlays, while password privacy lockouts are enforced via `EditorContext`).
  */
 data class DisplayPlacementInput(
     val displays: List<DisplayCandidate>,
@@ -128,8 +131,6 @@ object DisplayPlacementPolicy {
                 reason = PlacementReason.SYSTEM_IME_PIN_ACTIVE,
                 warnSystemImePin = true
             )
-        input.isPasswordField ->
-            PlacementDecision.Inline(reason = PlacementReason.PASSWORD_FIELD)
         input.perAppInlineOverride ->
             PlacementDecision.Inline(reason = PlacementReason.PER_APP_INLINE_OVERRIDE)
         input.swapToSameScreen ->

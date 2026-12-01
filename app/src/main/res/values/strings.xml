@@ -184,7 +184,7 @@
     <string name="overrides_empty">No per-app overrides configured.</string>
 
     <string name="card_privacy_title">Privacy &amp; Open Source</string>
-    <string name="privacy_summary">Zero INTERNET permission, allowBackup=false, and password fields automatically fall back to Inline English mode with user learning disabled.</string>
+    <string name="privacy_summary">Zero INTERNET permission, allowBackup=false, and password fields automatically enforce English-only mode with user learning, clipboard recording, and voice input disabled (falling back to Inline if the host blocks overlays).</string>
     <string name="privacy_summary_online">Online flavor declares INTERNET solely for user-configured voice endpoints and opt-in model downloads, with allowBackup=false, device-transfer exclusion, and automatic voice lockout in password and incognito fields.</string>
     <string name="license_summary">Licensed under BSD-3-Clause with permissive MIT, Apache-2.0, BSL-1.0, and BSD-2-Clause notices preserved for bundled :engine-lite, :engine-rime, :engine-handwriting, and :engine-voice-offline components.</string>
 

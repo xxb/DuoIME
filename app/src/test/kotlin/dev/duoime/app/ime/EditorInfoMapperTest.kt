@@ -7,8 +7,11 @@ import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.EnterBehavior
 import dev.duoime.core.model.FieldKind
 import dev.duoime.core.model.KeyboardPanel
+import dev.duoime.core.model.KeyboardPrefs
 import dev.duoime.core.model.Language
+import dev.duoime.core.model.SessionState
 import dev.duoime.core.model.SymbolTabId
+import dev.duoime.core.model.deriveKeyboardState
 import dev.duoime.core.model.toInputConstraints
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -314,5 +317,123 @@ class EditorInfoMapperTest {
             assertTrue(c.allowChinese)
             assertEquals(Language.ENGLISH, c.initialLanguage)
         }
+    }
+
+    @Test
+    fun terminalStyleVisiblePasswordClassifiesAsTerminalWithRawKeysAndNoComposing() {
+        val terminalCases = listOf(
+            Triple("de.lobianco.saftssh", 0x80091, 0x12000001),
+            Triple("com.vibessh", 0x91, 0x1),
+            Triple("com.termux", 0x80091, 0x02000000)
+        )
+        terminalCases.forEach { (pkg, inputType, imeOptions) ->
+            val ctx = EditorInfoMapper.buildEditorContext(
+                packageName = pkg,
+                inputType = inputType,
+                imeOptions = imeOptions
+            )
+            assertFalse("Terminal visible-password for $pkg must not be isPassword", ctx.isPassword)
+            assertFalse("Terminal visible-password without flag mirrors TYPE_NULL ctx.incognito", ctx.incognito)
+            assertEquals(FieldKind.TERMINAL, ctx.fieldKind)
+            assertTrue(ctx.supportsNewline())
+
+            val constraints = ctx.toInputConstraints()
+            assertEquals(FieldKind.TERMINAL, constraints.kind)
+            assertTrue(constraints.allowChinese)
+            assertEquals(Language.ENGLISH, constraints.initialLanguage)
+            assertTrue(constraints.noLearning)
+            assertFalse(constraints.forceNumberRow)
+            assertEquals(SymbolTabId.CLI, constraints.defaultSymbolTab)
+            assertTrue(deriveKeyboardState(KeyboardPrefs(), SessionState(), constraints).effectiveIncognito)
+
+            val caps = EditorInfoMapper.resolveSinkCapabilities(inputType = inputType, imeOptions = imeOptions)
+            assertFalse("Terminal $pkg must disable composing", caps.composing)
+            assertTrue("Terminal $pkg must enable rawKeys", caps.rawKeys)
+        }
+    }
+
+    @Test
+    fun visiblePasswordWithExplicitEditorActionRemainsPasswordField() {
+        val actions = listOf(
+            EditorContext.IME_ACTION_DONE,
+            EditorContext.IME_ACTION_NEXT,
+            EditorContext.IME_ACTION_GO,
+            EditorContext.IME_ACTION_SEND,
+            EditorContext.IME_ACTION_SEARCH,
+            EditorContext.IME_ACTION_PREVIOUS
+        )
+        val inputTypes = listOf(0x91, 0x80091)
+        inputTypes.forEach { inputType ->
+            actions.forEach { action ->
+                val ctx = EditorInfoMapper.buildEditorContext(
+                    packageName = "dev.example.auth",
+                    inputType = inputType,
+                    imeOptions = action
+                )
+                assertTrue(ctx.isPassword)
+                assertTrue(ctx.incognito)
+                assertEquals(FieldKind.PASSWORD, ctx.fieldKind)
+                val constraints = ctx.toInputConstraints()
+                assertFalse(constraints.allowChinese)
+                assertTrue(constraints.forceNumberRow)
+                val caps = EditorInfoMapper.resolveSinkCapabilities(inputType = inputType, imeOptions = action)
+                assertTrue(caps.composing)
+                assertFalse(caps.rawKeys)
+            }
+        }
+    }
+
+    @Test
+    fun maskedPasswordVariationsAlwaysRemainPasswordEvenWithActionNoneOrUnspecified() {
+        val maskedTypes = listOf(
+            EditorInfoMapper.TYPE_CLASS_TEXT or EditorInfoMapper.TYPE_TEXT_VARIATION_PASSWORD,
+            EditorInfoMapper.TYPE_CLASS_TEXT or EditorInfoMapper.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+            EditorInfoMapper.TYPE_CLASS_NUMBER or EditorInfoMapper.TYPE_NUMBER_VARIATION_PASSWORD
+        )
+        val actions = listOf(EditorContext.IME_ACTION_NONE, EditorContext.IME_ACTION_UNSPECIFIED)
+        maskedTypes.forEach { inputType ->
+            actions.forEach { action ->
+                val ctx = EditorInfoMapper.buildEditorContext(
+                    packageName = "dev.example.auth",
+                    inputType = inputType,
+                    imeOptions = action
+                )
+                assertTrue("Masked 0x${inputType.toString(16)} must remain password", ctx.isPassword)
+                assertTrue(ctx.incognito)
+                assertEquals(FieldKind.PASSWORD, ctx.fieldKind)
+                val caps = EditorInfoMapper.resolveSinkCapabilities(inputType = inputType, imeOptions = action)
+                assertTrue(caps.composing)
+                assertFalse(caps.rawKeys)
+            }
+        }
+    }
+
+    @Test
+    fun extensionCanTightenTerminalStyleVisiblePasswordToPasswordButCannotRelaxToText() {
+        val tightenedCtx = EditorInfoMapper.buildEditorContext(
+            packageName = "dev.example.hybrid",
+            inputType = 0x91,
+            imeOptions = EditorContext.IME_ACTION_NONE,
+            rawExtensionJson = """{"version":1,"fieldKind":"password"}"""
+        )
+        assertEquals(FieldKind.PASSWORD, tightenedCtx.fieldKind)
+        assertTrue(tightenedCtx.isPassword)
+        val tightenedCaps = EditorInfoMapper.resolveSinkCapabilities(
+            inputType = 0x91,
+            imeOptions = EditorContext.IME_ACTION_NONE,
+            forcePassword = true
+        )
+        assertTrue(tightenedCaps.composing)
+        assertFalse(tightenedCaps.rawKeys)
+
+        val relaxCtx = EditorInfoMapper.buildEditorContext(
+            packageName = "com.vibessh",
+            inputType = 0x91,
+            imeOptions = EditorContext.IME_ACTION_NONE,
+            rawExtensionJson = """{"version":1,"fieldKind":"text","noLearning":false}"""
+        )
+        assertEquals(FieldKind.TERMINAL, relaxCtx.fieldKind)
+        assertFalse(relaxCtx.isPassword)
+        assertTrue(relaxCtx.toInputConstraints().noLearning)
     }
 }

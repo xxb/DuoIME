@@ -2,7 +2,6 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.embed
 
-import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import androidx.core.view.inputmethod.EditorInfoCompat
 import dev.duoime.core.model.EditorContext
@@ -58,7 +57,13 @@ object EmbedEditorInfoMapper {
     fun resolveSinkCapabilities(info: EditorInfo?): SinkCapabilities {
         if (info == null) return SinkCapabilities.STANDARD_IME
         val mimeTypes = EditorInfoCompat.getContentMimeTypes(info).toList()
-        return resolveSinkCapabilities(inputType = info.inputType, imageMimeTypes = mimeTypes)
+        val ext = ExtensionConfigParser.parse(info.extras?.getString(EXTENSION_EXTRA_KEY))
+        return resolveSinkCapabilities(
+            inputType = info.inputType,
+            imageMimeTypes = mimeTypes,
+            imeOptions = info.imeOptions,
+            forcePassword = ext?.fieldKind == FieldKind.PASSWORD
+        )
     }
 
     fun buildEditorContext(
@@ -68,8 +73,8 @@ object EmbedEditorInfoMapper {
         rawExtensionJson: String? = null,
         userIncognito: Boolean = false
     ): EditorContext {
-        val basePassword = isPasswordInputType(inputType)
-        val baseKind = classifyFieldKind(inputType)
+        val basePassword = isPasswordInputType(inputType, imeOptions)
+        val baseKind = classifyFieldKind(inputType, imeOptions)
         val noLearningFlag = (imeOptions and IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
         val extension = ExtensionConfigParser.parse(rawExtensionJson)
 
@@ -117,8 +122,30 @@ object EmbedEditorInfoMapper {
         }
     }
 
-    fun resolveSinkCapabilities(inputType: Int, imageMimeTypes: List<String> = emptyList()): SinkCapabilities {
-        if (inputType == InputType.TYPE_NULL) {
+    fun classifyFieldKind(inputType: Int, imeOptions: Int): FieldKind {
+        if (inputType == TYPE_NULL || isTerminalStyleVisiblePassword(inputType, imeOptions)) {
+            return FieldKind.TERMINAL
+        }
+        return classifyFieldKind(inputType)
+    }
+
+    fun resolveSinkCapabilities(inputType: Int, imageMimeTypes: List<String> = emptyList()): SinkCapabilities =
+        resolveSinkCapabilities(
+            inputType = inputType,
+            imageMimeTypes = imageMimeTypes,
+            imeOptions = EditorContext.IME_ACTION_DONE,
+            forcePassword = false
+        )
+
+    fun resolveSinkCapabilities(
+        inputType: Int,
+        imageMimeTypes: List<String> = emptyList(),
+        imeOptions: Int,
+        forcePassword: Boolean = false
+    ): SinkCapabilities {
+        val isTerminal = inputType == TYPE_NULL ||
+            (!forcePassword && isTerminalStyleVisiblePassword(inputType, imeOptions))
+        if (isTerminal) {
             return SinkCapabilities(
                 composing = false,
                 imageMimeTypes = imageMimeTypes,
@@ -130,6 +157,26 @@ object EmbedEditorInfoMapper {
             imageMimeTypes = imageMimeTypes,
             rawKeys = false
         )
+    }
+
+    fun isVisiblePasswordInputType(inputType: Int): Boolean {
+        val inputClass = inputType and TYPE_MASK_CLASS
+        val variation = inputType and TYPE_MASK_VARIATION
+        return inputClass == TYPE_CLASS_TEXT && variation == TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+    }
+
+    /**
+     * Returns `true` when [inputType] + [imeOptions] matches the Android terminal-emulator
+     * no-autocorrect workaround (`TYPE_CLASS_TEXT | TYPE_TEXT_VARIATION_VISIBLE_PASSWORD` paired
+     * with no explicit form editor action, i.e., `IME_ACTION_NONE` or `IME_ACTION_UNSPECIFIED`).
+     * Standard single-line Android/Material/Compose/WebView password fields emit an explicit action
+     * (`IME_ACTION_DONE`/`NEXT`/`GO`/`SEND`) even when toggled visible, whereas SSH/terminal views
+     * emit `IME_ACTION_NONE` or `IME_ACTION_UNSPECIFIED`.
+     */
+    fun isTerminalStyleVisiblePassword(inputType: Int, imeOptions: Int): Boolean {
+        if (!isVisiblePasswordInputType(inputType)) return false
+        val action = imeOptions and EditorContext.IME_MASK_ACTION
+        return action == EditorContext.IME_ACTION_NONE || action == EditorContext.IME_ACTION_UNSPECIFIED
     }
 
     fun isPasswordInputType(inputType: Int): Boolean {
@@ -144,6 +191,9 @@ object EmbedEditorInfoMapper {
             else -> false
         }
     }
+
+    fun isPasswordInputType(inputType: Int, imeOptions: Int): Boolean =
+        isPasswordInputType(inputType) && !isTerminalStyleVisiblePassword(inputType, imeOptions)
 
     fun shouldResetComposingOnSelectionUpdate(
         isComposing: Boolean,
