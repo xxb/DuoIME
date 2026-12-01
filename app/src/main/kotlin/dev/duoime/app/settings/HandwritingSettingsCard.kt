@@ -27,9 +27,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.duoime.app.DuoImeAppRuntime
 import dev.duoime.app.R
 import dev.duoime.engine.handwriting.HandwritingImportFailureReason
 import dev.duoime.engine.handwriting.HandwritingModelSource
+import dev.duoime.runtime.handwriting.HandwritingBusyOp
+import dev.duoime.runtime.handwriting.HandwritingSafImporter
+import dev.duoime.runtime.handwriting.HandwritingWorkspaceFeedback
+import dev.duoime.runtime.handwriting.HandwritingWorkspaceUiState
 import java.util.Locale
 
 private const val BYTES_PER_MIB: Double = 1024.0 * 1024.0
@@ -42,25 +47,27 @@ private const val BYTES_PER_MIB: Double = 1024.0 * 1024.0
 @Composable
 internal fun HandwritingSettingsCard() {
     val context = LocalContext.current
-    val state by HandwritingWorkspaceCoordinator.uiState.collectAsState()
+    val runtime = remember(context) { DuoImeAppRuntime.get(context) }
+    val handwritingWorkspace = runtime.handwritingWorkspace
+    val state by handwritingWorkspace.uiState.collectAsState()
     var showImportNotice by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
 
     val modelLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
-            HandwritingWorkspaceCoordinator.importDocuments(context, uris)
+            handwritingWorkspace.importDocuments(uris)
         }
     }
 
     LaunchedEffect(Unit) {
-        HandwritingWorkspaceCoordinator.refreshStatus(context)
+        handwritingWorkspace.refreshStatus()
     }
 
     if (showImportNotice) {
         HandwritingImportNoticeDialog(
             onConfirm = {
                 showImportNotice = false
-                modelLauncher.launch(HandwritingSafImporter.IMPORT_MIME_TYPES)
+                modelLauncher.launch(HandwritingSafImporter.importMimeTypes())
             },
             onDismiss = { showImportNotice = false }
         )
@@ -71,7 +78,7 @@ internal fun HandwritingSettingsCard() {
             hasBundledModel = state.hasBundledModel,
             onConfirm = {
                 showResetConfirm = false
-                HandwritingWorkspaceCoordinator.resetToBundled(context)
+                handwritingWorkspace.resetToBundled()
             },
             onDismiss = { showResetConfirm = false }
         )

@@ -335,4 +335,29 @@ class ClipboardHistoryStoreAndMonitorTest {
         store.awaitPendingIo()
         store.close()
     }
+
+    @Test
+    fun mutationsAfterCloseAndShutdownExecutorNeverThrowRejectedExecution() {
+        val file = newTempHistoryFile()
+        val store = ClipboardHistoryStore(storageFile = file)
+        store.awaitPendingIo()
+        store.addClip("before-close")
+        val id = store.entries.value.single().id
+        store.close()
+
+        // Mutating after close must never throw RejectedExecutionException
+        assertTrue(store.addClip("after-close"))
+        assertTrue(store.togglePin(id))
+        assertTrue(store.delete(id))
+        store.clear(includePinned = true)
+        store.awaitPendingIo()
+
+        // Already-shutdown injected executor must also degrade cleanly without throwing
+        val rejectingExec = java.util.concurrent.Executors.newSingleThreadExecutor()
+        rejectingExec.shutdown()
+        val closedExecStore = ClipboardHistoryStore(storageFile = file, ioExecutor = rejectingExec)
+        assertTrue(closedExecStore.addClip("with-shutdown-executor"))
+        closedExecStore.clear(includePinned = true)
+        closedExecStore.close()
+    }
 }

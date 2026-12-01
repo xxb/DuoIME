@@ -11,6 +11,7 @@ import java.nio.file.StandardCopyOption
 import java.util.UUID
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -94,11 +95,26 @@ public class ClipboardHistoryStore private constructor(
     private var currentEntries: List<ClipboardEntry> = emptyList()
     private var hydrated: Boolean = false
 
+    @Volatile
+    private var closed: Boolean = false
+
     private val _entries = MutableStateFlow<List<ClipboardEntry>>(emptyList())
     public val entries: StateFlow<List<ClipboardEntry>> = _entries.asStateFlow()
 
     init {
-        ioExecutor.execute { hydrateFromDisk() }
+        if (!ioExecutor.isShutdown) {
+            try {
+                ioExecutor.execute { hydrateFromDisk() }
+            } catch (_: RejectedExecutionException) {
+                synchronized(lock) {
+                    hydrated = true
+                }
+            }
+        } else {
+            synchronized(lock) {
+                hydrated = true
+            }
+        }
     }
 
     public fun addClip(rawText: String): Boolean {
@@ -194,6 +210,7 @@ public class ClipboardHistoryStore private constructor(
     }
 
     public override fun close() {
+        closed = true
         if (ownsExecutor) {
             ioExecutor.shutdown()
         }
@@ -203,7 +220,12 @@ public class ClipboardHistoryStore private constructor(
      * Blocks until all queued hydration and persistence tasks complete (used by pure-JVM tests).
      */
     internal fun awaitPendingIo() {
-        ioExecutor.submit {}.get()
+        if (closed || ioExecutor.isShutdown) return
+        try {
+            ioExecutor.submit {}.get()
+        } catch (_: RejectedExecutionException) {
+            // Executor closed concurrently.
+        }
     }
 
     private fun hydrateFromDisk() {
@@ -222,7 +244,12 @@ public class ClipboardHistoryStore private constructor(
     }
 
     private fun enqueueWrite(snapshot: List<ClipboardEntry>) {
-        ioExecutor.execute { writeSnapshotToDisk(storageFile, snapshot) }
+        if (closed || ioExecutor.isShutdown) return
+        try {
+            ioExecutor.execute { writeSnapshotToDisk(storageFile, snapshot) }
+        } catch (_: RejectedExecutionException) {
+            // Concurrent close() raced with a write; ignore gracefully during teardown.
+        }
     }
 
     public companion object {

@@ -4,6 +4,7 @@ package dev.duoime.app.settings
 
 import android.content.Context
 import androidx.compose.runtime.Immutable
+import dev.duoime.app.DuoImeAppRuntime
 import dev.duoime.core.model.catalog.ModelCatalog
 import dev.duoime.engine.handwriting.HandwritingEngineMetadata
 import dev.duoime.engine.handwriting.HandwritingImportFailureReason
@@ -12,6 +13,7 @@ import dev.duoime.engine.handwriting.HandwritingWorkspaceInstaller
 import dev.duoime.model.download.ModelDownloadFailureReason
 import dev.duoime.model.download.ModelDownloadResult
 import dev.duoime.model.download.ResumableModelDownloader
+import dev.duoime.runtime.handwriting.HandwritingVersionMetadata
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -74,8 +76,9 @@ internal object HandwritingOnlineDownloadCoordinator {
     fun startDownload(context: Context) {
         val appContext = context.applicationContext
         val entry = ModelCatalog.PPOCRV5_HANDWRITING
+        val runtime = DuoImeAppRuntime.get(appContext)
         synchronized(lock) {
-            if (activeJob?.isActive == true || HandwritingWorkspaceCoordinator.uiState.value.isBusy) return
+            if (activeJob?.isActive == true || runtime.handwritingWorkspace.uiState.value.isBusy) return
             val retiringJob = activeJob
             _uiState.value = HandwritingDownloadUiState(
                 phase = HandwritingDownloadPhase.DOWNLOADING,
@@ -163,14 +166,15 @@ internal object HandwritingOnlineDownloadCoordinator {
                     ?: File(cacheDir, HandwritingEngineMetadata.MODEL_FILE_NAME)
                 val dictFile = result.files[HandwritingEngineMetadata.DICT_FILE_NAME]
                     ?: File(cacheDir, HandwritingEngineMetadata.DICT_FILE_NAME)
-                val installed = HandwritingWorkspaceCoordinator.installDownloadedFiles(
-                    context = appContext,
+                val installed = DuoImeAppRuntime.get(appContext).handwritingWorkspace.installDownloadedFiles(
                     modelFile = modelFile,
                     dictFile = dictFile,
-                    modelId = entry.modelId,
-                    version = entry.version,
-                    displayName = entry.displayName,
-                    licenseId = entry.licenseId
+                    metadata = HandwritingVersionMetadata(
+                        modelId = entry.modelId,
+                        version = entry.version,
+                        displayName = entry.displayName,
+                        licenseId = entry.licenseId
+                    )
                 )
                 val feedback = when (installed) {
                     is HandwritingImportResult.Success -> HandwritingDownloadUiFeedback.Installed(entry.displayName)

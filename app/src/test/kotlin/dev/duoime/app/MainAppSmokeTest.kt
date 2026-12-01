@@ -6,7 +6,6 @@ package dev.duoime.app
 
 import dev.duoime.app.ime.ActiveEngineRuntime
 import dev.duoime.app.ime.ActiveEngineStatus
-import dev.duoime.app.ime.DuoImeEngineStatusRegistry
 import dev.duoime.app.ime.TAG_FALLBACK_LITE
 import dev.duoime.app.ime.TAG_FALLBACK_PASSTHROUGH_PREFIX
 import dev.duoime.app.ime.resolveInitialSchemaId
@@ -116,44 +115,38 @@ class MainAppSmokeTest {
 
     @Test
     fun statusSyncUsesInjectedSinkWithoutReadingGlobalRegistry() {
-        val prevGlobal = DuoImeEngineStatusRegistry.status.value
-        try {
-            val expectedFallback = ActiveEngineStatus(
-                requestedBackend = EngineBackend.RIME,
-                activeRuntime = ActiveEngineRuntime.LITE,
-                fallbackTag = TAG_FALLBACK_LITE,
-                rimeVersion = null
+        val expectedFallback = ActiveEngineStatus(
+            requestedBackend = EngineBackend.RIME,
+            activeRuntime = ActiveEngineRuntime.LITE,
+            fallbackTag = TAG_FALLBACK_LITE,
+            rimeVersion = null
+        )
+        val emitted = mutableListOf<ActiveEngineStatus>()
+        val factory = dev.duoime.app.ime.DuoImeEngineSessionFactory(
+            rimeEngineCreator = { error("not invoked in sync test") },
+            statusSink = { emitted.add(it) }
+        )
+        factory.prepare(DuoImeSettings(engineBackend = EngineBackend.RIME))
+        factory.syncUiState(
+            KeyboardUiState(
+                isEngineReady = true,
+                isUsingFallbackEngine = true,
+                engineIssue = EngineIssue(EngineIssueKind.PERSISTENT, TAG_FALLBACK_LITE)
             )
-            // Seed global registry with the target fallback state; an isolated factory must still emit!
-            DuoImeEngineStatusRegistry.update(expectedFallback)
-            val emitted = mutableListOf<ActiveEngineStatus>()
-            val factory = dev.duoime.app.ime.DuoImeEngineSessionFactory(
-                rimeEngineCreator = { error("not invoked in sync test") },
-                statusSink = { emitted.add(it) }
+        )
+        assertEquals(2, emitted.size)
+        assertEquals(ActiveEngineRuntime.STARTING, emitted[0].activeRuntime)
+        assertEquals(expectedFallback, emitted[1])
+        assertEquals(expectedFallback, factory.status.value)
+        // Duplicate sync with identical state must not emit a third time
+        factory.syncUiState(
+            KeyboardUiState(
+                isEngineReady = true,
+                isUsingFallbackEngine = true,
+                engineIssue = EngineIssue(EngineIssueKind.PERSISTENT, TAG_FALLBACK_LITE)
             )
-            factory.prepare(DuoImeSettings(engineBackend = EngineBackend.RIME))
-            factory.syncUiState(
-                KeyboardUiState(
-                    isEngineReady = true,
-                    isUsingFallbackEngine = true,
-                    engineIssue = EngineIssue(EngineIssueKind.PERSISTENT, TAG_FALLBACK_LITE)
-                )
-            )
-            assertEquals(2, emitted.size)
-            assertEquals(ActiveEngineRuntime.STARTING, emitted[0].activeRuntime)
-            assertEquals(expectedFallback, emitted[1])
-            // Duplicate sync with identical state must not emit a third time
-            factory.syncUiState(
-                KeyboardUiState(
-                    isEngineReady = true,
-                    isUsingFallbackEngine = true,
-                    engineIssue = EngineIssue(EngineIssueKind.PERSISTENT, TAG_FALLBACK_LITE)
-                )
-            )
-            assertEquals(2, emitted.size)
-        } finally {
-            DuoImeEngineStatusRegistry.update(prevGlobal)
-        }
+        )
+        assertEquals(2, emitted.size)
     }
 
     @Test

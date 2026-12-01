@@ -14,10 +14,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.duoime.app.DuoImeAppRuntime
 import dev.duoime.app.R
 import dev.duoime.model.download.ModelDownloadFailureReason
 import java.util.Locale
@@ -32,8 +34,9 @@ internal object HandwritingFlavorBridge {
     @Composable
     fun OnlineHandwritingDownloadSection(isWorkspaceBusy: Boolean) {
         val context = LocalContext.current
+        val runtime = remember(context) { DuoImeAppRuntime.get(context) }
         val dlState by HandwritingOnlineDownloadCoordinator.uiState.collectAsState()
-        val workspaceState by HandwritingWorkspaceCoordinator.uiState.collectAsState()
+        val workspaceState by runtime.handwritingWorkspace.uiState.collectAsState()
 
         HorizontalDivider()
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

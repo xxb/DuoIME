@@ -9,6 +9,7 @@ import dev.duoime.app.settings.DuoImeSettings
 import dev.duoime.core.model.ClipboardEntry
 import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.FieldKind
+import dev.duoime.runtime.clipboard.clearClipboardWithSuppression
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.AbstractExecutorService
@@ -184,7 +185,7 @@ class ClipboardHistoryStoreAndMonitorTest {
         assertEquals(listOf("normal-clip"), store.entries.value.map { it.text })
 
         systemClip = ClipCandidate(text = "pre-clear-clip", isSensitive = false, timestampMillis = 300L)
-        DuoImeClipboardRegistry.clearAllWithSuppression(
+        clearClipboardWithSuppression(
             store = store,
             clipReader = { systemClip },
             signatureStore = SharedPreferencesClipSignatureStore(backingPrefs)

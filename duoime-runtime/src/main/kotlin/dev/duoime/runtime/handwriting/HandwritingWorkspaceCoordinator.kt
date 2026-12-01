@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 DuoIME Contributors
-package dev.duoime.app.settings
+package dev.duoime.runtime.handwriting
 
 import android.content.Context
 import android.net.Uri
@@ -25,6 +25,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,87 +35,92 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * Lazy runtime factories bridging `:engine-handwriting` and `:engine-lite` OpenCC `s2t.tsv` into
- * `DuoImeService` with zero cold-boot cost.
+ * Lazy read-only OpenCC Simplified-to-Traditional converter backed by `:engine-lite`'s bundled
+ * `s2t.tsv` resource with zero cold-boot cost.
  */
-internal object HandwritingRuntimeBridge {
-    private val s2tConverter: ChineseConverter by lazy {
+public object HandwritingS2tConverter {
+    private val converter: ChineseConverter by lazy {
         LiteBundledResources.openResource(LiteBundledResources.S2T_RESOURCE).use { stream ->
             ChineseConverter.fromStream(stream)
         }
     }
 
-    val s2tTransform: (String) -> String = { text ->
-        s2tConverter.toTraditional(text)
+    public val transform: (String) -> String = { text ->
+        converter.toTraditional(text)
     }
 
-    fun createRecognizer(appContext: Context): HandwritingRecognizer = OnnxHandwritingRecognizer(
-        context = appContext.applicationContext,
-        s2tTransform = s2tTransform
-    )
+    public fun toTraditional(text: String): String = converter.toTraditional(text)
 }
 
-internal enum class HandwritingBusyOp {
+public enum class HandwritingBusyOp {
     IMPORTING,
     RESETTING
 }
 
-internal sealed interface HandwritingWorkspaceFeedback {
-    data class Imported(val modelSizeBytes: Long, val dictLineCount: Int) : HandwritingWorkspaceFeedback
+public sealed interface HandwritingWorkspaceFeedback {
+    public data class Imported(public val modelSizeBytes: Long, public val dictLineCount: Int) :
+        HandwritingWorkspaceFeedback
 
-    data object ResetComplete : HandwritingWorkspaceFeedback
+    public data object ResetComplete : HandwritingWorkspaceFeedback
 
-    data class Failed(
-        val reason: HandwritingImportFailureReason,
-        val detail: String,
-        val rolledBack: Boolean
+    public data class Failed(
+        public val reason: HandwritingImportFailureReason,
+        public val detail: String,
+        public val rolledBack: Boolean
     ) : HandwritingWorkspaceFeedback
 }
 
-internal data class HandwritingWorkspaceUiState(
-    val modelSource: HandwritingModelSource = HandwritingModelSource.NONE,
-    val modelSizeBytes: Long = 0L,
-    val dictLineCount: Int = 0,
-    val hasBundledModel: Boolean = false,
-    val loaded: Boolean = false,
-    val busyOp: HandwritingBusyOp? = null,
-    val feedback: HandwritingWorkspaceFeedback? = null
+public data class HandwritingWorkspaceUiState(
+    public val modelSource: HandwritingModelSource = HandwritingModelSource.NONE,
+    public val modelSizeBytes: Long = 0L,
+    public val dictLineCount: Int = 0,
+    public val hasBundledModel: Boolean = false,
+    public val loaded: Boolean = false,
+    public val busyOp: HandwritingBusyOp? = null,
+    public val feedback: HandwritingWorkspaceFeedback? = null
 ) {
-    val isBusy: Boolean
+    public val isBusy: Boolean
         get() = busyOp != null
 
-    val hasCustomModel: Boolean
+    public val hasCustomModel: Boolean
         get() = modelSource == HandwritingModelSource.USER_IMPORTED
 }
 
-internal interface HandwritingWorkspaceHost {
-    fun userModelDir(): File
+/**
+ * Pure-JVM testable backend seam for [HandwritingWorkspaceCoordinatorEngine].
+ */
+public interface HandwritingWorkspaceHost {
+    public fun userModelDir(): File
 
-    fun resolveActiveModel(): HandwritingModelInfo
+    public fun resolveActiveModel(): HandwritingModelInfo
 
-    fun ensureFallbackDictionaryFile(): File?
+    public fun ensureFallbackDictionaryFile(): File?
 
-    fun validateModel(modelFile: File, dictFile: File): String?
+    public fun validateModel(modelFile: File, dictFile: File): String?
 
-    fun notifyLiveRecognizerReload()
+    public fun notifyLiveRecognizerReload()
 }
 
-internal data class HandwritingVersionMetadata(
-    val modelId: String,
-    val version: String,
-    val displayName: String,
-    val licenseId: String
+public data class HandwritingVersionMetadata(
+    public val modelId: String,
+    public val version: String,
+    public val displayName: String,
+    public val licenseId: String
 )
 
-internal class HandwritingWorkspaceCoordinatorEngine(
+/**
+ * Stateful, mutex-serialized handwriting model workspace engine coordinating model inspection,
+ * staging, ORT validation, atomic commit/versioned commit, rollback, and reset.
+ */
+public class HandwritingWorkspaceCoordinatorEngine(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
     private val operationMutex = Mutex()
     private val _uiState = MutableStateFlow(HandwritingWorkspaceUiState())
-    val uiState: StateFlow<HandwritingWorkspaceUiState> = _uiState.asStateFlow()
+    public val uiState: StateFlow<HandwritingWorkspaceUiState> = _uiState.asStateFlow()
 
     @Suppress("TooGenericExceptionCaught")
-    suspend fun refreshStatus(host: HandwritingWorkspaceHost) = operationMutex.withLock {
+    public suspend fun refreshStatus(host: HandwritingWorkspaceHost): Unit = operationMutex.withLock {
         try {
             val info = withContext(ioDispatcher) { host.resolveActiveModel() }
             _uiState.value = _uiState.value.copy(
@@ -131,12 +137,12 @@ internal class HandwritingWorkspaceCoordinatorEngine(
         }
     }
 
-    suspend fun <T> withWorkspaceReadLock(block: suspend () -> T): T = operationMutex.withLock {
+    public suspend fun <T> withWorkspaceReadLock(block: suspend () -> T): T = operationMutex.withLock {
         block()
     }
 
     @Suppress("TooGenericExceptionCaught")
-    suspend fun importStaged(
+    public suspend fun importStaged(
         host: HandwritingWorkspaceHost,
         versionMetadata: HandwritingVersionMetadata? = null,
         stageToDir: suspend (stageDir: File, fallbackDict: File?) -> HandwritingStagingResult
@@ -233,7 +239,7 @@ internal class HandwritingWorkspaceCoordinatorEngine(
     }
 
     @Suppress("TooGenericExceptionCaught")
-    suspend fun resetToBundled(host: HandwritingWorkspaceHost): Boolean = operationMutex.withLock {
+    public suspend fun resetToBundled(host: HandwritingWorkspaceHost): Boolean = operationMutex.withLock {
         _uiState.value = _uiState.value.copy(busyOp = HandwritingBusyOp.RESETTING, feedback = null)
         try {
             val resetOk = withContext(ioDispatcher) {
@@ -294,79 +300,106 @@ internal class HandwritingWorkspaceCoordinatorEngine(
     }
 }
 
+internal data class HandwritingWorkspaceCoordinatorConfig(
+    val appContext: Context?,
+    val coordinatorScope: CoroutineScope,
+    val ownsScope: Boolean,
+    val customHost: HandwritingWorkspaceHost? = null,
+    val recognizerFactory: (() -> HandwritingRecognizer)? = null
+)
+
 /**
- * Process-wide coordinator linking Settings offline handwriting model management with the live
- * [dev.duoime.app.ime.DuoImeService] [KeyboardController].
+ * Host-owned, lifecycle-scoped coordinator managing offline PP-OCRv5 handwriting model inspection,
+ * SAF/local/downloaded installation, reset, and live [KeyboardController] recognizer reloads.
  */
-internal object HandwritingWorkspaceCoordinator {
+public class HandwritingWorkspaceCoordinator internal constructor(
+    private val config: HandwritingWorkspaceCoordinatorConfig
+) : AutoCloseable {
+
+    public constructor(context: Context) : this(
+        HandwritingWorkspaceCoordinatorConfig(
+            appContext = context.applicationContext ?: context,
+            coordinatorScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            ownsScope = true
+        )
+    )
+
+    public constructor(context: Context, scope: CoroutineScope) : this(
+        HandwritingWorkspaceCoordinatorConfig(
+            appContext = context.applicationContext ?: context,
+            coordinatorScope = scope,
+            ownsScope = false
+        )
+    )
+
     private val activeControllerRef = AtomicReference<KeyboardController?>(null)
-    private val coordinatorScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val engine = HandwritingWorkspaceCoordinatorEngine()
 
-    val uiState: StateFlow<HandwritingWorkspaceUiState> = engine.uiState
+    public val uiState: StateFlow<HandwritingWorkspaceUiState> = engine.uiState
 
-    fun attachController(controller: KeyboardController) {
+    public val s2tTransform: (String) -> String
+        get() = HandwritingS2tConverter.transform
+
+    internal val attachedController: KeyboardController?
+        get() = activeControllerRef.get()
+
+    public fun createRecognizer(): HandwritingRecognizer {
+        config.recognizerFactory?.let { return it() }
+        return OnnxHandwritingRecognizer(
+            context = requireAppContext(),
+            s2tTransform = s2tTransform
+        )
+    }
+
+    public fun attachController(controller: KeyboardController) {
         activeControllerRef.set(controller)
     }
 
-    fun detachController(controller: KeyboardController) {
+    public fun detachController(controller: KeyboardController) {
         activeControllerRef.compareAndSet(controller, null)
     }
 
-    fun refreshStatus(context: Context) {
-        val appContext = context.applicationContext
-        coordinatorScope.launch {
-            engine.refreshStatus(AndroidHandwritingWorkspaceHost(appContext))
+    public fun refreshStatus() {
+        val host = resolveHost()
+        config.coordinatorScope.launch {
+            engine.refreshStatus(host)
         }
     }
 
-    fun importDocuments(context: Context, uris: List<Uri>) {
-        val appContext = context.applicationContext
-        coordinatorScope.launch {
-            engine.importStaged(AndroidHandwritingWorkspaceHost(appContext)) { stageDir, fallbackDict ->
+    public fun importDocuments(uris: List<Uri>) {
+        val appContext = requireAppContext()
+        val host = resolveHost()
+        config.coordinatorScope.launch {
+            engine.importStaged(host) { stageDir, fallbackDict ->
                 HandwritingSafImporter.stageDocumentUris(appContext, uris, stageDir, fallbackDict)
             }
         }
     }
 
-    fun importDocument(context: Context, uri: Uri) {
-        importDocuments(context, listOf(uri))
+    public fun importDocument(uri: Uri) {
+        importDocuments(listOf(uri))
     }
 
-    @Suppress("LongParameterList")
-    suspend fun installDownloadedFiles(
-        context: Context,
+    public suspend fun installDownloadedFiles(
         modelFile: File,
         dictFile: File,
-        modelId: String,
-        version: String,
-        displayName: String,
-        licenseId: String
-    ): HandwritingImportResult {
-        val appContext = context.applicationContext
-        return engine.importStaged(
-            host = AndroidHandwritingWorkspaceHost(appContext),
-            versionMetadata = HandwritingVersionMetadata(
-                modelId = modelId,
-                version = version,
-                displayName = displayName,
-                licenseId = licenseId
-            )
-        ) { stageDir, _ ->
-            HandwritingWorkspaceManager.stageLocalModelFiles(modelFile, dictFile, stageDir)
+        metadata: HandwritingVersionMetadata
+    ): HandwritingImportResult = engine.importStaged(
+        host = resolveHost(),
+        versionMetadata = metadata
+    ) { stageDir, _ ->
+        HandwritingWorkspaceManager.stageLocalModelFiles(modelFile, dictFile, stageDir)
+    }
+
+    public fun resetToBundled() {
+        val host = resolveHost()
+        config.coordinatorScope.launch {
+            engine.resetToBundled(host)
         }
     }
 
-    fun resetToBundled(context: Context) {
-        val appContext = context.applicationContext
-        coordinatorScope.launch {
-            engine.resetToBundled(AndroidHandwritingWorkspaceHost(appContext))
-        }
-    }
-
-    suspend fun installLocalFiles(context: Context, modelFile: File, dictFile: File?): HandwritingImportResult {
-        val appContext = context.applicationContext
-        return engine.importStaged(AndroidHandwritingWorkspaceHost(appContext)) { stageDir, fallbackDict ->
+    public suspend fun installLocalFiles(modelFile: File, dictFile: File?): HandwritingImportResult =
+        engine.importStaged(resolveHost()) { stageDir, fallbackDict ->
             val entries = sequence {
                 yield(
                     HandwritingImportEntry(
@@ -391,11 +424,23 @@ internal object HandwritingWorkspaceCoordinator {
                 fallbackDictFile = fallbackDict
             )
         }
+
+    public suspend fun <T> withWorkspaceReadLock(block: suspend () -> T): T = engine.withWorkspaceReadLock(block)
+
+    public override fun close() {
+        activeControllerRef.set(null)
+        if (config.ownsScope) {
+            config.coordinatorScope.cancel()
+        }
     }
 
-    suspend fun <T> withWorkspaceReadLock(block: suspend () -> T): T = engine.withWorkspaceReadLock(block)
+    private fun resolveHost(): HandwritingWorkspaceHost =
+        config.customHost ?: AndroidHandwritingWorkspaceHost(requireAppContext())
 
-    private class AndroidHandwritingWorkspaceHost(
+    private fun requireAppContext(): Context =
+        requireNotNull(config.appContext) { "Android Context is required for handwriting workspace operations" }
+
+    private inner class AndroidHandwritingWorkspaceHost(
         private val appContext: Context
     ) : HandwritingWorkspaceHost {
         override fun userModelDir(): File = HandwritingWorkspaceInstaller.userModelDir(appContext)
