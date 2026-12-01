@@ -137,20 +137,27 @@ class KeyboardControllerOrthogonalStateTest {
         assertEquals(InputMode.PINYIN_T9, controller.uiState.value.activeLayout.mode)
         assertEquals(ChineseVariant.TRADITIONAL, controller.uiState.value.prefs.variant)
 
-        // Enter PASSWORD -> ENGLISH + number row forced + canToggleLanguage=false; prefs stay CHINESE+T9
+        // Enter PASSWORD -> defaults to ENGLISH + number row forced, keeps manual language toggle,
+        // keeps background noLearning=true & userIncognito=false without mutating prefs
         controller.updateEditorContext(EditorContext(packageName = "dev.auth", isPassword = true))
         advanceUntilIdle()
         val pwdState = controller.uiState.value
         assertEquals(InputMode.ENGLISH, pwdState.activeLayout.mode)
         assertTrue(pwdState.includeNumberRow)
-        assertFalse(pwdState.derived.canToggleLanguage)
+        assertTrue(pwdState.derived.canToggleLanguage)
+        assertTrue(pwdState.derived.effectiveIncognito)
+        assertFalse(pwdState.derived.userIncognito)
         assertEquals(Language.CHINESE, pwdState.prefs.language)
         assertEquals(ChineseScheme.PINYIN_T9, pwdState.prefs.chineseScheme)
 
-        // Attempting toggleLanguage inside password is a no-op
+        // Manual toggleLanguage inside password switches session to CHINESE while preserving noLearning
         controller.toggleLanguage()
         advanceUntilIdle()
-        assertEquals(Language.ENGLISH, controller.uiState.value.derived.effectiveLanguage)
+        val pwdChinese = controller.uiState.value
+        assertEquals(Language.CHINESE, pwdChinese.derived.effectiveLanguage)
+        assertEquals(InputMode.PINYIN_T9, pwdChinese.activeLayout.mode)
+        assertTrue(pwdChinese.derived.effectiveIncognito)
+        assertFalse(pwdChinese.derived.userIncognito)
 
         // Leaving PASSWORD to TEXT automatically restores CHINESE + PINYIN_T9 via derived constraints
         controller.updateEditorContext(EditorContext(packageName = "dev.notes", fieldKind = FieldKind.TEXT))

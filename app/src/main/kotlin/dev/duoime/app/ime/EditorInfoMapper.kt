@@ -38,8 +38,6 @@ object EditorInfoMapper {
     const val TYPE_NUMBER_FLAG_SIGNED: Int = EmbedEditorInfoMapper.TYPE_NUMBER_FLAG_SIGNED
     const val TYPE_NUMBER_FLAG_DECIMAL: Int = EmbedEditorInfoMapper.TYPE_NUMBER_FLAG_DECIMAL
 
-    val KNOWN_TERMINAL_PACKAGES: Set<String> = EmbedEditorInfoMapper.KNOWN_TERMINAL_PACKAGES
-
     fun fromEditorInfo(info: EditorInfo?, userIncognito: Boolean): EditorContext =
         EmbedEditorInfoMapper.fromEditorInfo(info, userIncognito)
 
@@ -60,23 +58,20 @@ object EditorInfoMapper {
         userIncognito = userIncognito
     )
 
-    fun classifyFieldKind(inputType: Int, imeOptions: Int = 0, packageName: String? = null): FieldKind =
+    fun classifyFieldKind(inputType: Int, imeOptions: Int = EditorContext.IME_ACTION_UNSPECIFIED): FieldKind =
         EmbedEditorInfoMapper.classifyFieldKind(
             inputType = inputType,
-            imeOptions = imeOptions,
-            packageName = packageName
+            imeOptions = imeOptions
         )
 
     fun resolveSinkCapabilities(
         inputType: Int,
-        imeOptions: Int = 0,
-        packageName: String? = null,
+        imeOptions: Int = EditorContext.IME_ACTION_UNSPECIFIED,
         imageMimeTypes: List<String> = emptyList(),
         forcePassword: Boolean = false
     ): SinkCapabilities = EmbedEditorInfoMapper.resolveSinkCapabilities(
         inputType = inputType,
         imeOptions = imeOptions,
-        packageName = packageName,
         imageMimeTypes = imageMimeTypes,
         forcePassword = forcePassword
     )
@@ -84,18 +79,18 @@ object EditorInfoMapper {
     fun isVisiblePasswordInputType(inputType: Int): Boolean =
         EmbedEditorInfoMapper.isVisiblePasswordInputType(inputType)
 
-    fun isTerminalStyleVisiblePassword(inputType: Int, imeOptions: Int = 0, packageName: String? = null): Boolean =
-        EmbedEditorInfoMapper.isTerminalStyleVisiblePassword(
-            inputType = inputType,
-            imeOptions = imeOptions,
-            packageName = packageName
-        )
+    fun isTerminalStyleVisiblePassword(
+        inputType: Int,
+        imeOptions: Int = EditorContext.IME_ACTION_UNSPECIFIED
+    ): Boolean = EmbedEditorInfoMapper.isTerminalStyleVisiblePassword(
+        inputType = inputType,
+        imeOptions = imeOptions
+    )
 
-    fun isPasswordInputType(inputType: Int, imeOptions: Int = 0, packageName: String? = null): Boolean =
+    fun isPasswordInputType(inputType: Int, imeOptions: Int = EditorContext.IME_ACTION_UNSPECIFIED): Boolean =
         EmbedEditorInfoMapper.isPasswordInputType(
             inputType = inputType,
-            imeOptions = imeOptions,
-            packageName = packageName
+            imeOptions = imeOptions
         )
 
     fun shouldResetComposingOnSelectionUpdate(

@@ -172,7 +172,6 @@
     <string name="duo_voice_tab_polished">润色</string>
     <string name="duo_voice_tab_raw">原文</string>
     <string name="duo_voice_polish_fallback_notice">润色不可用，已保留原始识别结果</string>
-    <string name="duo_voice_locked_password">密码框已禁用语音输入</string>
     <string name="duo_voice_locked_incognito">无痕模式已禁用语音输入</string>
     <string name="duo_voice_locked_host">当前应用已禁用语音输入</string>
     <string name="duo_voice_err_no_permission">需要麦克风权限才能使用语音输入</string>

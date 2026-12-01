@@ -23,7 +23,7 @@ import org.junit.Test
 class VoiceCoreTest {
 
     @Test
-    fun resolveVoiceLockoutEnforcesFailClosedPrecedence() {
+    fun resolveVoiceLockoutFollowsInputFirstUserIncognitoAndHostPolicy() {
         val basePrefs = KeyboardPrefs()
         val session = SessionState(panel = KeyboardPanel.VOICE)
 
@@ -37,30 +37,37 @@ class VoiceCoreTest {
         val hostDisabledDerived = deriveKeyboardState(basePrefs, session, hostDisabledCtx.toInputConstraints())
         assertEquals(VoiceLockoutReason.HOST_DISABLED, resolveVoiceLockoutReason(hostDisabledDerived, hostDisabledCtx))
 
-        // Password field ALWAYS locks out even when host declares allowVoice = true
+        // Password field keeps voice unlocked when user incognito is off (host allowVoice=false still blocks)
         val pwCtx = EditorContext(
             isPassword = true,
-            fieldKind = FieldKind.PASSWORD,
-            extension = ExtensionConfig(allowVoice = true)
+            fieldKind = FieldKind.PASSWORD
         )
         val pwDerived = deriveKeyboardState(basePrefs, session, pwCtx.toInputConstraints())
-        assertEquals(VoiceLockoutReason.PASSWORD_FIELD, resolveVoiceLockoutReason(pwDerived, pwCtx))
+        assertEquals(VoiceLockoutReason.NONE, resolveVoiceLockoutReason(pwDerived, pwCtx))
 
-        // Password takes precedence over incognito and host allowVoice = false
-        val pwIncognitoCtx = pwCtx.copy(
+        val pwHostDisabledCtx = pwCtx.copy(extension = ExtensionConfig(allowVoice = false))
+        val pwHostDisabledDerived = deriveKeyboardState(basePrefs, session, pwHostDisabledCtx.toInputConstraints())
+        assertEquals(
+            VoiceLockoutReason.HOST_DISABLED,
+            resolveVoiceLockoutReason(pwHostDisabledDerived, pwHostDisabledCtx)
+        )
+
+        // Terminal & editor-side noLearning keep voice unlocked when user incognito is off
+        val termCtx = EditorContext(fieldKind = FieldKind.TERMINAL)
+        val termDerived = deriveKeyboardState(basePrefs, session, termCtx.toInputConstraints())
+        assertEquals(VoiceLockoutReason.NONE, resolveVoiceLockoutReason(termDerived, termCtx))
+
+        val editorIncognitoCtx = normalCtx.copy(
             incognito = true,
-            extension = ExtensionConfig(allowVoice = false)
+            extension = ExtensionConfig(allowVoice = true, noLearning = true)
         )
-        val pwIncognitoDerived = deriveKeyboardState(
-            basePrefs.copy(incognito = true),
-            session,
-            pwIncognitoCtx.toInputConstraints()
-        )
-        assertEquals(VoiceLockoutReason.PASSWORD_FIELD, resolveVoiceLockoutReason(pwIncognitoDerived, pwIncognitoCtx))
+        val editorIncognitoDerived = deriveKeyboardState(basePrefs, session, editorIncognitoCtx.toInputConstraints())
+        assertEquals(VoiceLockoutReason.NONE, resolveVoiceLockoutReason(editorIncognitoDerived, editorIncognitoCtx))
 
-        // User incognito ALWAYS locks out even when host declares allowVoice = true
+        // User manual incognito ALWAYS locks out (overriding allowVoice=true and across PASSWORD/TERMINAL/null)
+        val userIncognitoPrefs = basePrefs.copy(incognito = true)
         val userIncognitoDerived = deriveKeyboardState(
-            basePrefs.copy(incognito = true),
+            userIncognitoPrefs,
             session,
             normalCtx.copy(extension = ExtensionConfig(allowVoice = true)).toInputConstraints()
         )
@@ -71,28 +78,13 @@ class VoiceCoreTest {
                 normalCtx.copy(extension = ExtensionConfig(allowVoice = true))
             )
         )
-
-        // Editor incognito flag locks out even when user prefs incognito is false
-        val editorIncognitoCtx = normalCtx.copy(
-            incognito = true,
-            extension = ExtensionConfig(allowVoice = true)
-        )
-        val editorIncognitoDerived = deriveKeyboardState(basePrefs, session, editorIncognitoCtx.toInputConstraints())
-        assertEquals(
-            VoiceLockoutReason.INCOGNITO,
-            resolveVoiceLockoutReason(editorIncognitoDerived, editorIncognitoCtx)
-        )
-
-        // Host noLearning=true locks out as INCOGNITO even if allowVoice=true
-        val noLearnCtx = normalCtx.copy(
-            extension = ExtensionConfig(noLearning = true, allowVoice = true)
-        )
-        val noLearnDerived = deriveKeyboardState(basePrefs, session, noLearnCtx.toInputConstraints())
-        assertEquals(VoiceLockoutReason.INCOGNITO, resolveVoiceLockoutReason(noLearnDerived, noLearnCtx))
-
-        // Null editorContext still honors derived password / incognito state fail-closed
+        val pwIncognitoDerived = deriveKeyboardState(userIncognitoPrefs, session, pwCtx.toInputConstraints())
+        assertEquals(VoiceLockoutReason.INCOGNITO, resolveVoiceLockoutReason(pwIncognitoDerived, pwCtx))
+        val termIncognitoDerived = deriveKeyboardState(userIncognitoPrefs, session, termCtx.toInputConstraints())
+        assertEquals(VoiceLockoutReason.INCOGNITO, resolveVoiceLockoutReason(termIncognitoDerived, termCtx))
+        assertEquals(VoiceLockoutReason.INCOGNITO, resolveVoiceLockoutReason(userIncognitoDerived, hostDisabledCtx))
         assertEquals(VoiceLockoutReason.INCOGNITO, resolveVoiceLockoutReason(userIncognitoDerived, null))
-        assertEquals(VoiceLockoutReason.PASSWORD_FIELD, resolveVoiceLockoutReason(pwDerived, null))
+        assertEquals(VoiceLockoutReason.NONE, resolveVoiceLockoutReason(pwDerived, null))
     }
 
     @Test

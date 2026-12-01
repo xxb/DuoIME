@@ -365,7 +365,6 @@ private fun VoiceCenterCard(
 private fun VoiceLockedOutCard(reason: VoiceLockoutReason, colors: DuoColorTokens) {
     val message = stringResource(
         when (reason) {
-            VoiceLockoutReason.PASSWORD_FIELD -> R.string.duo_voice_locked_password
             VoiceLockoutReason.INCOGNITO -> R.string.duo_voice_locked_incognito
             VoiceLockoutReason.HOST_DISABLED -> R.string.duo_voice_locked_host
             VoiceLockoutReason.NONE -> R.string.duo_voice_idle_hint

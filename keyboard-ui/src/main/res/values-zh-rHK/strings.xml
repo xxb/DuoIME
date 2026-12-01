@@ -172,7 +172,6 @@
     <string name="duo_voice_tab_polished">潤飾</string>
     <string name="duo_voice_tab_raw">原文</string>
     <string name="duo_voice_polish_fallback_notice">潤飾暫不可用，已保留原始辨識結果</string>
-    <string name="duo_voice_locked_password">密碼欄位已停用語音輸入</string>
     <string name="duo_voice_locked_incognito">無痕模式已停用語音輸入</string>
     <string name="duo_voice_locked_host">目前應用程式已停用語音輸入</string>
     <string name="duo_voice_err_no_permission">需要麥克風權限才能使用語音輸入</string>

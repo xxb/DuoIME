@@ -471,7 +471,8 @@ class VoiceImeSessionHelperTest {
         assertEquals(VoiceLockoutReason.HOST_DISABLED, h.helper.state.value.lockoutReason)
         assertEquals(0, h.audio.recordCalls)
 
-        // 2) Switching to normal field unlocks; entering password mid-recording aborts immediately
+        // 2) Switching to normal field unlocks; password/terminal keep voice unlocked when user incognito is off;
+        //    entering HOST_DISABLED mid-recording aborts immediately
         h.controller.closePanel()
         advanceUntilIdle()
         h.editorContext = EditorContext(packageName = "dev.example.notes", fieldKind = FieldKind.TEXT)
@@ -484,12 +485,27 @@ class VoiceImeSessionHelperTest {
         h.editorContext = EditorContext(
             packageName = "dev.example.login",
             isPassword = true,
-            fieldKind = FieldKind.PASSWORD,
-            extension = ExtensionConfig(allowVoice = true)
+            fieldKind = FieldKind.PASSWORD
+        )
+        h.helper.onEditorContextUpdated()
+        assertEquals(VoiceLockoutReason.NONE, h.helper.state.value.lockoutReason)
+        assertEquals(VoicePhase.RECORDING, h.helper.state.value.phase)
+
+        h.editorContext = EditorContext(
+            packageName = "com.vibessh",
+            fieldKind = FieldKind.TERMINAL
+        )
+        h.helper.onEditorContextUpdated()
+        assertEquals(VoiceLockoutReason.NONE, h.helper.state.value.lockoutReason)
+        assertEquals(VoicePhase.RECORDING, h.helper.state.value.phase)
+
+        h.editorContext = EditorContext(
+            packageName = "dev.example.locked",
+            extension = ExtensionConfig(allowVoice = false)
         )
         // Main-thread onEditorContextUpdated() aborts immediately before controller.uiState settles
         h.helper.onEditorContextUpdated()
-        assertEquals(VoiceLockoutReason.PASSWORD_FIELD, h.helper.state.value.lockoutReason)
+        assertEquals(VoiceLockoutReason.HOST_DISABLED, h.helper.state.value.lockoutReason)
         assertEquals(VoicePhase.IDLE, h.helper.state.value.phase)
         assertTrue(h.audio.handles.last().isCancelRequested)
         h.controller.updateEditorContext(h.editorContext!!)
@@ -1275,21 +1291,42 @@ class VoiceImeSessionHelperTest {
         advanceUntilIdle()
         assertTrue("Incognito lockout must block SubmitEnter/SubmitNewline", h.sink.events.isEmpty())
 
-        // Password lockout also blocks SubmitEnter and SubmitNewline in VoiceImeSessionHelper
+        // Password & terminal fields keep voice unlocked when user incognito is off;
+        // Host allowVoice=false blocks SubmitEnter and SubmitNewline
         h.controller.setIncognito(false)
         val pwCtx = EditorContext(
             packageName = "dev.example.auth",
+            isPassword = true,
             fieldKind = FieldKind.PASSWORD,
             imeOptions = EditorContext.IME_ACTION_SEND
         )
         h.editorContext = pwCtx
         h.controller.updateEditorContext(pwCtx)
         advanceUntilIdle()
-        assertEquals(VoiceLockoutReason.PASSWORD_FIELD, h.helper.state.value.lockoutReason)
+        assertEquals(VoiceLockoutReason.NONE, h.helper.state.value.lockoutReason)
+
+        val termCtx = EditorContext(
+            packageName = "com.custom.ssh",
+            fieldKind = FieldKind.TERMINAL
+        )
+        h.editorContext = termCtx
+        h.controller.updateEditorContext(termCtx)
+        advanceUntilIdle()
+        assertEquals(VoiceLockoutReason.NONE, h.helper.state.value.lockoutReason)
+
+        h.sink.events.clear()
+        val hostDisabledCtx = EditorContext(
+            packageName = "dev.example.bank",
+            extension = ExtensionConfig(allowVoice = false)
+        )
+        h.editorContext = hostDisabledCtx
+        h.controller.updateEditorContext(hostDisabledCtx)
+        advanceUntilIdle()
+        assertEquals(VoiceLockoutReason.HOST_DISABLED, h.helper.state.value.lockoutReason)
         h.helper.onUiAction(VoiceUiAction.SubmitEnter)
         h.helper.onUiAction(VoiceUiAction.SubmitNewline)
         advanceUntilIdle()
-        assertTrue("Password lockout must block SubmitEnter/SubmitNewline", h.sink.events.isEmpty())
+        assertTrue("Host lockout must block SubmitEnter/SubmitNewline", h.sink.events.isEmpty())
 
         h.helper.onDestroy()
         h.controller.close()

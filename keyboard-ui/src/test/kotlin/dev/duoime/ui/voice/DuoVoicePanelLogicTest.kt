@@ -172,7 +172,6 @@ class DuoVoicePanelLogicTest {
         }
 
         val lockedReasons = listOf(
-            VoiceLockoutReason.PASSWORD_FIELD,
             VoiceLockoutReason.INCOGNITO,
             VoiceLockoutReason.HOST_DISABLED
         )

@@ -113,7 +113,7 @@ class KeyboardNavStateTest {
     fun allFieldKindsConvertToExpectedConstraintsAndEnforceSecurityFailClosed() {
         val pwd = EditorContext(isPassword = true, fieldKind = FieldKind.PASSWORD).toInputConstraints()
         assertEquals(FieldKind.PASSWORD, pwd.kind)
-        assertFalse(pwd.allowChinese)
+        assertTrue("PASSWORD must keep manual language toggle enabled", pwd.allowChinese)
         assertTrue(pwd.forceNumberRow)
         assertTrue(pwd.noLearning)
         assertEquals(Language.ENGLISH, pwd.initialLanguage)
@@ -130,7 +130,7 @@ class KeyboardNavStateTest {
             )
         ).toInputConstraints()
         assertEquals(FieldKind.PASSWORD, weakenedPwd.kind)
-        assertFalse(weakenedPwd.allowChinese)
+        assertTrue(weakenedPwd.allowChinese)
         assertTrue(weakenedPwd.forceNumberRow)
         assertTrue(weakenedPwd.noLearning)
         assertEquals(Language.ENGLISH, weakenedPwd.initialLanguage)
@@ -188,13 +188,13 @@ class KeyboardNavStateTest {
         assertEquals(LangKeyPlacement.HOST, tightened.langKeyPlacementOverride)
         assertEquals(CandidatePaging.PAGED, tightened.candidatePagingOverride)
 
-        // IME_FLAG_FORCE_ASCII disallows Chinese even on TEXT
+        // IME_FLAG_FORCE_ASCII defaults to ENGLISH on TEXT while allowing manual Chinese toggle
         val forceAscii = EditorContext(
             fieldKind = FieldKind.TEXT,
             imeOptions = EditorContext.IME_FLAG_FORCE_ASCII,
             extension = ExtensionConfig(initialLanguage = Language.CHINESE)
         ).toInputConstraints()
-        assertFalse(forceAscii.allowChinese)
+        assertTrue(forceAscii.allowChinese)
         assertEquals(Language.ENGLISH, forceAscii.initialLanguage)
     }
 
@@ -209,19 +209,37 @@ class KeyboardNavStateTest {
             languageOverride = Language.CHINESE,
             drawerOpen = true
         )
-        val pwdConstraints = EditorContext(isPassword = true).toInputConstraints()
+        val numConstraints = EditorContext(fieldKind = FieldKind.NUMBER).toInputConstraints()
+        val restartedNum = KeyboardNavReducer.enterEditor(
+            prefs = prefs,
+            session = activeSession,
+            constraints = numConstraints,
+            rememberedLanguage = null,
+            restarting = true
+        )
+        assertEquals(KeyboardPanel.SYMBOL, restartedNum.session.panel)
+        assertTrue(restartedNum.session.panelLocked)
+        assertEquals(SymbolTabId.MATH_UNIT, restartedNum.session.symbolTab)
+        assertEquals(Language.ENGLISH, restartedNum.session.languageOverride)
 
-        val restarted = KeyboardNavReducer.enterEditor(
+        val pwdConstraints = EditorContext(isPassword = true).toInputConstraints()
+        val restartedPwd = KeyboardNavReducer.enterEditor(
             prefs = prefs,
             session = activeSession,
             constraints = pwdConstraints,
             rememberedLanguage = null,
             restarting = true
         )
-        assertEquals(KeyboardPanel.SYMBOL, restarted.session.panel)
-        assertTrue(restarted.session.panelLocked)
-        assertEquals(SymbolTabId.MATH_UNIT, restarted.session.symbolTab)
-        assertEquals(Language.ENGLISH, restarted.session.languageOverride)
+        assertEquals(Language.CHINESE, restartedPwd.session.languageOverride)
+
+        val freshPwd = KeyboardNavReducer.enterEditor(
+            prefs = prefs,
+            session = activeSession,
+            constraints = pwdConstraints,
+            rememberedLanguage = Language.CHINESE,
+            restarting = false
+        )
+        assertEquals(Language.ENGLISH, freshPwd.session.languageOverride)
 
         val fresh = KeyboardNavReducer.enterEditor(
             prefs = prefs,
@@ -303,6 +321,7 @@ class KeyboardNavStateTest {
 
         val initialDerived = deriveKeyboardState(KeyboardPrefs(), openDrawerSession, textConstraints)
         assertFalse(initialDerived.effectiveIncognito)
+        assertFalse(initialDerived.userIncognito)
         assertTrue(initialDerived.canToggleIncognito)
 
         val enabled = KeyboardNavReducer.toggleIncognito(KeyboardPrefs(), openDrawerSession, textConstraints)
@@ -310,17 +329,19 @@ class KeyboardNavStateTest {
         assertTrue("ToggleIncognito must preserve drawerOpen", enabled.session.drawerOpen)
         val enabledDerived = deriveKeyboardState(enabled.prefs, enabled.session, textConstraints)
         assertTrue(enabledDerived.effectiveIncognito)
+        assertTrue(enabledDerived.userIncognito)
         assertTrue(enabledDerived.canToggleIncognito)
 
         val disabled = KeyboardNavReducer.setIncognito(enabled.prefs, enabled.session, textConstraints, enabled = false)
         assertFalse(disabled.prefs.incognito)
         assertTrue(disabled.session.drawerOpen)
 
-        // Editor-forced noLearning (e.g. PASSWORD / TERMINAL / IME_FLAG_NO_PERSONALIZED_LEARNING) locks incognito ON
+        // Editor-forced noLearning locks background noLearning ON while keeping userIncognito independent
         val passwordConstraints = EditorContext(isPassword = true).toInputConstraints()
         val lockedDerived =
             deriveKeyboardState(KeyboardPrefs(incognito = false), openDrawerSession, passwordConstraints)
         assertTrue(lockedDerived.effectiveIncognito)
+        assertFalse(lockedDerived.userIncognito)
         assertFalse(lockedDerived.canToggleIncognito)
 
         val guardedToggle = KeyboardNavReducer.toggleIncognito(

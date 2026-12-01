@@ -788,52 +788,42 @@ class DuoImeEmbedSdkTest {
 
     @Test
     fun embedEditorInfoMapperDistinguishesTerminalVisiblePasswordFromFormPassword() {
-        val vibeTerminalCtx = EmbedEditorInfoMapper.buildEditorContext(
-            packageName = "com.vibessh",
-            inputType = 0x91,
-            imeOptions = EditorContext.IME_ACTION_NONE
-        )
-        assertFalse(vibeTerminalCtx.isPassword)
-        assertEquals(FieldKind.TERMINAL, vibeTerminalCtx.fieldKind)
-        val vibeCaps = EmbedEditorInfoMapper.resolveSinkCapabilities(
-            inputType = 0x91,
-            imeOptions = EditorContext.IME_ACTION_NONE,
-            packageName = "com.vibessh"
-        )
-        assertFalse(vibeCaps.composing)
-        assertTrue(vibeCaps.rawKeys)
-
-        val terminalFormCtx = EmbedEditorInfoMapper.buildEditorContext(
-            packageName = "com.vibessh",
-            inputType = 0x91,
-            imeOptions = EditorContext.IME_ACTION_DONE
-        )
-        assertTrue(terminalFormCtx.isPassword)
-        assertEquals(FieldKind.PASSWORD, terminalFormCtx.fieldKind)
-        val terminalFormCaps = EmbedEditorInfoMapper.resolveSinkCapabilities(
-            inputType = 0x91,
-            imeOptions = EditorContext.IME_ACTION_DONE,
-            packageName = "com.vibessh"
-        )
-        assertTrue(terminalFormCaps.composing)
-        assertFalse(terminalFormCaps.rawKeys)
-
-        listOf("dev.example.auth", null).forEach { pkg ->
-            val failClosedCtx = EmbedEditorInfoMapper.buildEditorContext(
+        listOf("com.vibessh", "com.example.customssh", null).forEach { pkg ->
+            val terminalCtx = EmbedEditorInfoMapper.buildEditorContext(
                 packageName = pkg,
                 inputType = 0x91,
                 imeOptions = EditorContext.IME_ACTION_NONE
             )
-            assertTrue(failClosedCtx.isPassword)
-            assertEquals(FieldKind.PASSWORD, failClosedCtx.fieldKind)
-            val failClosedCaps = EmbedEditorInfoMapper.resolveSinkCapabilities(
+            assertFalse(terminalCtx.isPassword)
+            assertEquals(FieldKind.TERMINAL, terminalCtx.fieldKind)
+            val terminalCaps = EmbedEditorInfoMapper.resolveSinkCapabilities(
                 inputType = 0x91,
-                imeOptions = EditorContext.IME_ACTION_NONE,
-                packageName = pkg
+                imeOptions = EditorContext.IME_ACTION_NONE
             )
-            assertTrue(failClosedCaps.composing)
-            assertFalse(failClosedCaps.rawKeys)
+            assertFalse(terminalCaps.composing)
+            assertTrue(terminalCaps.rawKeys)
         }
+
+        val unspecifiedTerminalCaps = EmbedEditorInfoMapper.resolveSinkCapabilities(
+            inputType = 0x91,
+            imeOptions = EditorContext.IME_ACTION_UNSPECIFIED
+        )
+        assertFalse(unspecifiedTerminalCaps.composing)
+        assertTrue(unspecifiedTerminalCaps.rawKeys)
+
+        val formPwdCtx = EmbedEditorInfoMapper.buildEditorContext(
+            packageName = "com.vibessh",
+            inputType = 0x91,
+            imeOptions = EditorContext.IME_ACTION_DONE
+        )
+        assertTrue(formPwdCtx.isPassword)
+        assertEquals(FieldKind.PASSWORD, formPwdCtx.fieldKind)
+        val formPwdCaps = EmbedEditorInfoMapper.resolveSinkCapabilities(
+            inputType = 0x91,
+            imeOptions = EditorContext.IME_ACTION_DONE
+        )
+        assertTrue(formPwdCaps.composing)
+        assertFalse(formPwdCaps.rawKeys)
     }
 
     private fun TestScope.createTestImeState(
