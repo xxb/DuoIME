@@ -1,8 +1,6 @@
-/*
- * SPDX-License-Identifier: BSD-3-Clause
- * Copyright (c) 2026 DuoIME Contributors
- */
-package dev.duoime.app.settings
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 DuoIME Contributors
+package dev.duoime.settings
 
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -35,15 +33,23 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import dev.duoime.app.R
+import dev.duoime.runtime.settings.DuoImeSettings
 import dev.duoime.ui.feedback.KeyFeedbackOptions
 import dev.duoime.ui.feedback.KeySoundStyle
 import dev.duoime.ui.feedback.rememberKeyFeedbackController
 import kotlin.math.roundToInt
 
+/**
+ * Material 3 Settings card for DuoIME haptic & sound feedback preferences with live preview.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun FeedbackSettingsCard(settings: DuoImeSettings, onSettingsChanged: (DuoImeSettings) -> Unit) {
+public fun DuoImeFeedbackSettingsCard(
+    settings: DuoImeSettings,
+    onSettingsChanged: (DuoImeSettings) -> Unit,
+    modifier: Modifier = Modifier,
+    title: String? = null
+) {
     val context = LocalContext.current
     val feedbackController = rememberKeyFeedbackController()
     var previewStep by remember { mutableIntStateOf(0) }
@@ -54,7 +60,7 @@ internal fun FeedbackSettingsCard(settings: DuoImeSettings, onSettingsChanged: (
             systemRingerMuted = false
             return@DisposableEffect onDispose {}
         }
-        val appContext = context.applicationContext
+        val appContext = context.applicationContext ?: context
         systemRingerMuted = feedbackController.isSystemRingerMuted()
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
@@ -77,15 +83,18 @@ internal fun FeedbackSettingsCard(settings: DuoImeSettings, onSettingsChanged: (
         }
     }
 
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(modifier = modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(text = stringResource(R.string.card_feedback_title), style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = title ?: stringResource(R.string.duoime_card_feedback_title),
+                style = MaterialTheme.typography.titleMedium
+            )
 
-            SettingSwitchRow(
-                title = stringResource(R.string.pref_haptic_enabled),
+            DuoImeSettingSwitchRow(
+                title = stringResource(R.string.duoime_pref_haptic_enabled),
                 checked = settings.hapticEnabled,
                 onCheckedChange = { enabled ->
                     onSettingsChanged(settings.copy(hapticEnabled = enabled))
@@ -105,8 +114,8 @@ internal fun FeedbackSettingsCard(settings: DuoImeSettings, onSettingsChanged: (
                 )
             }
 
-            SettingSwitchRow(
-                title = stringResource(R.string.pref_sound_enabled),
+            DuoImeSettingSwitchRow(
+                title = stringResource(R.string.duoime_pref_sound_enabled),
                 checked = settings.soundEnabled,
                 onCheckedChange = { enabled ->
                     onSettingsChanged(settings.copy(soundEnabled = enabled))
@@ -147,7 +156,7 @@ private fun HapticStrengthSection(strength: Int, onStrengthChanged: (Int) -> Uni
         KeyFeedbackOptions.MAX_HAPTIC_STRENGTH
     )
     Text(
-        text = stringResource(R.string.pref_haptic_strength_label, activeStrength),
+        text = stringResource(R.string.duoime_pref_haptic_strength_label, activeStrength),
         style = MaterialTheme.typography.bodyMedium
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -171,7 +180,7 @@ private fun SoundSettingsSection(
 ) {
     val volumePct = (KeyFeedbackOptions.clampSoundVolume(settings.soundVolume) * 100f).roundToInt()
     Text(
-        text = stringResource(R.string.pref_sound_volume_label, volumePct),
+        text = stringResource(R.string.duoime_pref_sound_volume_label, volumePct),
         style = MaterialTheme.typography.bodyMedium
     )
     Slider(
@@ -181,8 +190,8 @@ private fun SoundSettingsSection(
         valueRange = KeyFeedbackOptions.MIN_SOUND_VOLUME..KeyFeedbackOptions.MAX_SOUND_VOLUME
     )
 
-    SettingSwitchRow(
-        title = stringResource(R.string.pref_sound_follow_ringer),
+    DuoImeSettingSwitchRow(
+        title = stringResource(R.string.duoime_pref_sound_follow_ringer),
         checked = settings.followSystemRingerMode,
         onCheckedChange = { follow ->
             onSettingsChanged(settings.copy(followSystemRingerMode = follow))
@@ -190,19 +199,19 @@ private fun SoundSettingsSection(
         }
     )
     Text(
-        text = stringResource(R.string.pref_sound_follow_ringer_desc),
+        text = stringResource(R.string.duoime_pref_sound_follow_ringer_desc),
         style = MaterialTheme.typography.bodySmall
     )
     if (isSystemRingerMuted) {
         Text(
-            text = stringResource(R.string.pref_sound_ringer_muted_warning),
+            text = stringResource(R.string.duoime_pref_sound_ringer_muted_warning),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.error
         )
     }
 
     Text(
-        text = stringResource(R.string.pref_sound_style_label),
+        text = stringResource(R.string.duoime_pref_sound_style_label),
         style = MaterialTheme.typography.bodyMedium
     )
     FlowRow(
@@ -216,29 +225,32 @@ private fun SoundSettingsSection(
                     onSettingsChanged(settings.copy(soundStyle = style))
                     onPreviewSound(style, settings.followSystemRingerMode)
                 },
-                label = { Text(stringResource(soundStyleLabelRes(style))) }
+                label = { Text(stringResource(duoImeSoundStyleLabelRes(style))) }
             )
         }
     }
 
     OutlinedButton(onClick = { onPreviewSound(settings.soundStyle, settings.followSystemRingerMode) }) {
-        Text(text = stringResource(R.string.btn_preview_sound))
+        Text(text = stringResource(R.string.duoime_btn_preview_sound))
     }
 }
 
+/**
+ * Returns the localized string resource ID for a [KeySoundStyle].
+ */
 @StringRes
-internal fun soundStyleLabelRes(style: KeySoundStyle): Int = when (style) {
-    KeySoundStyle.MECHANICAL -> R.string.sound_style_mechanical
-    KeySoundStyle.ARCADE_COMBO -> R.string.sound_style_arcade_combo
-    KeySoundStyle.RETRO_8BIT -> R.string.sound_style_retro_8bit
-    KeySoundStyle.SCIFI_SYNTH -> R.string.sound_style_scifi_synth
-    KeySoundStyle.GRAND_PIANO -> R.string.sound_style_grand_piano
-    KeySoundStyle.GUZHENG -> R.string.sound_style_guzheng
-    KeySoundStyle.KALIMBA_MUSIC_BOX -> R.string.sound_style_kalimba
-    KeySoundStyle.MARIMBA_HANDPAN -> R.string.sound_style_marimba
-    KeySoundStyle.JAZZ_RHODES -> R.string.sound_style_jazz_rhodes
-    KeySoundStyle.HARP_NYLON -> R.string.sound_style_harp_nylon
-    KeySoundStyle.BRONZE_CHIME_JADE -> R.string.sound_style_bronze_chime
-    KeySoundStyle.ACOUSTIC_DRUM_KIT -> R.string.sound_style_drum_kit
-    KeySoundStyle.BAND_ENSEMBLE -> R.string.sound_style_band_ensemble
+public fun duoImeSoundStyleLabelRes(style: KeySoundStyle): Int = when (style) {
+    KeySoundStyle.MECHANICAL -> R.string.duoime_sound_style_mechanical
+    KeySoundStyle.ARCADE_COMBO -> R.string.duoime_sound_style_arcade_combo
+    KeySoundStyle.RETRO_8BIT -> R.string.duoime_sound_style_retro_8bit
+    KeySoundStyle.SCIFI_SYNTH -> R.string.duoime_sound_style_scifi_synth
+    KeySoundStyle.GRAND_PIANO -> R.string.duoime_sound_style_grand_piano
+    KeySoundStyle.GUZHENG -> R.string.duoime_sound_style_guzheng
+    KeySoundStyle.KALIMBA_MUSIC_BOX -> R.string.duoime_sound_style_kalimba
+    KeySoundStyle.MARIMBA_HANDPAN -> R.string.duoime_sound_style_marimba
+    KeySoundStyle.JAZZ_RHODES -> R.string.duoime_sound_style_jazz_rhodes
+    KeySoundStyle.HARP_NYLON -> R.string.duoime_sound_style_harp_nylon
+    KeySoundStyle.BRONZE_CHIME_JADE -> R.string.duoime_sound_style_bronze_chime
+    KeySoundStyle.ACOUSTIC_DRUM_KIT -> R.string.duoime_sound_style_drum_kit
+    KeySoundStyle.BAND_ENSEMBLE -> R.string.duoime_sound_style_band_ensemble
 }

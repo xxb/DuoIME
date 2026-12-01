@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 DuoIME Contributors
-package dev.duoime.app.settings
+package dev.duoime.settings
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,50 +15,67 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import dev.duoime.app.R
+import dev.duoime.runtime.DuoImeRuntime
 import dev.duoime.runtime.rime.RimeSafImporter
+import dev.duoime.runtime.settings.DuoImeSettings
 
 private const val DEFAULT_BACKUP_FILENAME: String = "duoime-backup.zip"
 
 /**
- * Zero-permission SAF Local Backup & Restore card exporting/importing settings, Rime user schemas/userdb,
- * offline voice ASR model, and custom handwriting model into a portable `.zip` archive.
+ * Zero-permission SAF Local Backup & Restore Material 3 card exporting/importing settings, Rime
+ * user schemas/userdb, offline voice ASR model, and custom handwriting model into a portable `.zip`
+ * archive.
  */
 @Composable
-internal fun BackupSettingsCard(onSettingsRestored: (DuoImeSettings) -> Unit) {
+public fun DuoImeBackupSettingsCard(
+    runtime: DuoImeRuntime,
+    onSettingsRestored: (DuoImeSettings) -> Unit,
+    modifier: Modifier = Modifier,
+    title: String? = null,
+    coordinator: DuoImeBackupCoordinator? = null
+) {
     val context = LocalContext.current
-    val state by DuoImeBackupCoordinator.uiState.collectAsState()
+    val ownedCoordinator = remember(context, runtime, coordinator) {
+        if (coordinator == null) DuoImeBackupCoordinator(context, runtime) else null
+    }
+    DisposableEffect(ownedCoordinator) {
+        onDispose { ownedCoordinator?.close() }
+    }
+    val activeCoordinator = coordinator ?: ownedCoordinator!!
+    val state by activeCoordinator.uiState.collectAsState()
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip")
     ) { uri ->
         if (uri != null) {
-            DuoImeBackupCoordinator.exportBackup(context, uri)
+            activeCoordinator.exportBackup(uri)
         }
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            DuoImeBackupCoordinator.importBackup(context, uri, onSettingsRestored)
+            activeCoordinator.importBackup(uri, onSettingsRestored)
         }
     }
 
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(modifier = modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = stringResource(R.string.card_backup_title),
+                text = title ?: stringResource(R.string.duoime_card_backup_title),
                 style = MaterialTheme.typography.titleMedium
             )
             Text(
-                text = stringResource(R.string.backup_description),
+                text = stringResource(R.string.duoime_backup_description),
                 style = MaterialTheme.typography.bodySmall
             )
             Row(
@@ -70,21 +87,21 @@ internal fun BackupSettingsCard(onSettingsRestored: (DuoImeSettings) -> Unit) {
                     enabled = !state.isBusy,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text(text = stringResource(R.string.btn_export_backup))
+                    Text(text = stringResource(R.string.duoime_btn_export_backup))
                 }
                 OutlinedButton(
                     onClick = { importLauncher.launch(RimeSafImporter.zipMimeTypes()) },
                     enabled = !state.isBusy,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text(text = stringResource(R.string.btn_import_backup))
+                    Text(text = stringResource(R.string.duoime_btn_import_backup))
                 }
             }
             if (state.isBusy) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 val busyRes = when (state.busyOp) {
-                    BackupBusyOp.EXPORTING -> R.string.backup_busy_exporting
-                    BackupBusyOp.IMPORTING, null -> R.string.backup_busy_importing
+                    DuoImeBackupBusyOp.EXPORTING -> R.string.duoime_backup_busy_exporting
+                    DuoImeBackupBusyOp.IMPORTING, null -> R.string.duoime_backup_busy_importing
                 }
                 Text(text = stringResource(busyRes), style = MaterialTheme.typography.bodySmall)
             }
@@ -100,17 +117,17 @@ internal fun BackupSettingsCard(onSettingsRestored: (DuoImeSettings) -> Unit) {
 }
 
 @Composable
-private fun formatBackupFeedback(feedback: BackupFeedback): String = when (feedback) {
-    is BackupFeedback.Exported -> stringResource(
-        R.string.backup_feedback_exported,
+private fun formatBackupFeedback(feedback: DuoImeBackupFeedback): String = when (feedback) {
+    is DuoImeBackupFeedback.Exported -> stringResource(
+        R.string.duoime_backup_feedback_exported,
         feedback.summary.rimeFileCount,
         feedback.summary.voiceFileCount,
         feedback.summary.handwritingFileCount
     )
-    is BackupFeedback.Imported -> if (feedback.warningDetail.isNullOrBlank()) {
-        stringResource(R.string.backup_feedback_imported)
+    is DuoImeBackupFeedback.Imported -> if (feedback.warningDetail.isNullOrBlank()) {
+        stringResource(R.string.duoime_backup_feedback_imported)
     } else {
-        stringResource(R.string.backup_feedback_imported_partial, feedback.warningDetail)
+        stringResource(R.string.duoime_backup_feedback_imported_partial, feedback.warningDetail)
     }
-    is BackupFeedback.Failed -> stringResource(R.string.backup_feedback_failed, feedback.detail)
+    is DuoImeBackupFeedback.Failed -> stringResource(R.string.duoime_backup_feedback_failed, feedback.detail)
 }

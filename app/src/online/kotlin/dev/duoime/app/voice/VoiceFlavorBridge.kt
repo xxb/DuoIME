@@ -3,10 +3,8 @@
 package dev.duoime.app.voice
 
 import android.content.Context
-import androidx.compose.runtime.Composable
 import dev.duoime.app.settings.DuoImeSettings
 import dev.duoime.app.settings.HandwritingOnlineDownloadCoordinator
-import dev.duoime.app.settings.OnlineVoiceSettingsContent
 import dev.duoime.core.voice.VoiceEngineKind
 import dev.duoime.core.voice.VoiceErrorCode
 import dev.duoime.core.voice.VoicePolishPreset
@@ -147,14 +145,6 @@ internal object VoiceFlavorBridge {
 
     fun createTextPolisher(context: Context, settings: DuoImeSettings): VoiceTextPolisher =
         buildTextPolisher(getSecretStore(context), settings)
-
-    @Composable
-    fun OnlineVoiceSettingsSection(settings: DuoImeSettings, onSettingsChanged: (DuoImeSettings) -> Unit) {
-        OnlineVoiceSettingsContent(
-            settings = settings,
-            onSettingsChanged = onSettingsChanged
-        )
-    }
 
     fun clearOnlineApiKeysOnRestore(context: Context, clearStt: Boolean, clearPolish: Boolean): Boolean =
         clearKeysOnStore(getSecretStore(context), clearStt, clearPolish)

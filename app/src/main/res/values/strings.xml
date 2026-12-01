@@ -1,19 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: BSD-3-Clause -->
+<!-- Copyright (c) 2026 DuoIME Contributors -->
 <resources>
     <string name="app_name">DuoIME</string>
     <string name="ime_name">DuoIME</string>
     <string name="subtype_pinyin">Chinese / English (DuoIME)</string>
-
     <string name="app_subtitle">Offline dual-screen Compose IME • Engine: %1$s</string>
-
     <string name="card_language_title">Language</string>
     <string name="app_lang_system">Follow System</string>
     <string name="app_lang_zh_cn">简体中文</string>
     <string name="app_lang_zh_tw">繁體中文</string>
     <string name="app_lang_en">English</string>
-
     <string name="pin_banner_text">System \'Pin IME\' is active — tap to open DuoIME settings for smart dual-screen swap</string>
-
     <string name="card_setup_title">1. Setup DuoIME</string>
     <string name="status_ime_enabled">Enabled</string>
     <string name="status_ime_disabled">Not enabled yet</string>
@@ -22,14 +20,12 @@
     <string name="status_ime_summary">System IME: %1$s • %2$s</string>
     <string name="btn_enable_ime">Enable IME</string>
     <string name="btn_select_ime">Select IME</string>
-
     <string name="card_overlay_title">2. Opposite-Screen Overlay Permission</string>
     <string name="status_overlay_api_unsupported">Requires Android 11 (API 30+) — using Inline mode</string>
     <string name="status_overlay_granted">Granted — ready for opposite-screen overlay</string>
     <string name="status_overlay_denied">Not granted — currently falling back to Inline mode</string>
     <string name="status_overlay_summary">Display over other apps: %1$s</string>
     <string name="btn_grant_overlay">Grant Overlay Permission</string>
-
     <string name="card_pin_title">3. System \'Pin IME\' Check</string>
     <string name="status_pin_active">Active (ime_fixed=1) — OS is locking the keyboard to one screen</string>
     <string name="status_pin_off">Off (ime_fixed=0) — DuoIME can manage dual-screen placement freely</string>
@@ -38,7 +34,6 @@
     <string name="pin_instructions">On Retroid Pocket Duo, open Handheld / Dual-Screen Settings → Keyboard and turn OFF \'Pin IME / Show keyboard on second screen\' to unlock smart swap &amp; free height.</string>
     <string name="toggle_manual_pin">System pins keyboard (manual fallback)</string>
     <string name="status_pin_manual_overridden">System detection takes precedence; this manual fallback is currently inactive and shown only so you can turn it off.</string>
-
     <string name="card_calibration_title">4. Calibrate Dual Displays</string>
     <string name="status_paired_peer">Paired built-in peer: Display #%1$d</string>
     <string name="status_unpaired_peer">Auto-detect built-in peer (not calibrated yet)</string>
@@ -52,207 +47,19 @@
     <string name="btn_pair_display">Pair Display #%1$d</string>
     <string name="btn_no_peer_found">No Peer Screen Found</string>
     <string name="btn_clear_pairing">Clear Pairing</string>
-
     <string name="card_scratchpad_title">5. Typing Scratchpad</string>
     <string name="scratchpad_label">Tap here to test dual-screen overlay, swap, 26-key, T9, EN</string>
-
     <string name="card_engine_title">6. Input Engine</string>
-    <string name="engine_backend_rime">Rime</string>
-    <string name="engine_backend_lite">Lite</string>
-    <string name="engine_status_rime_versioned">Rime (librime %1$s)</string>
-    <string name="engine_status_lite_fallback">Lite (automatic fallback)</string>
-    <string name="engine_status_passthrough">English pass-through (fallback)</string>
-    <string name="engine_status_starting">Starting…</string>
-    <string name="engine_status_configured_rime">Rime (starts when keyboard opens)</string>
-    <string name="engine_status_configured_lite">Lite (starts when keyboard opens)</string>
-    <string name="engine_active_summary">Active engine: %1$s</string>
-    <string name="engine_fallback_warning">Rime could not start on this device (native library missing or workspace deploy failed), so DuoIME fell back automatically to keep typing uninterrupted.</string>
-    <string name="engine_description">Rime runs locally with built-in 26-key Pinyin, T9 Pinyin, and Xiaohe Shuangpin schemas, OpenCC S/T conversion, incognito mode, and offline custom schema import via Android file picker.</string>
-    <string name="rime_schemas_title">Rime Schemas &amp; Workspace</string>
-    <string name="rime_schemas_empty">Loading Rime schemas…</string>
-    <string name="rime_schema_tag_builtin">Built-in</string>
-    <string name="rime_schema_tag_custom">Custom</string>
-    <string name="rime_schema_item_label">%1$s (%2$s)</string>
-    <string name="rime_btn_import_zip">Import .zip</string>
-    <string name="rime_btn_import_folder">Import Folder</string>
-    <string name="rime_btn_deploy">Deploy</string>
-    <string name="rime_btn_reset">Reset</string>
-    <string name="btn_cancel">Cancel</string>
-    <string name="rime_busy_importing">Importing and deploying Rime workspace…</string>
-    <string name="rime_busy_deploying">Deploying Rime workspace…</string>
-    <string name="rime_busy_resetting">Resetting to starter Rime workspace…</string>
-    <string name="rime_feedback_imported">Imported %1$d custom schema(s) (%2$d files) and deployed cleanly.</string>
-    <string name="rime_feedback_deployed">Rime workspace deployed cleanly.</string>
-    <string name="rime_feedback_reset">Restored built-in DuoIME starter schemas.</string>
-    <string name="rime_feedback_failed">Rime operation failed: %1$s</string>
-    <string name="rime_feedback_failed_rolled_back">Rime operation failed (%1$s); previous workspace was restored.</string>
-    <string name="rime_license_dialog_title">Third-Party Rime Schema Notice</string>
-    <string name="rime_license_dialog_body">DuoIME ships strictly permissive BSD/MIT/Apache/BSL components. Imported third-party Rime packs (such as GPL or LGPL community schemas) may include dictionaries and Lua scripts (librime-lua) that execute strictly offline inside DuoIME\'s private sandbox with zero internet/storage permissions and cloud backup disabled. Import Rime packs only from trusted sources.</string>
-    <string name="rime_license_dialog_confirm">Choose Files</string>
-    <string name="rime_reset_dialog_title">Reset Rime Workspace?</string>
-    <string name="rime_reset_dialog_body">This removes imported custom Rime schemas and configuration files from DuoIME app storage and restores the built-in starter schemas.</string>
-    <string name="rime_err_empty_archive">No importable files found</string>
-    <string name="rime_err_no_yaml">No Rime .yaml files found</string>
-    <string name="rime_err_too_many_files">Too many files (limit 2,000)</string>
-    <string name="rime_err_file_too_large">A file exceeds the 64 MiB limit</string>
-    <string name="rime_err_total_too_large">Import exceeds the 200 MiB total limit</string>
-    <string name="rime_err_unsafe_path">Unsafe file path or nesting depth</string>
-    <string name="rime_err_forbidden_type">Unsupported executable or binary file type</string>
-    <string name="rime_err_invalid_yaml">Malformed YAML syntax in config</string>
-    <string name="rime_err_io">Unable to read selected files</string>
-    <string name="rime_err_deploy_failed">Rime deploy failed</string>
-    <string name="rime_err_missing_schema">Imported schema failed to compile</string>
-
-    <string name="card_handwriting_title">Offline Handwriting Model</string>
-    <string name="hw_model_description">Runs PP-OCRv5 strictly on-device via ONNX Runtime with zero internet permission. You can import a custom PP-OCRv5 .zip bundle or standalone .onnx file via Android file picker.</string>
-    <string name="hw_status_checking">Checking handwriting model status…</string>
-    <string name="hw_status_bundled">Active model: Built-in PP-OCRv5 (Apache-2.0) · %1$s MiB · %2$d characters</string>
-    <string name="hw_status_custom">Active model: Custom imported · %1$s MiB · %2$d characters</string>
-    <string name="hw_status_missing">Active model: Not installed — import a PP-OCRv5 model (.zip) to enable handwriting</string>
-    <string name="hw_btn_import_model">Import Model (.zip/.onnx)</string>
-    <string name="hw_btn_reset_bundled">Reset to Built-in Model</string>
-    <string name="hw_btn_remove_model">Remove Model</string>
-    <string name="hw_busy_importing">Importing and verifying handwriting model…</string>
-    <string name="hw_busy_resetting">Restoring built-in handwriting model…</string>
-    <string name="hw_busy_removing">Removing custom handwriting model…</string>
-    <string name="hw_feedback_imported">Imported custom handwriting model (%1$s MiB, %2$d characters).</string>
-    <string name="hw_feedback_reset">Restored built-in PP-OCRv5 handwriting model.</string>
-    <string name="hw_feedback_removed">Removed handwriting model.</string>
-    <string name="hw_feedback_failed">Handwriting model operation failed: %1$s</string>
-    <string name="hw_feedback_failed_rolled_back">Handwriting model import failed (%1$s); previous model was restored.</string>
-    <string name="hw_license_dialog_title">Offline Handwriting Model Notice (Apache-2.0)</string>
-    <string name="hw_license_dialog_body">DuoIME bundles ONNX Runtime (MIT) and Apache-2.0 PaddleOCR / PP-OCRv5 models running strictly offline inside DuoIME\'s private sandbox with zero internet or storage permissions. Import custom .zip or .onnx model files only from trusted sources and respect their upstream licenses (such as Apache-2.0).</string>
-    <string name="hw_license_dialog_confirm">Choose Model File</string>
-    <string name="hw_reset_dialog_title">Reset to Built-in Model?</string>
-    <string name="hw_reset_dialog_body">This removes the custom imported handwriting model from app storage and restores the built-in PP-OCRv5 model.</string>
-    <string name="hw_remove_dialog_title">Remove Handwriting Model?</string>
-    <string name="hw_remove_dialog_body">This removes the installed handwriting model files from app storage until you import or download a model again.</string>
-    <string name="hw_err_empty_archive">Selected file or archive is empty</string>
-    <string name="hw_err_missing_model">No .onnx handwriting model found</string>
-    <string name="hw_err_missing_dict">Missing character dictionary (ppocrv5_dict.txt)</string>
-    <string name="hw_err_invalid_model">Invalid or corrupted ONNX model file</string>
-    <string name="hw_err_invalid_dict">Invalid character dictionary file</string>
-    <string name="hw_err_too_many_files">Archive contains too many files</string>
-    <string name="hw_err_file_too_large">File exceeds maximum allowed size</string>
-    <string name="hw_err_total_too_large">Archive exceeds total size limit</string>
-    <string name="hw_err_unsafe_path">Unsafe file path inside archive</string>
-    <string name="hw_err_forbidden_type">Unsupported executable or binary file type</string>
-    <string name="hw_err_io">Unable to read selected file</string>
-    <string name="hw_err_validation_failed">ONNX Runtime rejected the imported model</string>
-
     <string name="card_prefs_title">7. Keyboard Preferences</string>
-    <string name="pref_theme_label">Keyboard Theme</string>
-    <string name="theme_preset_dark">Dark</string>
-    <string name="theme_preset_light">Light</string>
-    <string name="theme_preset_eink">E-Ink</string>
-    <string name="pref_number_row">Show Number Row (QWERTY)</string>
-    <string name="pref_reverse_flick">Reverse Key Flick (Down=Symbol, Up=Case)</string>
-    <string name="pref_always_incognito">Always Incognito (No Learning)</string>
-    <string name="pref_clipboard_enabled">Clipboard History</string>
-    <string name="pref_clipboard_summary">Saved offline: %1$d clips (%2$d pinned)</string>
-    <string name="btn_clear_clipboard">Clear All</string>
-    <string name="pref_same_screen">Keep Keyboard on Same Screen</string>
-    <string name="pref_height_label">Keyboard Height: %1$d%%</string>
-    <string name="height_preset_compact">S</string>
-    <string name="height_preset_standard">M</string>
-    <string name="height_preset_tall">L</string>
-    <string name="pref_height_range_subtitle">Same screen ≈%1$d–%2$d%% · Opposite %3$d–%4$d%%</string>
-
     <string name="card_feedback_title">8. Sound &amp; Haptic Feedback</string>
-    <string name="pref_haptic_enabled">Key Haptic Feedback</string>
-    <string name="pref_haptic_strength_label">Haptic Strength: %1$d / 5</string>
-    <string name="pref_sound_enabled">Key Sound Effects</string>
-    <string name="pref_sound_follow_ringer">Follow system silent/vibrate mode</string>
-    <string name="pref_sound_follow_ringer_desc">OFF uses Media volume (works on handhelds and tablets in silent mode); ON mutes automatically when the system ringer is Silent or Vibrate.</string>
-    <string name="pref_sound_ringer_muted_warning">System is currently in Silent or Vibrate mode — key sounds are muted while this option is ON.</string>
-    <string name="pref_sound_volume_label">Sound Volume: %1$d%%</string>
-    <string name="pref_sound_style_label">Sound Style</string>
-    <string name="btn_preview_sound">Preview Sound</string>
-    <string name="sound_style_mechanical">Mechanical</string>
-    <string name="sound_style_arcade_combo">Arcade Combo</string>
-    <string name="sound_style_retro_8bit">8-Bit Retro</string>
-    <string name="sound_style_scifi_synth">Sci-Fi Synth</string>
-    <string name="sound_style_grand_piano">Grand Piano</string>
-    <string name="sound_style_guzheng">Guzheng</string>
-    <string name="sound_style_kalimba">Kalimba / Music Box</string>
-    <string name="sound_style_marimba">Marimba / Handpan</string>
-    <string name="sound_style_jazz_rhodes">Jazz Rhodes</string>
-    <string name="sound_style_harp_nylon">Harp / Nylon Guitar</string>
-    <string name="sound_style_bronze_chime">Bronze Chime / Jade</string>
-    <string name="sound_style_drum_kit">Acoustic Drum Kit</string>
-    <string name="sound_style_band_ensemble">Band Ensemble</string>
-
     <string name="card_overrides_title">9. Per-App Inline Overrides</string>
     <string name="overrides_description">Force Inline mode for specific package names (e.g. banking apps that block overlays).</string>
     <string name="overrides_package_hint">com.example.app</string>
     <string name="btn_add_package">Add</string>
     <string name="overrides_empty">No per-app overrides configured.</string>
-
     <string name="card_privacy_title">Privacy &amp; Open Source</string>
     <string name="privacy_summary">Zero INTERNET permission, allowBackup=false, and password fields default to English (still allowing manual language switching) while disabling user learning and clipboard recording (falling back to Inline if the host blocks overlays).</string>
     <string name="privacy_summary_online">Online flavor declares INTERNET solely for user-configured voice endpoints and opt-in model downloads, with allowBackup=false, device-transfer exclusion, and automatic voice lockout in user incognito mode.</string>
     <string name="license_summary">Licensed under BSD-3-Clause with permissive MIT, Apache-2.0, BSL-1.0, and BSD-2-Clause notices preserved for bundled :engine-lite, :engine-rime, :engine-handwriting, and :engine-voice-offline components.</string>
-
-    <string name="card_voice_title">Voice Input</string>
-    <string name="voice_flavor_badge_offline">Flavor: Offline (Zero Internet)</string>
-    <string name="voice_flavor_badge_online">Flavor: Online (Internet Enabled)</string>
-    <string name="voice_perm_granted">Granted — microphone ready for in-memory capture</string>
-    <string name="voice_perm_denied">Not granted — required to capture speech</string>
-    <string name="voice_perm_summary">Microphone permission: %1$s</string>
-    <string name="voice_btn_grant_mic">Grant Microphone</string>
-    <string name="voice_btn_open_app_settings">App Settings</string>
-    <string name="voice_pref_always_preview">Always preview before inserting</string>
-    <string name="voice_pref_always_preview_desc">OFF auto-inserts immediately with a 1-tap Undo pill when LLM polish is off; ON reviews every utterance before inserting.</string>
-    <string name="voice_pref_live_preview">Live preview while speaking (Offline)</string>
-    <string name="voice_pref_live_preview_desc">Offline mode only: shows rolling draft text inside the voice panel without touching the target text box. Final full-utterance recognition still runs when you stop.</string>
-    <string name="voice_pref_silence_auto_stop">Auto-stop after 2.5s silence</string>
-    <string name="voice_pref_silence_auto_stop_desc">Stops tap-to-toggle recording automatically after 2.5 seconds of trailing silence. Press-and-hold push-to-talk is unaffected.</string>
-    <string name="voice_pref_allow_lan_http">Allow local-network HTTP (LAN / Tailscale)</string>
-    <string name="voice_pref_allow_lan_http_desc">Off by default (HTTPS only). When enabled, permits cleartext HTTP strictly to loopback, RFC1918 LAN, Tailscale, and .local hosts.</string>
-    <string name="voice_model_section_title">Offline Voice ASR Model</string>
-    <string name="voice_model_description">Supports local SenseVoice-Small (zh/en + punctuation) or Paraformer-zh (Apache-2.0) ONNX models. Models are never bundled in the APK — import a .zip archive, both model.int8.onnx + tokens.txt, or an extracted folder via Android file picker.</string>
-    <string name="voice_model_status_checking">Offline voice model: Checking…</string>
-    <string name="voice_model_status_missing">Offline voice model: Not installed</string>
-    <string name="voice_model_status_installed">Installed: %1$s (%2$s MiB, %3$d tokens)</string>
-    <string name="voice_model_name_custom">Custom ONNX ASR</string>
-    <string name="voice_model_license_funasr">Model Weights: FunASR MODEL_LICENSE v1.1 (User-Supplied)</string>
-    <string name="voice_model_license_apache2">Model Weights: Apache-2.0 (User-Supplied)</string>
-    <string name="voice_model_license_unknown">Model Weights: Custom User-Supplied</string>
-    <string name="voice_model_btn_import_files">Import ZIP / Files</string>
-    <string name="voice_model_btn_import_folder">Import Folder</string>
-    <string name="voice_model_btn_remove">Remove Model</string>
-    <string name="voice_model_busy_importing">Validating &amp; importing offline voice model…</string>
-    <string name="voice_model_busy_removing">Removing offline voice model…</string>
-    <string name="voice_model_license_dialog_title">Offline Voice Model License &amp; Privacy Notice</string>
-    <string name="voice_model_license_dialog_body">DuoIME never bundles voice weights in the APK. Imported models stay strictly offline inside DuoIME\'s private app sandbox with zero storage permissions:\n\n• SenseVoice-Small weights are governed by the FunASR Model Open Source License Agreement v1.1 (non-OSI).\n• Paraformer-zh weights are governed by Apache-2.0.\n\nOnly import models whose license terms you accept.</string>
-    <string name="voice_model_license_dialog_confirm">Continue &amp; Choose</string>
-    <string name="voice_model_remove_dialog_title">Remove Offline Voice Model?</string>
-    <string name="voice_model_remove_dialog_body">This deletes the imported ONNX voice model and tokens.txt from DuoIME\'s private storage and frees disk space. You can import a model again at any time.</string>
-    <string name="voice_model_feedback_imported">Imported %1$s (%2$s MiB, %3$d tokens) and verified cleanly.</string>
-    <string name="voice_model_feedback_removed">Offline voice model removed.</string>
-    <string name="voice_model_feedback_failed">Import failed: %1$s</string>
-    <string name="voice_model_feedback_failed_rolled_back">Import failed (%1$s). Previous model was restored.</string>
-    <string name="voice_model_err_empty">No usable model files found.</string>
-    <string name="voice_model_err_missing_model">Missing .onnx voice model file.</string>
-    <string name="voice_model_err_missing_tokens">Missing tokens.txt — select a .zip bundle, folder, or both model.onnx and tokens.txt.</string>
-    <string name="voice_model_err_invalid_model">Selected .onnx file is corrupted or not a valid ONNX protobuf.</string>
-    <string name="voice_model_err_invalid_tokens">tokens.txt is empty or invalid.</string>
-    <string name="voice_model_err_too_many_files">Too many files in selection (limit 32).</string>
-    <string name="voice_model_err_file_too_large">A file exceeds the size limit (320 MiB per .onnx / 8 MiB per tokens.txt).</string>
-    <string name="voice_model_err_total_too_large">Total import size exceeds the 350 MiB limit.</string>
-    <string name="voice_model_err_unsafe_path">Unsafe or nested path rejected.</string>
-    <string name="voice_model_err_forbidden_type">Disallowed executable or binary file type rejected.</string>
-    <string name="voice_model_err_io">Could not read the selected files.</string>
-    <string name="voice_model_err_validation_failed">ONNX Runtime check failed — ensure this is a sherpa-onnx SenseVoice-Small or Paraformer-zh model matching tokens.txt.</string>
-
     <string name="card_backup_title">10. Local Backup &amp; Restore</string>
-    <string name="backup_description">Export or restore settings, custom Rime schemas &amp; user dictionary, offline voice model, and custom handwriting model into a portable .zip file via Android file picker (API keys stored in AndroidKeyStore and clipboard history are excluded).</string>
-    <string name="btn_export_backup">Export Backup</string>
-    <string name="btn_import_backup">Restore Backup</string>
-    <string name="backup_busy_exporting">Packaging local backup archive…</string>
-    <string name="backup_busy_importing">Validating &amp; restoring backup…</string>
-    <string name="backup_feedback_exported">Backup exported cleanly (Rime files: %1$d, Voice files: %2$d, Handwriting files: %3$d).</string>
-    <string name="backup_feedback_imported">Backup restored cleanly.</string>
-    <string name="backup_feedback_imported_partial">Settings restored with warnings: %1$s</string>
-    <string name="backup_feedback_failed">Backup operation failed: %1$s</string>
 </resources>

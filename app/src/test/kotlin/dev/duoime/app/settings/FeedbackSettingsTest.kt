@@ -12,6 +12,7 @@ import dev.duoime.core.policy.DisplayKind
 import dev.duoime.core.policy.DisplayPlacementInput
 import dev.duoime.core.policy.PlacementDecision
 import dev.duoime.core.policy.PlacementReason
+import dev.duoime.settings.duoImeSoundStyleLabelRes
 import dev.duoime.ui.feedback.KeyFeedbackOptions
 import dev.duoime.ui.feedback.KeySoundStyle
 import dev.duoime.ui.theme.DuoThemePreset
@@ -61,7 +62,7 @@ class FeedbackSettingsTest {
 
     @Test
     fun allSoundStylesMapToDistinctLocalizedStringResources() {
-        val resIds = KeySoundStyle.entries.map { soundStyleLabelRes(it) }
+        val resIds = KeySoundStyle.entries.map { duoImeSoundStyleLabelRes(it) }
         assertEquals(KeySoundStyle.entries.size, resIds.toSet().size)
         assertTrue(resIds.all { it != 0 })
     }

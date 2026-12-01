@@ -1,0 +1,345 @@
+public final class dev/duoime/settings/ComposableSingletons$DuoImeBackupSettingsCardKt {
+	public static final field INSTANCE Ldev/duoime/settings/ComposableSingletons$DuoImeBackupSettingsCardKt;
+	public static field lambda-1 Lkotlin/jvm/functions/Function3;
+	public static field lambda-2 Lkotlin/jvm/functions/Function3;
+	public fun <init> ()V
+	public final fun getLambda-1$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-2$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
+}
+
+public final class dev/duoime/settings/ComposableSingletons$DuoImeEngineSettingsCardKt {
+	public static final field INSTANCE Ldev/duoime/settings/ComposableSingletons$DuoImeEngineSettingsCardKt;
+	public static field lambda-1 Lkotlin/jvm/functions/Function3;
+	public static field lambda-2 Lkotlin/jvm/functions/Function3;
+	public static field lambda-3 Lkotlin/jvm/functions/Function3;
+	public static field lambda-4 Lkotlin/jvm/functions/Function3;
+	public fun <init> ()V
+	public final fun getLambda-1$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-2$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-3$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-4$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
+}
+
+public final class dev/duoime/settings/ComposableSingletons$DuoImeFeedbackSettingsCardKt {
+	public static final field INSTANCE Ldev/duoime/settings/ComposableSingletons$DuoImeFeedbackSettingsCardKt;
+	public static field lambda-1 Lkotlin/jvm/functions/Function3;
+	public fun <init> ()V
+	public final fun getLambda-1$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
+}
+
+public final class dev/duoime/settings/ComposableSingletons$DuoImeHandwritingSettingsCardKt {
+	public static final field INSTANCE Ldev/duoime/settings/ComposableSingletons$DuoImeHandwritingSettingsCardKt;
+	public static field lambda-1 Lkotlin/jvm/functions/Function3;
+	public static field lambda-2 Lkotlin/jvm/functions/Function3;
+	public static field lambda-3 Lkotlin/jvm/functions/Function3;
+	public static field lambda-4 Lkotlin/jvm/functions/Function3;
+	public static field lambda-5 Lkotlin/jvm/functions/Function2;
+	public static field lambda-6 Lkotlin/jvm/functions/Function2;
+	public static field lambda-7 Lkotlin/jvm/functions/Function3;
+	public fun <init> ()V
+	public final fun getLambda-1$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-2$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-3$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-4$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-5$duoime_settings_release ()Lkotlin/jvm/functions/Function2;
+	public final fun getLambda-6$duoime_settings_release ()Lkotlin/jvm/functions/Function2;
+	public final fun getLambda-7$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
+}
+
+public final class dev/duoime/settings/ComposableSingletons$DuoImeKeyboardPreferencesCardKt {
+	public static final field INSTANCE Ldev/duoime/settings/ComposableSingletons$DuoImeKeyboardPreferencesCardKt;
+	public static field lambda-1 Lkotlin/jvm/functions/Function3;
+	public fun <init> ()V
+	public final fun getLambda-1$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
+}
+
+public final class dev/duoime/settings/ComposableSingletons$DuoImeOnlineVoiceSectionsKt {
+	public static final field INSTANCE Ldev/duoime/settings/ComposableSingletons$DuoImeOnlineVoiceSectionsKt;
+	public static field lambda-1 Lkotlin/jvm/functions/Function3;
+	public static field lambda-10 Lkotlin/jvm/functions/Function2;
+	public static field lambda-11 Lkotlin/jvm/functions/Function2;
+	public static field lambda-12 Lkotlin/jvm/functions/Function3;
+	public static field lambda-13 Lkotlin/jvm/functions/Function3;
+	public static field lambda-2 Lkotlin/jvm/functions/Function3;
+	public static field lambda-3 Lkotlin/jvm/functions/Function3;
+	public static field lambda-4 Lkotlin/jvm/functions/Function2;
+	public static field lambda-5 Lkotlin/jvm/functions/Function2;
+	public static field lambda-6 Lkotlin/jvm/functions/Function2;
+	public static field lambda-7 Lkotlin/jvm/functions/Function2;
+	public static field lambda-8 Lkotlin/jvm/functions/Function2;
+	public static field lambda-9 Lkotlin/jvm/functions/Function2;
+	public fun <init> ()V
+	public final fun getLambda-1$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-10$duoime_settings_release ()Lkotlin/jvm/functions/Function2;
+	public final fun getLambda-11$duoime_settings_release ()Lkotlin/jvm/functions/Function2;
+	public final fun getLambda-12$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-13$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-2$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-3$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-4$duoime_settings_release ()Lkotlin/jvm/functions/Function2;
+	public final fun getLambda-5$duoime_settings_release ()Lkotlin/jvm/functions/Function2;
+	public final fun getLambda-6$duoime_settings_release ()Lkotlin/jvm/functions/Function2;
+	public final fun getLambda-7$duoime_settings_release ()Lkotlin/jvm/functions/Function2;
+	public final fun getLambda-8$duoime_settings_release ()Lkotlin/jvm/functions/Function2;
+	public final fun getLambda-9$duoime_settings_release ()Lkotlin/jvm/functions/Function2;
+}
+
+public final class dev/duoime/settings/ComposableSingletons$DuoImeRimeDialogsKt {
+	public static final field INSTANCE Ldev/duoime/settings/ComposableSingletons$DuoImeRimeDialogsKt;
+	public static field lambda-1 Lkotlin/jvm/functions/Function3;
+	public static field lambda-2 Lkotlin/jvm/functions/Function3;
+	public static field lambda-3 Lkotlin/jvm/functions/Function2;
+	public static field lambda-4 Lkotlin/jvm/functions/Function2;
+	public static field lambda-5 Lkotlin/jvm/functions/Function3;
+	public static field lambda-6 Lkotlin/jvm/functions/Function3;
+	public static field lambda-7 Lkotlin/jvm/functions/Function2;
+	public static field lambda-8 Lkotlin/jvm/functions/Function2;
+	public fun <init> ()V
+	public final fun getLambda-1$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-2$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-3$duoime_settings_release ()Lkotlin/jvm/functions/Function2;
+	public final fun getLambda-4$duoime_settings_release ()Lkotlin/jvm/functions/Function2;
+	public final fun getLambda-5$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-6$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-7$duoime_settings_release ()Lkotlin/jvm/functions/Function2;
+	public final fun getLambda-8$duoime_settings_release ()Lkotlin/jvm/functions/Function2;
+}
+
+public final class dev/duoime/settings/ComposableSingletons$DuoImeVoiceSettingsCardKt {
+	public static final field INSTANCE Ldev/duoime/settings/ComposableSingletons$DuoImeVoiceSettingsCardKt;
+	public static field lambda-1 Lkotlin/jvm/functions/Function3;
+	public static field lambda-10 Lkotlin/jvm/functions/Function3;
+	public static field lambda-11 Lkotlin/jvm/functions/Function3;
+	public static field lambda-12 Lkotlin/jvm/functions/Function2;
+	public static field lambda-13 Lkotlin/jvm/functions/Function2;
+	public static field lambda-2 Lkotlin/jvm/functions/Function3;
+	public static field lambda-3 Lkotlin/jvm/functions/Function3;
+	public static field lambda-4 Lkotlin/jvm/functions/Function3;
+	public static field lambda-5 Lkotlin/jvm/functions/Function3;
+	public static field lambda-6 Lkotlin/jvm/functions/Function3;
+	public static field lambda-7 Lkotlin/jvm/functions/Function3;
+	public static field lambda-8 Lkotlin/jvm/functions/Function2;
+	public static field lambda-9 Lkotlin/jvm/functions/Function2;
+	public fun <init> ()V
+	public final fun getLambda-1$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-10$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-11$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-12$duoime_settings_release ()Lkotlin/jvm/functions/Function2;
+	public final fun getLambda-13$duoime_settings_release ()Lkotlin/jvm/functions/Function2;
+	public final fun getLambda-2$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-3$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-4$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-5$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-6$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-7$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-8$duoime_settings_release ()Lkotlin/jvm/functions/Function2;
+	public final fun getLambda-9$duoime_settings_release ()Lkotlin/jvm/functions/Function2;
+}
+
+public final class dev/duoime/settings/DuoImeBackupBusyOp : java/lang/Enum {
+	public static final field EXPORTING Ldev/duoime/settings/DuoImeBackupBusyOp;
+	public static final field IMPORTING Ldev/duoime/settings/DuoImeBackupBusyOp;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/settings/DuoImeBackupBusyOp;
+	public static fun values ()[Ldev/duoime/settings/DuoImeBackupBusyOp;
+}
+
+public final class dev/duoime/settings/DuoImeBackupCoordinator : java/lang/AutoCloseable {
+	public static final field $stable I
+	public fun <init> (Landroid/content/Context;Ldev/duoime/runtime/DuoImeRuntime;)V
+	public fun <init> (Landroid/content/Context;Ldev/duoime/runtime/DuoImeRuntime;Lkotlinx/coroutines/CoroutineScope;)V
+	public fun close ()V
+	public final fun exportBackup (Landroid/net/Uri;)V
+	public final fun getUiState ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun importBackup (Landroid/net/Uri;Lkotlin/jvm/functions/Function1;)V
+}
+
+public abstract interface class dev/duoime/settings/DuoImeBackupFeedback {
+}
+
+public final class dev/duoime/settings/DuoImeBackupFeedback$Exported : dev/duoime/settings/DuoImeBackupFeedback {
+	public static final field $stable I
+	public fun <init> (Ldev/duoime/runtime/backup/BackupExportSummary;)V
+	public final fun component1 ()Ldev/duoime/runtime/backup/BackupExportSummary;
+	public final fun copy (Ldev/duoime/runtime/backup/BackupExportSummary;)Ldev/duoime/settings/DuoImeBackupFeedback$Exported;
+	public static synthetic fun copy$default (Ldev/duoime/settings/DuoImeBackupFeedback$Exported;Ldev/duoime/runtime/backup/BackupExportSummary;ILjava/lang/Object;)Ldev/duoime/settings/DuoImeBackupFeedback$Exported;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSummary ()Ldev/duoime/runtime/backup/BackupExportSummary;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/settings/DuoImeBackupFeedback$Failed : dev/duoime/settings/DuoImeBackupFeedback {
+	public static final field $stable I
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/duoime/settings/DuoImeBackupFeedback$Failed;
+	public static synthetic fun copy$default (Ldev/duoime/settings/DuoImeBackupFeedback$Failed;Ljava/lang/String;ILjava/lang/Object;)Ldev/duoime/settings/DuoImeBackupFeedback$Failed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDetail ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/settings/DuoImeBackupFeedback$Imported : dev/duoime/settings/DuoImeBackupFeedback {
+	public static final field $stable I
+	public fun <init> (ZZZLjava/lang/String;)V
+	public synthetic fun <init> (ZZZLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Z
+	public final fun component2 ()Z
+	public final fun component3 ()Z
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (ZZZLjava/lang/String;)Ldev/duoime/settings/DuoImeBackupFeedback$Imported;
+	public static synthetic fun copy$default (Ldev/duoime/settings/DuoImeBackupFeedback$Imported;ZZZLjava/lang/String;ILjava/lang/Object;)Ldev/duoime/settings/DuoImeBackupFeedback$Imported;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHandwritingRestored ()Z
+	public final fun getRimeRestored ()Z
+	public final fun getVoiceRestored ()Z
+	public final fun getWarningDetail ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/settings/DuoImeBackupSettingsCardKt {
+	public static final fun DuoImeBackupSettingsCard (Ldev/duoime/runtime/DuoImeRuntime;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Ljava/lang/String;Ldev/duoime/settings/DuoImeBackupCoordinator;Landroidx/compose/runtime/Composer;II)V
+}
+
+public final class dev/duoime/settings/DuoImeBackupUiState {
+	public static final field $stable I
+	public fun <init> ()V
+	public fun <init> (Ldev/duoime/settings/DuoImeBackupBusyOp;Ldev/duoime/settings/DuoImeBackupFeedback;)V
+	public synthetic fun <init> (Ldev/duoime/settings/DuoImeBackupBusyOp;Ldev/duoime/settings/DuoImeBackupFeedback;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/duoime/settings/DuoImeBackupBusyOp;
+	public final fun component2 ()Ldev/duoime/settings/DuoImeBackupFeedback;
+	public final fun copy (Ldev/duoime/settings/DuoImeBackupBusyOp;Ldev/duoime/settings/DuoImeBackupFeedback;)Ldev/duoime/settings/DuoImeBackupUiState;
+	public static synthetic fun copy$default (Ldev/duoime/settings/DuoImeBackupUiState;Ldev/duoime/settings/DuoImeBackupBusyOp;Ldev/duoime/settings/DuoImeBackupFeedback;ILjava/lang/Object;)Ldev/duoime/settings/DuoImeBackupUiState;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBusyOp ()Ldev/duoime/settings/DuoImeBackupBusyOp;
+	public final fun getFeedback ()Ldev/duoime/settings/DuoImeBackupFeedback;
+	public fun hashCode ()I
+	public final fun isBusy ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/settings/DuoImeEngineSettingsCardKt {
+	public static final fun DuoImeEngineSettingsCard (Ldev/duoime/runtime/DuoImeRuntime;Ldev/duoime/runtime/settings/DuoImeSettings;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Ljava/lang/String;Landroidx/compose/runtime/Composer;II)V
+	public static final fun formatDuoImeEngineStatusLabel (Ldev/duoime/runtime/settings/EngineBackend;Ldev/duoime/runtime/engine/ActiveEngineStatus;Landroidx/compose/runtime/Composer;I)Ljava/lang/String;
+}
+
+public final class dev/duoime/settings/DuoImeFeedbackSettingsCardKt {
+	public static final fun DuoImeFeedbackSettingsCard (Ldev/duoime/runtime/settings/DuoImeSettings;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Ljava/lang/String;Landroidx/compose/runtime/Composer;II)V
+	public static final fun duoImeSoundStyleLabelRes (Ldev/duoime/ui/feedback/KeySoundStyle;)I
+}
+
+public final class dev/duoime/settings/DuoImeHandwritingSettingsCardKt {
+	public static final fun DuoImeHandwritingSettingsCard (Ldev/duoime/runtime/DuoImeRuntime;Landroidx/compose/ui/Modifier;Ljava/lang/String;Landroidx/compose/runtime/Composer;II)V
+}
+
+public final class dev/duoime/settings/DuoImeKeyboardPreferencesCardKt {
+	public static final fun DuoImeKeyboardPreferencesCard (Ldev/duoime/runtime/DuoImeRuntime;Ldev/duoime/runtime/settings/DuoImeSettings;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Ldev/duoime/settings/DuoImeKeyboardPrefsCardOptions;Landroidx/compose/runtime/Composer;II)V
+}
+
+public final class dev/duoime/settings/DuoImeKeyboardPrefsCardOptions {
+	public static final field $stable I
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;ZZZZ)V
+	public synthetic fun <init> (Ljava/lang/String;ZZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Z
+	public final fun component3 ()Z
+	public final fun component4 ()Z
+	public final fun component5 ()Z
+	public final fun copy (Ljava/lang/String;ZZZZ)Ldev/duoime/settings/DuoImeKeyboardPrefsCardOptions;
+	public static synthetic fun copy$default (Ldev/duoime/settings/DuoImeKeyboardPrefsCardOptions;Ljava/lang/String;ZZZZILjava/lang/Object;)Ldev/duoime/settings/DuoImeKeyboardPrefsCardOptions;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getShowDualScreenHeightRanges ()Z
+	public final fun getShowHeightControl ()Z
+	public final fun getShowSameScreenToggle ()Z
+	public final fun getShowThemePresetSelector ()Z
+	public final fun getTitle ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/settings/DuoImeOnlineVoiceSectionsKt {
+	public static final field DUOIME_MAX_CUSTOM_POLISH_PROMPT_CHARS I
+	public static final fun clampVoicePromptCodePoints (Ljava/lang/String;I)Ljava/lang/String;
+	public static synthetic fun clampVoicePromptCodePoints$default (Ljava/lang/String;IILjava/lang/Object;)Ljava/lang/String;
+	public static final fun resolveOnlineModelButtonPresentation (ZLdev/duoime/engine/voice/offline/VoiceModelArchitecture;Ljava/lang/String;)Ldev/duoime/settings/OnlineModelButtonPresentation;
+}
+
+public final class dev/duoime/settings/DuoImeRimeDialogsKt {
+	public static final fun DuoImeRimeImportLicenseDialog (Ldev/duoime/settings/DuoImeRimeImportTarget;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;I)V
+	public static final fun DuoImeRimeResetConfirmDialog (Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;I)V
+}
+
+public final class dev/duoime/settings/DuoImeRimeImportTarget : java/lang/Enum {
+	public static final field FOLDER Ldev/duoime/settings/DuoImeRimeImportTarget;
+	public static final field ZIP Ldev/duoime/settings/DuoImeRimeImportTarget;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/settings/DuoImeRimeImportTarget;
+	public static fun values ()[Ldev/duoime/settings/DuoImeRimeImportTarget;
+}
+
+public final class dev/duoime/settings/DuoImeSettingsCommonKt {
+	public static final fun DuoImeHeightControlSection (FLkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;ZLandroidx/compose/runtime/Composer;II)V
+	public static final fun DuoImeSettingSwitchRow (Ljava/lang/String;ZLkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;II)V
+}
+
+public final class dev/duoime/settings/DuoImeSettingsSectionsConfig {
+	public static final field $stable I
+	public fun <init> ()V
+	public fun <init> (ZZZZZZLdev/duoime/settings/DuoImeKeyboardPrefsCardOptions;)V
+	public synthetic fun <init> (ZZZZZZLdev/duoime/settings/DuoImeKeyboardPrefsCardOptions;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Z
+	public final fun component2 ()Z
+	public final fun component3 ()Z
+	public final fun component4 ()Z
+	public final fun component5 ()Z
+	public final fun component6 ()Z
+	public final fun component7 ()Ldev/duoime/settings/DuoImeKeyboardPrefsCardOptions;
+	public final fun copy (ZZZZZZLdev/duoime/settings/DuoImeKeyboardPrefsCardOptions;)Ldev/duoime/settings/DuoImeSettingsSectionsConfig;
+	public static synthetic fun copy$default (Ldev/duoime/settings/DuoImeSettingsSectionsConfig;ZZZZZZLdev/duoime/settings/DuoImeKeyboardPrefsCardOptions;ILjava/lang/Object;)Ldev/duoime/settings/DuoImeSettingsSectionsConfig;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKeyboardPrefsOptions ()Ldev/duoime/settings/DuoImeKeyboardPrefsCardOptions;
+	public final fun getShowBackupCard ()Z
+	public final fun getShowEngineCard ()Z
+	public final fun getShowFeedbackCard ()Z
+	public final fun getShowHandwritingCard ()Z
+	public final fun getShowKeyboardPreferencesCard ()Z
+	public final fun getShowVoiceCard ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/settings/DuoImeSettingsSectionsKt {
+	public static final fun DuoImeSettingsSections (Ldev/duoime/runtime/DuoImeRuntime;Ldev/duoime/runtime/settings/DuoImeSettings;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Ldev/duoime/settings/DuoImeSettingsSectionsConfig;Landroidx/compose/runtime/Composer;II)V
+}
+
+public final class dev/duoime/settings/DuoImeVoiceSettingsCardKt {
+	public static final fun DuoImeVoiceSettingsCard (Ldev/duoime/runtime/DuoImeRuntime;Ldev/duoime/runtime/settings/DuoImeSettings;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Ljava/lang/String;Landroidx/compose/runtime/Composer;II)V
+}
+
+public final class dev/duoime/settings/OnlineModelButtonMode : java/lang/Enum {
+	public static final field DOWNLOAD Ldev/duoime/settings/OnlineModelButtonMode;
+	public static final field RE_DOWNLOAD Ldev/duoime/settings/OnlineModelButtonMode;
+	public static final field SWITCH_AND_DOWNLOAD Ldev/duoime/settings/OnlineModelButtonMode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/settings/OnlineModelButtonMode;
+	public static fun values ()[Ldev/duoime/settings/OnlineModelButtonMode;
+}
+
+public final class dev/duoime/settings/OnlineModelButtonPresentation {
+	public static final field $stable I
+	public fun <init> (Ldev/duoime/settings/OnlineModelButtonMode;Z)V
+	public final fun component1 ()Ldev/duoime/settings/OnlineModelButtonMode;
+	public final fun component2 ()Z
+	public final fun copy (Ldev/duoime/settings/OnlineModelButtonMode;Z)Ldev/duoime/settings/OnlineModelButtonPresentation;
+	public static synthetic fun copy$default (Ldev/duoime/settings/OnlineModelButtonPresentation;Ldev/duoime/settings/OnlineModelButtonMode;ZILjava/lang/Object;)Ldev/duoime/settings/OnlineModelButtonPresentation;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHighlighted ()Z
+	public final fun getMode ()Ldev/duoime/settings/OnlineModelButtonMode;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+

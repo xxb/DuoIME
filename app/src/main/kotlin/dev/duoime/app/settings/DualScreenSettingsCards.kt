@@ -17,8 +17,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,10 +31,7 @@ import dev.duoime.app.R
 import dev.duoime.app.dualscreen.DisplayClassifier
 import dev.duoime.app.dualscreen.RawDisplayInfo
 import dev.duoime.core.policy.DisplayKind
-import dev.duoime.core.policy.DisplayPlacementPolicy
-import dev.duoime.embed.KeyboardController
-import kotlin.math.abs
-import kotlin.math.roundToInt
+import dev.duoime.settings.DuoImeSettingSwitchRow
 
 @Composable
 internal fun OverlayPermissionCard(
@@ -100,7 +95,7 @@ internal fun SystemPinImeCard(
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
-                SettingSwitchRow(
+                DuoImeSettingSwitchRow(
                     title = stringResource(R.string.toggle_manual_pin),
                     checked = manualPinEnabled,
                     onCheckedChange = onManualPinChanged
@@ -177,40 +172,6 @@ private fun displayKindLabel(kind: DisplayKind): String = when (kind) {
     DisplayKind.PRESENTATION_ONLY -> stringResource(R.string.display_kind_presentation_only)
 }
 
-@Composable
-internal fun HeightControlSection(heightFraction: Float, onHeightChanged: (Float) -> Unit) {
-    val pct = (DisplayPlacementPolicy.clampHeightFraction(heightFraction) * 100f).roundToInt()
-    val fullBounds = listOf(DisplayPlacementPolicy.MIN_HEIGHT_FRACTION, DisplayPlacementPolicy.MAX_HEIGHT_FRACTION)
-    val inlineRange = DuoImePreferences.inlineHeightPercentRange(fullBounds)
-    val overlayRange = DuoImePreferences.overlayHeightPercentRange(fullBounds)
-    Text(text = stringResource(R.string.pref_height_label, pct), style = MaterialTheme.typography.bodyMedium)
-    Text(
-        text = stringResource(
-            R.string.pref_height_range_subtitle,
-            inlineRange.first,
-            inlineRange.last,
-            overlayRange.first,
-            overlayRange.last
-        ),
-        style = MaterialTheme.typography.bodySmall
-    )
-    Slider(
-        value = DisplayPlacementPolicy.clampHeightFraction(heightFraction),
-        onValueChange = { onHeightChanged(it) },
-        valueRange = DisplayPlacementPolicy.MIN_HEIGHT_FRACTION..DisplayPlacementPolicy.MAX_HEIGHT_FRACTION
-    )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        KeyboardController.HEIGHT_PRESETS.forEach { preset ->
-            val presetPct = (preset * 100f).roundToInt()
-            FilterChip(
-                selected = abs(heightFraction - preset) < 0.02f,
-                onClick = { onHeightChanged(preset) },
-                label = { Text("$presetPct%") }
-            )
-        }
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PerAppInlineOverridesCard(
@@ -272,17 +233,5 @@ internal fun PerAppInlineOverridesCard(
                 }
             }
         }
-    }
-}
-
-@Composable
-internal fun SettingSwitchRow(title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(text = title, style = MaterialTheme.typography.bodyMedium)
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

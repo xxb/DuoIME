@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 DuoIME Contributors
-package dev.duoime.app.settings
+package dev.duoime.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,40 +25,38 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.duoime.app.DuoImeAppRuntime
-import dev.duoime.app.R
-import dev.duoime.app.voice.VoiceDownloadPhase
-import dev.duoime.app.voice.VoiceDownloadUiFeedback
-import dev.duoime.app.voice.VoiceDownloadUiState
-import dev.duoime.app.voice.VoiceFlavorBridge
-import dev.duoime.app.voice.VoiceOnlineDownloadCoordinator
-import dev.duoime.core.voice.VoiceErrorCode
 import dev.duoime.core.voice.VoicePolishPreset
 import dev.duoime.engine.voice.offline.VoiceModelArchitecture
-import dev.duoime.engine.voice.online.OnlinePolishConfig
-import dev.duoime.engine.voice.online.OnlineSttConfig
-import dev.duoime.engine.voice.online.OpenAiCompatibleTextPolisher
-import dev.duoime.engine.voice.online.OpenAiCompatibleVoiceRecognizer
-import dev.duoime.engine.voice.online.VoiceConnectionTestResult
-import dev.duoime.engine.voice.online.VoiceDownloadFailureReason
-import dev.duoime.engine.voice.online.VoiceDownloadableModelId
-import dev.duoime.engine.voice.online.VoiceEndpointPolicy
-import dev.duoime.engine.voice.online.VoiceEndpointValidation
+import dev.duoime.runtime.DuoImeRuntime
+import dev.duoime.runtime.download.DuoImeVoiceDownloadCapability
+import dev.duoime.runtime.download.ModelDownloadFeedback
+import dev.duoime.runtime.download.ModelDownloadPhase
+import dev.duoime.runtime.download.ModelDownloadUiState
+import dev.duoime.runtime.settings.DuoImeSettings
+import dev.duoime.runtime.settings.DuoImeSettingsStore
+import dev.duoime.runtime.voice.DuoImeOnlineVoiceCapability
 import dev.duoime.runtime.voice.DuoImeVoiceSecretStore
-import dev.duoime.runtime.voice.VoiceSecretReadResult
-import java.util.Locale
+import dev.duoime.runtime.voice.VoiceEndpointTestResult
+import dev.duoime.runtime.voice.VoiceWorkspaceCoordinator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val ONLINE_BYTES_PER_MIB: Double = 1024.0 * 1024.0
+public const val DUOIME_MAX_CUSTOM_POLISH_PROMPT_CHARS: Int = 500
+
+private const val PRESET_OPENAI_URL: String = "https://api.openai.com/v1"
+private const val PRESET_OPENAI_STT_MODEL: String = "gpt-4o-mini-transcribe"
+private const val PRESET_OPENAI_CHAT_MODEL: String = "gpt-4o-mini"
+private const val PRESET_GROQ_URL: String = "https://api.groq.com/openai/v1"
+private const val PRESET_GROQ_STT_MODEL: String = "whisper-large-v3-turbo"
 private const val PRESET_GROQ_CHAT_MODEL: String = "llama-3.3-70b-versatile"
+private const val PRESET_SILICONFLOW_URL: String = "https://api.siliconflow.cn/v1"
+private const val PRESET_SILICONFLOW_STT_MODEL: String = "FunAudioLLM/SenseVoiceSmall"
 private const val PRESET_SILICONFLOW_CHAT_MODEL: String = "Qwen/Qwen2.5-7B-Instruct"
 private const val PRESET_LAN_URL: String = "http://localhost:8000/v1"
 private const val PRESET_LAN_STT_MODEL: String = "whisper-1"
@@ -69,18 +67,18 @@ private enum class OnlineSttPreset(
     val suggestedPolishModel: String
 ) {
     OPENAI(
-        baseUrl = OnlineSttConfig.PRESET_OPENAI_URL,
-        sttModel = OnlineSttConfig.PRESET_OPENAI_MODEL,
-        suggestedPolishModel = OnlinePolishConfig.DEFAULT_MODEL_OPENAI
+        baseUrl = PRESET_OPENAI_URL,
+        sttModel = PRESET_OPENAI_STT_MODEL,
+        suggestedPolishModel = PRESET_OPENAI_CHAT_MODEL
     ),
     GROQ(
-        baseUrl = OnlineSttConfig.PRESET_GROQ_URL,
-        sttModel = OnlineSttConfig.PRESET_GROQ_MODEL,
+        baseUrl = PRESET_GROQ_URL,
+        sttModel = PRESET_GROQ_STT_MODEL,
         suggestedPolishModel = PRESET_GROQ_CHAT_MODEL
     ),
     SILICONFLOW(
-        baseUrl = OnlineSttConfig.PRESET_SILICONFLOW_URL,
-        sttModel = OnlineSttConfig.PRESET_SILICONFLOW_MODEL,
+        baseUrl = PRESET_SILICONFLOW_URL,
+        sttModel = PRESET_SILICONFLOW_STT_MODEL,
         suggestedPolishModel = PRESET_SILICONFLOW_CHAT_MODEL
     ),
     CUSTOM_LAN(
@@ -91,52 +89,43 @@ private enum class OnlineSttPreset(
 }
 
 /**
- * `online`-flavor Settings controls: one-tap verified HTTPS offline model downloads, OpenAI-compatible
- * STT endpoint + Android Keystore API key management, and independent Stage-2 LLM polish config.
+ * Presentation mode for one-tap offline ASR model download buttons.
  */
-@Composable
-internal fun OnlineVoiceSettingsContent(settings: DuoImeSettings, onSettingsChanged: (DuoImeSettings) -> Unit) {
-    HorizontalDivider()
-    OnlineModelDownloadSection()
-
-    HorizontalDivider()
-    OnlineSttConfigSection(
-        settings = settings,
-        onSettingsChanged = onSettingsChanged
-    )
-
-    HorizontalDivider()
-    OnlinePolishConfigSection(
-        settings = settings,
-        onSettingsChanged = onSettingsChanged
-    )
-}
-
-internal enum class OnlineModelButtonMode {
+public enum class OnlineModelButtonMode {
     DOWNLOAD,
     RE_DOWNLOAD,
     SWITCH_AND_DOWNLOAD
 }
 
-internal data class OnlineModelButtonPresentation(
-    val mode: OnlineModelButtonMode,
-    val highlighted: Boolean
+/**
+ * Computed button label mode & highlight state for one-tap offline ASR model downloads.
+ */
+public data class OnlineModelButtonPresentation(
+    public val mode: OnlineModelButtonMode,
+    public val highlighted: Boolean
 )
 
-internal fun resolveOnlineModelButtonPresentation(
+/**
+ * Resolves download / re-download / switch presentation for an offline ASR model button without
+ * coupling callers to `:engine-voice-online`.
+ */
+public fun resolveOnlineModelButtonPresentation(
     isInstalled: Boolean,
     installedArchitecture: VoiceModelArchitecture?,
-    target: VoiceDownloadableModelId
+    targetModelId: String
 ): OnlineModelButtonPresentation {
     if (!isInstalled) {
         return OnlineModelButtonPresentation(
             mode = OnlineModelButtonMode.DOWNLOAD,
-            highlighted = target == VoiceDownloadableModelId.SENSE_VOICE_SMALL
+            highlighted = targetModelId == DuoImeVoiceDownloadCapability.MODEL_ID_SENSE_VOICE_SMALL
         )
     }
-    val matchesTarget = when (target) {
-        VoiceDownloadableModelId.SENSE_VOICE_SMALL -> installedArchitecture == VoiceModelArchitecture.SENSE_VOICE_CTC
-        VoiceDownloadableModelId.PARAFORMER_ZH -> installedArchitecture == VoiceModelArchitecture.PARAFORMER
+    val matchesTarget = when (targetModelId) {
+        DuoImeVoiceDownloadCapability.MODEL_ID_SENSE_VOICE_SMALL ->
+            installedArchitecture == VoiceModelArchitecture.SENSE_VOICE_CTC
+        DuoImeVoiceDownloadCapability.MODEL_ID_PARAFORMER_ZH ->
+            installedArchitecture == VoiceModelArchitecture.PARAFORMER
+        else -> false
     }
     return OnlineModelButtonPresentation(
         mode = if (matchesTarget) OnlineModelButtonMode.RE_DOWNLOAD else OnlineModelButtonMode.SWITCH_AND_DOWNLOAD,
@@ -144,11 +133,56 @@ internal fun resolveOnlineModelButtonPresentation(
     )
 }
 
+/**
+ * Clamps a custom Stage-2 LLM polish prompt to [maxCodePoints] Unicode code points safely without
+ * splitting surrogate pairs.
+ */
+public fun clampVoicePromptCodePoints(
+    text: String,
+    maxCodePoints: Int = DUOIME_MAX_CUSTOM_POLISH_PROMPT_CHARS
+): String {
+    if (maxCodePoints <= 0) return ""
+    if (text.codePointCount(0, text.length) <= maxCodePoints) return text
+    return text.substring(0, text.offsetByCodePoints(0, maxCodePoints))
+}
+
 @Composable
-private fun OnlineModelDownloadSection() {
-    val context = LocalContext.current
-    val dlState by VoiceOnlineDownloadCoordinator.uiState.collectAsState()
-    val voiceWorkspace = remember(context) { DuoImeAppRuntime.get(context).voiceWorkspace }
+internal fun OnlineVoiceCapabilitySections(
+    runtime: DuoImeRuntime,
+    settings: DuoImeSettings,
+    onSettingsChanged: (DuoImeSettings) -> Unit
+) {
+    runtime.modelDownloadCapabilities.voiceDownloader?.let { downloader ->
+        HorizontalDivider()
+        OnlineVoiceModelDownloadSection(
+            downloader = downloader,
+            voiceWorkspace = runtime.voiceWorkspace
+        )
+    }
+
+    runtime.voiceCapabilities.onlineCapability?.let { onlineCap ->
+        HorizontalDivider()
+        OnlineSttConfigSection(
+            onlineCapability = onlineCap,
+            settings = settings,
+            onSettingsChanged = onSettingsChanged
+        )
+        HorizontalDivider()
+        OnlinePolishConfigSection(
+            onlineCapability = onlineCap,
+            settingsStore = runtime.settingsStore,
+            settings = settings,
+            onSettingsChanged = onSettingsChanged
+        )
+    }
+}
+
+@Composable
+private fun OnlineVoiceModelDownloadSection(
+    downloader: DuoImeVoiceDownloadCapability,
+    voiceWorkspace: VoiceWorkspaceCoordinator
+) {
+    val dlState by downloader.uiState.collectAsState()
     val workspaceState by voiceWorkspace.uiState.collectAsState()
     var showSenseVoiceConsent by remember { mutableStateOf(false) }
 
@@ -156,9 +190,8 @@ private fun OnlineModelDownloadSection() {
         SenseVoiceDownloadConsentDialog(
             onConfirm = {
                 showSenseVoiceConsent = false
-                VoiceOnlineDownloadCoordinator.startDownload(
-                    context = context,
-                    modelId = VoiceDownloadableModelId.SENSE_VOICE_SMALL,
+                downloader.startDownload(
+                    modelId = DuoImeVoiceDownloadCapability.MODEL_ID_SENSE_VOICE_SMALL,
                     licenseConsentAccepted = true
                 )
             },
@@ -169,21 +202,21 @@ private fun OnlineModelDownloadSection() {
     val senseVoicePresentation = resolveOnlineModelButtonPresentation(
         isInstalled = workspaceState.isInstalled,
         installedArchitecture = workspaceState.architecture,
-        target = VoiceDownloadableModelId.SENSE_VOICE_SMALL
+        targetModelId = DuoImeVoiceDownloadCapability.MODEL_ID_SENSE_VOICE_SMALL
     )
     val paraformerPresentation = resolveOnlineModelButtonPresentation(
         isInstalled = workspaceState.isInstalled,
         installedArchitecture = workspaceState.architecture,
-        target = VoiceDownloadableModelId.PARAFORMER_ZH
+        targetModelId = DuoImeVoiceDownloadCapability.MODEL_ID_PARAFORMER_ZH
     )
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = stringResource(R.string.voice_online_dl_section_title),
+            text = stringResource(R.string.duoime_voice_online_dl_section_title),
             style = MaterialTheme.typography.titleSmall
         )
         Text(
-            text = stringResource(R.string.voice_online_dl_desc),
+            text = stringResource(R.string.duoime_voice_online_dl_desc),
             style = MaterialTheme.typography.bodySmall
         )
         val buttonsEnabled = !dlState.isBusy && !workspaceState.isBusy
@@ -198,12 +231,15 @@ private fun OnlineModelDownloadSection() {
             highlighted = paraformerPresentation.highlighted,
             enabled = buttonsEnabled,
             onClick = {
-                VoiceOnlineDownloadCoordinator.startDownload(context, VoiceDownloadableModelId.PARAFORMER_ZH)
+                downloader.startDownload(
+                    modelId = DuoImeVoiceDownloadCapability.MODEL_ID_PARAFORMER_ZH,
+                    licenseConsentAccepted = false
+                )
             }
         )
         OnlineModelDownloadProgressAndFeedback(
             dlState = dlState,
-            onCancel = VoiceOnlineDownloadCoordinator::cancelDownload
+            onCancel = downloader::cancelDownload
         )
     }
 }
@@ -232,24 +268,24 @@ private fun OnlineModelDownloadButton(label: String, highlighted: Boolean, enabl
 @Composable
 private fun resolveSenseVoiceButtonLabel(mode: OnlineModelButtonMode): String = stringResource(
     when (mode) {
-        OnlineModelButtonMode.DOWNLOAD -> R.string.voice_online_dl_btn_sensevoice
-        OnlineModelButtonMode.RE_DOWNLOAD -> R.string.voice_online_dl_btn_sensevoice_redownload
-        OnlineModelButtonMode.SWITCH_AND_DOWNLOAD -> R.string.voice_online_dl_btn_sensevoice_switch
+        OnlineModelButtonMode.DOWNLOAD -> R.string.duoime_voice_online_dl_btn_sensevoice
+        OnlineModelButtonMode.RE_DOWNLOAD -> R.string.duoime_voice_online_dl_btn_sensevoice_redownload
+        OnlineModelButtonMode.SWITCH_AND_DOWNLOAD -> R.string.duoime_voice_online_dl_btn_sensevoice_switch
     }
 )
 
 @Composable
 private fun resolveParaformerButtonLabel(mode: OnlineModelButtonMode): String = stringResource(
     when (mode) {
-        OnlineModelButtonMode.DOWNLOAD -> R.string.voice_online_dl_btn_paraformer
-        OnlineModelButtonMode.RE_DOWNLOAD -> R.string.voice_online_dl_btn_paraformer_redownload
-        OnlineModelButtonMode.SWITCH_AND_DOWNLOAD -> R.string.voice_online_dl_btn_paraformer_switch
+        OnlineModelButtonMode.DOWNLOAD -> R.string.duoime_voice_online_dl_btn_paraformer
+        OnlineModelButtonMode.RE_DOWNLOAD -> R.string.duoime_voice_online_dl_btn_paraformer_redownload
+        OnlineModelButtonMode.SWITCH_AND_DOWNLOAD -> R.string.duoime_voice_online_dl_btn_paraformer_switch
     }
 )
 
 @Composable
-private fun OnlineModelDownloadProgressAndFeedback(dlState: VoiceDownloadUiState, onCancel: () -> Unit) {
-    if (dlState.phase == VoiceDownloadPhase.DOWNLOADING) {
+private fun OnlineModelDownloadProgressAndFeedback(dlState: ModelDownloadUiState, onCancel: () -> Unit) {
+    if (dlState.phase == ModelDownloadPhase.DOWNLOADING) {
         LinearProgressIndicator(
             progress = { dlState.fraction },
             modifier = Modifier.fillMaxWidth()
@@ -260,31 +296,30 @@ private fun OnlineModelDownloadProgressAndFeedback(dlState: VoiceDownloadUiState
         ) {
             Text(
                 text = stringResource(
-                    R.string.voice_online_dl_progress,
-                    formatOnlineMiB(dlState.bytesDownloaded),
-                    formatOnlineMiB(dlState.totalBytes)
+                    R.string.duoime_voice_online_dl_progress,
+                    formatSettingsMiB(dlState.bytesDownloaded),
+                    formatSettingsMiB(dlState.totalBytes)
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.weight(1f)
             )
             OutlinedButton(onClick = onCancel) {
-                Text(text = stringResource(R.string.btn_cancel))
+                Text(text = stringResource(R.string.duoime_btn_cancel))
             }
         }
-    } else if (dlState.phase == VoiceDownloadPhase.INSTALLING) {
+    } else if (dlState.phase == ModelDownloadPhase.INSTALLING) {
         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         Text(
-            text = stringResource(R.string.voice_online_dl_installing),
+            text = stringResource(R.string.duoime_voice_online_dl_installing),
             style = MaterialTheme.typography.bodySmall
         )
     }
 
     dlState.feedback?.let { feedback ->
-        val isError = feedback is VoiceDownloadUiFeedback.DownloadFailed ||
-            feedback is VoiceDownloadUiFeedback.InstallFailed
+        val isError = feedback is ModelDownloadFeedback.Failed
         val color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
         Text(
-            text = formatDownloadFeedback(feedback),
+            text = formatModelDownloadFeedback(feedback),
             style = MaterialTheme.typography.bodySmall,
             color = color
         )
@@ -295,22 +330,22 @@ private fun OnlineModelDownloadProgressAndFeedback(dlState: VoiceDownloadUiState
 private fun SenseVoiceDownloadConsentDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.voice_online_dl_sensevoice_dialog_title)) },
-        text = { Text(text = stringResource(R.string.voice_online_dl_sensevoice_dialog_body)) },
+        title = { Text(text = stringResource(R.string.duoime_voice_online_dl_sensevoice_dialog_title)) },
+        text = { Text(text = stringResource(R.string.duoime_voice_online_dl_sensevoice_dialog_body)) },
         confirmButton = {
             Button(onClick = onConfirm) {
-                Text(text = stringResource(R.string.voice_online_dl_sensevoice_dialog_confirm))
+                Text(text = stringResource(R.string.duoime_voice_online_dl_sensevoice_dialog_confirm))
             }
         },
         dismissButton = {
             OutlinedButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.btn_cancel))
+                Text(text = stringResource(R.string.duoime_btn_cancel))
             }
         }
     )
 }
 
-private enum class KeystoreKeySlot {
+private enum class SecretKeySlot {
     STT,
     POLISH;
 
@@ -331,16 +366,18 @@ private enum class KeystoreKeySlot {
 }
 
 @Composable
-private fun OnlineSttConfigSection(settings: DuoImeSettings, onSettingsChanged: (DuoImeSettings) -> Unit) {
-    val context = LocalContext.current
+private fun OnlineSttConfigSection(
+    onlineCapability: DuoImeOnlineVoiceCapability,
+    settings: DuoImeSettings,
+    onSettingsChanged: (DuoImeSettings) -> Unit
+) {
     val scope = rememberCoroutineScope()
-    val secretStore = remember(context) { VoiceFlavorBridge.getSecretStore(context) }
     var testing by remember { mutableStateOf(false) }
-    var testResult by remember { mutableStateOf<VoiceConnectionTestResult?>(null) }
+    var testResult by remember { mutableStateOf<VoiceEndpointTestResult?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = stringResource(R.string.voice_online_stt_title),
+            text = stringResource(R.string.duoime_voice_online_stt_title),
             style = MaterialTheme.typography.titleSmall
         )
         OnlineSttPresetButtons(
@@ -361,10 +398,16 @@ private fun OnlineSttConfigSection(settings: DuoImeSettings, onSettingsChanged: 
             }
         )
         EndpointUrlField(
-            label = stringResource(R.string.voice_online_base_url_label),
-            placeholder = stringResource(R.string.voice_online_base_url_hint),
+            label = stringResource(R.string.duoime_voice_online_base_url_label),
+            placeholder = stringResource(R.string.duoime_voice_online_base_url_hint),
             value = settings.voiceSttBaseUrl,
-            allowLocalHttp = settings.voiceAllowLanHttp,
+            errorReason = remember(settings.voiceSttBaseUrl, settings.voiceAllowLanHttp, onlineCapability) {
+                if (settings.voiceSttBaseUrl.isBlank()) {
+                    null
+                } else {
+                    onlineCapability.validateEndpointUrl(settings.voiceSttBaseUrl, settings.voiceAllowLanHttp)
+                }
+            },
             onValueChange = {
                 testResult = null
                 onSettingsChanged(settings.copy(voiceSttBaseUrl = it))
@@ -376,15 +419,18 @@ private fun OnlineSttConfigSection(settings: DuoImeSettings, onSettingsChanged: 
                 testResult = null
                 onSettingsChanged(settings.copy(voiceSttModel = it))
             },
-            label = { Text(stringResource(R.string.voice_online_stt_model_label)) },
-            placeholder = { Text(OnlineSttConfig.PRESET_OPENAI_MODEL) },
+            label = { Text(stringResource(R.string.duoime_voice_online_stt_model_label)) },
+            placeholder = { Text(PRESET_OPENAI_STT_MODEL) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
-        ManagedKeystoreApiKeyEditor(
-            slot = KeystoreKeySlot.STT,
-            onKeyMutated = { testResult = null }
-        )
+        onlineCapability.secretStore?.let { store ->
+            ManagedSecretApiKeyEditor(
+                secretStore = store,
+                slot = SecretKeySlot.STT,
+                onKeyMutated = { testResult = null }
+            )
+        }
         ConnectionTestRow(
             testing = testing,
             result = testResult,
@@ -395,20 +441,7 @@ private fun OnlineSttConfigSection(settings: DuoImeSettings, onSettingsChanged: 
                 scope.launch {
                     try {
                         testResult = withContext(Dispatchers.IO) {
-                            when (val read = secretStore.readSecretsResult()) {
-                                VoiceSecretReadResult.TransientUnavailable -> VoiceConnectionTestResult.Failure(
-                                    VoiceErrorCode.RECOGNITION_FAILED,
-                                    "Android Keystore temporarily unavailable"
-                                )
-                                is VoiceSecretReadResult.Loaded -> OpenAiCompatibleVoiceRecognizer.testConnection(
-                                    OnlineSttConfig(
-                                        baseUrl = settings.voiceSttBaseUrl,
-                                        apiKey = read.secrets.sttApiKey,
-                                        model = settings.voiceSttModel,
-                                        allowLocalHttp = settings.voiceAllowLanHttp
-                                    )
-                                )
-                            }
+                            onlineCapability.testSttConnection(settings)
                         }
                     } finally {
                         testing = false
@@ -423,12 +456,12 @@ private fun OnlineSttConfigSection(settings: DuoImeSettings, onSettingsChanged: 
 private fun OnlineSttPresetButtons(onPresetSelected: (OnlineSttPreset) -> Unit) {
     val rows = listOf(
         listOf(
-            OnlineSttPreset.OPENAI to stringResource(R.string.voice_online_preset_openai),
-            OnlineSttPreset.GROQ to stringResource(R.string.voice_online_preset_groq)
+            OnlineSttPreset.OPENAI to stringResource(R.string.duoime_voice_online_preset_openai),
+            OnlineSttPreset.GROQ to stringResource(R.string.duoime_voice_online_preset_groq)
         ),
         listOf(
-            OnlineSttPreset.SILICONFLOW to stringResource(R.string.voice_online_preset_siliconflow),
-            OnlineSttPreset.CUSTOM_LAN to stringResource(R.string.voice_online_preset_custom_lan)
+            OnlineSttPreset.SILICONFLOW to stringResource(R.string.duoime_voice_online_preset_siliconflow),
+            OnlineSttPreset.CUSTOM_LAN to stringResource(R.string.duoime_voice_online_preset_custom_lan)
         )
     )
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -451,26 +484,28 @@ private fun OnlineSttPresetButtons(onPresetSelected: (OnlineSttPreset) -> Unit) 
 }
 
 @Composable
-private fun OnlinePolishConfigSection(settings: DuoImeSettings, onSettingsChanged: (DuoImeSettings) -> Unit) {
-    val context = LocalContext.current
+private fun OnlinePolishConfigSection(
+    onlineCapability: DuoImeOnlineVoiceCapability,
+    settingsStore: DuoImeSettingsStore,
+    settings: DuoImeSettings,
+    onSettingsChanged: (DuoImeSettings) -> Unit
+) {
     val scope = rememberCoroutineScope()
-    val secretStore = remember(context) { VoiceFlavorBridge.getSecretStore(context) }
-    val prefs = remember(context) { DuoImePreferences(context) }
     var testing by remember { mutableStateOf(false) }
-    var testResult by remember { mutableStateOf<VoiceConnectionTestResult?>(null) }
+    var testResult by remember { mutableStateOf<VoiceEndpointTestResult?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = stringResource(R.string.voice_online_polish_title),
+            text = stringResource(R.string.duoime_voice_online_polish_title),
             style = MaterialTheme.typography.titleSmall
         )
         Text(
-            text = stringResource(R.string.voice_online_polish_desc),
+            text = stringResource(R.string.duoime_voice_online_polish_desc),
             style = MaterialTheme.typography.bodySmall
         )
         PolishPresetSelector(
             selected = settings.voicePolishPreset,
-            onSelected = { preset -> prefs.updateVoiceQuickSelection(polishPreset = preset) }
+            onSelected = { preset -> settingsStore.updateVoiceQuickSelection(polishPreset = preset) }
         )
         if (settings.voicePolishPreset == VoicePolishPreset.CUSTOM) {
             CustomPolishPromptField(
@@ -478,8 +513,8 @@ private fun OnlinePolishConfigSection(settings: DuoImeSettings, onSettingsChange
                 onPromptChanged = { onSettingsChanged(settings.copy(voicePolishCustomPrompt = it)) }
             )
         }
-        SettingSwitchRow(
-            title = stringResource(R.string.voice_online_polish_reuse_stt),
+        DuoImeSettingSwitchRow(
+            title = stringResource(R.string.duoime_voice_online_polish_reuse_stt),
             checked = settings.voicePolishReuseStt,
             onCheckedChange = {
                 testResult = null
@@ -492,26 +527,35 @@ private fun OnlinePolishConfigSection(settings: DuoImeSettings, onSettingsChange
                 testResult = null
                 onSettingsChanged(settings.copy(voicePolishModel = it))
             },
-            label = { Text(stringResource(R.string.voice_online_polish_model_label)) },
-            placeholder = { Text(OnlinePolishConfig.DEFAULT_MODEL_OPENAI) },
+            label = { Text(stringResource(R.string.duoime_voice_online_polish_model_label)) },
+            placeholder = { Text(PRESET_OPENAI_CHAT_MODEL) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
         if (!settings.voicePolishReuseStt) {
             EndpointUrlField(
-                label = stringResource(R.string.voice_online_polish_url_label),
-                placeholder = stringResource(R.string.voice_online_base_url_hint),
+                label = stringResource(R.string.duoime_voice_online_polish_url_label),
+                placeholder = stringResource(R.string.duoime_voice_online_base_url_hint),
                 value = settings.voicePolishBaseUrl,
-                allowLocalHttp = settings.voiceAllowLanHttp,
+                errorReason = remember(settings.voicePolishBaseUrl, settings.voiceAllowLanHttp, onlineCapability) {
+                    if (settings.voicePolishBaseUrl.isBlank()) {
+                        null
+                    } else {
+                        onlineCapability.validateEndpointUrl(settings.voicePolishBaseUrl, settings.voiceAllowLanHttp)
+                    }
+                },
                 onValueChange = {
                     testResult = null
                     onSettingsChanged(settings.copy(voicePolishBaseUrl = it))
                 }
             )
-            ManagedKeystoreApiKeyEditor(
-                slot = KeystoreKeySlot.POLISH,
-                onKeyMutated = { testResult = null }
-            )
+            onlineCapability.secretStore?.let { store ->
+                ManagedSecretApiKeyEditor(
+                    secretStore = store,
+                    slot = SecretKeySlot.POLISH,
+                    onKeyMutated = { testResult = null }
+                )
+            }
         }
         val effectiveBaseUrl = if (settings.voicePolishReuseStt) {
             settings.voiceSttBaseUrl
@@ -528,28 +572,7 @@ private fun OnlinePolishConfigSection(settings: DuoImeSettings, onSettingsChange
                 scope.launch {
                     try {
                         testResult = withContext(Dispatchers.IO) {
-                            when (val read = secretStore.readSecretsResult()) {
-                                VoiceSecretReadResult.TransientUnavailable -> VoiceConnectionTestResult.Failure(
-                                    VoiceErrorCode.RECOGNITION_FAILED,
-                                    "Android Keystore temporarily unavailable"
-                                )
-                                is VoiceSecretReadResult.Loaded -> {
-                                    val effectiveKey = if (settings.voicePolishReuseStt) {
-                                        read.secrets.sttApiKey
-                                    } else {
-                                        read.secrets.polishApiKey
-                                    }
-                                    OpenAiCompatibleTextPolisher.testConnection(
-                                        OnlinePolishConfig(
-                                            baseUrl = effectiveBaseUrl,
-                                            apiKey = effectiveKey,
-                                            model = settings.voicePolishModel,
-                                            customPrompt = settings.voicePolishCustomPrompt,
-                                            allowLocalHttp = settings.voiceAllowLanHttp
-                                        )
-                                    )
-                                }
-                            }
+                            onlineCapability.testPolishConnection(settings)
                         }
                     } finally {
                         testing = false
@@ -564,13 +587,13 @@ private fun OnlinePolishConfigSection(settings: DuoImeSettings, onSettingsChange
 private fun PolishPresetSelector(selected: VoicePolishPreset, onSelected: (VoicePolishPreset) -> Unit) {
     val rows = listOf(
         listOf(
-            VoicePolishPreset.OFF to stringResource(R.string.voice_online_polish_off),
-            VoicePolishPreset.CLEAN to stringResource(R.string.voice_online_polish_clean),
-            VoicePolishPreset.CONCISE to stringResource(R.string.voice_online_polish_concise)
+            VoicePolishPreset.OFF to stringResource(R.string.duoime_voice_online_polish_off),
+            VoicePolishPreset.CLEAN to stringResource(R.string.duoime_voice_online_polish_clean),
+            VoicePolishPreset.CONCISE to stringResource(R.string.duoime_voice_online_polish_concise)
         ),
         listOf(
-            VoicePolishPreset.TRANSLATE_EN_ZH to stringResource(R.string.voice_online_polish_translate),
-            VoicePolishPreset.CUSTOM to stringResource(R.string.voice_online_polish_custom)
+            VoicePolishPreset.TRANSLATE_EN_ZH to stringResource(R.string.duoime_voice_online_polish_translate),
+            VoicePolishPreset.CUSTOM to stringResource(R.string.duoime_voice_online_polish_custom)
         )
     )
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -603,18 +626,17 @@ private fun PolishPresetSelector(selected: VoicePolishPreset, onSelected: (Voice
 
 @Composable
 private fun CustomPolishPromptField(prompt: String, onPromptChanged: (String) -> Unit) {
-    val maxChars = OnlinePolishConfig.MAX_CUSTOM_PROMPT_CHARS
+    val maxChars = DUOIME_MAX_CUSTOM_POLISH_PROMPT_CHARS
     OutlinedTextField(
         value = prompt,
         onValueChange = { next ->
-            val clamped = clampPromptCodePoints(next, maxChars)
-            onPromptChanged(clamped)
+            onPromptChanged(clampVoicePromptCodePoints(next, maxChars))
         },
-        label = { Text(stringResource(R.string.voice_online_polish_custom_prompt_label)) },
+        label = { Text(stringResource(R.string.duoime_voice_online_polish_custom_prompt_label)) },
         supportingText = {
             Text(
                 text = stringResource(
-                    R.string.voice_online_polish_custom_prompt_counter,
+                    R.string.duoime_voice_online_polish_custom_prompt_counter,
                     prompt.codePointCount(0, prompt.length),
                     maxChars
                 )
@@ -631,13 +653,9 @@ private fun EndpointUrlField(
     label: String,
     placeholder: String,
     value: String,
-    allowLocalHttp: Boolean,
+    errorReason: String?,
     onValueChange: (String) -> Unit
 ) {
-    val validation = remember(value, allowLocalHttp) {
-        if (value.isBlank()) null else VoiceEndpointPolicy.validateBaseUrl(value, allowLocalHttp)
-    }
-    val errorReason = (validation as? VoiceEndpointValidation.Invalid)?.reason
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -653,10 +671,12 @@ private fun EndpointUrlField(
 }
 
 @Composable
-private fun ManagedKeystoreApiKeyEditor(slot: KeystoreKeySlot, onKeyMutated: () -> Unit) {
-    val context = LocalContext.current
+private fun ManagedSecretApiKeyEditor(
+    secretStore: DuoImeVoiceSecretStore,
+    slot: SecretKeySlot,
+    onKeyMutated: () -> Unit
+) {
     val scope = rememberCoroutineScope()
-    val secretStore = remember(context) { VoiceFlavorBridge.getSecretStore(context) }
     var hasSavedKey by remember(secretStore, slot) { mutableStateOf(false) }
     var keyDraft by remember(slot) { mutableStateOf("") }
     var busy by remember(slot) { mutableStateOf(false) }
@@ -666,22 +686,26 @@ private fun ManagedKeystoreApiKeyEditor(slot: KeystoreKeySlot, onKeyMutated: () 
     }
 
     val statusText = if (hasSavedKey) {
-        stringResource(R.string.voice_online_key_status_saved)
+        stringResource(R.string.duoime_voice_online_key_status_saved)
     } else {
-        stringResource(R.string.voice_online_key_status_unset)
+        stringResource(R.string.duoime_voice_online_key_status_unset)
     }
     Text(
-        text = stringResource(R.string.voice_online_key_status_summary, statusText),
+        text = stringResource(R.string.duoime_voice_online_key_status_summary, statusText),
         style = MaterialTheme.typography.bodySmall
     )
     OutlinedTextField(
         value = keyDraft,
         onValueChange = { keyDraft = it },
-        label = { Text(stringResource(R.string.voice_online_key_input_label)) },
+        label = { Text(stringResource(R.string.duoime_voice_online_key_input_label)) },
         placeholder = {
             Text(
                 stringResource(
-                    if (hasSavedKey) R.string.voice_online_key_hint_replace else R.string.voice_online_key_hint_new
+                    if (hasSavedKey) {
+                        R.string.duoime_voice_online_key_hint_replace
+                    } else {
+                        R.string.duoime_voice_online_key_hint_new
+                    }
                 )
             )
         },
@@ -717,7 +741,7 @@ private fun ManagedKeystoreApiKeyEditor(slot: KeystoreKeySlot, onKeyMutated: () 
             enabled = keyDraft.isNotBlank() && !busy,
             modifier = Modifier.weight(1f)
         ) {
-            Text(text = stringResource(R.string.voice_online_key_btn_save))
+            Text(text = stringResource(R.string.duoime_voice_online_key_btn_save))
         }
         OutlinedButton(
             onClick = {
@@ -738,7 +762,7 @@ private fun ManagedKeystoreApiKeyEditor(slot: KeystoreKeySlot, onKeyMutated: () 
             enabled = hasSavedKey && !busy,
             modifier = Modifier.weight(1f)
         ) {
-            Text(text = stringResource(R.string.voice_online_key_btn_clear))
+            Text(text = stringResource(R.string.duoime_voice_online_key_btn_clear))
         }
     }
 }
@@ -746,7 +770,7 @@ private fun ManagedKeystoreApiKeyEditor(slot: KeystoreKeySlot, onKeyMutated: () 
 @Composable
 private fun ConnectionTestRow(
     testing: Boolean,
-    result: VoiceConnectionTestResult?,
+    result: VoiceEndpointTestResult?,
     enabled: Boolean,
     onTest: () -> Unit
 ) {
@@ -757,19 +781,19 @@ private fun ConnectionTestRow(
     ) {
         Text(
             text = stringResource(
-                if (testing) R.string.voice_online_test_running else R.string.voice_online_test_btn
+                if (testing) R.string.duoime_voice_online_test_running else R.string.duoime_voice_online_test_btn
             )
         )
     }
     result?.let { res ->
         val (text, color) = when (res) {
-            is VoiceConnectionTestResult.Success -> stringResource(
-                R.string.voice_online_test_ok,
+            is VoiceEndpointTestResult.Success -> stringResource(
+                R.string.duoime_voice_online_test_ok,
                 res.httpStatus,
                 res.detail
             ) to MaterialTheme.colorScheme.primary
-            is VoiceConnectionTestResult.Failure -> stringResource(
-                R.string.voice_online_test_failed,
+            is VoiceEndpointTestResult.Failure -> stringResource(
+                R.string.duoime_voice_online_test_failed,
                 res.detail
             ) to MaterialTheme.colorScheme.error
         }
@@ -780,41 +804,4 @@ private fun ConnectionTestRow(
             modifier = Modifier.padding(top = 2.dp)
         )
     }
-}
-
-@Composable
-private fun formatDownloadFeedback(feedback: VoiceDownloadUiFeedback): String = when (feedback) {
-    is VoiceDownloadUiFeedback.Installed -> stringResource(
-        R.string.voice_online_dl_feedback_installed,
-        feedback.displayName
-    )
-    VoiceDownloadUiFeedback.Cancelled -> stringResource(R.string.voice_online_dl_feedback_cancelled)
-    is VoiceDownloadUiFeedback.DownloadFailed -> stringResource(
-        R.string.voice_online_dl_feedback_failed,
-        formatDownloadFailureReason(feedback.reason)
-    )
-    is VoiceDownloadUiFeedback.InstallFailed -> stringResource(
-        R.string.voice_online_dl_feedback_install_failed,
-        feedback.reason.name
-    )
-}
-
-@Composable
-private fun formatDownloadFailureReason(reason: VoiceDownloadFailureReason): String = when (reason) {
-    VoiceDownloadFailureReason.CONSENT_REQUIRED -> stringResource(R.string.voice_online_dl_err_consent_required)
-    VoiceDownloadFailureReason.UNSAFE_URL -> stringResource(R.string.voice_online_dl_err_unsafe_url)
-    VoiceDownloadFailureReason.HTTP_ERROR -> stringResource(R.string.voice_online_dl_err_http)
-    VoiceDownloadFailureReason.NETWORK_ERROR -> stringResource(R.string.voice_online_dl_err_network)
-    VoiceDownloadFailureReason.TIMEOUT -> stringResource(R.string.voice_online_dl_err_timeout)
-    VoiceDownloadFailureReason.SHA256_MISMATCH -> stringResource(R.string.voice_online_dl_err_sha256)
-    VoiceDownloadFailureReason.SIZE_LIMIT_EXCEEDED -> stringResource(R.string.voice_online_dl_err_size)
-    VoiceDownloadFailureReason.IO_ERROR -> stringResource(R.string.voice_online_dl_err_io)
-}
-
-private fun formatOnlineMiB(bytes: Long): String =
-    String.format(Locale.US, "%.1f", bytes.coerceAtLeast(0L).toDouble() / ONLINE_BYTES_PER_MIB)
-
-private fun clampPromptCodePoints(text: String, maxCodePoints: Int): String {
-    if (text.codePointCount(0, text.length) <= maxCodePoints) return text
-    return text.substring(0, text.offsetByCodePoints(0, maxCodePoints))
 }
