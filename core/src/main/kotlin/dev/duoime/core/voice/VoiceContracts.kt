@@ -37,11 +37,11 @@ enum class VoicePhase {
 }
 
 /**
- * Fail-closed privacy/host lockout reason blocking both offline mic capture and online network I/O.
+ * Fail-closed voice lockout reason blocking both offline mic capture and online network I/O when
+ * the user explicitly enables Incognito mode or a host opts out via `"allowVoice": false`.
  */
 enum class VoiceLockoutReason {
     NONE,
-    PASSWORD_FIELD,
     INCOGNITO,
     HOST_DISABLED
 }

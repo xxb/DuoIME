@@ -172,7 +172,6 @@
     <string name="duo_voice_tab_polished">Polished</string>
     <string name="duo_voice_tab_raw">Raw</string>
     <string name="duo_voice_polish_fallback_notice">Polish unavailable — showing raw transcript</string>
-    <string name="duo_voice_locked_password">Voice input disabled in password fields</string>
     <string name="duo_voice_locked_incognito">Voice input disabled in incognito mode</string>
     <string name="duo_voice_locked_host">Voice input disabled by this app</string>
     <string name="duo_voice_err_no_permission">Microphone permission is required for voice input</string>

@@ -32,8 +32,8 @@ Attach a UTF-8 JSON object string to `EditorInfo.extras` inside your custom `Vie
 | `defaultSymbolTab` | `String` (optional) | Soft per-field | Preferred symbol tab: `common`, `chinese` (`zh`, `cn`), `cli`, `english` (`en`), `pair`, `math_unit`, `sequence`, `arrow_special`, `greek_phonetic`. |
 | `langKeyPlacement` | `String` (optional) | Soft per-field | Language switcher placement: `grid`, `host`, or `toolbar`. |
 | `candidatePaging` | `String` (optional) | Soft per-field | Candidate strip interaction: `scroll` or `paged`. |
-| `noLearning` | `Boolean` (optional) | Soft per-field | When `true`, forces per-session incognito (disables Rime userdb learning, clipboard capture, and voice input). |
-| `allowVoice` | `Boolean` (optional) | Soft per-field | When `false`, hard-blocks voice input (`VoiceLockoutReason.HOST_DISABLED`). Cannot override `PASSWORD` or `INCOGNITO` lockouts (`PASSWORD > INCOGNITO > HOST_DISABLED`). |
+| `noLearning` | `Boolean` (optional) | Soft per-field | When `true`, forces per-session no-learning hygiene (disables Rime userdb learning and clipboard capture without blocking voice or language toggling). |
+| `allowVoice` | `Boolean` (optional) | Soft per-field | When `false`, locks voice input (`VoiceLockoutReason.HOST_DISABLED`). Cannot override explicit user Incognito mode (`INCOGNITO > HOST_DISABLED`). |
 
 ### 1.3 Sandboxed `toolbarButtons` Actions
 
@@ -63,8 +63,9 @@ When the user exports a drawing from DuoIME's Whiteboard panel:
 
 ### 1.5 Privacy & Lockout Precedence
 
-- **Password fields (`isPassword = true` / `fieldKind = "password"`)**: Allow opposite-display overlays (automatically falling back to Inline if the host hides overlays), while forcing English-only, disabling learning/clipboard history, and hard-locking voice recording (`VoiceLockoutReason.PASSWORD_FIELD`) even if the host sets `"allowVoice": true`.
-- **Incognito (`noLearning = true`, Android `IME_FLAG_NO_PERSONALIZED_LEARNING`, or user Incognito toggle)**: Disables learning, clipboard recording, and hard-locks voice recording (`VoiceLockoutReason.INCOGNITO`) even if `"allowVoice": true`.
+- **Password fields (`isPassword = true` / `fieldKind = "password"`)**: Default to English while keeping manual Chinese/English toggling, voice input, and opposite-display overlays available (falling back to Inline only if the host blocks overlays), while silently disabling Rime userdb learning and clipboard history recording.
+- **Editor `noLearning` (`IME_FLAG_NO_PERSONALIZED_LEARNING`, `"noLearning": true`, or `FieldKind.TERMINAL`)**: Silently disables Rime userdb learning and clipboard history recording without blocking voice input or manual language toggling.
+- **User Incognito mode (`Always Incognito` setting or Quick Drawer Incognito toggle)**: Disables learning, clipboard capture, and hard-locks voice recording (`VoiceLockoutReason.INCOGNITO`) even if `"allowVoice": true`.
 - **Host voice opt-out (`"allowVoice": false`)**: Hard-locks voice recording (`VoiceLockoutReason.HOST_DISABLED`) with zero audio capture and zero network I/O.
 
 ### 1.6 Android Host Integration Example

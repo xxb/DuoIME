@@ -184,8 +184,8 @@
     <string name="overrides_empty">暂无强制同屏应用。</string>
 
     <string name="card_privacy_title">隐私与开源许可</string>
-    <string name="privacy_summary">零网络权限、禁用云备份 (allowBackup=false)，密码输入框自动锁定英文并关闭词频学习、剪贴板记录与语音输入（若应用拦截浮窗则自动回退同屏）。</string>
-    <string name="privacy_summary_online">在线版仅用于用户主动配置的语音接口与手动模型下载，仍禁用云备份与设备迁移，并在密码框及无痕模式下自动锁闭语音输入。</string>
+    <string name="privacy_summary">零网络权限、禁用云备份 (allowBackup=false)，密码输入框默认英文（仍可手动切换中英文）并关闭词频学习与剪贴板记录（若应用拦截浮窗则自动回退同屏）。</string>
+    <string name="privacy_summary_online">在线版仅用于用户主动配置的语音接口与手动模型下载，仍禁用云备份与设备迁移，并在手动开启无痕模式或应用明确禁语音时锁定语音输入。</string>
     <string name="license_summary">采用 BSD-3-Clause 开源协议，完整保留内置 :engine-lite、:engine-rime、:engine-handwriting 与 :engine-voice-offline 组件的 MIT / Apache-2.0 / BSL-1.0 / BSD-2-Clause 开源声明。</string>
 
     <string name="card_voice_title">语音输入</string>

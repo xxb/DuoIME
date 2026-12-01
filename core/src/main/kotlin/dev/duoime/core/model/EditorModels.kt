@@ -142,8 +142,9 @@ fun mergeFieldKindConstraint(
 
 /**
  * Converts [EditorContext] into fail-closed [InputConstraints] for the orthogonal navigation state
- * machine. Security constraints (`PASSWORD`, `incognito`, `IME_FLAG_FORCE_ASCII`, `TERMINAL`
- * no-learning) can only tighten and can never be weakened by host [ExtensionConfig] declarations.
+ * machine. Background learning protections (`PASSWORD`, `incognito`, `TERMINAL` `noLearning`) stay
+ * fail-closed, while text-capable fields (including `PASSWORD` and `IME_FLAG_FORCE_ASCII`) default
+ * to `Language.ENGLISH` without locking manual language switching.
  */
 fun EditorContext.toInputConstraints(): InputConstraints {
     val ext = extension
@@ -162,7 +163,7 @@ fun EditorContext.toInputConstraints(): InputConstraints {
 
     return InputConstraints(
         kind = effectiveKind,
-        allowChinese = resolveAllowChinese(effectiveKind, forceAscii),
+        allowChinese = resolveAllowChinese(effectiveKind),
         forcedPanel = if (effectiveKind.isNumericFieldKind()) KeyboardPanel.NUMBER else null,
         forceNumberRow = effectiveKind == FieldKind.PASSWORD,
         noLearning = baseNoLearning || effectiveKind == FieldKind.PASSWORD || effectiveKind == FieldKind.TERMINAL,
@@ -191,12 +192,15 @@ private fun FieldKind.isNumericFieldKind(): Boolean = when (this) {
     else -> false
 }
 
-private fun resolveAllowChinese(kind: FieldKind, forceAscii: Boolean): Boolean =
-    !forceAscii && kind != FieldKind.PASSWORD && !kind.isNumericFieldKind()
+private fun resolveAllowChinese(kind: FieldKind): Boolean = !kind.isNumericFieldKind()
 
 private fun resolveInitialLanguage(kind: FieldKind, forceAscii: Boolean, extInitial: Language?): Language? = when {
-    !resolveAllowChinese(kind, forceAscii) -> Language.ENGLISH
-    kind == FieldKind.URI || kind == FieldKind.EMAIL || kind == FieldKind.TERMINAL -> Language.ENGLISH
+    forceAscii ||
+        kind == FieldKind.PASSWORD ||
+        kind == FieldKind.URI ||
+        kind == FieldKind.EMAIL ||
+        kind == FieldKind.TERMINAL ||
+        kind.isNumericFieldKind() -> Language.ENGLISH
     else -> extInitial
 }
 
