@@ -5,11 +5,14 @@ package dev.duoime.embed
 import androidx.compose.runtime.Stable
 import dev.duoime.core.engine.InputEngine
 import dev.duoime.core.engine.InputSink
+import dev.duoime.core.model.CandidateNavAction
 import dev.duoime.core.model.ChineseScheme
 import dev.duoime.core.model.ChineseVariant
 import dev.duoime.core.model.ClipboardEntry
 import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.FeedbackKey
+import dev.duoime.core.model.GamepadKeymap
+import dev.duoime.core.model.HostModifiers
 import dev.duoime.core.model.InputConstraints
 import dev.duoime.core.model.InputMode
 import dev.duoime.core.model.KeyAction
@@ -57,6 +60,7 @@ class KeyboardController(
     private val fallbackEngineFactory: (suspend () -> InputEngine)? = DEFAULT_ENGINE_FACTORY
 ) {
     private val activeSinkRef = AtomicReference<InputSink?>(null)
+    private val gamepadKeymapRef = AtomicReference(config.gamepadKeymap)
     private val eventChannel = Channel<ControllerEvent>(Channel.UNLIMITED)
 
     val sketchBoardState: SketchBoardState = SketchBoardState().apply { mode = config.initialPrefs.preferredSketchMode }
@@ -79,6 +83,17 @@ class KeyboardController(
     val uiState: StateFlow<KeyboardUiState>
         get() = actor.uiState
 
+    /**
+     * Reactive candidate-selection active state (`true` while composing or showing candidates on a
+     * candidate-capable panel, `false` when idle or on a suppressed panel/drawer).
+     */
+    val isSelectionActive: StateFlow<Boolean>
+        get() = actor.isSelectionActive
+
+    /** Currently configured composing-only [GamepadKeymap] for hardware/gamepad navigation. */
+    val gamepadKeymap: GamepadKeymap
+        get() = gamepadKeymapRef.get()
+
     fun attachSink(sink: InputSink) = activeSinkRef.set(sink)
 
     fun detachSink(sink: InputSink) {
@@ -90,6 +105,49 @@ class KeyboardController(
     fun onKeyRepeat(feedbackKey: FeedbackKey) = hostCallbacks.onRepeatFeedbackKey(feedbackKey)
 
     fun dispatchKeyAction(action: KeyAction) = sendEvent(ControllerEvent.Action(action))
+
+    /**
+     * Dispatches a semantic [CandidateNavAction] through the single FIFO actor queue.
+     *
+     * Active candidate selection is evaluated atomically on the actor thread: when active, the
+     * action mutates highlight/paging/expansion/commit/cancel state; when idle (or after the
+     * controller is closed), [onPassThrough] is invoked without mutating keyboard state.
+     */
+    fun dispatchNav(action: CandidateNavAction, onPassThrough: () -> Unit = {}) {
+        if (eventChannel.trySend(ControllerEvent.CandidateNav(action, onPassThrough)).isFailure) {
+            onPassThrough()
+        }
+    }
+
+    /**
+     * Dispatches a hardware/gamepad Android [keyCode] through the single FIFO actor using
+     * [keymap] (or the controller's active [gamepadKeymap] when `null`).
+     *
+     * Honors `EditorContext.extension.gamepadPassthrough == true` and [GamepadKeymap.NONE],
+     * invoking [onPassThrough] whenever the key is unmapped, passthrough is active, or candidate
+     * selection is idle.
+     */
+    fun dispatchGamepadKey(keyCode: Int, keymap: GamepadKeymap? = null, onPassThrough: () -> Unit = {}) {
+        if (eventChannel.trySend(ControllerEvent.GamepadKey(keyCode, keymap, onPassThrough)).isFailure) {
+            onPassThrough()
+        }
+    }
+
+    /** Updates the active composing-only [GamepadKeymap] (pass [GamepadKeymap.NONE] to disable). */
+    fun setGamepadKeymap(keymap: GamepadKeymap) {
+        gamepadKeymapRef.set(keymap)
+        sendEvent(ControllerEvent.SetGamepadKeymap(keymap))
+    }
+
+    /**
+     * Updates held/locked host modifier state. While any modifier is active, mapped key presses
+     * bypass IME composition and emit `InputSink.sendKey(keyCode, metaState)` directly.
+     */
+    fun setHostModifiers(ctrl: Boolean = false, alt: Boolean = false, shift: Boolean = false, meta: Boolean = false) =
+        setHostModifiers(HostModifiers(ctrl = ctrl, alt = alt, shift = shift, meta = meta))
+
+    /** Updates held/locked host modifier state from a [HostModifiers] value. */
+    fun setHostModifiers(modifiers: HostModifiers) = sendEvent(ControllerEvent.SetHostModifiers(modifiers))
 
     /**
      * Dispatches a fenced [action] (`ENTER` or `NEWLINE`) through the single FIFO actor only while

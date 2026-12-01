@@ -46,9 +46,9 @@ public data class ExtensionToolbarButton(
  * when `EditorInfo.extras` is unavailable, from `EditorInfo.privateImeOptions`.
  *
  * Additive v1 fields (`fieldKind`, `initialLanguage`, `defaultSymbolTab`, `langKeyPlacement`,
- * `candidatePaging`, `noLearning`, `allowVoice`) fall back per-field to `null` when unrecognized
- * or wrong-typed, while unknown top-level keys are ignored and unsupported `"version"` values fail
- * closed to `null`.
+ * `candidatePaging`, `noLearning`, `allowVoice`, `gamepadPassthrough`) fall back per-field to
+ * `null` when unrecognized or wrong-typed, while unknown top-level keys are ignored and unsupported
+ * `"version"` values fail closed to `null`.
  */
 public data class ExtensionConfig(
     val schemaVersion: Int = SUPPORTED_SCHEMA_VERSION,
@@ -62,7 +62,8 @@ public data class ExtensionConfig(
     val langKeyPlacement: LangKeyPlacement? = null,
     val candidatePaging: CandidatePaging? = null,
     val noLearning: Boolean? = null,
-    val allowVoice: Boolean? = null
+    val allowVoice: Boolean? = null,
+    val gamepadPassthrough: Boolean? = null
 ) {
     public companion object {
         public const val SUPPORTED_SCHEMA_VERSION: Int = 1
@@ -76,8 +77,8 @@ public data class ExtensionConfig(
  * `hostName`, `toolbarButtons`, `acceptImageMimes`) so unsupported versions or wrong-typed core
  * fields fail closed to `null`. Unknown keys are ignored, and invalid values on additive optional
  * v1 fields (`fieldKind`, `initialLanguage`, `defaultSymbolTab`, `langKeyPlacement`,
- * `candidatePaging`, `noLearning`) fall back per-field to `null` without discarding the rest of
- * the valid configuration.
+ * `candidatePaging`, `noLearning`, `allowVoice`, `gamepadPassthrough`) fall back per-field to
+ * `null` without discarding the rest of the valid configuration.
  */
 public object ExtensionConfigParser {
     public const val MAX_RAW_JSON_BYTES: Int = 8_192
@@ -186,7 +187,8 @@ public object ExtensionConfigParser {
             langKeyPlacement = parseSoftLangKeyPlacement(root["langKeyPlacement"]),
             candidatePaging = parseSoftCandidatePaging(root["candidatePaging"]),
             noLearning = parseSoftBoolean(root["noLearning"]),
-            allowVoice = parseSoftBoolean(root["allowVoice"])
+            allowVoice = parseSoftBoolean(root["allowVoice"]),
+            gamepadPassthrough = parseSoftBoolean(root["gamepadPassthrough"])
         )
     }
 

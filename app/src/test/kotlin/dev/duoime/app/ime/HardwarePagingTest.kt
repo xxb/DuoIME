@@ -2,11 +2,22 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.app.ime
 
+import android.view.InputDevice
 import android.view.KeyEvent
+import dev.duoime.core.layout.KeyCodes
+import dev.duoime.core.model.CandidateNavAction
+import dev.duoime.core.model.GamepadKeymap
 import dev.duoime.core.model.KeyboardPanel
 import dev.duoime.core.sketch.SketchMode
+import dev.duoime.embed.GamepadKeyDownDecision
+import dev.duoime.embed.GamepadKeySessionTracker
+import dev.duoime.embed.GamepadRoutingState
+import dev.duoime.embed.INPUT_SOURCE_CLASS_JOYSTICK
+import dev.duoime.embed.isJoystickMotionSource
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HardwarePagingTest {
@@ -293,5 +304,65 @@ class HardwarePagingTest {
             BackKeyAction.PASS_THROUGH,
             resolveBackKeyAction(KeyEvent.KEYCODE_SPACE, candidatesExpanded = true, overlayShowing = true)
         )
+    }
+
+    @Test
+    fun coreKeyCodesAndJoystickSourceConstantsMatchAndroidSdkExactly() {
+        assertEquals(KeyEvent.KEYCODE_0, KeyCodes.KEYCODE_0)
+        assertEquals(KeyEvent.KEYCODE_9, KeyCodes.KEYCODE_9)
+        assertEquals(KeyEvent.KEYCODE_A, KeyCodes.KEYCODE_A)
+        assertEquals(KeyEvent.KEYCODE_Z, KeyCodes.KEYCODE_Z)
+        assertEquals(KeyEvent.KEYCODE_DPAD_CENTER, KeyCodes.KEYCODE_DPAD_CENTER)
+        assertEquals(KeyEvent.KEYCODE_PAGE_UP, KeyCodes.KEYCODE_PAGE_UP)
+        assertEquals(KeyEvent.KEYCODE_PAGE_DOWN, KeyCodes.KEYCODE_PAGE_DOWN)
+        assertEquals(KeyEvent.KEYCODE_BUTTON_A, KeyCodes.KEYCODE_BUTTON_A)
+        assertEquals(KeyEvent.KEYCODE_BUTTON_B, KeyCodes.KEYCODE_BUTTON_B)
+        assertEquals(KeyEvent.KEYCODE_BUTTON_X, KeyCodes.KEYCODE_BUTTON_X)
+        assertEquals(KeyEvent.KEYCODE_BUTTON_Y, KeyCodes.KEYCODE_BUTTON_Y)
+        assertEquals(KeyEvent.KEYCODE_BUTTON_L1, KeyCodes.KEYCODE_BUTTON_L1)
+        assertEquals(KeyEvent.KEYCODE_BUTTON_R1, KeyCodes.KEYCODE_BUTTON_R1)
+        assertEquals(KeyEvent.KEYCODE_BUTTON_L2, KeyCodes.KEYCODE_BUTTON_L2)
+        assertEquals(KeyEvent.KEYCODE_BUTTON_R2, KeyCodes.KEYCODE_BUTTON_R2)
+        assertEquals(KeyEvent.KEYCODE_NUMPAD_ENTER, KeyCodes.KEYCODE_NUMPAD_ENTER)
+        assertEquals(KeyEvent.META_SHIFT_ON, KeyCodes.META_SHIFT_ON)
+        assertEquals(KeyEvent.META_ALT_ON, KeyCodes.META_ALT_ON)
+        assertEquals(KeyEvent.META_CTRL_ON, KeyCodes.META_CTRL_ON)
+        assertEquals(KeyEvent.META_META_ON, KeyCodes.META_META_ON)
+
+        assertEquals(InputDevice.SOURCE_CLASS_JOYSTICK, INPUT_SOURCE_CLASS_JOYSTICK)
+        assertTrue(isJoystickMotionSource(InputDevice.SOURCE_JOYSTICK))
+        assertFalse(isJoystickMotionSource(InputDevice.SOURCE_GAMEPAD))
+        assertFalse(isJoystickMotionSource(InputDevice.SOURCE_DPAD))
+        assertFalse(isJoystickMotionSource(InputDevice.SOURCE_TOUCHSCREEN))
+    }
+
+    @Test
+    fun serviceGamepadRoutingPairsDownUpSymmetricallyAndHonorsPassthrough() {
+        val tracker = GamepadKeySessionTracker()
+        assertEquals(
+            GamepadKeyDownDecision.DispatchNav(CandidateNavAction.PageNext),
+            tracker.onKeyDown(
+                deviceId = 1,
+                keyCode = KeyEvent.KEYCODE_BUTTON_R1,
+                repeatCount = 0,
+                state = GamepadRoutingState(isSelectionActive = true, keymap = GamepadKeymap.DEFAULT)
+            )
+        )
+        assertTrue(tracker.onKeyUp(deviceId = 1, keyCode = KeyEvent.KEYCODE_BUTTON_R1))
+
+        assertEquals(
+            GamepadKeyDownDecision.PassThrough,
+            tracker.onKeyDown(
+                deviceId = 1,
+                keyCode = KeyEvent.KEYCODE_BUTTON_A,
+                repeatCount = 0,
+                state = GamepadRoutingState(
+                    isSelectionActive = true,
+                    keymap = GamepadKeymap.DEFAULT,
+                    passthrough = true
+                )
+            )
+        )
+        assertFalse(tracker.onKeyUp(deviceId = 1, keyCode = KeyEvent.KEYCODE_BUTTON_A))
     }
 }

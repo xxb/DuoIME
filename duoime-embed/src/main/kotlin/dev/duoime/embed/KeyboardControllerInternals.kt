@@ -11,6 +11,7 @@ import dev.duoime.core.handwriting.HandwritingResult
 import dev.duoime.core.layout.BuiltInLayouts
 import dev.duoime.core.layout.KeyCodes
 import dev.duoime.core.layout.LayoutSpec
+import dev.duoime.core.model.CandidateNavAction
 import dev.duoime.core.model.ChineseScheme
 import dev.duoime.core.model.ChineseVariant
 import dev.duoime.core.model.ClipboardEntry
@@ -21,6 +22,8 @@ import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.EngineSnapshot
 import dev.duoime.core.model.EnterBehavior
 import dev.duoime.core.model.FieldKind
+import dev.duoime.core.model.GamepadKeymap
+import dev.duoime.core.model.HostModifiers
 import dev.duoime.core.model.InputConstraints
 import dev.duoime.core.model.InputMode
 import dev.duoime.core.model.KeyAction
@@ -181,6 +184,21 @@ internal sealed interface ControllerEvent {
         val expectedText: String,
         val canExecute: () -> Boolean = { true }
     ) : ControllerEvent
+
+    data class CandidateNav(
+        val action: CandidateNavAction,
+        val onPassThrough: () -> Unit = {}
+    ) : ControllerEvent
+
+    data class GamepadKey(
+        val keyCode: Int,
+        val keymapOverride: GamepadKeymap? = null,
+        val onPassThrough: () -> Unit = {}
+    ) : ControllerEvent
+
+    data class SetGamepadKeymap(val keymap: GamepadKeymap) : ControllerEvent
+
+    data class SetHostModifiers(val modifiers: HostModifiers) : ControllerEvent
 }
 
 internal data class EngineBootstrapResult(
@@ -295,7 +313,7 @@ internal fun syncCandidateWindowForPublish(
     if (candidatesExpanded && (snap.isComposing || snap.candidates.isNotEmpty())) {
         candidateWindow.prefetchAtLeast(engine, minItems = minPrefetchItems)
     }
-    return engine.state.value
+    return candidateWindow.effectiveSnapshot(engine.state.value)
 }
 
 @Suppress("TooGenericExceptionCaught")
@@ -500,7 +518,9 @@ internal fun isEngineInputEvent(event: ControllerEvent): Boolean = when (event) 
     is ControllerEvent.Page,
     is ControllerEvent.ExtensionButton,
     is ControllerEvent.CommitVoiceText,
-    is ControllerEvent.UndoVoiceText -> true
+    is ControllerEvent.UndoVoiceText,
+    is ControllerEvent.CandidateNav,
+    is ControllerEvent.GamepadKey -> true
     else -> false
 }
 
@@ -1195,7 +1215,8 @@ internal fun buildControllerUiState(
     clipboardEntries: List<ClipboardEntry>,
     clipboardRecordingEnabled: Boolean,
     handwritingStatus: dev.duoime.core.handwriting.HandwritingStatus,
-    hostOwnsHeight: Boolean = false
+    hostOwnsHeight: Boolean = false,
+    hostModifiers: HostModifiers = HostModifiers.NONE
 ): KeyboardUiState = KeyboardUiState(
     isEngineReady = isEngineReady,
     engineIssue = engineIssue,
@@ -1214,5 +1235,7 @@ internal fun buildControllerUiState(
     windowCandidates = windowItems,
     hasMoreWindowCandidates = hasMoreWindow,
     clipboardState = buildClipboardState(clipboardEntries, clipboardRecordingEnabled, derived, editorContext),
-    handwritingStatus = handwritingStatus
+    handwritingStatus = handwritingStatus,
+    isSelectionActive = isCandidateSelectionActive(snapshot, windowItems, derived),
+    hostModifiers = hostModifiers
 )

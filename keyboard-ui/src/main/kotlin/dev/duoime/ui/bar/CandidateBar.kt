@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -314,12 +315,14 @@ private fun ScrollableCandidateRow(
         }
     }
 
-    LaunchedEffect(state.snapshot.pageIndex) {
+    val highlightedWindowIdx = items.indexOfFirst { it.highlighted }
+
+    LaunchedEffect(state.snapshot.pageIndex, state.snapshot.highlightedIndex, highlightedWindowIdx) {
         val target = resolveScrollTargetIndex(items, state.snapshot.pageIndex)
-        if (target in items.indices &&
-            (listState.firstVisibleItemIndex != target || listState.firstVisibleItemScrollOffset > 0)
-        ) {
-            listState.scrollToItem(target)
+        if (target in items.indices) {
+            scrollItemIntoViewIfNeeded(listState, target)
+        } else if (items.isEmpty() && state.snapshot.highlightedIndex in state.snapshot.candidates.indices) {
+            scrollItemIntoViewIfNeeded(listState, state.snapshot.highlightedIndex)
         }
     }
 
@@ -380,7 +383,17 @@ private fun PagedCandidateRow(
     modifier: Modifier = Modifier
 ) {
     val dimensions = LocalDuoDimensions.current
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(snapshot.pageIndex, snapshot.highlightedIndex) {
+        val target = snapshot.highlightedIndex
+        if (target in snapshot.candidates.indices) {
+            scrollItemIntoViewIfNeeded(listState, target)
+        }
+    }
+
     LazyRow(
+        state = listState,
         modifier = modifier,
         contentPadding = PaddingValues(horizontal = CandidateBarLayout.LAZY_CONTENT_HORIZONTAL_PADDING_DP.dp),
         horizontalArrangement = Arrangement.spacedBy(CandidateBarLayout.CANDIDATE_SPACING_DP.dp),
@@ -398,6 +411,19 @@ private fun PagedCandidateRow(
                 onClick = { onSelectCandidate(item.indexOnPage) }
             )
         }
+    }
+}
+
+private suspend fun scrollItemIntoViewIfNeeded(listState: LazyListState, targetIndex: Int) {
+    val layoutInfo = listState.layoutInfo
+    val visible = layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
+    val fullyVisible = visible != null &&
+        visible.offset >= layoutInfo.viewportStartOffset &&
+        visible.offset + visible.size <= layoutInfo.viewportEndOffset
+    if (!fullyVisible &&
+        (listState.firstVisibleItemIndex != targetIndex || listState.firstVisibleItemScrollOffset > 0)
+    ) {
+        listState.scrollToItem(targetIndex)
     }
 }
 

@@ -9,7 +9,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import dev.duoime.core.engine.InputSink
+import dev.duoime.core.model.CandidateNavAction
 import dev.duoime.core.model.EditorContext
+import dev.duoime.core.model.GamepadKeymap
+import dev.duoime.core.model.HostModifiers
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,7 +34,23 @@ class DuoImeState(val controller: KeyboardController) {
     val uiState: StateFlow<KeyboardUiState>
         get() = controller.uiState
 
+    val isSelectionActive: StateFlow<Boolean>
+        get() = controller.isSelectionActive
+
     val isInputSessionActive: StateFlow<Boolean> = _isInputSessionActive.asStateFlow()
+
+    fun dispatchNav(action: CandidateNavAction, onPassThrough: () -> Unit = {}) =
+        controller.dispatchNav(action, onPassThrough)
+
+    fun dispatchGamepadKey(keyCode: Int, keymap: GamepadKeymap? = null, onPassThrough: () -> Unit = {}) =
+        controller.dispatchGamepadKey(keyCode, keymap, onPassThrough)
+
+    fun setGamepadKeymap(keymap: GamepadKeymap) = controller.setGamepadKeymap(keymap)
+
+    fun setHostModifiers(ctrl: Boolean = false, alt: Boolean = false, shift: Boolean = false, meta: Boolean = false) =
+        controller.setHostModifiers(ctrl = ctrl, alt = alt, shift = shift, meta = meta)
+
+    fun setHostModifiers(modifiers: HostModifiers) = controller.setHostModifiers(modifiers)
 
     internal val activeSink: InputSink?
         get() = activeSinkRef.get()

@@ -14,6 +14,8 @@ import dev.duoime.core.model.DerivedKeyboardState
 import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.EngineSnapshot
 import dev.duoime.core.model.FeedbackKey
+import dev.duoime.core.model.GamepadKeymap
+import dev.duoime.core.model.HostModifiers
 import dev.duoime.core.model.InputConstraints
 import dev.duoime.core.model.InputMode
 import dev.duoime.core.model.KeyboardPrefs
@@ -67,7 +69,9 @@ data class KeyboardUiState(
     val windowCandidates: List<WindowCandidateItem> = emptyList(),
     val hasMoreWindowCandidates: Boolean = false,
     val clipboardState: ClipboardState = ClipboardState(),
-    val handwritingStatus: HandwritingStatus = HandwritingStatus.READY
+    val handwritingStatus: HandwritingStatus = HandwritingStatus.READY,
+    val isSelectionActive: Boolean = false,
+    val hostModifiers: HostModifiers = HostModifiers.NONE
 )
 
 /**
@@ -97,7 +101,8 @@ data class KeyboardControllerConfig(
      * OpenCC `s2t` mappings (such as `"咸阳" -> "咸陽"` or `"干扰" -> "干擾"`) would be double-converted.
      */
     val handwritingS2tTransform: ((String) -> String)? = null,
-    val handwritingDebounceMs: Long = DEFAULT_HANDWRITING_DEBOUNCE_MS
+    val handwritingDebounceMs: Long = DEFAULT_HANDWRITING_DEBOUNCE_MS,
+    val gamepadKeymap: GamepadKeymap = GamepadKeymap.DEFAULT
 ) {
     companion object {
         const val DEFAULT_HANDWRITING_DEBOUNCE_MS: Long = 500L

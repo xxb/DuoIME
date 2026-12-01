@@ -287,16 +287,79 @@ public final class dev/duoime/core/layout/BuiltInLayouts {
 
 public final class dev/duoime/core/layout/KeyCodes {
 	public static final field INSTANCE Ldev/duoime/core/layout/KeyCodes;
+	public static final field KEYCODE_0 I
+	public static final field KEYCODE_1 I
+	public static final field KEYCODE_2 I
+	public static final field KEYCODE_3 I
+	public static final field KEYCODE_4 I
+	public static final field KEYCODE_5 I
+	public static final field KEYCODE_6 I
+	public static final field KEYCODE_7 I
+	public static final field KEYCODE_8 I
+	public static final field KEYCODE_9 I
+	public static final field KEYCODE_A I
+	public static final field KEYCODE_APOSTROPHE I
+	public static final field KEYCODE_AT I
+	public static final field KEYCODE_B I
 	public static final field KEYCODE_BACK I
+	public static final field KEYCODE_BACKSLASH I
+	public static final field KEYCODE_BUTTON_A I
+	public static final field KEYCODE_BUTTON_B I
+	public static final field KEYCODE_BUTTON_L1 I
+	public static final field KEYCODE_BUTTON_L2 I
+	public static final field KEYCODE_BUTTON_R1 I
+	public static final field KEYCODE_BUTTON_R2 I
+	public static final field KEYCODE_BUTTON_X I
+	public static final field KEYCODE_BUTTON_Y I
+	public static final field KEYCODE_C I
+	public static final field KEYCODE_COMMA I
+	public static final field KEYCODE_D I
 	public static final field KEYCODE_DEL I
+	public static final field KEYCODE_DPAD_CENTER I
 	public static final field KEYCODE_DPAD_DOWN I
 	public static final field KEYCODE_DPAD_LEFT I
 	public static final field KEYCODE_DPAD_RIGHT I
 	public static final field KEYCODE_DPAD_UP I
+	public static final field KEYCODE_E I
 	public static final field KEYCODE_ENTER I
+	public static final field KEYCODE_EQUALS I
 	public static final field KEYCODE_ESCAPE I
+	public static final field KEYCODE_F I
+	public static final field KEYCODE_G I
+	public static final field KEYCODE_GRAVE I
+	public static final field KEYCODE_H I
+	public static final field KEYCODE_I I
+	public static final field KEYCODE_J I
+	public static final field KEYCODE_K I
+	public static final field KEYCODE_L I
+	public static final field KEYCODE_LEFT_BRACKET I
+	public static final field KEYCODE_M I
+	public static final field KEYCODE_MINUS I
+	public static final field KEYCODE_N I
+	public static final field KEYCODE_NUMPAD_ENTER I
+	public static final field KEYCODE_O I
+	public static final field KEYCODE_P I
+	public static final field KEYCODE_PAGE_DOWN I
+	public static final field KEYCODE_PAGE_UP I
+	public static final field KEYCODE_PERIOD I
+	public static final field KEYCODE_PLUS I
+	public static final field KEYCODE_POUND I
+	public static final field KEYCODE_Q I
+	public static final field KEYCODE_R I
+	public static final field KEYCODE_RIGHT_BRACKET I
+	public static final field KEYCODE_S I
+	public static final field KEYCODE_SEMICOLON I
+	public static final field KEYCODE_SLASH I
 	public static final field KEYCODE_SPACE I
+	public static final field KEYCODE_STAR I
+	public static final field KEYCODE_T I
 	public static final field KEYCODE_TAB I
+	public static final field KEYCODE_U I
+	public static final field KEYCODE_V I
+	public static final field KEYCODE_W I
+	public static final field KEYCODE_X I
+	public static final field KEYCODE_Y I
+	public static final field KEYCODE_Z I
 	public static final field KEYSYM_APOSTROPHE I
 	public static final field KEYSYM_BACKSPACE I
 	public static final field KEYSYM_ESCAPE I
@@ -310,8 +373,15 @@ public final class dev/duoime/core/layout/KeyCodes {
 	public static final field MASK_RELEASE I
 	public static final field MASK_SHIFT I
 	public static final field MASK_SUPER I
+	public static final field META_ALT_ON I
+	public static final field META_CTRL_ON I
+	public static final field META_META_ON I
+	public static final field META_SHIFT_ON I
+	public final fun androidKeyCodeForChar (C)Lkotlin/Pair;
+	public final fun androidKeyCodeForKeysym (I)Lkotlin/Pair;
 	public final fun charForKeysym (I)Ljava/lang/Character;
 	public final fun keysymForChar (C)I
+	public final fun x11MaskToAndroidMetaState (I)I
 }
 
 public final class dev/duoime/core/layout/KeyRowSpec {
@@ -407,6 +477,31 @@ public final class dev/duoime/core/layout/SymbolTabDescriptor {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class dev/duoime/core/model/CandidateGridCell {
+	public fun <init> (IIII)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun copy (IIII)Ldev/duoime/core/model/CandidateGridCell;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/CandidateGridCell;IIIIILjava/lang/Object;)Ldev/duoime/core/model/CandidateGridCell;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getIndex ()I
+	public final fun getRow ()I
+	public final fun getSpan ()I
+	public final fun getStartColumn ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/CandidateGridGeometry {
+	public static final field INSTANCE Ldev/duoime/core/model/CandidateGridGeometry;
+	public final fun layoutCells (Ljava/util/List;I)Ljava/util/List;
+	public final fun resolveColumns (Z)I
+	public final fun resolveItemSpan (Ljava/lang/String;I)I
+	public final fun resolveVerticalTarget (Ljava/util/List;III)Ljava/lang/Integer;
+}
+
 public final class dev/duoime/core/model/CandidateItem {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;I)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -420,6 +515,130 @@ public final class dev/duoime/core/model/CandidateItem {
 	public final fun getIndexOnPage ()I
 	public final fun getText ()Ljava/lang/String;
 	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/duoime/core/model/CandidateNavAction {
+	public abstract fun isRepeatable ()Z
+}
+
+public final class dev/duoime/core/model/CandidateNavAction$Backspace : dev/duoime/core/model/CandidateNavAction {
+	public static final field INSTANCE Ldev/duoime/core/model/CandidateNavAction$Backspace;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun isRepeatable ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/CandidateNavAction$Cancel : dev/duoime/core/model/CandidateNavAction {
+	public static final field INSTANCE Ldev/duoime/core/model/CandidateNavAction$Cancel;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun isRepeatable ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/CandidateNavAction$Collapse : dev/duoime/core/model/CandidateNavAction {
+	public static final field INSTANCE Ldev/duoime/core/model/CandidateNavAction$Collapse;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun isRepeatable ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/CandidateNavAction$CommitHighlighted : dev/duoime/core/model/CandidateNavAction {
+	public static final field INSTANCE Ldev/duoime/core/model/CandidateNavAction$CommitHighlighted;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun isRepeatable ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/CandidateNavAction$DefaultImpls {
+	public static fun isRepeatable (Ldev/duoime/core/model/CandidateNavAction;)Z
+}
+
+public final class dev/duoime/core/model/CandidateNavAction$Expand : dev/duoime/core/model/CandidateNavAction {
+	public static final field INSTANCE Ldev/duoime/core/model/CandidateNavAction$Expand;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun isRepeatable ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/CandidateNavAction$MoveDown : dev/duoime/core/model/CandidateNavAction {
+	public static final field INSTANCE Ldev/duoime/core/model/CandidateNavAction$MoveDown;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun isRepeatable ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/CandidateNavAction$MoveLeft : dev/duoime/core/model/CandidateNavAction {
+	public static final field INSTANCE Ldev/duoime/core/model/CandidateNavAction$MoveLeft;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun isRepeatable ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/CandidateNavAction$MoveRight : dev/duoime/core/model/CandidateNavAction {
+	public static final field INSTANCE Ldev/duoime/core/model/CandidateNavAction$MoveRight;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun isRepeatable ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/CandidateNavAction$MoveUp : dev/duoime/core/model/CandidateNavAction {
+	public static final field INSTANCE Ldev/duoime/core/model/CandidateNavAction$MoveUp;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun isRepeatable ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/CandidateNavAction$PageNext : dev/duoime/core/model/CandidateNavAction {
+	public static final field INSTANCE Ldev/duoime/core/model/CandidateNavAction$PageNext;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun isRepeatable ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/CandidateNavAction$PagePrev : dev/duoime/core/model/CandidateNavAction {
+	public static final field INSTANCE Ldev/duoime/core/model/CandidateNavAction$PagePrev;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun isRepeatable ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/CandidateNavAction$SubPageStep : dev/duoime/core/model/CandidateNavAction {
+	public static final field Companion Ldev/duoime/core/model/CandidateNavAction$SubPageStep$Companion;
+	public static final field DEFAULT_SUB_PAGE_STEP I
+	public fun <init> (ZI)V
+	public synthetic fun <init> (ZIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Z
+	public final fun component2 ()I
+	public final fun copy (ZI)Ldev/duoime/core/model/CandidateNavAction$SubPageStep;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/CandidateNavAction$SubPageStep;ZIILjava/lang/Object;)Ldev/duoime/core/model/CandidateNavAction$SubPageStep;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getForward ()Z
+	public final fun getStep ()I
+	public fun hashCode ()I
+	public fun isRepeatable ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/CandidateNavAction$SubPageStep$Companion {
+}
+
+public final class dev/duoime/core/model/CandidateNavAction$ToggleExpand : dev/duoime/core/model/CandidateNavAction {
+	public static final field INSTANCE Ldev/duoime/core/model/CandidateNavAction$ToggleExpand;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun isRepeatable ()Z
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -749,6 +968,54 @@ public final class dev/duoime/core/model/FieldKind : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/model/FieldKind;
 	public static fun values ()[Ldev/duoime/core/model/FieldKind;
+}
+
+public final class dev/duoime/core/model/GamepadKeymap {
+	public static final field Companion Ldev/duoime/core/model/GamepadKeymap$Companion;
+	public fun <init> (Ljava/util/Map;)V
+	public final fun component1 ()Ljava/util/Map;
+	public final fun copy (Ljava/util/Map;)Ldev/duoime/core/model/GamepadKeymap;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/GamepadKeymap;Ljava/util/Map;ILjava/lang/Object;)Ldev/duoime/core/model/GamepadKeymap;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBindings ()Ljava/util/Map;
+	public fun hashCode ()I
+	public final fun isEmpty ()Z
+	public final fun resolve (I)Ldev/duoime/core/model/CandidateNavAction;
+	public fun toString ()Ljava/lang/String;
+	public final fun withOverrides (Ljava/util/Map;)Ldev/duoime/core/model/GamepadKeymap;
+	public final fun without ([I)Ldev/duoime/core/model/GamepadKeymap;
+}
+
+public final class dev/duoime/core/model/GamepadKeymap$Companion {
+	public final fun getDEFAULT ()Ldev/duoime/core/model/GamepadKeymap;
+	public final fun getNONE ()Ldev/duoime/core/model/GamepadKeymap;
+}
+
+public final class dev/duoime/core/model/HostModifiers {
+	public static final field Companion Ldev/duoime/core/model/HostModifiers$Companion;
+	public fun <init> ()V
+	public fun <init> (ZZZZ)V
+	public synthetic fun <init> (ZZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Z
+	public final fun component2 ()Z
+	public final fun component3 ()Z
+	public final fun component4 ()Z
+	public final fun copy (ZZZZ)Ldev/duoime/core/model/HostModifiers;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/HostModifiers;ZZZZILjava/lang/Object;)Ldev/duoime/core/model/HostModifiers;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAlt ()Z
+	public final fun getAnyActive ()Z
+	public final fun getCtrl ()Z
+	public final fun getHasChordModifier ()Z
+	public final fun getMeta ()Z
+	public final fun getShift ()Z
+	public fun hashCode ()I
+	public final fun toAndroidMetaState ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/HostModifiers$Companion {
+	public final fun getNONE ()Ldev/duoime/core/model/HostModifiers;
 }
 
 public final class dev/duoime/core/model/InputConstraints {
@@ -1966,12 +2233,13 @@ public final class dev/duoime/core/protocol/ExtensionConfig {
 	public static final field Companion Ldev/duoime/core/protocol/ExtensionConfig$Companion;
 	public static final field SUPPORTED_SCHEMA_VERSION I
 	public fun <init> ()V
-	public fun <init> (ILjava/lang/String;Ljava/util/List;ZLjava/util/List;Ldev/duoime/core/model/FieldKind;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ljava/lang/Boolean;Ljava/lang/Boolean;)V
-	public synthetic fun <init> (ILjava/lang/String;Ljava/util/List;ZLjava/util/List;Ldev/duoime/core/model/FieldKind;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ljava/lang/Boolean;Ljava/lang/Boolean;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (ILjava/lang/String;Ljava/util/List;ZLjava/util/List;Ldev/duoime/core/model/FieldKind;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;)V
+	public synthetic fun <init> (ILjava/lang/String;Ljava/util/List;ZLjava/util/List;Ldev/duoime/core/model/FieldKind;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()I
 	public final fun component10 ()Ldev/duoime/core/model/CandidatePaging;
 	public final fun component11 ()Ljava/lang/Boolean;
 	public final fun component12 ()Ljava/lang/Boolean;
+	public final fun component13 ()Ljava/lang/Boolean;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/util/List;
 	public final fun component4 ()Z
@@ -1980,14 +2248,15 @@ public final class dev/duoime/core/protocol/ExtensionConfig {
 	public final fun component7 ()Ldev/duoime/core/model/Language;
 	public final fun component8 ()Ldev/duoime/core/model/SymbolTabId;
 	public final fun component9 ()Ldev/duoime/core/model/LangKeyPlacement;
-	public final fun copy (ILjava/lang/String;Ljava/util/List;ZLjava/util/List;Ldev/duoime/core/model/FieldKind;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ljava/lang/Boolean;Ljava/lang/Boolean;)Ldev/duoime/core/protocol/ExtensionConfig;
-	public static synthetic fun copy$default (Ldev/duoime/core/protocol/ExtensionConfig;ILjava/lang/String;Ljava/util/List;ZLjava/util/List;Ldev/duoime/core/model/FieldKind;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ljava/lang/Boolean;Ljava/lang/Boolean;ILjava/lang/Object;)Ldev/duoime/core/protocol/ExtensionConfig;
+	public final fun copy (ILjava/lang/String;Ljava/util/List;ZLjava/util/List;Ldev/duoime/core/model/FieldKind;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;)Ldev/duoime/core/protocol/ExtensionConfig;
+	public static synthetic fun copy$default (Ldev/duoime/core/protocol/ExtensionConfig;ILjava/lang/String;Ljava/util/List;ZLjava/util/List;Ldev/duoime/core/model/FieldKind;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;ILjava/lang/Object;)Ldev/duoime/core/protocol/ExtensionConfig;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAcceptImageMimes ()Ljava/util/List;
 	public final fun getAllowVoice ()Ljava/lang/Boolean;
 	public final fun getCandidatePaging ()Ldev/duoime/core/model/CandidatePaging;
 	public final fun getDefaultSymbolTab ()Ldev/duoime/core/model/SymbolTabId;
 	public final fun getFieldKind ()Ldev/duoime/core/model/FieldKind;
+	public final fun getGamepadPassthrough ()Ljava/lang/Boolean;
 	public final fun getHostName ()Ljava/lang/String;
 	public final fun getInitialLanguage ()Ldev/duoime/core/model/Language;
 	public final fun getLangKeyPlacement ()Ldev/duoime/core/model/LangKeyPlacement;
