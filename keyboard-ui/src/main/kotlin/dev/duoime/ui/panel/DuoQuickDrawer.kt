@@ -32,6 +32,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import dev.duoime.core.model.ChineseScheme
 import dev.duoime.core.model.ChineseVariant
 import dev.duoime.core.model.FeedbackKey
+import dev.duoime.core.model.FeedbackKeyBounds
 import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyboardPanel
@@ -55,6 +57,7 @@ import dev.duoime.core.model.Language
 import dev.duoime.core.model.QuickPin
 import dev.duoime.core.model.ToolbarMode
 import dev.duoime.core.policy.DisplayPlacementPolicy
+import dev.duoime.ui.FeedbackBoundsHolder
 import dev.duoime.ui.R
 import dev.duoime.ui.bar.DEFAULT_TOOLBAR_PINS
 import dev.duoime.ui.theme.DuoColorTokens
@@ -63,6 +66,8 @@ import dev.duoime.ui.theme.LocalDuoColors
 import dev.duoime.ui.theme.LocalDuoDimensions
 import dev.duoime.ui.theme.LocalDuoThemePreset
 import dev.duoime.ui.theme.disabledTextColor
+import dev.duoime.ui.theme.surfaceBackground
+import dev.duoime.ui.toFeedbackKeyBounds
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -117,7 +122,8 @@ data class DuoQuickDrawerState(
     val toolbarPins: List<QuickPin> = DEFAULT_TOOLBAR_PINS,
     val toolbarMode: ToolbarMode = ToolbarMode.FULL,
     val reverseFlickDirection: Boolean = false,
-    val canUseVoice: Boolean = false
+    val canUseVoice: Boolean = false,
+    val hostOwnsHeight: Boolean = false
 )
 
 internal fun DuoQuickDrawerState.showsLanguageControls(): Boolean = langKeyPlacement != LangKeyPlacement.TOOLBAR
@@ -149,12 +155,14 @@ object DuoQuickDrawerMeta {
             add(KeyAction.SelectChineseScheme(ChineseScheme.PINYIN_T9))
             add(KeyAction.SwitchVariant)
         }
-        add(
-            KeyAction.SetHeightFraction(
-                DisplayPlacementPolicy.clampHeightFraction(state.heightFraction),
-                persist = true
+        if (!state.hostOwnsHeight) {
+            add(
+                KeyAction.SetHeightFraction(
+                    DisplayPlacementPolicy.clampHeightFraction(state.heightFraction),
+                    persist = true
+                )
             )
-        )
+        }
         add(KeyAction.ToggleNumberRow)
         add(KeyAction.ToggleReverseFlick)
         if (state.showsSketchTile()) add(KeyAction.OpenPanel(KeyboardPanel.SKETCH))
@@ -184,7 +192,7 @@ fun DuoQuickDrawer(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.keyboardBackground)
+            .surfaceBackground(colors.keyboardBackground)
             .padding(
                 horizontal = dimensions.gridHorizontalPadding,
                 vertical = dimensions.gridVerticalPadding
@@ -203,14 +211,16 @@ fun DuoQuickDrawer(
             )
         }
 
-        DuoHeightResizeControl(
-            heightFraction = state.heightFraction,
-            onAction = onAction,
-            onKeyPressDown = onKeyPressDown,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(38.dp)
-        )
+        if (!state.hostOwnsHeight) {
+            DuoHeightResizeControl(
+                heightFraction = state.heightFraction,
+                onAction = onAction,
+                onKeyPressDown = onKeyPressDown,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(38.dp)
+            )
+        }
 
         DrawerUtilityRow(
             state = state,
@@ -255,8 +265,8 @@ private fun DrawerLanguageRow(
                 selected = state.effectiveLanguage == Language.CHINESE,
                 enabled = state.canToggleLanguage,
                 modifier = Modifier.weight(1f),
-                onClick = {
-                    onKeyPressDown(FeedbackKey(KeyAction.ToggleLanguage, langLabel, FeedbackZone.TOOLBAR))
+                onClick = { bounds ->
+                    onKeyPressDown(FeedbackKey(KeyAction.ToggleLanguage, langLabel, FeedbackZone.TOOLBAR, bounds))
                     onAction(KeyAction.ToggleLanguage)
                 }
             )
@@ -273,8 +283,8 @@ private fun DrawerLanguageRow(
             selected = state.variant == ChineseVariant.TRADITIONAL,
             enabled = state.canToggleLanguage,
             modifier = Modifier.weight(1f),
-            onClick = {
-                onKeyPressDown(FeedbackKey(KeyAction.SwitchVariant, variantLabel, FeedbackZone.TOOLBAR))
+            onClick = { bounds ->
+                onKeyPressDown(FeedbackKey(KeyAction.SwitchVariant, variantLabel, FeedbackZone.TOOLBAR, bounds))
                 onAction(KeyAction.SwitchVariant)
             }
         )
@@ -319,10 +329,10 @@ internal fun DuoHeightResizeControl(
             enabled = clamped > DisplayPlacementPolicy.MIN_HEIGHT_FRACTION + 0.001f,
             selected = false,
             colors = colors,
-            onClick = {
+            onClick = { bounds ->
                 val next = stepHeightFraction(clamped, -HEIGHT_RESIZE_STEP)
                 val action = KeyAction.SetHeightFraction(next, persist = true)
-                onKeyPressDown(FeedbackKey(action, "−", FeedbackZone.TOOLBAR))
+                onKeyPressDown(FeedbackKey(action, "−", FeedbackZone.TOOLBAR, bounds))
                 onAction(action)
             }
         )
@@ -353,10 +363,10 @@ internal fun DuoHeightResizeControl(
             enabled = clamped < DisplayPlacementPolicy.MAX_HEIGHT_FRACTION - 0.001f,
             selected = false,
             colors = colors,
-            onClick = {
+            onClick = { bounds ->
                 val next = stepHeightFraction(clamped, HEIGHT_RESIZE_STEP)
                 val action = KeyAction.SetHeightFraction(next, persist = true)
-                onKeyPressDown(FeedbackKey(action, "+", FeedbackZone.TOOLBAR))
+                onKeyPressDown(FeedbackKey(action, "+", FeedbackZone.TOOLBAR, bounds))
                 onAction(action)
             }
         )
@@ -367,12 +377,12 @@ internal fun DuoHeightResizeControl(
             enabled = !isDefault,
             selected = isDefault,
             colors = colors,
-            onClick = {
+            onClick = { bounds ->
                 val action = KeyAction.SetHeightFraction(
                     DisplayPlacementPolicy.DEFAULT_HEIGHT_FRACTION,
                     persist = true
                 )
-                onKeyPressDown(FeedbackKey(action, "75%", FeedbackZone.TOOLBAR))
+                onKeyPressDown(FeedbackKey(action, "75%", FeedbackZone.TOOLBAR, bounds))
                 onAction(action)
             }
         )
@@ -476,9 +486,10 @@ private fun HeightStepButton(
     enabled: Boolean,
     selected: Boolean,
     colors: DuoColorTokens,
-    onClick: () -> Unit
+    onClick: (FeedbackKeyBounds?) -> Unit
 ) {
     val indication = if (LocalDuoThemePreset.current == DuoThemePreset.EINK) null else LocalIndication.current
+    val boundsHolder = remember { FeedbackBoundsHolder() }
     val shape = RoundedCornerShape(6.dp)
     val bg = when {
         selected -> colors.chipSelectedBackground
@@ -493,6 +504,7 @@ private fun HeightStepButton(
         modifier = Modifier
             .defaultMinSize(minWidth = 34.dp)
             .fillMaxHeight()
+            .onGloballyPositioned { coords -> boundsHolder.bounds = coords.toFeedbackKeyBounds() }
             .clip(shape)
             .background(bg)
             .border(width = 1.dp, color = colors.keyBorder, shape = shape)
@@ -504,7 +516,7 @@ private fun HeightStepButton(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = indication,
                 enabled = enabled,
-                onClick = onClick
+                onClick = { onClick(boundsHolder.bounds) }
             )
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center
@@ -550,8 +562,8 @@ private fun DrawerUtilityRow(
             selected = state.includeNumberRow,
             enabled = true,
             modifier = Modifier.weight(1f),
-            onClick = {
-                onKeyPressDown(FeedbackKey(KeyAction.ToggleNumberRow, numRowLabel, FeedbackZone.TOOLBAR))
+            onClick = { bounds ->
+                onKeyPressDown(FeedbackKey(KeyAction.ToggleNumberRow, numRowLabel, FeedbackZone.TOOLBAR, bounds))
                 onAction(KeyAction.ToggleNumberRow)
             }
         )
@@ -560,8 +572,8 @@ private fun DrawerUtilityRow(
             selected = state.reverseFlickDirection,
             enabled = true,
             modifier = Modifier.weight(1f),
-            onClick = {
-                onKeyPressDown(FeedbackKey(KeyAction.ToggleReverseFlick, revFlickLabel, FeedbackZone.TOOLBAR))
+            onClick = { bounds ->
+                onKeyPressDown(FeedbackKey(KeyAction.ToggleReverseFlick, revFlickLabel, FeedbackZone.TOOLBAR, bounds))
                 onAction(KeyAction.ToggleReverseFlick)
             }
         )
@@ -572,8 +584,8 @@ private fun DrawerUtilityRow(
                 selected = false,
                 enabled = true,
                 modifier = Modifier.weight(1f),
-                onClick = {
-                    onKeyPressDown(FeedbackKey(sketchAction, sketchLabel, FeedbackZone.TOOLBAR))
+                onClick = { bounds ->
+                    onKeyPressDown(FeedbackKey(sketchAction, sketchLabel, FeedbackZone.TOOLBAR, bounds))
                     onAction(sketchAction)
                 }
             )
@@ -585,8 +597,8 @@ private fun DrawerUtilityRow(
                 selected = false,
                 enabled = true,
                 modifier = Modifier.weight(1f),
-                onClick = {
-                    onKeyPressDown(FeedbackKey(voiceAction, voiceLabel, FeedbackZone.TOOLBAR))
+                onClick = { bounds ->
+                    onKeyPressDown(FeedbackKey(voiceAction, voiceLabel, FeedbackZone.TOOLBAR, bounds))
                     onAction(voiceAction)
                 }
             )
@@ -597,8 +609,8 @@ private fun DrawerUtilityRow(
                 selected = state.isOverlayMode,
                 enabled = true,
                 modifier = Modifier.weight(1f),
-                onClick = {
-                    onKeyPressDown(FeedbackKey(KeyAction.SwapScreen, swapLabel, FeedbackZone.TOOLBAR))
+                onClick = { bounds ->
+                    onKeyPressDown(FeedbackKey(KeyAction.SwapScreen, swapLabel, FeedbackZone.TOOLBAR, bounds))
                     onAction(KeyAction.SwapScreen)
                 }
             )
@@ -609,8 +621,8 @@ private fun DrawerUtilityRow(
                 selected = false,
                 enabled = true,
                 modifier = Modifier.weight(1f),
-                onClick = {
-                    onKeyPressDown(FeedbackKey(KeyAction.SwitchIme, switchImeLabel, FeedbackZone.TOOLBAR))
+                onClick = { bounds ->
+                    onKeyPressDown(FeedbackKey(KeyAction.SwitchIme, switchImeLabel, FeedbackZone.TOOLBAR, bounds))
                     onAction(KeyAction.SwitchIme)
                 }
             )
@@ -653,9 +665,9 @@ private fun SchemeSegmentedRow(
             selected = !isT9,
             enabled = enabled,
             modifier = Modifier.weight(1f),
-            onClick = {
+            onClick = { bounds ->
                 val action = KeyAction.SelectChineseScheme(target26)
-                onKeyPressDown(FeedbackKey(action, label26, FeedbackZone.TOOLBAR))
+                onKeyPressDown(FeedbackKey(action, label26, FeedbackZone.TOOLBAR, bounds))
                 onAction(action)
             }
         )
@@ -664,9 +676,9 @@ private fun SchemeSegmentedRow(
             selected = isT9,
             enabled = enabled,
             modifier = Modifier.weight(1f),
-            onClick = {
+            onClick = { bounds ->
                 val action = KeyAction.SelectChineseScheme(ChineseScheme.PINYIN_T9)
-                onKeyPressDown(FeedbackKey(action, labelT9, FeedbackZone.TOOLBAR))
+                onKeyPressDown(FeedbackKey(action, labelT9, FeedbackZone.TOOLBAR, bounds))
                 onAction(action)
             }
         )
@@ -679,10 +691,11 @@ private fun DrawerSegmentOption(
     selected: Boolean,
     enabled: Boolean,
     modifier: Modifier = Modifier,
-    onClick: () -> Unit
+    onClick: (FeedbackKeyBounds?) -> Unit
 ) {
     val colors = LocalDuoColors.current
     val indication = if (LocalDuoThemePreset.current == DuoThemePreset.EINK) null else LocalIndication.current
+    val boundsHolder = remember { FeedbackBoundsHolder() }
     val bg = if (selected && enabled) colors.chipSelectedBackground else colors.chipBackground
     val fg = when {
         !enabled -> colors.disabledTextColor()
@@ -692,13 +705,14 @@ private fun DrawerSegmentOption(
     Box(
         modifier = modifier
             .fillMaxHeight()
+            .onGloballyPositioned { coords -> boundsHolder.bounds = coords.toFeedbackKeyBounds() }
             .clip(RoundedCornerShape(6.dp))
             .background(bg)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = indication,
                 enabled = enabled,
-                onClick = onClick
+                onClick = { onClick(boundsHolder.bounds) }
             )
             .padding(horizontal = 4.dp),
         contentAlignment = Alignment.Center
@@ -723,11 +737,12 @@ private fun DrawerActionTile(
     selected: Boolean,
     enabled: Boolean,
     modifier: Modifier = Modifier,
-    onClick: () -> Unit
+    onClick: (FeedbackKeyBounds?) -> Unit
 ) {
     val colors = LocalDuoColors.current
     val dimensions = LocalDuoDimensions.current
     val indication = if (LocalDuoThemePreset.current == DuoThemePreset.EINK) null else LocalIndication.current
+    val boundsHolder = remember { FeedbackBoundsHolder() }
     val corner = RoundedCornerShape(dimensions.keyCornerRadius)
     val bg = if (selected && enabled) colors.chipSelectedBackground else colors.keyBackground
     val fg = when {
@@ -738,6 +753,7 @@ private fun DrawerActionTile(
     Box(
         modifier = modifier
             .fillMaxHeight()
+            .onGloballyPositioned { coords -> boundsHolder.bounds = coords.toFeedbackKeyBounds() }
             .clip(corner)
             .background(bg)
             .border(width = 1.dp, color = colors.keyBorder, shape = corner)
@@ -745,7 +761,7 @@ private fun DrawerActionTile(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = indication,
                 enabled = enabled,
-                onClick = onClick
+                onClick = { onClick(boundsHolder.bounds) }
             )
             .padding(horizontal = 4.dp),
         contentAlignment = Alignment.Center

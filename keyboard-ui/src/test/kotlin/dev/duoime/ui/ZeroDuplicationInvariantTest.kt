@@ -155,6 +155,36 @@ class ZeroDuplicationInvariantTest {
         assertEquals(expected, combinationsChecked)
     }
 
+    @Test
+    fun hostOwnsHeightHidesHeightControlsAcrossToolbarAndQuickDrawer() {
+        val surface = DuoKeyboardSurfaceState(
+            snapshot = EngineSnapshot.EMPTY,
+            layout = BuiltInLayouts.qwerty(),
+            isReady = true,
+            heightFraction = 0.75f,
+            isOverlayMode = false,
+            toolbarPins = QuickPin.entries,
+            toolbarMode = ToolbarMode.FULL,
+            hostOwnsHeight = true
+        )
+        val toolbarActions = DuoToolbarMeta.visibleActions(surface.toToolbarState())
+        assertFalse(
+            "hostOwnsHeight=true must hide QuickPin.HEIGHT / CycleHeight from DuoToolbar",
+            KeyAction.CycleHeight in toolbarActions
+        )
+        val drawerActions = DuoQuickDrawerMeta.visibleActions(surface.toQuickDrawerState())
+        assertTrue(
+            "hostOwnsHeight=true must hide SetHeightFraction from DuoQuickDrawer",
+            drawerActions.none { it is KeyAction.SetHeightFraction }
+        )
+
+        val selfOwned = surface.copy(hostOwnsHeight = false)
+        assertTrue(KeyAction.CycleHeight in DuoToolbarMeta.visibleActions(selfOwned.toToolbarState()))
+        assertTrue(
+            DuoQuickDrawerMeta.visibleActions(selfOwned.toQuickDrawerState()).any { it is KeyAction.SetHeightFraction }
+        )
+    }
+
     @Suppress("LongParameterList")
     private fun verifyBaseStateAcrossSurfaceConfigs(
         language: Language,

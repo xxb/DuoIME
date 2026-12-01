@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import dev.duoime.core.model.ChineseScheme
 import dev.duoime.core.model.ChineseVariant
 import dev.duoime.core.model.FeedbackKey
+import dev.duoime.core.model.FeedbackKeyBounds
 import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyboardPanel
@@ -49,6 +51,7 @@ import dev.duoime.core.model.LangKeyPlacement
 import dev.duoime.core.model.Language
 import dev.duoime.core.model.QuickPin
 import dev.duoime.core.protocol.ExtensionToolbarButton
+import dev.duoime.ui.FeedbackBoundsHolder
 import dev.duoime.ui.R
 import dev.duoime.ui.icon.DismissKeyboardIcon
 import dev.duoime.ui.icon.DrawerIcon
@@ -65,6 +68,8 @@ import dev.duoime.ui.theme.LocalDuoColors
 import dev.duoime.ui.theme.LocalDuoDimensions
 import dev.duoime.ui.theme.LocalDuoThemePreset
 import dev.duoime.ui.theme.disabledTextColor
+import dev.duoime.ui.theme.surfaceBackground
+import dev.duoime.ui.toFeedbackKeyBounds
 
 /**
  * Default priority pins rendered in [DuoToolbar] after host [ExtensionToolbarButton]s.
@@ -113,15 +118,21 @@ data class DuoToolbarState(
     val canUseClipboard: Boolean = false,
     val canUseVoice: Boolean = false,
     val isVoiceLockedOut: Boolean = false,
-    val activePanel: KeyboardPanel = KeyboardPanel.PRIMARY
+    val activePanel: KeyboardPanel = KeyboardPanel.PRIMARY,
+    val hostOwnsHeight: Boolean = false
 )
 
 private fun DuoToolbarState.effectivePins(): List<QuickPin> {
     val distinctPins = pins.distinct()
-    return if (langKeyPlacement == LangKeyPlacement.TOOLBAR) {
+    val filteredByLang = if (langKeyPlacement == LangKeyPlacement.TOOLBAR) {
         distinctPins.filterNot { it == QuickPin.SCHEME_SWITCH || it == QuickPin.VARIANT }
     } else {
         distinctPins
+    }
+    return if (hostOwnsHeight) {
+        filteredByLang.filterNot { it == QuickPin.HEIGHT }
+    } else {
+        filteredByLang
     }
 }
 
@@ -175,7 +186,7 @@ object DuoToolbarMeta {
             QuickPin.SWAP_SCREEN -> if (state.canSwapScreen) add(KeyAction.SwapScreen)
             QuickPin.VARIANT -> if (state.canToggleLanguage) add(KeyAction.SwitchVariant)
             QuickPin.NUMBER_ROW -> add(KeyAction.ToggleNumberRow)
-            QuickPin.HEIGHT -> add(KeyAction.CycleHeight)
+            QuickPin.HEIGHT -> if (!state.hostOwnsHeight) add(KeyAction.CycleHeight)
             QuickPin.SWITCH_IME -> if (state.canSwitchIme) add(KeyAction.SwitchIme)
             QuickPin.SKETCH, QuickPin.VOICE, QuickPin.SCHEME_SWITCH, QuickPin.CLIPBOARD -> Unit
         }
@@ -235,7 +246,7 @@ fun DuoToolbar(
         modifier = modifier
             .fillMaxWidth()
             .height(dimensions.toolbarHeight)
-            .background(colors.barBackground)
+            .surfaceBackground(colors.barBackground)
             .padding(horizontal = 6.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -244,8 +255,8 @@ fun DuoToolbar(
             description = descriptions.drawer,
             selected = state.drawerOpen,
             colors = colors,
-            onClick = {
-                onKeyPressDown(FeedbackKey(KeyAction.ToggleDrawer, descriptions.drawer, FeedbackZone.TOOLBAR))
+            onClick = { bounds ->
+                onKeyPressDown(FeedbackKey(KeyAction.ToggleDrawer, descriptions.drawer, FeedbackZone.TOOLBAR, bounds))
                 onAction(KeyAction.ToggleDrawer)
             }
         ) { tint ->
@@ -286,8 +297,10 @@ fun DuoToolbar(
                     label = button.label,
                     selected = false,
                     colors = colors,
-                    onClick = {
-                        onKeyPressDown(FeedbackKey(KeyAction.Custom(button.id), button.label, FeedbackZone.TOOLBAR))
+                    onClick = { bounds ->
+                        onKeyPressDown(
+                            FeedbackKey(KeyAction.Custom(button.id), button.label, FeedbackZone.TOOLBAR, bounds)
+                        )
                         onExtensionButton(button)
                     }
                 )
@@ -308,8 +321,8 @@ fun DuoToolbar(
                 description = descriptions.dismiss,
                 selected = false,
                 colors = colors,
-                onClick = {
-                    onKeyPressDown(FeedbackKey(KeyAction.Dismiss, descriptions.dismiss, FeedbackZone.TOOLBAR))
+                onClick = { bounds ->
+                    onKeyPressDown(FeedbackKey(KeyAction.Dismiss, descriptions.dismiss, FeedbackZone.TOOLBAR, bounds))
                     onAction(KeyAction.Dismiss)
                 }
             ) { tint ->
@@ -334,8 +347,8 @@ private fun LazyListScope.toolbarPinItems(
                     description = descriptions.sketch,
                     selected = state.activePanel == KeyboardPanel.SKETCH,
                     colors = colors,
-                    onClick = {
-                        onKeyPressDown(FeedbackKey(action, descriptions.sketch, FeedbackZone.TOOLBAR))
+                    onClick = { bounds ->
+                        onKeyPressDown(FeedbackKey(action, descriptions.sketch, FeedbackZone.TOOLBAR, bounds))
                         onAction(action)
                     }
                 ) { tint ->
@@ -349,8 +362,8 @@ private fun LazyListScope.toolbarPinItems(
                         description = descriptions.voice,
                         selected = state.activePanel == KeyboardPanel.VOICE,
                         colors = colors,
-                        onClick = {
-                            onKeyPressDown(FeedbackKey(action, descriptions.voice, FeedbackZone.TOOLBAR))
+                        onClick = { bounds ->
+                            onKeyPressDown(FeedbackKey(action, descriptions.voice, FeedbackZone.TOOLBAR, bounds))
                             onAction(action)
                         }
                     ) { tint ->
@@ -402,8 +415,8 @@ private fun LazyListScope.toolbarUtilityPinItem(
                     description = desc,
                     selected = false,
                     colors = colors,
-                    onClick = {
-                        onKeyPressDown(FeedbackKey(KeyAction.SwapScreen, desc, FeedbackZone.TOOLBAR))
+                    onClick = { bounds ->
+                        onKeyPressDown(FeedbackKey(KeyAction.SwapScreen, desc, FeedbackZone.TOOLBAR, bounds))
                         onAction(KeyAction.SwapScreen)
                     }
                 ) { tint ->
@@ -422,8 +435,8 @@ private fun LazyListScope.toolbarUtilityPinItem(
                 selected = state.variant == ChineseVariant.TRADITIONAL,
                 colors = colors,
                 enabled = state.canToggleLanguage,
-                onClick = {
-                    onKeyPressDown(FeedbackKey(KeyAction.SwitchVariant, label, FeedbackZone.TOOLBAR))
+                onClick = { bounds ->
+                    onKeyPressDown(FeedbackKey(KeyAction.SwitchVariant, label, FeedbackZone.TOOLBAR, bounds))
                     onAction(KeyAction.SwitchVariant)
                 }
             )
@@ -433,9 +446,9 @@ private fun LazyListScope.toolbarUtilityPinItem(
                 description = descriptions.numberRow,
                 selected = state.includeNumberRow,
                 colors = colors,
-                onClick = {
+                onClick = { bounds ->
                     onKeyPressDown(
-                        FeedbackKey(KeyAction.ToggleNumberRow, descriptions.numberRow, FeedbackZone.TOOLBAR)
+                        FeedbackKey(KeyAction.ToggleNumberRow, descriptions.numberRow, FeedbackZone.TOOLBAR, bounds)
                     )
                     onAction(KeyAction.ToggleNumberRow)
                 }
@@ -443,17 +456,21 @@ private fun LazyListScope.toolbarUtilityPinItem(
                 NumberRowIcon(tint = tint)
             }
         }
-        QuickPin.HEIGHT -> item(key = "pin_height") {
-            ToolbarIconChip(
-                description = descriptions.height,
-                selected = false,
-                colors = colors,
-                onClick = {
-                    onKeyPressDown(FeedbackKey(KeyAction.CycleHeight, descriptions.height, FeedbackZone.TOOLBAR))
-                    onAction(KeyAction.CycleHeight)
+        QuickPin.HEIGHT -> if (!state.hostOwnsHeight) {
+            item(key = "pin_height") {
+                ToolbarIconChip(
+                    description = descriptions.height,
+                    selected = false,
+                    colors = colors,
+                    onClick = { bounds ->
+                        onKeyPressDown(
+                            FeedbackKey(KeyAction.CycleHeight, descriptions.height, FeedbackZone.TOOLBAR, bounds)
+                        )
+                        onAction(KeyAction.CycleHeight)
+                    }
+                ) { tint ->
+                    HeightIcon(tint = tint)
                 }
-            ) { tint ->
-                HeightIcon(tint = tint)
             }
         }
         QuickPin.SWITCH_IME -> if (state.canSwitchIme) {
@@ -462,9 +479,9 @@ private fun LazyListScope.toolbarUtilityPinItem(
                     description = descriptions.switchIme,
                     selected = false,
                     colors = colors,
-                    onClick = {
+                    onClick = { bounds ->
                         onKeyPressDown(
-                            FeedbackKey(KeyAction.SwitchIme, descriptions.switchIme, FeedbackZone.TOOLBAR)
+                            FeedbackKey(KeyAction.SwitchIme, descriptions.switchIme, FeedbackZone.TOOLBAR, bounds)
                         )
                         onAction(KeyAction.SwitchIme)
                     }
@@ -610,16 +627,18 @@ private fun ToolbarIconChip(
     description: String,
     selected: Boolean,
     colors: DuoColorTokens,
-    onClick: () -> Unit,
+    onClick: (FeedbackKeyBounds?) -> Unit,
     icon: @Composable (Color) -> Unit
 ) {
     val bg = if (selected) colors.chipSelectedBackground else colors.chipBackground
     val fg = if (selected) colors.chipSelectedText else colors.chipText
     val indication = if (LocalDuoThemePreset.current == DuoThemePreset.EINK) null else LocalIndication.current
+    val boundsHolder = remember { FeedbackBoundsHolder() }
     Box(
         modifier = Modifier
             .defaultMinSize(minWidth = 42.dp)
             .fillMaxHeight()
+            .onGloballyPositioned { coords -> boundsHolder.bounds = coords.toFeedbackKeyBounds() }
             .clip(RoundedCornerShape(8.dp))
             .background(bg)
             .semantics {
@@ -629,7 +648,7 @@ private fun ToolbarIconChip(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = indication,
-                onClick = onClick
+                onClick = { onClick(boundsHolder.bounds) }
             )
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center
@@ -643,7 +662,7 @@ private fun ToolbarChip(
     label: String,
     selected: Boolean,
     colors: DuoColorTokens,
-    onClick: () -> Unit,
+    onClick: (FeedbackKeyBounds?) -> Unit,
     enabled: Boolean = true
 ) {
     val fontSizeSp = LocalDuoDimensions.current.toolbarFontSp
@@ -654,17 +673,19 @@ private fun ToolbarChip(
         else -> colors.chipText
     }
     val indication = if (LocalDuoThemePreset.current == DuoThemePreset.EINK) null else LocalIndication.current
+    val boundsHolder = remember { FeedbackBoundsHolder() }
     Box(
         modifier = Modifier
             .defaultMinSize(minWidth = 44.dp)
             .fillMaxHeight()
+            .onGloballyPositioned { coords -> boundsHolder.bounds = coords.toFeedbackKeyBounds() }
             .clip(RoundedCornerShape(8.dp))
             .background(bg)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = indication,
                 enabled = enabled,
-                onClick = onClick
+                onClick = { onClick(boundsHolder.bounds) }
             )
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center

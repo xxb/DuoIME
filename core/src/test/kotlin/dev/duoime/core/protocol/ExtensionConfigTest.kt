@@ -7,6 +7,7 @@ import dev.duoime.core.model.FieldKind
 import dev.duoime.core.model.LangKeyPlacement
 import dev.duoime.core.model.Language
 import dev.duoime.core.model.SymbolTabId
+import java.util.Base64
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -234,6 +235,71 @@ class ExtensionConfigTest {
         val explicitFalse = ExtensionConfigParser.parse("""{"version": 1, "noLearning": false}""")
         requireNotNull(explicitFalse)
         assertFalse(explicitFalse.noLearning!!)
+    }
+
+    @Test
+    fun parsesPrivateImeOptionsInlinePercentEncodedAndBase64PayloadsWithFallbackPrecedence() {
+        val rawJson = """{"version":1,"hostName":"Term,A}\"B","fieldKind":"terminal","acceptImageMimes":["image/svg+xml"],"allowVoice":false}"""
+
+        // 1) Inline JSON embedded among other comma-separated privateImeOptions
+        val inlineOpts = "nm, dev.duoime.ext.v1=$rawJson, com.example.flag=1"
+        val inlineParsed = ExtensionConfigParser.parseFromPrivateImeOptions(inlineOpts)
+        requireNotNull(inlineParsed)
+        assertEquals("Term,A}\"B", inlineParsed.hostName)
+        assertEquals(FieldKind.TERMINAL, inlineParsed.fieldKind)
+        assertEquals(listOf("image/svg+xml"), inlineParsed.acceptImageMimes)
+        assertEquals(false, inlineParsed.allowVoice)
+
+        // 2) Percent-encoded JSON preserving literal '+' (RFC 3986, not form-urlencoded)
+        val percentEncoded = "%7B%22version%22%3A1%2C%22hostName%22%3A%22Plus+Host%22%2C%22acceptImageMimes%22%3A%5B%22image%2Fsvg+xml%22%5D%7D"
+        val percentParsed = ExtensionConfigParser.parseFromPrivateImeOptions(
+            "nm,dev.duoime.ext.v1=$percentEncoded,extra=true"
+        )
+        requireNotNull(percentParsed)
+        assertEquals("Plus+Host", percentParsed.hostName)
+        assertEquals(listOf("image/svg+xml"), percentParsed.acceptImageMimes)
+
+        // 3) Standard Base64 with explicit base64: prefix and raw unpadded Base64URL
+        val b64Std = Base64.getEncoder().encodeToString(rawJson.toByteArray(Charsets.UTF_8))
+        val b64Url = Base64.getUrlEncoder().withoutPadding().encodeToString(rawJson.toByteArray(Charsets.UTF_8))
+        val stdParsed = ExtensionConfigParser.parseFromPrivateImeOptions("dev.duoime.ext.v1=base64:$b64Std")
+        val urlParsed = ExtensionConfigParser.parseFromPrivateImeOptions("foo=bar,dev.duoime.ext.v1=$b64Url")
+        assertEquals(inlineParsed, stdParsed)
+        assertEquals(inlineParsed, urlParsed)
+
+        // 4) Fallback precedence: extras wins over privateImeOptions; invalid non-blank extras fails closed
+        val extrasJson = """{"version":1,"hostName":"ExtrasHost","fieldKind":"text"}"""
+        val fromExtras = ExtensionConfigParser.parseWithFallback(extrasJson, inlineOpts)
+        requireNotNull(fromExtras)
+        assertEquals("ExtrasHost", fromExtras.hostName)
+
+        val fromFallback = ExtensionConfigParser.parseWithFallback(null, inlineOpts)
+        assertEquals(inlineParsed, fromFallback)
+        assertEquals(inlineParsed, ExtensionConfigParser.parseWithFallback("   ", inlineOpts))
+        assertNull(
+            "Invalid non-blank extras payload must fail closed instead of falling back to privateImeOptions",
+            ExtensionConfigParser.parseWithFallback("""{"version":2}""", inlineOpts)
+        )
+    }
+
+    @Test
+    fun rejectsMalformedUnanchoredOrOversizedPrivateImeOptionsSafely() {
+        assertNull(ExtensionConfigParser.parseFromPrivateImeOptions(null))
+        assertNull(ExtensionConfigParser.parseFromPrivateImeOptions("   "))
+        assertNull(ExtensionConfigParser.parseFromPrivateImeOptions("nm,other=1"))
+        // Must not match when key is a suffix of another namespace or inside another value
+        assertNull(ExtensionConfigParser.parseFromPrivateImeOptions("""com.other.dev.duoime.ext.v1={"version":1}"""))
+        assertNull(ExtensionConfigParser.parseFromPrivateImeOptions("""other=dev.duoime.ext.v1={"version":1}"""))
+        // Trailing junk after closing brace, unbalanced braces, bad percent escapes, bad Base64, non-UTF-8
+        assertNull(ExtensionConfigParser.parseFromPrivateImeOptions("""dev.duoime.ext.v1={"version":1}junk"""))
+        assertNull(ExtensionConfigParser.parseFromPrivateImeOptions("""dev.duoime.ext.v1={"version":1"""))
+        assertNull(ExtensionConfigParser.parseFromPrivateImeOptions("dev.duoime.ext.v1=%7B%2"))
+        assertNull(ExtensionConfigParser.parseFromPrivateImeOptions("dev.duoime.ext.v1=%ZZ"))
+        assertNull(ExtensionConfigParser.parseFromPrivateImeOptions("dev.duoime.ext.v1=not_valid_base64!"))
+        assertNull(ExtensionConfigParser.parseFromPrivateImeOptions("dev.duoime.ext.v1=%FF%FE"))
+        // Oversized privateImeOptions rejected cleanly
+        val huge = "dev.duoime.ext.v1=" + "a".repeat(ExtensionConfigParser.MAX_PRIVATE_IME_OPTIONS_BYTES + 16)
+        assertNull(ExtensionConfigParser.parseFromPrivateImeOptions(huge))
     }
 
     private fun assertNoLoneSurrogates(text: String) {

@@ -12,10 +12,20 @@ import dev.duoime.core.protocol.ExtensionToolbarButton
 import dev.duoime.core.sketch.SketchExportTarget
 import dev.duoime.core.voice.VoicePanelState
 import dev.duoime.core.voice.VoiceUiAction
+import dev.duoime.ui.sketch.DuoSketchPalette
+import dev.duoime.ui.sketch.toSketchPalette
+import dev.duoime.ui.theme.DuoColorTokens
+import dev.duoime.ui.theme.DuoDefaultDimensions
+import dev.duoime.ui.theme.DuoDimensionTokens
 import dev.duoime.ui.theme.DuoThemePreset
 
 /**
- * Declarative visual and chrome policy supplied by an IME or embedded Compose host.
+ * Declarative behavioral, visual, and chrome policy supplied by an IME or embedded Compose host.
+ *
+ * [themePreset] controls behavioral defaults (such as E-Ink animation-off and paged candidates) as
+ * well as fallback visual tokens when [colors], [dimensions], or [sketchPalette] are `null`.
+ * Setting [hostOwnsHeight] to `true` delegates container sizing strictly to the host layout, hiding
+ * [QuickPin.HEIGHT] / height controls and ignoring controller `heightFraction` changes.
  */
 @Immutable
 data class ChromePolicy(
@@ -24,7 +34,11 @@ data class ChromePolicy(
     val langKeyPlacement: LangKeyPlacement = LangKeyPlacement.TOOLBAR,
     val candidatePaging: CandidatePaging? = null,
     val themePreset: DuoThemePreset = DuoThemePreset.DARK,
-    val initialSymbolTab: SymbolTabId = SymbolTabId.COMMON
+    val initialSymbolTab: SymbolTabId = SymbolTabId.COMMON,
+    val colors: DuoColorTokens? = null,
+    val dimensions: DuoDimensionTokens? = null,
+    val sketchPalette: DuoSketchPalette? = null,
+    val hostOwnsHeight: Boolean = false
 ) {
     /**
      * Resolves effective candidate browsing style:
@@ -33,7 +47,19 @@ data class ChromePolicy(
      */
     fun resolvedCandidatePaging(derivedOverride: CandidatePaging?): CandidatePaging = candidatePaging
         ?: derivedOverride
-        ?: if (themePreset == DuoThemePreset.EINK) CandidatePaging.PAGED else CandidatePaging.SCROLL
+        ?: if (themePreset.defaultPagedCandidates) CandidatePaging.PAGED else CandidatePaging.SCROLL
+
+    fun resolvedColors(): DuoColorTokens = colors ?: themePreset.toColorTokens()
+
+    fun resolvedDimensions(): DuoDimensionTokens = dimensions ?: DuoDefaultDimensions
+
+    fun resolvedSketchPalette(): DuoSketchPalette = sketchPalette ?: themePreset.toSketchPalette()
+
+    fun resolvedPins(): List<QuickPin> = if (hostOwnsHeight) {
+        pins.filterNot { it == QuickPin.HEIGHT }
+    } else {
+        pins
+    }
 
     companion object {
         val EMBED_DEFAULT_PINS: List<QuickPin> = listOf(QuickPin.SCHEME_SWITCH)

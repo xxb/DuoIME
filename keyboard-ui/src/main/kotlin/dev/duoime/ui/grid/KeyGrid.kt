@@ -22,7 +22,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
@@ -36,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import dev.duoime.core.layout.KeySpec
 import dev.duoime.core.layout.LayoutSpec
 import dev.duoime.core.model.FeedbackKey
+import dev.duoime.core.model.FeedbackKeyBounds
 import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
 import dev.duoime.ui.R
@@ -46,12 +49,69 @@ import dev.duoime.ui.theme.LocalDuoColors
 import dev.duoime.ui.theme.LocalDuoDimensions
 import dev.duoime.ui.theme.disabledTextColor
 
+/**
+ * Pure-JVM computation of window-space [FeedbackKeyBounds] and normalized grid center coordinates
+ * for key [keyIndex] inside [hitMap].
+ */
+internal fun computeFeedbackKeyBounds(
+    hitMap: KeyGridHitMap,
+    keyIndex: Int,
+    gridSize: IntSize,
+    windowOriginX: Float = 0f,
+    windowOriginY: Float = 0f
+): FeedbackKeyBounds? {
+    if (keyIndex !in 0 until hitMap.size) return null
+    val localLeft = hitMap.left(keyIndex)
+    val localTop = hitMap.top(keyIndex)
+    val localRight = hitMap.right(keyIndex)
+    val localBottom = hitMap.bottom(keyIndex)
+    val gridW = gridSize.width.toFloat()
+    val gridH = gridSize.height.toFloat()
+    val normX = if (gridW > 0f) ((localLeft + localRight) * 0.5f / gridW).coerceIn(0f, 1f) else 0.5f
+    val normY = if (gridH > 0f) ((localTop + localBottom) * 0.5f / gridH).coerceIn(0f, 1f) else 0.5f
+    val originX = if (windowOriginX.isFinite()) windowOriginX else 0f
+    val originY = if (windowOriginY.isFinite()) windowOriginY else 0f
+    return FeedbackKeyBounds(
+        leftPx = originX + localLeft,
+        topPx = originY + localTop,
+        rightPx = originX + localRight,
+        bottomPx = originY + localBottom,
+        normalizedCenterX = normX,
+        normalizedCenterY = normY
+    )
+}
+
+private class GridGeometrySnapshot {
+    var hitMap: KeyGridHitMap = KeyGridHitMap.EMPTY
+    var lastSize: IntSize = IntSize.Zero
+    var windowOriginX: Float = 0f
+    var windowOriginY: Float = 0f
+    var cursorPadKeyIndex: Int = -1
+
+    fun keyBounds(index: Int): FeedbackKeyBounds? = computeFeedbackKeyBounds(
+        hitMap = hitMap,
+        keyIndex = index,
+        gridSize = lastSize,
+        windowOriginX = windowOriginX,
+        windowOriginY = windowOriginY
+    )
+}
+
 private class GridRenderState(
+    val geometry: GridGeometrySnapshot,
     val holdController: KeyHoldController,
     val cursorPadController: CursorPadGestureController
 ) {
-    var hitMap: KeyGridHitMap = KeyGridHitMap.EMPTY
-    var lastSize: IntSize = IntSize.Zero
+    var hitMap: KeyGridHitMap
+        get() = geometry.hitMap
+        set(value) {
+            geometry.hitMap = value
+        }
+    var lastSize: IntSize
+        get() = geometry.lastSize
+        set(value) {
+            geometry.lastSize = value
+        }
     var lastLayoutId: String = ""
     var lastLabelsCacheKey: String = ""
     var cachedPrimaryLayouts: List<TextLayoutResult> = emptyList()
@@ -158,36 +218,11 @@ fun KeyGrid(
         )
     }
     val renderState = remember(coroutineScope) {
-        GridRenderState(
-            holdController = KeyHoldController(
-                scope = coroutineScope,
-                onRepeatAction = { action -> currentOnKeyAction.value(action) },
-                onVisualChanged = { pressDrawTrigger.intValue++ },
-                onRepeatFeedback = { key -> currentOnKeyRepeat.value(key) }
-            ),
-            cursorPadController = CursorPadGestureController(
-                scope = coroutineScope,
-                callbacks = CursorPadCallbacks(
-                    onEmitStep = { direction ->
-                        val action = KeyAction.Code(direction.keyCode)
-                        currentOnKeyRepeat.value(FeedbackKey(action, direction.symbol, FeedbackZone.ACTION))
-                        currentOnKeyAction.value(action)
-                    },
-                    onShortTap = {
-                        if (currentCursorCallbacks.value.expanded) {
-                            currentCursorCallbacks.value.onDismissPad()
-                        }
-                    },
-                    onExpandPad = {
-                        currentOnKeyRepeat.value(
-                            FeedbackKey(KeyAction.ToggleCursorPad, currentCursorPadDesc.value, FeedbackZone.ACTION)
-                        )
-                        currentCursorCallbacks.value.onExpandPad()
-                    },
-                    onDismissPad = { currentCursorCallbacks.value.onDismissPad() },
-                    onVisualChanged = { pressDrawTrigger.intValue++ }
-                )
-            )
+        createGridRenderState(
+            coroutineScope = coroutineScope,
+            pressDrawTrigger = pressDrawTrigger,
+            dispatch = pointerDispatch,
+            onKeyRepeatState = currentOnKeyRepeat
         )
     }
 
@@ -209,6 +244,11 @@ fun KeyGrid(
     Canvas(
         modifier = modifier
             .fillMaxSize()
+            .onGloballyPositioned { coords ->
+                val origin = coords.positionInWindow()
+                renderState.geometry.windowOriginX = origin.x
+                renderState.geometry.windowOriginY = origin.y
+            }
             .onSizeChanged { newSize ->
                 val activeLayout = currentLayout.value
                 val activeLabels = currentLabels.value
@@ -235,6 +275,54 @@ fun KeyGrid(
             cursorPadExpanded = cursorCallbacks.expanded
         )
     }
+}
+
+private fun createGridRenderState(
+    coroutineScope: kotlinx.coroutines.CoroutineScope,
+    pressDrawTrigger: MutableIntState,
+    dispatch: GridPointerDispatch,
+    onKeyRepeatState: State<(FeedbackKey) -> Unit>
+): GridRenderState {
+    val geometry = GridGeometrySnapshot()
+    return GridRenderState(
+        geometry = geometry,
+        holdController = KeyHoldController(
+            scope = coroutineScope,
+            onRepeatAction = { action -> dispatch.onKeyActionState.value(action) },
+            onVisualChanged = { pressDrawTrigger.intValue++ },
+            onRepeatFeedback = { key -> onKeyRepeatState.value(key) }
+        ),
+        cursorPadController = CursorPadGestureController(
+            scope = coroutineScope,
+            callbacks = CursorPadCallbacks(
+                onEmitStep = { direction ->
+                    val action = KeyAction.Code(direction.keyCode)
+                    val bounds = geometry.keyBounds(geometry.cursorPadKeyIndex)
+                    onKeyRepeatState.value(FeedbackKey(action, direction.symbol, FeedbackZone.ACTION, bounds))
+                    dispatch.onKeyActionState.value(action)
+                },
+                onShortTap = {
+                    if (dispatch.cursorCallbacksState.value.expanded) {
+                        dispatch.cursorCallbacksState.value.onDismissPad()
+                    }
+                },
+                onExpandPad = {
+                    val bounds = geometry.keyBounds(geometry.cursorPadKeyIndex)
+                    onKeyRepeatState.value(
+                        FeedbackKey(
+                            KeyAction.ToggleCursorPad,
+                            dispatch.cursorPadDescState.value,
+                            FeedbackZone.ACTION,
+                            bounds
+                        )
+                    )
+                    dispatch.cursorCallbacksState.value.onExpandPad()
+                },
+                onDismissPad = { dispatch.cursorCallbacksState.value.onDismissPad() },
+                onVisualChanged = { pressDrawTrigger.intValue++ }
+            )
+        )
+    )
 }
 
 private suspend fun PointerInputScope.handleKeyGridPointers(
@@ -305,9 +393,13 @@ private fun handlePointerDown(
     if (idx < 0) return false
     val key = hitMap.keys[idx]
     if (!key.enabled) return false
+    val keyBounds = renderState.geometry.keyBounds(idx)
     if (key.action == KeyAction.ToggleCursorPad) {
+        renderState.geometry.cursorPadKeyIndex = idx
         renderState.cursorPadController.onPointerDown(pid, idx, change.position.x, change.position.y)
-        dispatch.onPressDownState.value(FeedbackKey(key.action, dispatch.cursorPadDescState.value, key.zone))
+        dispatch.onPressDownState.value(
+            FeedbackKey(key.action, dispatch.cursorPadDescState.value, key.zone, keyBounds)
+        )
         return true
     }
     if (dispatch.cursorCallbacksState.value.expanded) {
@@ -315,9 +407,15 @@ private fun handlePointerDown(
     }
     val labels = dispatch.labelsState.value
     renderState.flickController.onPointerDown(pid, idx, change.position.x, change.position.y)
-    renderState.holdController.onKeyDown(pid, idx, key, popupLabel = labels.resolveSecondary(key))
+    renderState.holdController.onKeyDown(
+        pointerId = pid,
+        keyIndex = idx,
+        key = key,
+        popupLabel = labels.resolveSecondary(key),
+        feedbackBounds = keyBounds
+    )
     val feedbackLabel = labels.resolvePrimary(key)
-    dispatch.onPressDownState.value(FeedbackKey(key.action, feedbackLabel, key.zone))
+    dispatch.onPressDownState.value(FeedbackKey(key.action, feedbackLabel, key.zone, keyBounds))
     return true
 }
 

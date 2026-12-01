@@ -309,6 +309,16 @@ class SketchBoardLogicTest {
         assertEquals(Color(0xFF000000), eink.colorFor(SketchColorId.INK_PRIMARY))
         assertTrue(eink.isEink)
         assertFalse(dark.isEink)
+        assertEquals(dark, dark.resolvedExportPalette())
+        assertEquals(eink, eink.resolvedExportPalette())
+
+        // Independent exportPalette lets an E-Ink display theme export dark/color PNGs cleanly
+        val einkWithDarkExport = DuoEinkSketchPalette.copy(exportPalette = DuoDarkSketchPalette)
+        assertTrue(einkWithDarkExport.isEink)
+        assertEquals(Color(0xFFFFFFFF), einkWithDarkExport.canvasBackground)
+        assertEquals(DuoDarkSketchPalette, einkWithDarkExport.resolvedExportPalette())
+        assertEquals(Color(0xFF0A0C10), einkWithDarkExport.resolvedExportPalette().canvasBackground)
+        assertEquals(Color(0xFF7CC4FA), einkWithDarkExport.resolvedExportPalette().colorFor(SketchColorId.ACCENT_CYAN))
 
         // Zero dead/no-op export buttons when callbacks == NONE (M3-1)
         val m31WhiteboardActions = DuoSketchPanelMeta.visibleActions(SketchMode.WHITEBOARD, DuoSketchCallbacks.NONE)

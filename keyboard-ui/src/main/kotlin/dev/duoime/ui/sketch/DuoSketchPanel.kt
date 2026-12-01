@@ -58,6 +58,7 @@ import dev.duoime.ui.theme.LocalDuoColors
 import dev.duoime.ui.theme.LocalDuoDimensions
 import dev.duoime.ui.theme.LocalDuoThemePreset
 import dev.duoime.ui.theme.disabledTextColor
+import dev.duoime.ui.theme.surfaceBackground
 import kotlinx.coroutines.delay
 
 private const val STATUS_AUTO_HIDE_MS = 2200L
@@ -195,8 +196,7 @@ fun DuoSketchPanel(
 ) {
     val colors = LocalDuoColors.current
     val dimensions = LocalDuoDimensions.current
-    val themePreset = LocalDuoThemePreset.current
-    val palette = themePreset.toSketchPalette()
+    val palette = LocalDuoSketchPalette.current
 
     LaunchedEffect(boardState.statusCode, boardState.statusArg, boardState.statusNonce) {
         if (boardState.statusCode != null) {
@@ -208,7 +208,7 @@ fun DuoSketchPanel(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.keyboardBackground)
+            .surfaceBackground(colors.keyboardBackground)
     ) {
         val availableHeightDp = if (constraints.hasBoundedHeight) maxHeight.value else COMPACT_PANEL_THRESHOLD_DP
         val metrics = resolveSketchPanelLayoutMetrics(

@@ -4,6 +4,7 @@ package dev.duoime.ui.grid
 
 import dev.duoime.core.layout.KeySpec
 import dev.duoime.core.model.FeedbackKey
+import dev.duoime.core.model.FeedbackKeyBounds
 import dev.duoime.core.model.KeyAction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -30,6 +31,7 @@ class KeyHoldController(
     private class ActiveHold(
         val keyIndex: Int,
         val key: KeySpec,
+        val feedbackBounds: FeedbackKeyBounds? = null,
         var job: Job? = null,
         var repeated: Boolean = false,
         var longPressed: Boolean = false
@@ -43,21 +45,27 @@ class KeyHoldController(
     var activePopupLabel: String? = null
         private set
 
-    fun onKeyDown(pointerId: Long, keyIndex: Int, key: KeySpec, popupLabel: String? = key.secondaryLabel) {
+    fun onKeyDown(
+        pointerId: Long,
+        keyIndex: Int,
+        key: KeySpec,
+        popupLabel: String? = key.secondaryLabel,
+        feedbackBounds: FeedbackKeyBounds? = null
+    ) {
         cancelPointer(pointerId)
         if (!key.enabled) return
         val secondaryAction = if (key.repeatable) null else key.resolveSecondaryAction()
         if (!key.repeatable && secondaryAction == null) {
             return
         }
-        val entry = ActiveHold(keyIndex = keyIndex, key = key)
+        val entry = ActiveHold(keyIndex = keyIndex, key = key, feedbackBounds = feedbackBounds)
         holds[pointerId] = entry
         entry.job = scope.launch {
             if (key.repeatable) {
                 delay(timings.repeatInitialDelayMs)
                 while (isActive && holds[pointerId] === entry) {
                     entry.repeated = true
-                    onRepeatFeedback(FeedbackKey(key.action, key.label, key.zone))
+                    onRepeatFeedback(FeedbackKey(key.action, key.label, key.zone, entry.feedbackBounds))
                     onRepeatAction(key.action)
                     delay(timings.repeatIntervalMs)
                 }

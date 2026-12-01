@@ -85,6 +85,10 @@ private suspend fun monitorSessionSelectionWhileComposing(
 /**
  * Intercepts Compose text-field input sessions within [content] and routes them directly into
  * [state]'s embedded [KeyboardController] without invoking the Android system IME.
+ *
+ * Because this composable delegates directly to [InterceptPlatformTextInput], it is a non-layout
+ * wrapper and intentionally has no `modifier` parameter; apply layout modifiers (such as
+ * `Modifier.weight(1f)`) on a surrounding container like `Box` or on the inner text field.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable

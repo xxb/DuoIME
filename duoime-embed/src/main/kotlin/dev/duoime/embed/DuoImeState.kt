@@ -104,6 +104,26 @@ class DuoImeState(val controller: KeyboardController) {
 }
 
 /**
+ * Builds a forwarding [KeyboardHostCallbacks] delegate reading live lambdas from [provider],
+ * ensuring every callback (including clipboard pin/delete/clear and direct-paste hooks) tracks
+ * recomposed host lambdas without recreating [KeyboardController].
+ */
+internal fun createForwardingHostCallbacks(provider: () -> KeyboardHostCallbacks): KeyboardHostCallbacks =
+    KeyboardHostCallbacks(
+        onSwapScreenRequested = { provider().onSwapScreenRequested() },
+        onSwitchImeRequested = { provider().onSwitchImeRequested() },
+        onDismissRequested = { provider().onDismissRequested() },
+        onHeightFractionChanged = { fraction -> provider().onHeightFractionChanged(fraction) },
+        onPrefsChanged = { prefs -> provider().onPrefsChanged(prefs) },
+        onFeedbackKey = { key -> provider().onFeedbackKey(key) },
+        onRepeatFeedbackKey = { key -> provider().onRepeatFeedbackKey(key) },
+        onToggleClipboardPin = { id -> provider().onToggleClipboardPin(id) },
+        onDeleteClipboardEntry = { id -> provider().onDeleteClipboardEntry(id) },
+        onClearClipboard = { includePinned -> provider().onClearClipboard(includePinned) },
+        readDirectPasteText = { provider().readDirectPasteText() }
+    )
+
+/**
  * Remembers and manages the lifecycle of a [DuoImeState] backed by [KeyboardController], tearing
  * down the actor cleanly when leaving composition.
  *
@@ -123,17 +143,7 @@ fun rememberDuoImeState(
             controller = KeyboardController(
                 scope = scope,
                 config = config,
-                hostCallbacks = KeyboardHostCallbacks(
-                    onSwapScreenRequested = { currentHostCallbacks.value.onSwapScreenRequested() },
-                    onSwitchImeRequested = { currentHostCallbacks.value.onSwitchImeRequested() },
-                    onDismissRequested = { currentHostCallbacks.value.onDismissRequested() },
-                    onHeightFractionChanged = { fraction ->
-                        currentHostCallbacks.value.onHeightFractionChanged(fraction)
-                    },
-                    onPrefsChanged = { prefs -> currentHostCallbacks.value.onPrefsChanged(prefs) },
-                    onFeedbackKey = { key -> currentHostCallbacks.value.onFeedbackKey(key) },
-                    onRepeatFeedbackKey = { key -> currentHostCallbacks.value.onRepeatFeedbackKey(key) }
-                )
+                hostCallbacks = createForwardingHostCallbacks { currentHostCallbacks.value }
             )
         )
     }

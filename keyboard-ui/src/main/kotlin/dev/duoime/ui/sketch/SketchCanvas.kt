@@ -38,7 +38,6 @@ import dev.duoime.core.sketch.SketchRect
 import dev.duoime.core.sketch.SketchShapeKind
 import dev.duoime.core.sketch.SketchStroke
 import dev.duoime.core.sketch.SketchTool
-import dev.duoime.ui.theme.LocalDuoThemePreset
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -57,7 +56,7 @@ private val SKETCH_SNAP_FEEDBACK_KEY = FeedbackKey(
  */
 @Composable
 fun SketchCanvas(boardState: SketchBoardState, onKeyPressDown: (FeedbackKey) -> Unit, modifier: Modifier = Modifier) {
-    val palette = LocalDuoThemePreset.current.toSketchPalette()
+    val palette = LocalDuoSketchPalette.current
     val currentOnKeyPressDown by rememberUpdatedState(onKeyPressDown)
     val onSnapHaptic = { currentOnKeyPressDown(SKETCH_SNAP_FEEDBACK_KEY) }
 

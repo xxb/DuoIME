@@ -5,6 +5,7 @@ package dev.duoime.ui.grid
 import dev.duoime.core.layout.BuiltInLayouts
 import dev.duoime.core.layout.KeyCodes
 import dev.duoime.core.model.FeedbackKey
+import dev.duoime.core.model.FeedbackKeyBounds
 import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
 import dev.duoime.ui.panel.DuoSymbolPanelMeta
@@ -222,5 +223,37 @@ class KeyHoldControllerTest {
         advanceTimeBy(500L)
         runCurrent()
         assertEquals(countBeforeCancel, repeatActions.size)
+    }
+
+    @Test
+    fun repeatFeedbackPreservesAttachedFeedbackKeyBounds() = runTest {
+        val repeatFeedback = mutableListOf<FeedbackKey>()
+        val controller = KeyHoldController(
+            scope = this,
+            onRepeatAction = {},
+            onVisualChanged = {},
+            onRepeatFeedback = { repeatFeedback.add(it) }
+        )
+        val backspace = BuiltInLayouts.qwerty(includeNumberRow = false).rows[2].keys.last()
+        val expectedBounds = FeedbackKeyBounds(
+            leftPx = 820f,
+            topPx = 1200f,
+            rightPx = 980f,
+            bottomPx = 1320f,
+            normalizedCenterX = 0.9f,
+            normalizedCenterY = 0.75f
+        )
+
+        controller.onKeyDown(
+            pointerId = 9L,
+            keyIndex = 20,
+            key = backspace,
+            feedbackBounds = expectedBounds
+        )
+        advanceTimeBy(400L + 55L + 5L)
+        runCurrent()
+        assertTrue(repeatFeedback.size >= 2)
+        assertTrue(repeatFeedback.all { it.bounds == expectedBounds })
+        controller.cancelAll()
     }
 }

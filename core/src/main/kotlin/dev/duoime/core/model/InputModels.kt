@@ -111,10 +111,36 @@ public enum class FeedbackZone {
 }
 
 /**
- * Decoupled key descriptor passed to feedback generators (sound DSP / haptics).
+ * Axis-aligned key bounds in window pixel coordinates alongside its normalized center position
+ * (`0f..1f`) within the originating key grid.
+ */
+public data class FeedbackKeyBounds(
+    val leftPx: Float,
+    val topPx: Float,
+    val rightPx: Float,
+    val bottomPx: Float,
+    val normalizedCenterX: Float = 0.5f,
+    val normalizedCenterY: Float = 0.5f
+) {
+    public val widthPx: Float
+        get() = (rightPx - leftPx).coerceAtLeast(0f)
+
+    public val heightPx: Float
+        get() = (bottomPx - topPx).coerceAtLeast(0f)
+
+    public val centerXPx: Float
+        get() = (leftPx + rightPx) * 0.5f
+
+    public val centerYPx: Float
+        get() = (topPx + bottomPx) * 0.5f
+}
+
+/**
+ * Decoupled key descriptor passed to feedback generators (sound DSP / haptics / host overlays).
  */
 public data class FeedbackKey(
     val action: KeyAction,
     val label: String,
-    val zone: FeedbackZone
+    val zone: FeedbackZone,
+    val bounds: FeedbackKeyBounds? = null
 )

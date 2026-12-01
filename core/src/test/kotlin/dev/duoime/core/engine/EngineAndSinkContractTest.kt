@@ -7,6 +7,7 @@ import dev.duoime.core.model.ChineseVariant
 import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.EngineSnapshot
 import dev.duoime.core.model.FeedbackKey
+import dev.duoime.core.model.FeedbackKeyBounds
 import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.InputMode
 import dev.duoime.core.model.KeyAction
@@ -113,6 +114,22 @@ class EngineAndSinkContractTest {
             FeedbackKey(action = KeyAction.SwitchMode(InputMode.PINYIN_26), label = "中", zone = FeedbackZone.ACTION)
         assertTrue(context.incognito)
         assertEquals("中", feedback.label)
+        assertEquals(null, feedback.bounds)
+
+        val bounds = FeedbackKeyBounds(
+            leftPx = 10f,
+            topPx = 20f,
+            rightPx = 90f,
+            bottomPx = 70f,
+            normalizedCenterX = 0.25f,
+            normalizedCenterY = 0.75f
+        )
+        assertEquals(80f, bounds.widthPx, 0.001f)
+        assertEquals(50f, bounds.heightPx, 0.001f)
+        assertEquals(50f, bounds.centerXPx, 0.001f)
+        assertEquals(45f, bounds.centerYPx, 0.001f)
+        val positionedFeedback = feedback.copy(bounds = bounds)
+        assertEquals(bounds, positionedFeedback.bounds)
 
         // PassThroughEngine contract: never composes, passes all keys/selections through safely
         val passthrough: InputEngine = PassThroughEngine()

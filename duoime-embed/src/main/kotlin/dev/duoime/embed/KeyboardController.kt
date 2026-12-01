@@ -155,8 +155,9 @@ class KeyboardController(
     fun updateHostPolicy(
         langKeyPlacement: LangKeyPlacement = LangKeyPlacement.TOOLBAR,
         initialSymbolTab: SymbolTabId = SymbolTabId.COMMON,
-        toolbarMode: ToolbarMode = ToolbarMode.FULL
-    ) = sendEvent(ControllerEvent.HostPolicyChanged(langKeyPlacement, initialSymbolTab, toolbarMode))
+        toolbarMode: ToolbarMode = ToolbarMode.FULL,
+        hostOwnsHeight: Boolean = false
+    ) = sendEvent(ControllerEvent.HostPolicyChanged(langKeyPlacement, initialSymbolTab, toolbarMode, hostOwnsHeight))
 
     fun setIncludeNumberRow(enabled: Boolean) = sendNav(NavCommand.SetNumberRow(enabled))
 
