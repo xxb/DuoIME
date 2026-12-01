@@ -13,6 +13,10 @@ import dev.duoime.engine.handwriting.HandwritingWorkspaceInstaller
 import dev.duoime.model.download.ModelDownloadFailureReason
 import dev.duoime.model.download.ModelDownloadResult
 import dev.duoime.model.download.ResumableModelDownloader
+import dev.duoime.runtime.download.ModelDownloadFailureKind
+import dev.duoime.runtime.download.ModelDownloadFeedback
+import dev.duoime.runtime.download.ModelDownloadPhase
+import dev.duoime.runtime.download.ModelDownloadUiState
 import dev.duoime.runtime.handwriting.HandwritingVersionMetadata
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -69,6 +73,8 @@ internal object HandwritingOnlineDownloadCoordinator {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _uiState = MutableStateFlow(HandwritingDownloadUiState())
     val uiState: StateFlow<HandwritingDownloadUiState> = _uiState.asStateFlow()
+    private val _runtimeUiState = MutableStateFlow(ModelDownloadUiState())
+    val runtimeUiState: StateFlow<ModelDownloadUiState> = _runtimeUiState.asStateFlow()
 
     private val lock = Any()
     private var activeJob: Job? = null
@@ -80,12 +86,14 @@ internal object HandwritingOnlineDownloadCoordinator {
         synchronized(lock) {
             if (activeJob?.isActive == true || runtime.handwritingWorkspace.uiState.value.isBusy) return
             val retiringJob = activeJob
-            _uiState.value = HandwritingDownloadUiState(
-                phase = HandwritingDownloadPhase.DOWNLOADING,
-                bytesDownloaded = 0L,
-                totalBytes = entry.sizeBytes,
-                fraction = 0f,
-                feedback = null
+            setUiStateLocked(
+                HandwritingDownloadUiState(
+                    phase = HandwritingDownloadPhase.DOWNLOADING,
+                    bytesDownloaded = 0L,
+                    totalBytes = entry.sizeBytes,
+                    fraction = 0f,
+                    feedback = null
+                )
             )
             activeJob = scope.launch {
                 val myJob = currentCoroutineContext().job
@@ -206,7 +214,7 @@ internal object HandwritingOnlineDownloadCoordinator {
     ) {
         synchronized(lock) {
             if (activeJob === myJob) {
-                _uiState.value = transform(_uiState.value)
+                setUiStateLocked(transform(_uiState.value))
             }
         }
     }
@@ -214,11 +222,54 @@ internal object HandwritingOnlineDownloadCoordinator {
     private fun finishStateIfCurrent(myJob: Job, feedback: HandwritingDownloadUiFeedback) {
         synchronized(lock) {
             if (activeJob === myJob) {
-                _uiState.value = HandwritingDownloadUiState(
-                    phase = HandwritingDownloadPhase.IDLE,
-                    feedback = feedback
+                setUiStateLocked(
+                    HandwritingDownloadUiState(
+                        phase = HandwritingDownloadPhase.IDLE,
+                        feedback = feedback
+                    )
                 )
             }
         }
+    }
+
+    private fun setUiStateLocked(next: HandwritingDownloadUiState) {
+        _uiState.value = next
+        _runtimeUiState.value = next.toRuntimeUiState()
+    }
+
+    private fun HandwritingDownloadUiState.toRuntimeUiState(): ModelDownloadUiState = ModelDownloadUiState(
+        activeModelId = if (phase != HandwritingDownloadPhase.IDLE) ModelCatalog.PPOCRV5_HANDWRITING.modelId else null,
+        phase = when (phase) {
+            HandwritingDownloadPhase.IDLE -> ModelDownloadPhase.IDLE
+            HandwritingDownloadPhase.DOWNLOADING -> ModelDownloadPhase.DOWNLOADING
+            HandwritingDownloadPhase.INSTALLING -> ModelDownloadPhase.INSTALLING
+        },
+        bytesDownloaded = bytesDownloaded,
+        totalBytes = totalBytes,
+        fraction = fraction,
+        feedback = when (val fb = feedback) {
+            null -> null
+            is HandwritingDownloadUiFeedback.Installed -> ModelDownloadFeedback.Installed(fb.displayName)
+            HandwritingDownloadUiFeedback.Cancelled -> ModelDownloadFeedback.Cancelled
+            is HandwritingDownloadUiFeedback.DownloadFailed -> ModelDownloadFeedback.Failed(
+                kind = fb.reason.toRuntimeFailureKind(),
+                detail = fb.reason.name
+            )
+            is HandwritingDownloadUiFeedback.InstallFailed -> ModelDownloadFeedback.Failed(
+                kind = ModelDownloadFailureKind.INSTALL_FAILED,
+                detail = fb.reason.name
+            )
+        }
+    )
+
+    private fun ModelDownloadFailureReason.toRuntimeFailureKind(): ModelDownloadFailureKind = when (this) {
+        ModelDownloadFailureReason.CONSENT_REQUIRED -> ModelDownloadFailureKind.CONSENT_REQUIRED
+        ModelDownloadFailureReason.UNSAFE_URL -> ModelDownloadFailureKind.UNSAFE_URL
+        ModelDownloadFailureReason.HTTP_ERROR -> ModelDownloadFailureKind.HTTP_ERROR
+        ModelDownloadFailureReason.NETWORK_ERROR -> ModelDownloadFailureKind.NETWORK_ERROR
+        ModelDownloadFailureReason.TIMEOUT -> ModelDownloadFailureKind.TIMEOUT
+        ModelDownloadFailureReason.SHA256_MISMATCH -> ModelDownloadFailureKind.SHA256_MISMATCH
+        ModelDownloadFailureReason.SIZE_LIMIT_EXCEEDED -> ModelDownloadFailureKind.SIZE_LIMIT_EXCEEDED
+        ModelDownloadFailureReason.IO_ERROR -> ModelDownloadFailureKind.IO_ERROR
     }
 }

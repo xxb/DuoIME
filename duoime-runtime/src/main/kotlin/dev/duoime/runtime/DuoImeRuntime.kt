@@ -21,6 +21,7 @@ import dev.duoime.runtime.clipboard.SharedPreferencesClipSignatureStore
 import dev.duoime.runtime.clipboard.SystemClipboardMonitor
 import dev.duoime.runtime.clipboard.clearClipboardWithSuppression
 import dev.duoime.runtime.clipboard.readPrimaryClipCandidate
+import dev.duoime.runtime.download.DuoImeModelDownloadCapabilities
 import dev.duoime.runtime.engine.ActiveEngineStatus
 import dev.duoime.runtime.engine.DuoImeEngineSessionFactory
 import dev.duoime.runtime.engine.resolveModeSchemaIds
@@ -35,6 +36,15 @@ import dev.duoime.runtime.settings.DuoImeSettings
 import dev.duoime.runtime.settings.DuoImeSettingsStore
 import dev.duoime.runtime.settings.SharedPreferencesDuoImeSettingsStore
 import dev.duoime.runtime.sketch.SketchCacheManager
+import dev.duoime.runtime.voice.AndroidVoiceAudioRecorder
+import dev.duoime.runtime.voice.DuoImeVoiceCapabilities
+import dev.duoime.runtime.voice.RuntimeVoiceSessionPlatform
+import dev.duoime.runtime.voice.VoiceImeSessionHelper
+import dev.duoime.runtime.voice.VoicePermissionChannel
+import dev.duoime.runtime.voice.VoiceSessionCallbacks
+import dev.duoime.runtime.voice.VoiceSessionPlatform
+import dev.duoime.runtime.voice.VoiceWorkspaceCoordinator
+import dev.duoime.runtime.voice.VoiceWorkspaceCoordinatorConfig
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -52,7 +62,9 @@ public data class DuoImeRuntimeConfig(
     public val distributionVersion: String = DuoImeEngineSessionFactory.DEFAULT_DISTRIBUTION_VERSION,
     public val rimeWorkspaceRoot: File? = null,
     public val clipboardStorageFile: File? = null,
-    public val hostBridges: DuoImeHostBridges = DuoImeHostBridges()
+    public val hostBridges: DuoImeHostBridges = DuoImeHostBridges(),
+    public val voiceCapabilities: DuoImeVoiceCapabilities = DuoImeVoiceCapabilities(),
+    public val modelDownloadCapabilities: DuoImeModelDownloadCapabilities = DuoImeModelDownloadCapabilities()
 )
 
 /**
@@ -77,6 +89,8 @@ internal data class DuoImeRuntimeComponents(
     val engineSessionFactory: DuoImeEngineSessionFactory,
     val rimeWorkspace: RimeWorkspaceCoordinator,
     val handwritingWorkspace: HandwritingWorkspaceCoordinator,
+    val voicePermissionChannel: VoicePermissionChannel,
+    val voiceWorkspace: VoiceWorkspaceCoordinator,
     val runtimeScope: CoroutineScope,
     val ownsScope: Boolean
 )
@@ -164,6 +178,21 @@ public class DuoImeRuntime internal constructor(
     public val handwritingWorkspace: HandwritingWorkspaceCoordinator
         get() = components.handwritingWorkspace
 
+    public val voiceCapabilities: DuoImeVoiceCapabilities
+        get() = components.config.voiceCapabilities
+
+    public val isOnlineVoiceSupported: Boolean
+        get() = components.config.voiceCapabilities.isOnlineSupported
+
+    public val modelDownloadCapabilities: DuoImeModelDownloadCapabilities
+        get() = components.config.modelDownloadCapabilities
+
+    public val voicePermissionChannel: VoicePermissionChannel
+        get() = components.voicePermissionChannel
+
+    public val voiceWorkspace: VoiceWorkspaceCoordinator
+        get() = components.voiceWorkspace
+
     public val s2tTransform: (String) -> String
         get() = HandwritingS2tConverter.transform
 
@@ -222,6 +251,54 @@ public class DuoImeRuntime internal constructor(
     }
 
     public fun createHandwritingRecognizer(): HandwritingRecognizer = handwritingWorkspace.createRecognizer()
+
+    public fun attachVoiceHelper(helper: VoiceImeSessionHelper) {
+        if (closed.get()) return
+        voiceWorkspace.attachVoiceHelper(helper)
+    }
+
+    public fun detachVoiceHelper(helper: VoiceImeSessionHelper) {
+        voiceWorkspace.detachVoiceHelper(helper)
+    }
+
+    public fun createVoiceAudioRecorder(): AndroidVoiceAudioRecorder {
+        val appContext = requireNotNull(components.appContext) {
+            "Android Context is required to create AndroidVoiceAudioRecorder"
+        }
+        return AndroidVoiceAudioRecorder(appContext)
+    }
+
+    public fun createVoiceSessionPlatform(): VoiceSessionPlatform {
+        val appContext = requireNotNull(components.appContext) {
+            "Android Context is required to create RuntimeVoiceSessionPlatform"
+        }
+        return RuntimeVoiceSessionPlatform(
+            context = appContext,
+            settingsStore = settingsStore,
+            capabilities = voiceCapabilities,
+            hostBridges = hostBridges,
+            isOfflineMutationBusy = voiceWorkspace::isMutationInProgress
+        )
+    }
+
+    public fun createVoiceSessionHelper(
+        scope: CoroutineScope,
+        controller: KeyboardController,
+        callbacks: VoiceSessionCallbacks,
+        autoAttach: Boolean = true
+    ): VoiceImeSessionHelper {
+        val helper = VoiceImeSessionHelper(
+            scope = scope,
+            controller = controller,
+            audioCapture = createVoiceAudioRecorder(),
+            platform = createVoiceSessionPlatform(),
+            callbacks = callbacks.copy(permissionChannel = voicePermissionChannel)
+        )
+        if (autoAttach && !closed.get()) {
+            attachVoiceHelper(helper)
+        }
+        return helper
+    }
 
     public fun createClipboardMonitor(policyProvider: () -> ClipboardRecordingPolicy?): SystemClipboardMonitor {
         val appContext = requireNotNull(components.appContext) {
@@ -317,6 +394,9 @@ public class DuoImeRuntime internal constructor(
         activeControllerRef.set(null)
         rimeWorkspace.close()
         handwritingWorkspace.close()
+        voiceWorkspace.close()
+        voicePermissionChannel.clear()
+        runCatching { voiceCapabilities.onlineCapability?.close() }
         engineSessionFactory.resetStatus()
         clipboardStore.close()
         if (components.ownsScope) {
@@ -362,6 +442,14 @@ public class DuoImeRuntime internal constructor(
                     ownsScope = false
                 )
             )
+            val voicePermissionChannel = VoicePermissionChannel()
+            val voiceWorkspace = VoiceWorkspaceCoordinator(
+                VoiceWorkspaceCoordinatorConfig(
+                    appContext = appContext,
+                    coordinatorScope = runtimeScope,
+                    ownsScope = false
+                )
+            )
             return DuoImeRuntimeComponents(
                 appContext = appContext,
                 config = config,
@@ -371,6 +459,8 @@ public class DuoImeRuntime internal constructor(
                 engineSessionFactory = engineSessionFactory,
                 rimeWorkspace = rimeWorkspace,
                 handwritingWorkspace = handwritingWorkspace,
+                voicePermissionChannel = voicePermissionChannel,
+                voiceWorkspace = voiceWorkspace,
                 runtimeScope = runtimeScope,
                 ownsScope = ownsScope
             )

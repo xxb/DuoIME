@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 DuoIME Contributors
-package dev.duoime.app.settings
+package dev.duoime.runtime.voice
 
 import android.content.Context
 import android.net.Uri
-import dev.duoime.app.voice.VoiceImeSessionHelper
 import dev.duoime.engine.voice.offline.OnnxVoiceRecognizer
 import dev.duoime.engine.voice.offline.VoiceInstalledModelInfo
 import dev.duoime.engine.voice.offline.VoiceModelArchitecture
@@ -24,6 +23,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,66 +32,73 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-internal enum class VoiceWorkspaceBusyOp {
+public enum class VoiceWorkspaceBusyOp {
     IMPORTING,
     REMOVING
 }
 
-internal sealed interface VoiceWorkspaceFeedback {
-    data class Imported(
-        val displayName: String,
-        val modelSizeBytes: Long,
-        val vocabSize: Int,
-        val licenseId: VoiceModelLicenseId
+public sealed interface VoiceWorkspaceFeedback {
+    public data class Imported(
+        public val displayName: String,
+        public val modelSizeBytes: Long,
+        public val vocabSize: Int,
+        public val licenseId: VoiceModelLicenseId
     ) : VoiceWorkspaceFeedback
 
-    data object Removed : VoiceWorkspaceFeedback
+    public data object Removed : VoiceWorkspaceFeedback
 
-    data class Failed(
-        val reason: VoiceModelImportFailureReason,
-        val detail: String,
-        val rolledBack: Boolean
+    public data class Failed(
+        public val reason: VoiceModelImportFailureReason,
+        public val detail: String,
+        public val rolledBack: Boolean
     ) : VoiceWorkspaceFeedback
 }
 
-internal data class VoiceWorkspaceUiState(
-    val isInstalled: Boolean = false,
-    val displayName: String? = null,
-    val architecture: VoiceModelArchitecture? = null,
-    val modelSizeBytes: Long = 0L,
-    val vocabSize: Int = 0,
-    val licenseId: VoiceModelLicenseId = VoiceModelLicenseId.UNKNOWN,
-    val loaded: Boolean = false,
-    val busyOp: VoiceWorkspaceBusyOp? = null,
-    val feedback: VoiceWorkspaceFeedback? = null
+public data class VoiceWorkspaceUiState(
+    public val isInstalled: Boolean = false,
+    public val displayName: String? = null,
+    public val architecture: VoiceModelArchitecture? = null,
+    public val modelSizeBytes: Long = 0L,
+    public val vocabSize: Int = 0,
+    public val licenseId: VoiceModelLicenseId = VoiceModelLicenseId.UNKNOWN,
+    public val loaded: Boolean = false,
+    public val busyOp: VoiceWorkspaceBusyOp? = null,
+    public val feedback: VoiceWorkspaceFeedback? = null
 ) {
-    val isBusy: Boolean
+    public val isBusy: Boolean
         get() = busyOp != null
 }
 
-internal interface VoiceWorkspaceHost {
-    fun userModelDir(): File
+/**
+ * Pure-JVM testable backend seam for [VoiceWorkspaceCoordinatorEngine].
+ */
+public interface VoiceWorkspaceHost {
+    public fun userModelDir(): File
 
-    fun inspectInstalledModel(): VoiceInstalledModelInfo
+    public fun inspectInstalledModel(): VoiceInstalledModelInfo
 
-    fun validateModel(modelFile: File, tokensFile: File): VoiceModelValidationResult
+    public fun validateModel(modelFile: File, tokensFile: File): VoiceModelValidationResult
 
-    suspend fun beginModelMutation(): Boolean
+    public suspend fun beginModelMutation(): Boolean
 
-    fun endModelMutation()
+    public fun endModelMutation()
 
-    fun notifyLiveOfflineModelChanged()
+    public fun notifyLiveOfflineModelChanged()
 }
 
-internal class VoiceWorkspaceCoordinatorEngine(
+/**
+ * Stateful, mutex-serialized offline voice ASR workspace engine coordinating model inspection,
+ * staging, ORT validation, atomic swap/rollback, and removal.
+ */
+public class VoiceWorkspaceCoordinatorEngine(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
     private val operationMutex = Mutex()
     private val _uiState = MutableStateFlow(VoiceWorkspaceUiState())
-    val uiState: StateFlow<VoiceWorkspaceUiState> = _uiState.asStateFlow()
+    public val uiState: StateFlow<VoiceWorkspaceUiState> = _uiState.asStateFlow()
 
     @Suppress("TooGenericExceptionCaught")
-    suspend fun refreshStatus(host: VoiceWorkspaceHost) = operationMutex.withLock {
+    public suspend fun refreshStatus(host: VoiceWorkspaceHost): Unit = operationMutex.withLock {
         try {
             val info = withContext(ioDispatcher) { host.inspectInstalledModel() }
             _uiState.value = _uiState.value.withModelInfo(info)
@@ -102,12 +109,12 @@ internal class VoiceWorkspaceCoordinatorEngine(
         }
     }
 
-    suspend fun <T> withWorkspaceReadLock(block: suspend () -> T): T = operationMutex.withLock {
+    public suspend fun <T> withWorkspaceReadLock(block: suspend () -> T): T = operationMutex.withLock {
         block()
     }
 
     @Suppress("TooGenericExceptionCaught")
-    suspend fun importStaged(
+    public suspend fun importStaged(
         host: VoiceWorkspaceHost,
         stageToDir: suspend (stageDir: File) -> VoiceModelStagingResult
     ): VoiceModelImportResult = operationMutex.withLock {
@@ -177,7 +184,7 @@ internal class VoiceWorkspaceCoordinatorEngine(
     }
 
     @Suppress("TooGenericExceptionCaught")
-    suspend fun removeModel(host: VoiceWorkspaceHost): Boolean = operationMutex.withLock {
+    public suspend fun removeModel(host: VoiceWorkspaceHost): Boolean = operationMutex.withLock {
         _uiState.value = _uiState.value.copy(busyOp = VoiceWorkspaceBusyOp.REMOVING, feedback = null)
         try {
             val acquired = withContext(ioDispatcher) { host.beginModelMutation() }
@@ -267,71 +274,112 @@ internal class VoiceWorkspaceCoordinatorEngine(
     )
 }
 
+internal data class VoiceWorkspaceCoordinatorConfig(
+    val appContext: Context?,
+    val coordinatorScope: CoroutineScope,
+    val ownsScope: Boolean,
+    val customHost: VoiceWorkspaceHost? = null,
+    val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+)
+
 /**
- * Process-wide coordinator linking Settings offline voice ASR model management with the live
- * [dev.duoime.app.ime.DuoImeService] [VoiceImeSessionHelper].
+ * Host-owned, lifecycle-scoped coordinator managing offline voice ASR model inspection,
+ * SAF/local/downloaded installation, removal, and live [VoiceImeSessionHelper] quiescing/reloads.
  */
-internal object VoiceWorkspaceCoordinator {
+public class VoiceWorkspaceCoordinator internal constructor(
+    private val config: VoiceWorkspaceCoordinatorConfig
+) : AutoCloseable {
+
+    public constructor(context: Context) : this(
+        VoiceWorkspaceCoordinatorConfig(
+            appContext = context.applicationContext ?: context,
+            coordinatorScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            ownsScope = true
+        )
+    )
+
+    public constructor(context: Context, scope: CoroutineScope) : this(
+        VoiceWorkspaceCoordinatorConfig(
+            appContext = context.applicationContext ?: context,
+            coordinatorScope = scope,
+            ownsScope = false
+        )
+    )
+
     private val activeHelperRef = AtomicReference<VoiceImeSessionHelper?>(null)
     private val mutationDepth = AtomicInteger(0)
-    private val coordinatorScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val engine = VoiceWorkspaceCoordinatorEngine()
+    private val engine = VoiceWorkspaceCoordinatorEngine(ioDispatcher = config.ioDispatcher)
 
-    val uiState: StateFlow<VoiceWorkspaceUiState> = engine.uiState
+    public val uiState: StateFlow<VoiceWorkspaceUiState> = engine.uiState
 
-    fun isMutationInProgress(): Boolean = mutationDepth.get() > 0
+    internal val attachedHelper: VoiceImeSessionHelper?
+        get() = activeHelperRef.get()
 
-    fun attachVoiceHelper(helper: VoiceImeSessionHelper) {
+    public fun isMutationInProgress(): Boolean = mutationDepth.get() > 0
+
+    public fun attachVoiceHelper(helper: VoiceImeSessionHelper) {
         activeHelperRef.set(helper)
     }
 
-    fun detachVoiceHelper(helper: VoiceImeSessionHelper) {
+    public fun detachVoiceHelper(helper: VoiceImeSessionHelper) {
         activeHelperRef.compareAndSet(helper, null)
     }
 
-    fun refreshStatus(context: Context) {
-        val appContext = context.applicationContext
-        coordinatorScope.launch {
-            engine.refreshStatus(AndroidVoiceWorkspaceHost(appContext))
+    public fun refreshStatus() {
+        val host = resolveHost()
+        config.coordinatorScope.launch {
+            engine.refreshStatus(host)
         }
     }
 
-    fun importDocuments(context: Context, uris: List<Uri>) {
+    public fun importDocuments(uris: List<Uri>) {
         if (uris.isEmpty()) return
-        val appContext = context.applicationContext
-        coordinatorScope.launch {
-            engine.importStaged(AndroidVoiceWorkspaceHost(appContext)) { stageDir ->
+        val appContext = requireAppContext()
+        val host = resolveHost()
+        config.coordinatorScope.launch {
+            engine.importStaged(host) { stageDir ->
                 VoiceModelSafImporter.stageDocumentUris(appContext, uris, stageDir)
             }
         }
     }
 
-    fun importFolder(context: Context, treeUri: Uri) {
-        val appContext = context.applicationContext
-        coordinatorScope.launch {
-            engine.importStaged(AndroidVoiceWorkspaceHost(appContext)) { stageDir ->
+    public fun importFolder(treeUri: Uri) {
+        val appContext = requireAppContext()
+        val host = resolveHost()
+        config.coordinatorScope.launch {
+            engine.importStaged(host) { stageDir ->
                 VoiceModelSafImporter.stageTreeUri(appContext, treeUri, stageDir)
             }
         }
     }
 
-    fun removeModel(context: Context) {
-        val appContext = context.applicationContext
-        coordinatorScope.launch {
-            engine.removeModel(AndroidVoiceWorkspaceHost(appContext))
+    public fun removeModel() {
+        val host = resolveHost()
+        config.coordinatorScope.launch {
+            engine.removeModel(host)
         }
     }
 
-    suspend fun installDownloadedFiles(context: Context, modelFile: File, tokensFile: File): VoiceModelImportResult {
-        val appContext = context.applicationContext
-        return engine.importStaged(AndroidVoiceWorkspaceHost(appContext)) { stageDir ->
+    public suspend fun installDownloadedFiles(modelFile: File, tokensFile: File): VoiceModelImportResult =
+        engine.importStaged(resolveHost()) { stageDir ->
             VoiceModelWorkspaceManager.stageLocalModelFiles(modelFile, tokensFile, stageDir)
         }
+
+    public suspend fun <T> withWorkspaceReadLock(block: suspend () -> T): T = engine.withWorkspaceReadLock(block)
+
+    public override fun close() {
+        activeHelperRef.set(null)
+        if (config.ownsScope) {
+            config.coordinatorScope.cancel()
+        }
     }
 
-    suspend fun <T> withWorkspaceReadLock(block: suspend () -> T): T = engine.withWorkspaceReadLock(block)
+    private fun resolveHost(): VoiceWorkspaceHost = config.customHost ?: AndroidVoiceWorkspaceHost(requireAppContext())
 
-    private class AndroidVoiceWorkspaceHost(
+    private fun requireAppContext(): Context =
+        requireNotNull(config.appContext) { "Android Context is required for voice workspace operations" }
+
+    private inner class AndroidVoiceWorkspaceHost(
         private val appContext: Context
     ) : VoiceWorkspaceHost {
         override fun userModelDir(): File = VoiceModelInstaller.userModelDir(appContext)

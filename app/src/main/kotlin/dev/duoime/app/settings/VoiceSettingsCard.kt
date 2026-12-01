@@ -40,10 +40,15 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.duoime.app.DuoImeAppRuntime
 import dev.duoime.app.R
 import dev.duoime.app.voice.VoiceFlavorBridge
 import dev.duoime.engine.voice.offline.VoiceModelImportFailureReason
 import dev.duoime.engine.voice.offline.VoiceModelLicenseId
+import dev.duoime.runtime.voice.VoiceModelSafImporter
+import dev.duoime.runtime.voice.VoiceWorkspaceBusyOp
+import dev.duoime.runtime.voice.VoiceWorkspaceFeedback
+import dev.duoime.runtime.voice.VoiceWorkspaceUiState
 import java.util.Locale
 
 private const val VOICE_BYTES_PER_MIB: Double = 1024.0 * 1024.0
@@ -214,7 +219,8 @@ private fun VoiceBehaviorTogglesSection(
 @Composable
 private fun OfflineVoiceModelSection() {
     val context = LocalContext.current
-    val modelState by VoiceWorkspaceCoordinator.uiState.collectAsState()
+    val voiceWorkspace = remember(context) { DuoImeAppRuntime.get(context).voiceWorkspace }
+    val modelState by voiceWorkspace.uiState.collectAsState()
     var pendingImportMode by remember { mutableStateOf<PendingVoiceImportMode?>(null) }
     var showRemoveConfirm by remember { mutableStateOf(false) }
 
@@ -222,19 +228,19 @@ private fun OfflineVoiceModelSection() {
         ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
         if (uris.isNotEmpty()) {
-            VoiceWorkspaceCoordinator.importDocuments(context, uris)
+            voiceWorkspace.importDocuments(uris)
         }
     }
     val folderLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { treeUri ->
         if (treeUri != null) {
-            VoiceWorkspaceCoordinator.importFolder(context, treeUri)
+            voiceWorkspace.importFolder(treeUri)
         }
     }
 
-    LaunchedEffect(Unit) {
-        VoiceWorkspaceCoordinator.refreshStatus(context)
+    LaunchedEffect(voiceWorkspace) {
+        voiceWorkspace.refreshStatus()
     }
 
     pendingImportMode?.let { mode ->
@@ -242,7 +248,8 @@ private fun OfflineVoiceModelSection() {
             onConfirm = {
                 pendingImportMode = null
                 when (mode) {
-                    PendingVoiceImportMode.FILES_OR_ZIP -> filesLauncher.launch(VoiceModelSafImporter.IMPORT_MIME_TYPES)
+                    PendingVoiceImportMode.FILES_OR_ZIP ->
+                        filesLauncher.launch(VoiceModelSafImporter.importMimeTypes())
                     PendingVoiceImportMode.FOLDER -> folderLauncher.launch(null)
                 }
             },
@@ -254,7 +261,7 @@ private fun OfflineVoiceModelSection() {
         VoiceRemoveModelDialog(
             onConfirm = {
                 showRemoveConfirm = false
-                VoiceWorkspaceCoordinator.removeModel(context)
+                voiceWorkspace.removeModel()
             },
             onDismiss = { showRemoveConfirm = false }
         )

@@ -152,15 +152,20 @@ for rel in paths:
         or rel.startswith("engine-handwriting/")
     ) and suffix in {".kt", ".java"}:
         src_text = full.read_text(encoding="utf-8", errors="replace")
-        for forbidden_ref in (
+        forbidden_refs = [
             "dev.duoime.engine.voice.online",
             "dev.duoime.model.download",
             "ResumableModelDownloader",
             "HandwritingOnlineDownloadCoordinator",
-            "AndroidKeystoreSecretStore",
             "VoiceOnlineDownloadCoordinator",
             "OnlineVoiceSettingsContent",
-        ):
+        ]
+        # AndroidKeystoreSecretStore is a local AndroidKeyStore AES-GCM utility hosted in
+        # :duoime-runtime (zero network deps) and injected strictly by online hosts/flavors;
+        # keep it banned in offline flavor and non-runtime library modules.
+        if not rel.startswith("duoime-runtime/"):
+            forbidden_refs.append("AndroidKeystoreSecretStore")
+        for forbidden_ref in forbidden_refs:
             if forbidden_ref in src_text:
                 fail(rel, "offline_or_embed_must_not_reference_online_code", forbidden_ref)
 

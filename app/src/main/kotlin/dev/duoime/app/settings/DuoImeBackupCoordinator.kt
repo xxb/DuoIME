@@ -5,7 +5,6 @@ package dev.duoime.app.settings
 import android.content.Context
 import android.net.Uri
 import dev.duoime.app.DuoImeAppRuntime
-import dev.duoime.app.voice.VoiceFlavorBridge
 import dev.duoime.engine.handwriting.HandwritingEngineMetadata
 import dev.duoime.engine.handwriting.HandwritingImportResult
 import dev.duoime.engine.handwriting.HandwritingModelSource
@@ -97,7 +96,7 @@ internal object DuoImeBackupCoordinator {
         try {
             val runtime = DuoImeAppRuntime.get(appContext)
             val hasRimeSnapshot = runtime.rimeWorkspace.snapshotUserDirectory(rimeSnapshotDir)
-            val summary = VoiceWorkspaceCoordinator.withWorkspaceReadLock {
+            val summary = runtime.voiceWorkspace.withWorkspaceReadLock {
                 runtime.handwritingWorkspace.withWorkspaceReadLock {
                     withContext(Dispatchers.IO) {
                         val settings = DuoImePreferences(appContext).load()
@@ -183,11 +182,12 @@ internal object DuoImeBackupCoordinator {
         val voiceRestored = restoreVoiceIfPresent(appContext, backup.voiceUserDir, warnings)
         val hwRestored = restoreHandwritingIfPresent(appContext, backup.handwritingUserDir, warnings)
 
+        val runtime = DuoImeAppRuntime.get(appContext)
         val guardResult = withContext(Dispatchers.IO) {
             val prefs = DuoImePreferences(appContext)
             val previous = prefs.load()
             val guarded = sanitizeRestoredVoiceEndpoints(previous, backup.settings) { clearStt, clearPolish ->
-                VoiceFlavorBridge.clearOnlineApiKeysOnRestore(appContext, clearStt, clearPolish)
+                runtime.voiceCapabilities.onlineCapability?.clearApiKeysOnRestore(clearStt, clearPolish) ?: true
             }
             prefs.save(guarded.effectiveSettings)
             guarded
@@ -195,9 +195,8 @@ internal object DuoImeBackupCoordinator {
         if (guardResult.credentialClearFailed) {
             warnings += "Online voice endpoints kept unchanged because saved API keys could not be cleared"
         }
-        val runtime = DuoImeAppRuntime.get(appContext)
         runtime.rimeWorkspace.refreshSchemas()
-        VoiceWorkspaceCoordinator.refreshStatus(appContext)
+        runtime.voiceWorkspace.refreshStatus()
         runtime.handwritingWorkspace.refreshStatus()
         withContext(Dispatchers.Main) {
             onSettingsRestored(guardResult.effectiveSettings)
@@ -238,7 +237,9 @@ internal object DuoImeBackupCoordinator {
             warnings += "Offline voice backup is missing model or tokens.txt"
             return false
         }
-        return when (val result = VoiceWorkspaceCoordinator.installDownloadedFiles(appContext, modelFile, tokensFile)) {
+        return when (
+            val result = DuoImeAppRuntime.get(appContext).voiceWorkspace.installDownloadedFiles(modelFile, tokensFile)
+        ) {
             is VoiceModelImportResult.Success -> true
             is VoiceModelImportResult.Failure -> {
                 warnings += "Voice model: ${result.detail}"

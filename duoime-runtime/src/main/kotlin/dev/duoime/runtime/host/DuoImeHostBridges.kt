@@ -62,11 +62,34 @@ public interface DuoImeFileShareHost {
 }
 
 /**
+ * Host-supplied delegation contract for requesting runtime `RECORD_AUDIO` permission and opening
+ * OS application permission settings.
+ *
+ * `:duoime-runtime` declares zero Activities or manifest permissions; hosts own any translucent
+ * permission trampoline Activity (such as `:app`'s `VoicePermissionActivity`) and deliver the
+ * outcome back into [dev.duoime.runtime.DuoImeRuntime.voicePermissionChannel].
+ */
+public interface DuoImeVoicePermissionHost {
+    /**
+     * Requests the host to prompt the user for runtime `RECORD_AUDIO` permission.
+     * Returns `true` when the prompt flow was initiated.
+     */
+    public fun requestRecordAudioPermission(hadPriorPrompt: Boolean = false): Boolean
+
+    /**
+     * Opens the system application details / permission settings screen for the host app.
+     * Returns `true` when settings were launched.
+     */
+    public fun openAppPermissionSettings(): Boolean = false
+}
+
+/**
  * Optional host-owned platform delegates supplied to [dev.duoime.runtime.DuoImeRuntime] so
  * `:duoime-runtime` stays completely free of manifest Activities, Services, and `FileProvider`s.
  */
 public data class DuoImeHostBridges(
     public val safPickerHost: DuoImeSafPickerHost? = null,
     public val fileShareHost: DuoImeFileShareHost? = null,
-    public val openSettings: (() -> Unit)? = null
+    public val openSettings: (() -> Unit)? = null,
+    public val voicePermissionHost: DuoImeVoicePermissionHost? = null
 )

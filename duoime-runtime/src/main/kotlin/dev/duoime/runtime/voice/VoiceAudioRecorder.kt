@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 DuoIME Contributors
-package dev.duoime.app.voice
+package dev.duoime.runtime.voice
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -10,22 +10,16 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import androidx.core.content.ContextCompat
-import dev.duoime.runtime.voice.VoiceCaptureResult
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-
-internal typealias VoiceAudioMetrics = dev.duoime.runtime.voice.VoiceAudioMetrics
-internal typealias VoiceSilenceDetector = dev.duoime.runtime.voice.VoiceSilenceDetector
-internal typealias VoiceLiveActivityTracker = dev.duoime.runtime.voice.VoiceLiveActivityTracker
-internal typealias VoiceStopReason = dev.duoime.runtime.voice.VoiceStopReason
-internal typealias VoiceCaptureProgress = dev.duoime.runtime.voice.VoiceCaptureProgress
 
 /**
  * Per-turn stop/cancel control handle created synchronously on the Main thread before dispatching
@@ -35,7 +29,7 @@ internal typealias VoiceCaptureProgress = dev.duoime.runtime.voice.VoiceCaptureP
  * bleed across consecutive turns (`Redo`), and unblocks a blocking [AudioRecord.read] immediately
  * via `AudioRecord.stop()`.
  */
-internal class VoiceCaptureHandle {
+public class VoiceCaptureHandle {
     private val stopRequested = AtomicBoolean(false)
     private val cancelRequested = AtomicBoolean(false)
     private val recordLock = Any()
@@ -43,46 +37,46 @@ internal class VoiceCaptureHandle {
     private var activeRecord: AudioRecord? = null
     private var snapshotReader: ((Int) -> VoiceLiveAudioSnapshot?)? = null
 
-    val isStopRequested: Boolean
+    public val isStopRequested: Boolean
         get() = stopRequested.get()
 
-    val isCancelRequested: Boolean
+    public val isCancelRequested: Boolean
         get() = cancelRequested.get()
 
-    fun attachSnapshotReader(reader: (Int) -> VoiceLiveAudioSnapshot?) {
+    public fun attachSnapshotReader(reader: (Int) -> VoiceLiveAudioSnapshot?) {
         synchronized(snapshotLock) { snapshotReader = reader }
     }
 
-    fun detachSnapshotReader() {
+    public fun detachSnapshotReader() {
         synchronized(snapshotLock) { snapshotReader = null }
     }
 
-    fun readAudioSnapshot(maxSamples: Int): VoiceLiveAudioSnapshot? {
+    public fun readAudioSnapshot(maxSamples: Int): VoiceLiveAudioSnapshot? {
         if (cancelRequested.get() || stopRequested.get()) return null
         val reader = synchronized(snapshotLock) { snapshotReader } ?: return null
         return reader(maxSamples)
     }
 
-    fun attach(record: AudioRecord) {
+    public fun attach(record: AudioRecord) {
         synchronized(recordLock) { activeRecord = record }
         if (stopRequested.get() || cancelRequested.get()) {
             runCatching { record.stop() }
         }
     }
 
-    fun detach(record: AudioRecord) {
+    public fun detach(record: AudioRecord) {
         synchronized(recordLock) {
             if (activeRecord === record) activeRecord = null
         }
     }
 
-    fun requestStop() {
+    public fun requestStop() {
         stopRequested.set(true)
         val record = synchronized(recordLock) { activeRecord }
         if (record != null) runCatching { record.stop() }
     }
 
-    fun requestCancel() {
+    public fun requestCancel() {
         cancelRequested.set(true)
         stopRequested.set(true)
         val record = synchronized(recordLock) { activeRecord }
@@ -93,8 +87,8 @@ internal class VoiceCaptureHandle {
 /**
  * Pure-JVM testable audio capture boundary implemented in production by [AndroidVoiceAudioRecorder].
  */
-internal interface VoiceAudioCapture {
-    suspend fun record(
+public interface VoiceAudioCapture {
+    public suspend fun record(
         handle: VoiceCaptureHandle,
         autoStopOnSilence: () -> Boolean,
         isPushToTalk: () -> Boolean,
@@ -111,15 +105,15 @@ internal interface VoiceAudioCapture {
  * - Always stops/releases `AudioRecord` and zeroes (`fill(0)`) internal PCM buffers on completion,
  *   cancellation, or error.
  */
-internal class AndroidVoiceAudioRecorder(
+public class AndroidVoiceAudioRecorder(
     context: Context,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : VoiceAudioCapture {
-    private val appContext: Context = context.applicationContext
+    private val appContext: Context = context.applicationContext ?: context
     private val recordMutex = Mutex()
 
     @Suppress("TooGenericExceptionCaught")
-    override suspend fun record(
+    public override suspend fun record(
         handle: VoiceCaptureHandle,
         autoStopOnSilence: () -> Boolean,
         isPushToTalk: () -> Boolean,
@@ -135,7 +129,7 @@ internal class AndroidVoiceAudioRecorder(
     }
 
     @Suppress("TooGenericExceptionCaught")
-    private fun kotlinx.coroutines.CoroutineScope.runLockedCapture(
+    private fun CoroutineScope.runLockedCapture(
         handle: VoiceCaptureHandle,
         autoStopOnSilence: () -> Boolean,
         isPushToTalk: () -> Boolean,

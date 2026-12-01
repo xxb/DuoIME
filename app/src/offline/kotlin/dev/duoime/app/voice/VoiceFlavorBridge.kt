@@ -10,6 +10,9 @@ import dev.duoime.core.voice.VoicePolishPreset
 import dev.duoime.core.voice.VoiceRecognizer
 import dev.duoime.core.voice.VoiceTextPolisher
 import dev.duoime.engine.voice.offline.OnnxVoiceRecognizer
+import dev.duoime.runtime.download.DuoImeModelDownloadCapabilities
+import dev.duoime.runtime.voice.DefaultOfflineVoiceCapability
+import dev.duoime.runtime.voice.DuoImeVoiceCapabilities
 
 /**
  * `offline` flavor bridge: strictly offline, zero network dependencies, clamps engine selection to
@@ -18,6 +21,14 @@ import dev.duoime.engine.voice.offline.OnnxVoiceRecognizer
 internal object VoiceFlavorBridge {
     val isOnlineFlavor: Boolean
         get() = false
+
+    fun createVoiceCapabilities(context: Context): DuoImeVoiceCapabilities = DuoImeVoiceCapabilities(
+        offlineCapability = DefaultOfflineVoiceCapability(context.applicationContext ?: context),
+        onlineCapability = null
+    )
+
+    fun createModelDownloadCapabilities(context: Context): DuoImeModelDownloadCapabilities =
+        DuoImeModelDownloadCapabilities()
 
     fun resolveEffectiveEngine(requested: VoiceEngineKind): VoiceEngineKind = VoiceEngineKind.OFFLINE
 

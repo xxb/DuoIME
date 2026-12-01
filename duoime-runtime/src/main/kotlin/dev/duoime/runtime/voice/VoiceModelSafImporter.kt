@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 DuoIME Contributors
-package dev.duoime.app.settings
+package dev.duoime.runtime.voice
 
 import android.content.ContentResolver
 import android.content.Context
@@ -23,10 +23,13 @@ import java.io.PushbackInputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 
-internal data class VoicePickedDocument(
-    val displayName: String,
-    val sizeBytes: Long = -1L,
-    val openStream: () -> InputStream?
+/**
+ * Pure-JVM representation of a user-selected offline voice model or tokens file from SAF.
+ */
+public data class VoicePickedDocument(
+    public val displayName: String,
+    public val sizeBytes: Long = -1L,
+    public val openStream: () -> InputStream?
 )
 
 /**
@@ -34,10 +37,11 @@ internal data class VoicePickedDocument(
  * user-selected `.zip` bundles, multi-file `.onnx` + `tokens.txt` pairs, or `DocumentsContract`
  * folder trees into Phase 1 offline voice model staging.
  */
-internal object VoiceModelSafImporter {
-    internal const val MAX_TREE_DEPTH: Int = 8
-    internal const val MAX_TREE_DIRS: Int = 128
-    internal val IMPORT_MIME_TYPES: Array<String> = arrayOf(
+public object VoiceModelSafImporter {
+    public const val MAX_TREE_DEPTH: Int = 8
+    public const val MAX_TREE_DIRS: Int = 128
+
+    public val IMPORT_MIME_TYPES: List<String> = listOf(
         "application/zip",
         "application/x-zip-compressed",
         "application/octet-stream",
@@ -45,8 +49,10 @@ internal object VoiceModelSafImporter {
         "*/*"
     )
 
+    public fun importMimeTypes(): Array<String> = IMPORT_MIME_TYPES.toTypedArray()
+
     @Suppress("TooGenericExceptionCaught")
-    fun stageDocumentUris(context: Context, uris: List<Uri>, stageDir: File): VoiceModelStagingResult {
+    public fun stageDocumentUris(context: Context, uris: List<Uri>, stageDir: File): VoiceModelStagingResult {
         if (uris.isEmpty()) {
             return VoiceModelStagingResult.Failure(
                 VoiceModelImportFailureReason.EMPTY_ARCHIVE,
@@ -73,7 +79,7 @@ internal object VoiceModelSafImporter {
     }
 
     @Suppress("TooGenericExceptionCaught")
-    fun stageTreeUri(context: Context, treeUri: Uri, stageDir: File): VoiceModelStagingResult = try {
+    public fun stageTreeUri(context: Context, treeUri: Uri, stageDir: File): VoiceModelStagingResult = try {
         val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
         if (rootDocId.isNullOrBlank()) {
             VoiceModelStagingResult.Failure(VoiceModelImportFailureReason.IO_ERROR, "Invalid SAF tree URI")
@@ -89,7 +95,7 @@ internal object VoiceModelSafImporter {
     }
 
     @Suppress("TooGenericExceptionCaught")
-    internal fun stagePickedDocuments(
+    public fun stagePickedDocuments(
         documents: List<VoicePickedDocument>,
         stageDir: File,
         maxTotalImportBytes: Long = VoiceModelWorkspaceManager.MAX_TOTAL_IMPORT_BYTES
@@ -128,7 +134,7 @@ internal object VoiceModelSafImporter {
     }
 
     @Suppress("TooGenericExceptionCaught")
-    internal fun stageZipStream(
+    public fun stageZipStream(
         inputStream: InputStream,
         stageDir: File,
         maxTotalImportBytes: Long = VoiceModelWorkspaceManager.MAX_TOTAL_IMPORT_BYTES
@@ -166,7 +172,7 @@ internal object VoiceModelSafImporter {
         )
     }
 
-    internal fun stageTreeNodes(
+    public fun stageTreeNodes(
         rootDocumentId: String,
         source: SafTreeNodeSource,
         stageDir: File,

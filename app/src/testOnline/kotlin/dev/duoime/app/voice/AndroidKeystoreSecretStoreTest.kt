@@ -2,6 +2,10 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.app.voice
 
+import dev.duoime.runtime.voice.AndroidKeystoreSecretStore
+import dev.duoime.runtime.voice.VoiceOnlineSecrets
+import dev.duoime.runtime.voice.VoiceSecretCipher
+import dev.duoime.runtime.voice.VoiceSecretReadResult
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermission

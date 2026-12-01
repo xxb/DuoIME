@@ -73,12 +73,7 @@ import dev.duoime.app.settings.DuoImePreferences
 import dev.duoime.app.settings.DuoImeSettings
 import dev.duoime.app.settings.LiveSettingsPlacementAction
 import dev.duoime.app.settings.ProvideLocalizedContext
-import dev.duoime.app.settings.VoiceWorkspaceCoordinator
 import dev.duoime.app.settings.resolveLiveSettingsAction
-import dev.duoime.app.voice.AndroidVoiceAudioRecorder
-import dev.duoime.app.voice.AndroidVoiceSessionPlatform
-import dev.duoime.app.voice.VoiceImeSessionHelper
-import dev.duoime.app.voice.VoiceSessionCallbacks
 import dev.duoime.core.engine.InputSink
 import dev.duoime.core.model.ClipboardEntry
 import dev.duoime.core.model.EditorContext
@@ -104,6 +99,8 @@ import dev.duoime.embed.KeyboardUiState
 import dev.duoime.embed.isJoystickMotionSource
 import dev.duoime.runtime.DuoImeRuntime
 import dev.duoime.runtime.KeyboardSessionConfig
+import dev.duoime.runtime.voice.VoiceImeSessionHelper
+import dev.duoime.runtime.voice.VoiceSessionCallbacks
 import dev.duoime.ui.feedback.KeyFeedbackController
 import dev.duoime.ui.feedback.KeyFeedbackOptions
 import dev.duoime.ui.theme.DuoThemePreset
@@ -219,12 +216,17 @@ class DuoImeService : InputMethodService() {
             { currentEditorContext }, { (lastEditorInfo ?: currentInputEditorInfo)?.packageName },
             ::currentEditorSessionToken, { isClipboardViewActive }
         ).also { it.start() }
-        voiceHelper = createVoiceImeSessionHelper(
-            applicationContext, serviceScope, controller, preferences, { settingsFlow.value },
-            { currentEditorContext }, ::currentEditorSessionToken, { isClipboardViewActive }, ::openSettingsActivity,
-            runtime.s2tTransform
+        voiceHelper = runtime.createVoiceSessionHelper(
+            scope = serviceScope,
+            controller = controller,
+            callbacks = VoiceSessionCallbacks(
+                settingsProvider = { settingsFlow.value },
+                editorContextProvider = { currentEditorContext },
+                currentEditorSessionProvider = ::currentEditorSessionToken,
+                isInputViewActiveProvider = { isClipboardViewActive },
+                s2tTransform = runtime.s2tTransform
+            )
         ).also { it.start() }
-        VoiceWorkspaceCoordinator.attachVoiceHelper(voiceHelper)
         startStateCollectors()
         initDisplayAndPlacement(initialSettings)
         pinObserverHandle = SystemImePinDetector.observe(contentResolver, mainHandler) {
@@ -544,7 +546,7 @@ class DuoImeService : InputMethodService() {
         runtime.detachController(controller, resetEngineStatus = true)
         if (::sketchHelper.isInitialized) sketchHelper.onDestroy()
         if (::voiceHelper.isInitialized) {
-            VoiceWorkspaceCoordinator.detachVoiceHelper(voiceHelper)
+            runtime.detachVoiceHelper(voiceHelper)
             voiceHelper.onDestroy()
         }
         controller.close()
@@ -868,32 +870,6 @@ private fun createDuoImeOverlaySurface(
 } else {
     null
 }
-
-@Suppress("LongParameterList")
-private fun createVoiceImeSessionHelper(
-    context: Context,
-    scope: CoroutineScope,
-    controller: KeyboardController,
-    preferences: DuoImePreferences,
-    settingsProvider: () -> DuoImeSettings,
-    editorContextProvider: () -> EditorContext?,
-    currentEditorSessionProvider: () -> Long,
-    isInputViewActiveProvider: () -> Boolean,
-    onOpenSettings: () -> Unit,
-    s2tTransform: (String) -> String
-): VoiceImeSessionHelper = VoiceImeSessionHelper(
-    scope = scope,
-    controller = controller,
-    audioCapture = AndroidVoiceAudioRecorder(context),
-    platform = AndroidVoiceSessionPlatform(context, preferences, onOpenSettings),
-    callbacks = VoiceSessionCallbacks(
-        settingsProvider = settingsProvider,
-        editorContextProvider = editorContextProvider,
-        currentEditorSessionProvider = currentEditorSessionProvider,
-        isInputViewActiveProvider = isInputViewActiveProvider,
-        s2tTransform = s2tTransform
-    )
-)
 
 @Suppress("LongParameterList")
 private fun launchDuoImeStateCollectors(

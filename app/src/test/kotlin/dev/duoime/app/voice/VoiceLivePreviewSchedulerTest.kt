@@ -2,6 +2,12 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.app.voice
 
+import dev.duoime.runtime.voice.VoiceAudioMetrics
+import dev.duoime.runtime.voice.VoiceCaptureProgress
+import dev.duoime.runtime.voice.VoiceLiveAudioSnapshot
+import dev.duoime.runtime.voice.VoiceLivePreviewConfig
+import dev.duoime.runtime.voice.VoiceLivePreviewScheduler
+import dev.duoime.runtime.voice.formatLivePreviewDisplay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
