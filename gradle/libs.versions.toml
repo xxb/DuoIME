@@ -15,9 +15,11 @@ ktlint = "12.1.2"
 detekt = "1.23.7"
 binaryCompatibilityValidator = "0.16.3"
 onnxruntime = "1.23.2"
+autofill = "1.1.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+androidx-autofill = { group = "androidx.autofill", name = "autofill", version.ref = "autofill" }
 androidx-lifecycle-runtime = { group = "androidx.lifecycle", name = "lifecycle-runtime", version.ref = "lifecycle" }
 androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycle" }
 androidx-lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "lifecycle" }

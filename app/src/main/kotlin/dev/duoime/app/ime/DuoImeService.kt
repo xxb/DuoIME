@@ -19,6 +19,8 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InlineSuggestionsRequest
+import android.view.inputmethod.InlineSuggestionsResponse
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import androidx.annotation.RequiresApi
@@ -163,6 +165,7 @@ class DuoImeService : InputMethodService() {
     private var pinObserverHandle: AutoCloseable? = null
     private var prefsObserverHandle: AutoCloseable? = null
     private var overlayHost: OverlayHost? = null
+    private var inlineAutofillCoordinator: InlineAutofillCoordinator? = null
     private var inlineInputView: View? = null
     private var cachedFeedbackOptions: KeyFeedbackOptions = KeyFeedbackOptions()
     private var isServiceDestroyed: Boolean = false
@@ -197,6 +200,9 @@ class DuoImeService : InputMethodService() {
     override fun onCreate() {
         super.onCreate()
         composeOwner.onCreate()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            inlineAutofillCoordinator = InlineAutofillCoordinator()
+        }
         preferences = DuoImePreferences(this)
         val initialSettings = preferences.load()
         settingsFlow.value = initialSettings
@@ -296,52 +302,24 @@ class DuoImeService : InputMethodService() {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
             composeOwner.attachToView(this)
             setContent {
-                InlineImeContainer()
+                RenderInlineImeContainer(
+                    settingsFlow = settingsFlow,
+                    decisionFlow = decisionFlow,
+                    controller = controller,
+                    hasEligiblePeerDisplayFlow = hasEligiblePeerDisplayFlow,
+                    canCommitSketchImageFlow = canCommitSketchImageFlow,
+                    voiceStateFlow = voiceHelper.state,
+                    inlineAutofillCoordinator = inlineAutofillCoordinator,
+                    dialogProvider = { window },
+                    sink = inlineSinkProxy,
+                    hostChromeProvider = ::buildHostChrome,
+                    onOpenSettings = ::openSettingsActivity
+                )
             }
         }.also { view ->
             inlineInputView = view
             feedbackController.attachFallbackView(view)
         }
-    }
-
-    @Composable
-    private fun InlineImeContainer() {
-        val settings by settingsFlow.collectAsState()
-        val decision by decisionFlow.collectAsState()
-        val keyboardState by controller.uiState.collectAsState()
-        val hasEligiblePeerDisplay by hasEligiblePeerDisplayFlow.collectAsState()
-        val canCommitSketchImage by canCommitSketchImageFlow.collectAsState()
-        val voiceState by voiceHelper.state.collectAsState()
-
-        if (decision is PlacementDecision.Overlay) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(0.dp)
-            )
-            return
-        }
-
-        val displayMetrics = LocalContext.current.resources.displayMetrics
-        val (heightDp, physicalDensity) = resolveInlineHeightAndDensity(
-            dialog = window,
-            configuration = LocalConfiguration.current,
-            systemDensity = LocalDensity.current,
-            displayMetrics = displayMetrics,
-            heightFraction = keyboardState.heightFraction,
-            sketchExpanded = keyboardState.derived.sketchExpanded,
-            sketchActive = keyboardState.derived.panel == KeyboardPanel.SKETCH
-        )
-        InlineImeSurfaceBody(
-            settings = settings,
-            warnSystemImePin = decision.warnSystemImePin,
-            heightDp = heightDp,
-            physicalDensity = physicalDensity,
-            controller = controller,
-            sink = inlineSinkProxy,
-            hostChrome = buildHostChrome(hasEligiblePeerDisplay, canCommitSketchImage, voiceState),
-            onOpenSettings = ::openSettingsActivity
-        )
     }
 
     override fun onComputeInsets(outInsets: Insets) {
@@ -422,6 +400,14 @@ class DuoImeService : InputMethodService() {
         return true
     }
 
+    @RequiresApi(Build.VERSION_CODES.R)
+    override fun onCreateInlineSuggestionsRequest(uiExtras: Bundle): InlineSuggestionsRequest? =
+        inlineAutofillCoordinator?.createRequest(this, settingsFlow.value.themePreset)
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    override fun onInlineSuggestionsResponse(response: InlineSuggestionsResponse): Boolean =
+        inlineAutofillCoordinator?.onResponse(this, response) ?: false
+
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         val oldIc = activeEditorConnection
         val prevInfo = lastEditorInfo
@@ -433,6 +419,7 @@ class DuoImeService : InputMethodService() {
             editorSessionToken++
             gamepadKeyTracker.clear()
             if (::voiceHelper.isInitialized) voiceHelper.abortActiveSession(clearUndo = true)
+            clearInlineAutofill()
         }
         activeEditorConnection = currentInputConnection
         lastEditorInfo = attribute
@@ -512,6 +499,7 @@ class DuoImeService : InputMethodService() {
     private fun teardownVisibleInputView(onSessionTeardown: () -> Unit) {
         gamepadKeyTracker.clear()
         if (::voiceHelper.isInitialized) voiceHelper.abortActiveSession(clearUndo = true)
+        clearInlineAutofill()
         stopClipboardMonitoring()
         onSessionTeardown()
         feedbackController.onInputHidden()
@@ -524,6 +512,7 @@ class DuoImeService : InputMethodService() {
         editorSessionToken++
         gamepadKeyTracker.clear()
         if (::voiceHelper.isInitialized) voiceHelper.abortActiveSession(clearUndo = true)
+        clearInlineAutofill()
         stopClipboardMonitoring()
         sessionController.onFinishInput()
         flushComposingOn()
@@ -545,6 +534,8 @@ class DuoImeService : InputMethodService() {
 
     override fun onDestroy() {
         isServiceDestroyed = true
+        clearInlineAutofill()
+        inlineAutofillCoordinator = null
         stopClipboardMonitoring()
         sessionController.onDestroy()
         inlineInputView = null
@@ -708,6 +699,10 @@ class DuoImeService : InputMethodService() {
 
     private fun hideOverlayWindow() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) overlayHost?.hide()
+    }
+
+    private fun clearInlineAutofill() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) inlineAutofillCoordinator?.clear()
     }
 
     private fun attachComposeOwnerToDecor() {
@@ -1154,9 +1149,99 @@ internal fun resolveHardwareCandidatePageDirection(
 
 @Suppress("LongParameterList")
 @Composable
+private fun RenderInlineImeContainer(
+    settingsFlow: StateFlow<DuoImeSettings>,
+    decisionFlow: StateFlow<PlacementDecision>,
+    controller: KeyboardController,
+    hasEligiblePeerDisplayFlow: StateFlow<Boolean>,
+    canCommitSketchImageFlow: StateFlow<Boolean>,
+    voiceStateFlow: StateFlow<VoicePanelState>,
+    inlineAutofillCoordinator: InlineAutofillCoordinator?,
+    dialogProvider: () -> Dialog?,
+    sink: InputSink,
+    hostChromeProvider: (Boolean, Boolean, VoicePanelState) -> HostChrome,
+    onOpenSettings: () -> Unit
+) {
+    val settings by settingsFlow.collectAsState()
+    val decision by decisionFlow.collectAsState()
+    val keyboardState by controller.uiState.collectAsState()
+    val hasEligiblePeerDisplay by hasEligiblePeerDisplayFlow.collectAsState()
+    val canCommitSketchImage by canCommitSketchImageFlow.collectAsState()
+    val voiceState by voiceStateFlow.collectAsState()
+    val inlineAutofillSlot = rememberInlineAutofillSlot(
+        coordinator = inlineAutofillCoordinator,
+        themePreset = settings.themePreset,
+        isComposing = keyboardState.snapshot.isComposing,
+        drawerOpen = keyboardState.derived.drawerOpen,
+        activePanel = keyboardState.derived.panel
+    )
+
+    if (decision is PlacementDecision.Overlay) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(0.dp)
+        )
+        return
+    }
+
+    val displayMetrics = LocalContext.current.resources.displayMetrics
+    val (heightDp, physicalDensity) = resolveInlineHeightAndDensity(
+        dialog = dialogProvider(),
+        configuration = LocalConfiguration.current,
+        systemDensity = LocalDensity.current,
+        displayMetrics = displayMetrics,
+        heightFraction = keyboardState.heightFraction,
+        sketchExpanded = keyboardState.derived.sketchExpanded,
+        sketchActive = keyboardState.derived.panel == KeyboardPanel.SKETCH
+    )
+    InlineImeSurfaceBody(
+        settings = settings,
+        warnSystemImePin = decision.warnSystemImePin,
+        inlineAutofillSlot = inlineAutofillSlot,
+        heightDp = heightDp,
+        physicalDensity = physicalDensity,
+        controller = controller,
+        sink = sink,
+        hostChrome = hostChromeProvider(hasEligiblePeerDisplay, canCommitSketchImage, voiceState),
+        onOpenSettings = onOpenSettings
+    )
+}
+
+@Composable
+private fun rememberInlineAutofillSlot(
+    coordinator: InlineAutofillCoordinator?,
+    themePreset: DuoThemePreset,
+    isComposing: Boolean,
+    drawerOpen: Boolean,
+    activePanel: KeyboardPanel
+): (@Composable () -> Unit)? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || coordinator == null) return null
+    val autofillViews by coordinator.suggestionsFlow.collectAsState()
+    if (!InlineAutofillPolicy.shouldShowStrip(
+            hasItems = autofillViews.isNotEmpty(),
+            isOverlayMode = false,
+            isComposing = isComposing,
+            drawerOpen = drawerOpen,
+            activePanel = activePanel
+        )
+    ) {
+        return null
+    }
+    return {
+        InlineAutofillStrip(
+            views = autofillViews,
+            themePreset = themePreset
+        )
+    }
+}
+
+@Suppress("LongParameterList")
+@Composable
 private fun InlineImeSurfaceBody(
     settings: DuoImeSettings,
     warnSystemImePin: Boolean,
+    inlineAutofillSlot: (@Composable () -> Unit)?,
     heightDp: androidx.compose.ui.unit.Dp,
     physicalDensity: Float,
     controller: KeyboardController,
@@ -1178,6 +1263,7 @@ private fun InlineImeSurfaceBody(
                     onClick = onOpenSettings
                 )
             }
+            inlineAutofillSlot?.invoke()
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
