@@ -62,4 +62,8 @@
     <string name="privacy_summary_online">在线版仅用于用户主动配置的语音接口与手动模型下载，仍禁用云备份与设备迁移，并在手动开启无痕模式或应用明确禁语音时锁定语音输入。</string>
     <string name="license_summary">采用 BSD-3-Clause 开源协议，完整保留内置 :engine-lite、:engine-rime、:engine-handwriting 与 :engine-voice-offline 组件的 MIT / Apache-2.0 / BSL-1.0 / BSD-2-Clause 开源声明。</string>
     <string name="card_backup_title">10. 本地备份与恢复</string>
+    <string name="app_flavor_offline">离线版</string>
+    <string name="app_flavor_online">在线版</string>
+    <string name="app_version_badge">v%1$s（%2$s）</string>
+    <string name="privacy_version_line">当前版本：v%1$s（%2$s）</string>
 </resources>

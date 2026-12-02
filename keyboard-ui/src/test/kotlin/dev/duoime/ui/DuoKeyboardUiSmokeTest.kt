@@ -19,8 +19,11 @@ import dev.duoime.core.model.LangKeyPlacement
 import dev.duoime.core.model.Language
 import dev.duoime.core.model.ToolbarMode
 import dev.duoime.core.model.WindowCandidateItem
+import dev.duoime.core.protocol.ExtensionActionType
+import dev.duoime.core.protocol.ExtensionToolbarButton
 import dev.duoime.ui.bar.CandidateBarLayout
 import dev.duoime.ui.bar.CandidateBarMeta
+import dev.duoime.ui.bar.HOST_ACCESSORY_BAR_TOTAL_HEIGHT_DP
 import dev.duoime.ui.bar.resolveScrollTargetIndex
 import dev.duoime.ui.grid.KeyGridGeometry
 import dev.duoime.ui.grid.T9LeftRailState
@@ -611,5 +614,52 @@ class DuoKeyboardUiSmokeTest {
         assertEquals(hitMap.top(lastIdx), lastKeyBounds.topPx, 0.01f)
         assertTrue(lastKeyBounds.normalizedCenterX in 0.7f..1f)
         assertTrue(lastKeyBounds.normalizedCenterY in 0.7f..1f)
+    }
+
+    @Test
+    fun accessoryBarDeduplicatesToolbarButtonsAndScalesSurfaceDimensionsCleanly() {
+        val extButtons = listOf(
+            ExtensionToolbarButton("esc", "ESC", ExtensionActionType.SEND_KEY, "111")
+        )
+        val accessoryButtons = listOf(
+            ExtensionToolbarButton("esc", "ESC", ExtensionActionType.SEND_KEY, "111"),
+            ExtensionToolbarButton("ctrl", "CTRL", ExtensionActionType.MODIFIER, "ctrl")
+        )
+        val surfaceState = DuoKeyboardSurfaceState(
+            snapshot = EngineSnapshot.EMPTY,
+            layout = BuiltInLayouts.qwerty(),
+            isReady = true,
+            heightFraction = 0.75f,
+            isOverlayMode = false,
+            extensionButtons = extButtons,
+            accessoryButtons = accessoryButtons,
+            toolbarMode = ToolbarMode.FULL
+        )
+
+        val expandedToolbar = surfaceState.toToolbarState(accessoryCollapsed = false)
+        assertTrue(expandedToolbar.extensionButtons.isEmpty())
+        assertFalse(expandedToolbar.showAccessoryExpandChip)
+
+        val collapsedToolbar = surfaceState.toToolbarState(accessoryCollapsed = true)
+        assertTrue(collapsedToolbar.extensionButtons.isEmpty())
+        assertTrue(collapsedToolbar.showAccessoryExpandChip)
+
+        val candidateOnlyToolbar = surfaceState.copy(toolbarMode = ToolbarMode.CANDIDATE_ONLY)
+            .toToolbarState(accessoryCollapsed = true)
+        assertFalse(candidateOnlyToolbar.showAccessoryExpandChip)
+
+        // When no accessory buttons exist, legacy toolbarButtons stay intact
+        val legacyToolbar = surfaceState.copy(accessoryButtons = emptyList()).toToolbarState()
+        assertEquals(extButtons, legacyToolbar.extensionButtons)
+
+        val withoutAccessory = surfaceState.resolveSurfaceDimensions(availableHeightDp = 300f)
+        val withAccessory = surfaceState.resolveSurfaceDimensions(
+            availableHeightDp = 300f,
+            reservedExtraHeightDp = HOST_ACCESSORY_BAR_TOTAL_HEIGHT_DP
+        )
+        assertTrue(
+            "Expected reserved accessory height to shrink toolbar/row budget (${withAccessory.toolbarHeight} vs ${withoutAccessory.toolbarHeight})",
+            withAccessory.toolbarHeight < withoutAccessory.toolbarHeight
+        )
     }
 }

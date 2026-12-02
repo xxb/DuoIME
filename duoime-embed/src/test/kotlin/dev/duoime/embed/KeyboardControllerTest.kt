@@ -12,6 +12,7 @@ import dev.duoime.core.model.ChineseScheme
 import dev.duoime.core.model.ChineseVariant
 import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.EngineSnapshot
+import dev.duoime.core.model.ExtensionModifierLatch
 import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.FieldKind
@@ -1083,6 +1084,75 @@ class KeyboardControllerTest {
             ),
             sink.events
         )
+
+        controller.close()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun extensionModifierButtonsLatchLockClearOneShotsAndResetAcrossEditors() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val sink = RecordingInputSink(SinkCapabilities.STANDARD_IME)
+        val controller = KeyboardController(
+            scope = this,
+            config = KeyboardControllerConfig(engineDispatcher = dispatcher, sinkDispatcher = dispatcher),
+            engineFactory = { LiteInputEngine.createDefault() }
+        )
+        controller.attachSink(sink)
+        advanceUntilIdle()
+
+        val ctrlButton = ExtensionToolbarButton(
+            id = "mod_ctrl",
+            label = "CTRL",
+            actionType = ExtensionActionType.MODIFIER,
+            value = "ctrl"
+        )
+        val leftButton = ExtensionToolbarButton(
+            id = "arr_left",
+            label = "←",
+            actionType = ExtensionActionType.SEND_KEY,
+            value = KeyCodes.KEYCODE_DPAD_LEFT.toString(),
+            repeatable = true
+        )
+        val slashButton = ExtensionToolbarButton(
+            id = "text_slash",
+            label = "/",
+            actionType = ExtensionActionType.SEND_TEXT,
+            value = "/"
+        )
+
+        // 1) Tap MODIFIER -> ONE_SHOT -> next grid key emits modified sendKey and auto-clears
+        controller.dispatchExtensionButton(ctrlButton)
+        advanceUntilIdle()
+        assertEquals(ExtensionModifierLatch.ONE_SHOT, controller.uiState.value.extensionModifiers.ctrl)
+
+        controller.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar('c')))
+        advanceUntilIdle()
+        assertEquals(listOf("key:${KeyCodes.KEYCODE_C}:${KeyCodes.META_CTRL_ON}"), sink.events)
+        assertEquals(ExtensionModifierLatch.OFF, controller.uiState.value.extensionModifiers.ctrl)
+        sink.events.clear()
+
+        // 2) Long-press MODIFIER -> LOCKED -> applies to both SEND_KEY and single-char SEND_TEXT
+        controller.dispatchExtensionButton(ctrlButton, longPress = true)
+        advanceUntilIdle()
+        assertEquals(ExtensionModifierLatch.LOCKED, controller.uiState.value.extensionModifiers.ctrl)
+
+        controller.dispatchExtensionButton(leftButton)
+        controller.dispatchExtensionButton(slashButton)
+        advanceUntilIdle()
+        assertEquals(ExtensionModifierLatch.LOCKED, controller.uiState.value.extensionModifiers.ctrl)
+        assertEquals(
+            listOf(
+                "key:${KeyCodes.KEYCODE_DPAD_LEFT}:${KeyCodes.META_CTRL_ON}",
+                "key:${KeyCodes.KEYCODE_SLASH}:${KeyCodes.META_CTRL_ON}"
+            ),
+            sink.events
+        )
+
+        // 3) Non-restarting EditorChanged resets sticky extensionModifiers cleanly
+        controller.updateEditorContext(EditorContext(packageName = "dev.example.other"), restarting = false)
+        advanceUntilIdle()
+        assertEquals(ExtensionModifierLatch.OFF, controller.uiState.value.extensionModifiers.ctrl)
 
         controller.close()
         advanceUntilIdle()

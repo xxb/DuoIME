@@ -3,7 +3,10 @@
 package dev.duoime.core.protocol
 
 import dev.duoime.core.model.CandidatePaging
+import dev.duoime.core.model.ExtensionModifierLatch
+import dev.duoime.core.model.ExtensionModifierState
 import dev.duoime.core.model.FieldKind
+import dev.duoime.core.model.HostModifiers
 import dev.duoime.core.model.LangKeyPlacement
 import dev.duoime.core.model.Language
 import dev.duoime.core.model.SymbolTabId
@@ -322,6 +325,76 @@ class ExtensionConfigTest {
         // Oversized privateImeOptions rejected cleanly
         val huge = "dev.duoime.ext.v1=" + "a".repeat(ExtensionConfigParser.MAX_PRIVATE_IME_OPTIONS_BYTES + 16)
         assertNull(ExtensionConfigParser.parseFromPrivateImeOptions(huge))
+    }
+
+    @Test
+    fun parsesAccessoryButtonsRepeatableFlagAndModifierActionWithinBounds() {
+        val buttonEntries = (1..25).joinToString(",") { idx ->
+            when (idx) {
+                1 -> """{"id":"mod_ctrl","label":"CTRL","action":"modifier","value":"CTRL","repeatable":true}"""
+                2 -> """{"id":"mod_bad","label":"BAD","action":"modifier","value":"hyper"}"""
+                3 -> """{"id":"arr_left","label":"←","action":"send_key","value":"21","repeatable":true}"""
+                4 -> """{"id":"text_slash","label":"/","action":"send_text","value":"/","repeatable":"bad"}"""
+                else -> """{"id":"extra_$idx","label":"K$idx","action":"send_text","value":"x"}"""
+            }
+        }
+        val payload = """{"version":1,"hostName":"Term","accessoryButtons":[$buttonEntries]}"""
+        val parsed = ExtensionConfigParser.parse(payload)
+        requireNotNull(parsed)
+        // mod_bad is dropped, remaining 24 entries capped to MAX_ACCESSORY_BUTTONS (20)
+        assertEquals(ExtensionConfigParser.MAX_ACCESSORY_BUTTONS, parsed.accessoryButtons.size)
+        val ctrl = parsed.accessoryButtons[0]
+        assertEquals(ExtensionActionType.MODIFIER, ctrl.actionType)
+        assertEquals("ctrl", ctrl.value)
+        assertFalse("modifier buttons must never repeat", ctrl.repeatable)
+        val left = parsed.accessoryButtons[1]
+        assertEquals(ExtensionActionType.SEND_KEY, left.actionType)
+        assertTrue(left.repeatable)
+        val slash = parsed.accessoryButtons[2]
+        assertEquals(ExtensionActionType.SEND_TEXT, slash.actionType)
+        assertFalse(slash.repeatable)
+
+        // Wrong-typed additive accessoryButtons falls back cleanly without discarding valid config
+        val wrongAccessory = ExtensionConfigParser.parse("""{"version":1,"hostName":"Safe","accessoryButtons":"bad"}""")
+        requireNotNull(wrongAccessory)
+        assertEquals("Safe", wrongAccessory.hostName)
+        assertTrue(wrongAccessory.accessoryButtons.isEmpty())
+    }
+
+    @Test
+    fun extensionModifierStateAndHostModifierMergeWorkCleanly() {
+        var state = ExtensionModifierState.NONE
+        assertFalse(state.anyActive)
+
+        // Single tap -> ONE_SHOT; tap outside double-tap window -> OFF
+        state = state.tap("ctrl", withinDoubleTapWindow = false)
+        assertEquals(ExtensionModifierLatch.ONE_SHOT, state.latchOf("ctrl"))
+        assertTrue(state.anyActive)
+        assertEquals(HostModifiers(ctrl = true), state.toHostModifiers())
+
+        val clearedOutsideWindow = state.tap("ctrl", withinDoubleTapWindow = false)
+        assertEquals(ExtensionModifierLatch.OFF, clearedOutsideWindow.latchOf("ctrl"))
+
+        // Double tap -> LOCKED; clearOneShots preserves LOCKED but clears ONE_SHOT
+        state = state.tap("ctrl", withinDoubleTapWindow = true)
+        assertEquals(ExtensionModifierLatch.LOCKED, state.latchOf("ctrl"))
+        state = state.tap("alt", withinDoubleTapWindow = false)
+        assertEquals(ExtensionModifierLatch.ONE_SHOT, state.latchOf("alt"))
+
+        val afterClear = state.clearOneShots()
+        assertEquals(ExtensionModifierLatch.LOCKED, afterClear.latchOf("ctrl"))
+        assertEquals(ExtensionModifierLatch.OFF, afterClear.latchOf("alt"))
+
+        // Long press toggles LOCKED directly
+        val longLocked = ExtensionModifierState.NONE.longPress("shift")
+        assertEquals(ExtensionModifierLatch.LOCKED, longLocked.latchOf("shift"))
+        assertEquals(ExtensionModifierLatch.OFF, longLocked.longPress("shift").latchOf("shift"))
+
+        // HostModifiers.merge ORs flags
+        assertEquals(
+            HostModifiers(ctrl = true, alt = true),
+            HostModifiers(ctrl = true).merge(HostModifiers(alt = true))
+        )
     }
 
     private fun assertNoLoneSurrogates(text: String) {

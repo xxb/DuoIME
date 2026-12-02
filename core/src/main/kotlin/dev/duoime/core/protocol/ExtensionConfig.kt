@@ -28,17 +28,19 @@ import kotlinx.serialization.json.intOrNull
 public enum class ExtensionActionType {
     SEND_TEXT,
     SEND_KEY,
-    HOST_COMMAND
+    HOST_COMMAND,
+    MODIFIER
 }
 
 /**
- * Validated host-declared custom toolbar button.
+ * Validated host-declared custom toolbar or accessory button.
  */
 public data class ExtensionToolbarButton(
     val id: String,
     val label: String,
     val actionType: ExtensionActionType,
-    val value: String = ""
+    val value: String = "",
+    val repeatable: Boolean = false
 )
 
 /**
@@ -46,9 +48,9 @@ public data class ExtensionToolbarButton(
  * when `EditorInfo.extras` is unavailable, from `EditorInfo.privateImeOptions`.
  *
  * Additive v1 fields (`fieldKind`, `initialLanguage`, `defaultSymbolTab`, `langKeyPlacement`,
- * `candidatePaging`, `noLearning`, `allowVoice`, `gamepadPassthrough`) fall back per-field to
- * `null` when unrecognized or wrong-typed, while unknown top-level keys are ignored and unsupported
- * `"version"` values fail closed to `null`.
+ * `candidatePaging`, `noLearning`, `allowVoice`, `gamepadPassthrough`, `accessoryButtons`) fall
+ * back per-field when unrecognized or wrong-typed, while unknown top-level keys are ignored and
+ * unsupported `"version"` values fail closed to `null`.
  */
 public data class ExtensionConfig(
     val schemaVersion: Int = SUPPORTED_SCHEMA_VERSION,
@@ -63,7 +65,8 @@ public data class ExtensionConfig(
     val candidatePaging: CandidatePaging? = null,
     val noLearning: Boolean? = null,
     val allowVoice: Boolean? = null,
-    val gamepadPassthrough: Boolean? = null
+    val gamepadPassthrough: Boolean? = null,
+    val accessoryButtons: List<ExtensionToolbarButton> = emptyList()
 ) {
     public companion object {
         public const val SUPPORTED_SCHEMA_VERSION: Int = 1
@@ -77,13 +80,15 @@ public data class ExtensionConfig(
  * `hostName`, `toolbarButtons`, `acceptImageMimes`) so unsupported versions or wrong-typed core
  * fields fail closed to `null`. Unknown keys are ignored, and invalid values on additive optional
  * v1 fields (`fieldKind`, `initialLanguage`, `defaultSymbolTab`, `langKeyPlacement`,
- * `candidatePaging`, `noLearning`, `allowVoice`, `gamepadPassthrough`) fall back per-field to
- * `null` without discarding the rest of the valid configuration.
+ * `candidatePaging`, `noLearning`, `allowVoice`, `gamepadPassthrough`, `accessoryButtons`) fall
+ * back per-field without discarding the rest of the valid configuration.
  */
 public object ExtensionConfigParser {
     public const val MAX_RAW_JSON_BYTES: Int = 8_192
     public const val MAX_PRIVATE_IME_OPTIONS_BYTES: Int = 32_768
     public const val MAX_TOOLBAR_BUTTONS: Int = 12
+    public const val MAX_ACCESSORY_BUTTONS: Int = 20
+    public val ALLOWED_MODIFIER_VALUES: Set<String> = setOf("ctrl", "alt", "shift", "meta")
     public const val MAX_ID_LENGTH: Int = 48
     public const val MAX_LABEL_LENGTH: Int = 16
     public const val MAX_VALUE_LENGTH: Int = 64
@@ -174,11 +179,12 @@ public object ExtensionConfigParser {
 
         val buttonsArray = parseOptionalJsonArray(root["toolbarButtons"]) ?: return null
         val mimesArray = parseOptionalJsonArray(root["acceptImageMimes"]) ?: return null
+        val accessoryArray = (root["accessoryButtons"] as? JsonArray) ?: JsonArray(emptyList())
 
         return ExtensionConfig(
             schemaVersion = version,
             hostName = sanitizedHost,
-            toolbarButtons = sanitizeButtons(buttonsArray),
+            toolbarButtons = sanitizeButtons(buttonsArray, MAX_TOOLBAR_BUTTONS),
             preferInline = preferInline,
             acceptImageMimes = sanitizeImageMimes(mimesArray),
             fieldKind = parseSoftFieldKind(root["fieldKind"]),
@@ -188,7 +194,8 @@ public object ExtensionConfigParser {
             candidatePaging = parseSoftCandidatePaging(root["candidatePaging"]),
             noLearning = parseSoftBoolean(root["noLearning"]),
             allowVoice = parseSoftBoolean(root["allowVoice"]),
-            gamepadPassthrough = parseSoftBoolean(root["gamepadPassthrough"])
+            gamepadPassthrough = parseSoftBoolean(root["gamepadPassthrough"]),
+            accessoryButtons = sanitizeButtons(accessoryArray, MAX_ACCESSORY_BUTTONS)
         )
     }
 
@@ -270,11 +277,11 @@ public object ExtensionConfigParser {
         else -> null
     }
 
-    private fun sanitizeButtons(rawButtons: JsonArray): List<ExtensionToolbarButton> {
+    private fun sanitizeButtons(rawButtons: JsonArray, maxButtons: Int): List<ExtensionToolbarButton> {
         val seenIds = LinkedHashSet<String>()
         val result = ArrayList<ExtensionToolbarButton>()
         for (element in rawButtons) {
-            if (result.size >= MAX_TOOLBAR_BUTTONS) break
+            if (result.size >= maxButtons) break
             val obj = element as? JsonObject ?: continue
             val button = sanitizeButton(obj) ?: continue
             if (seenIds.add(button.id)) {
@@ -296,14 +303,29 @@ public object ExtensionConfigParser {
         val actionType = parseActionType(rawAction) ?: return null
 
         val rawValue = parseOptionalStrictString(obj["value"]) ?: return null
-        val value = sanitizePlainText(rawValue.value.orEmpty(), MAX_VALUE_LENGTH)
-        if (actionType == ExtensionActionType.SEND_TEXT && value.isEmpty()) return null
+        val sanitizedValue = sanitizePlainText(rawValue.value.orEmpty(), MAX_VALUE_LENGTH)
+        val value = when (actionType) {
+            ExtensionActionType.SEND_TEXT -> if (sanitizedValue.isEmpty()) return null else sanitizedValue
+            ExtensionActionType.MODIFIER -> {
+                val normalized = sanitizedValue.lowercase()
+                if (normalized !in ALLOWED_MODIFIER_VALUES) return null
+                normalized
+            }
+            ExtensionActionType.SEND_KEY,
+            ExtensionActionType.HOST_COMMAND -> sanitizedValue
+        }
+        val repeatable = if (actionType == ExtensionActionType.MODIFIER) {
+            false
+        } else {
+            parseSoftBoolean(obj["repeatable"]) ?: false
+        }
 
         return ExtensionToolbarButton(
             id = rawId,
             label = label,
             actionType = actionType,
-            value = value
+            value = value,
+            repeatable = repeatable
         )
     }
 
@@ -311,6 +333,7 @@ public object ExtensionConfigParser {
         "send_text" -> ExtensionActionType.SEND_TEXT
         "send_key" -> ExtensionActionType.SEND_KEY
         "host_command" -> ExtensionActionType.HOST_COMMAND
+        "modifier" -> ExtensionActionType.MODIFIER
         else -> null
     }
 

@@ -895,6 +895,47 @@ public final class dev/duoime/core/model/EnterBehavior$Newline : dev/duoime/core
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class dev/duoime/core/model/ExtensionModifierLatch : java/lang/Enum {
+	public static final field LOCKED Ldev/duoime/core/model/ExtensionModifierLatch;
+	public static final field OFF Ldev/duoime/core/model/ExtensionModifierLatch;
+	public static final field ONE_SHOT Ldev/duoime/core/model/ExtensionModifierLatch;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun isActive ()Z
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/model/ExtensionModifierLatch;
+	public static fun values ()[Ldev/duoime/core/model/ExtensionModifierLatch;
+}
+
+public final class dev/duoime/core/model/ExtensionModifierState {
+	public static final field Companion Ldev/duoime/core/model/ExtensionModifierState$Companion;
+	public fun <init> ()V
+	public fun <init> (Ldev/duoime/core/model/ExtensionModifierLatch;Ldev/duoime/core/model/ExtensionModifierLatch;Ldev/duoime/core/model/ExtensionModifierLatch;Ldev/duoime/core/model/ExtensionModifierLatch;)V
+	public synthetic fun <init> (Ldev/duoime/core/model/ExtensionModifierLatch;Ldev/duoime/core/model/ExtensionModifierLatch;Ldev/duoime/core/model/ExtensionModifierLatch;Ldev/duoime/core/model/ExtensionModifierLatch;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun clearOneShots ()Ldev/duoime/core/model/ExtensionModifierState;
+	public final fun component1 ()Ldev/duoime/core/model/ExtensionModifierLatch;
+	public final fun component2 ()Ldev/duoime/core/model/ExtensionModifierLatch;
+	public final fun component3 ()Ldev/duoime/core/model/ExtensionModifierLatch;
+	public final fun component4 ()Ldev/duoime/core/model/ExtensionModifierLatch;
+	public final fun copy (Ldev/duoime/core/model/ExtensionModifierLatch;Ldev/duoime/core/model/ExtensionModifierLatch;Ldev/duoime/core/model/ExtensionModifierLatch;Ldev/duoime/core/model/ExtensionModifierLatch;)Ldev/duoime/core/model/ExtensionModifierState;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/ExtensionModifierState;Ldev/duoime/core/model/ExtensionModifierLatch;Ldev/duoime/core/model/ExtensionModifierLatch;Ldev/duoime/core/model/ExtensionModifierLatch;Ldev/duoime/core/model/ExtensionModifierLatch;ILjava/lang/Object;)Ldev/duoime/core/model/ExtensionModifierState;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAlt ()Ldev/duoime/core/model/ExtensionModifierLatch;
+	public final fun getAnyActive ()Z
+	public final fun getCtrl ()Ldev/duoime/core/model/ExtensionModifierLatch;
+	public final fun getMeta ()Ldev/duoime/core/model/ExtensionModifierLatch;
+	public final fun getShift ()Ldev/duoime/core/model/ExtensionModifierLatch;
+	public fun hashCode ()I
+	public final fun latchOf (Ljava/lang/String;)Ldev/duoime/core/model/ExtensionModifierLatch;
+	public final fun longPress (Ljava/lang/String;)Ldev/duoime/core/model/ExtensionModifierState;
+	public final fun tap (Ljava/lang/String;Z)Ldev/duoime/core/model/ExtensionModifierState;
+	public static synthetic fun tap$default (Ldev/duoime/core/model/ExtensionModifierState;Ljava/lang/String;ZILjava/lang/Object;)Ldev/duoime/core/model/ExtensionModifierState;
+	public final fun toHostModifiers ()Ldev/duoime/core/model/HostModifiers;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/ExtensionModifierState$Companion {
+	public final fun getNONE ()Ldev/duoime/core/model/ExtensionModifierState;
+}
+
 public final class dev/duoime/core/model/FeedbackKey {
 	public fun <init> (Ldev/duoime/core/model/KeyAction;Ljava/lang/String;Ldev/duoime/core/model/FeedbackZone;Ldev/duoime/core/model/FeedbackKeyBounds;)V
 	public synthetic fun <init> (Ldev/duoime/core/model/KeyAction;Ljava/lang/String;Ldev/duoime/core/model/FeedbackZone;Ldev/duoime/core/model/FeedbackKeyBounds;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -1010,6 +1051,7 @@ public final class dev/duoime/core/model/HostModifiers {
 	public final fun getMeta ()Z
 	public final fun getShift ()Z
 	public fun hashCode ()I
+	public final fun merge (Ldev/duoime/core/model/HostModifiers;)Ldev/duoime/core/model/HostModifiers;
 	public final fun toAndroidMetaState ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -2222,6 +2264,7 @@ public final class dev/duoime/core/policy/PlacementReason : java/lang/Enum {
 
 public final class dev/duoime/core/protocol/ExtensionActionType : java/lang/Enum {
 	public static final field HOST_COMMAND Ldev/duoime/core/protocol/ExtensionActionType;
+	public static final field MODIFIER Ldev/duoime/core/protocol/ExtensionActionType;
 	public static final field SEND_KEY Ldev/duoime/core/protocol/ExtensionActionType;
 	public static final field SEND_TEXT Ldev/duoime/core/protocol/ExtensionActionType;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
@@ -2233,13 +2276,14 @@ public final class dev/duoime/core/protocol/ExtensionConfig {
 	public static final field Companion Ldev/duoime/core/protocol/ExtensionConfig$Companion;
 	public static final field SUPPORTED_SCHEMA_VERSION I
 	public fun <init> ()V
-	public fun <init> (ILjava/lang/String;Ljava/util/List;ZLjava/util/List;Ldev/duoime/core/model/FieldKind;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;)V
-	public synthetic fun <init> (ILjava/lang/String;Ljava/util/List;ZLjava/util/List;Ldev/duoime/core/model/FieldKind;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (ILjava/lang/String;Ljava/util/List;ZLjava/util/List;Ldev/duoime/core/model/FieldKind;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/util/List;)V
+	public synthetic fun <init> (ILjava/lang/String;Ljava/util/List;ZLjava/util/List;Ldev/duoime/core/model/FieldKind;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()I
 	public final fun component10 ()Ldev/duoime/core/model/CandidatePaging;
 	public final fun component11 ()Ljava/lang/Boolean;
 	public final fun component12 ()Ljava/lang/Boolean;
 	public final fun component13 ()Ljava/lang/Boolean;
+	public final fun component14 ()Ljava/util/List;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/util/List;
 	public final fun component4 ()Z
@@ -2248,10 +2292,11 @@ public final class dev/duoime/core/protocol/ExtensionConfig {
 	public final fun component7 ()Ldev/duoime/core/model/Language;
 	public final fun component8 ()Ldev/duoime/core/model/SymbolTabId;
 	public final fun component9 ()Ldev/duoime/core/model/LangKeyPlacement;
-	public final fun copy (ILjava/lang/String;Ljava/util/List;ZLjava/util/List;Ldev/duoime/core/model/FieldKind;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;)Ldev/duoime/core/protocol/ExtensionConfig;
-	public static synthetic fun copy$default (Ldev/duoime/core/protocol/ExtensionConfig;ILjava/lang/String;Ljava/util/List;ZLjava/util/List;Ldev/duoime/core/model/FieldKind;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;ILjava/lang/Object;)Ldev/duoime/core/protocol/ExtensionConfig;
+	public final fun copy (ILjava/lang/String;Ljava/util/List;ZLjava/util/List;Ldev/duoime/core/model/FieldKind;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/util/List;)Ldev/duoime/core/protocol/ExtensionConfig;
+	public static synthetic fun copy$default (Ldev/duoime/core/protocol/ExtensionConfig;ILjava/lang/String;Ljava/util/List;ZLjava/util/List;Ldev/duoime/core/model/FieldKind;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/util/List;ILjava/lang/Object;)Ldev/duoime/core/protocol/ExtensionConfig;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAcceptImageMimes ()Ljava/util/List;
+	public final fun getAccessoryButtons ()Ljava/util/List;
 	public final fun getAllowVoice ()Ljava/lang/Boolean;
 	public final fun getCandidatePaging ()Ldev/duoime/core/model/CandidatePaging;
 	public final fun getDefaultSymbolTab ()Ldev/duoime/core/model/SymbolTabId;
@@ -2273,6 +2318,7 @@ public final class dev/duoime/core/protocol/ExtensionConfig$Companion {
 
 public final class dev/duoime/core/protocol/ExtensionConfigParser {
 	public static final field INSTANCE Ldev/duoime/core/protocol/ExtensionConfigParser;
+	public static final field MAX_ACCESSORY_BUTTONS I
 	public static final field MAX_HOST_NAME_LENGTH I
 	public static final field MAX_ID_LENGTH I
 	public static final field MAX_IMAGE_MIMES I
@@ -2282,24 +2328,27 @@ public final class dev/duoime/core/protocol/ExtensionConfigParser {
 	public static final field MAX_TOOLBAR_BUTTONS I
 	public static final field MAX_VALUE_LENGTH I
 	public final fun extractJsonFromPrivateImeOptions (Ljava/lang/String;)Ljava/lang/String;
+	public final fun getALLOWED_MODIFIER_VALUES ()Ljava/util/Set;
 	public final fun parse (Ljava/lang/String;)Ldev/duoime/core/protocol/ExtensionConfig;
 	public final fun parseFromPrivateImeOptions (Ljava/lang/String;)Ldev/duoime/core/protocol/ExtensionConfig;
 	public final fun parseWithFallback (Ljava/lang/String;Ljava/lang/String;)Ldev/duoime/core/protocol/ExtensionConfig;
 }
 
 public final class dev/duoime/core/protocol/ExtensionToolbarButton {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/duoime/core/protocol/ExtensionActionType;Ljava/lang/String;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/duoime/core/protocol/ExtensionActionType;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/duoime/core/protocol/ExtensionActionType;Ljava/lang/String;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/duoime/core/protocol/ExtensionActionType;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ldev/duoime/core/protocol/ExtensionActionType;
 	public final fun component4 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ldev/duoime/core/protocol/ExtensionActionType;Ljava/lang/String;)Ldev/duoime/core/protocol/ExtensionToolbarButton;
-	public static synthetic fun copy$default (Ldev/duoime/core/protocol/ExtensionToolbarButton;Ljava/lang/String;Ljava/lang/String;Ldev/duoime/core/protocol/ExtensionActionType;Ljava/lang/String;ILjava/lang/Object;)Ldev/duoime/core/protocol/ExtensionToolbarButton;
+	public final fun component5 ()Z
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ldev/duoime/core/protocol/ExtensionActionType;Ljava/lang/String;Z)Ldev/duoime/core/protocol/ExtensionToolbarButton;
+	public static synthetic fun copy$default (Ldev/duoime/core/protocol/ExtensionToolbarButton;Ljava/lang/String;Ljava/lang/String;Ldev/duoime/core/protocol/ExtensionActionType;Ljava/lang/String;ZILjava/lang/Object;)Ldev/duoime/core/protocol/ExtensionToolbarButton;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getActionType ()Ldev/duoime/core/protocol/ExtensionActionType;
 	public final fun getId ()Ljava/lang/String;
 	public final fun getLabel ()Ljava/lang/String;
+	public final fun getRepeatable ()Z
 	public final fun getValue ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;

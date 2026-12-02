@@ -9,6 +9,7 @@ import android.content.res.Configuration
 import android.hardware.display.DisplayManager
 import android.inputmethodservice.InputMethodService
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -83,6 +84,7 @@ import dev.duoime.core.policy.DisplayPlacementInput
 import dev.duoime.core.policy.DisplayPlacementPolicy
 import dev.duoime.core.policy.PlacementDecision
 import dev.duoime.core.policy.PlacementReason
+import dev.duoime.core.protocol.ExtensionConfig
 import dev.duoime.core.sketch.SketchMimeMatcher
 import dev.duoime.core.sketch.SketchMode
 import dev.duoime.core.voice.VoicePanelState
@@ -745,6 +747,15 @@ class DuoImeService : InputMethodService() {
         canCommitSketchImageFlow.value = canCommitImage
         updateOverlayChrome(hasEligiblePeerDisplayFlow.value, canCommitImage)
         controller.updateEditorContext(context, restarting = restarting)
+        if (context.extension?.accessoryButtons?.isNotEmpty() == true) {
+            currentInputConnection?.performPrivateCommand(
+                "dev.duoime.ext.v1.ack",
+                Bundle().apply {
+                    putInt("version", ExtensionConfig.SUPPORTED_SCHEMA_VERSION)
+                    putBoolean("accessoryBarActive", true)
+                }
+            )
+        }
         if (::voiceHelper.isInitialized) voiceHelper.onEditorContextUpdated()
     }
 

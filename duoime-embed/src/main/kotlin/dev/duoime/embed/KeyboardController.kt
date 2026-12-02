@@ -285,7 +285,11 @@ public class KeyboardController(
     }
 
     public fun dispatchExtensionButton(button: ExtensionToolbarButton) {
-        sendEvent(ControllerEvent.ExtensionButton(button))
+        dispatchExtensionButton(button, longPress = false)
+    }
+
+    public fun dispatchExtensionButton(button: ExtensionToolbarButton, longPress: Boolean) {
+        sendEvent(ControllerEvent.ExtensionButton(button, longPress = longPress))
     }
 
     public fun updateEditorContext(context: EditorContext, restarting: Boolean = false) {

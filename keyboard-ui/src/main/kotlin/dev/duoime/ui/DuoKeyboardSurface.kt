@@ -36,6 +36,7 @@ import dev.duoime.core.model.ChineseScheme
 import dev.duoime.core.model.ClipboardState
 import dev.duoime.core.model.EngineSnapshot
 import dev.duoime.core.model.EnterBehavior
+import dev.duoime.core.model.ExtensionModifierState
 import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FeedbackKeyBounds
 import dev.duoime.core.model.FieldKind
@@ -55,8 +56,12 @@ import dev.duoime.ui.bar.CandidateBar
 import dev.duoime.ui.bar.CandidateBarCallbacks
 import dev.duoime.ui.bar.CandidateBarState
 import dev.duoime.ui.bar.DEFAULT_TOOLBAR_PINS
+import dev.duoime.ui.bar.DuoHostAccessoryBar
+import dev.duoime.ui.bar.DuoHostAccessoryBarCallbacks
+import dev.duoime.ui.bar.DuoHostAccessoryBarState
 import dev.duoime.ui.bar.DuoToolbar
 import dev.duoime.ui.bar.DuoToolbarState
+import dev.duoime.ui.bar.HOST_ACCESSORY_BAR_TOTAL_HEIGHT_DP
 import dev.duoime.ui.grid.CursorInvertedTPad
 import dev.duoime.ui.grid.KeyGrid
 import dev.duoime.ui.grid.KeyGridCursorCallbacks
@@ -131,7 +136,9 @@ public data class DuoKeyboardSurfaceState(
     public val canInsertNewline: Boolean = true,
     public val enterBehavior: EnterBehavior = EnterBehavior.Newline,
     public val hostOwnsHeight: Boolean = false,
-    public val sketchInputEnabled: Boolean = true
+    public val sketchInputEnabled: Boolean = true,
+    public val accessoryButtons: List<ExtensionToolbarButton> = emptyList(),
+    public val extensionModifiers: ExtensionModifierState = ExtensionModifierState.NONE
 ) {
     public companion object {
         public val DEFAULT_SURFACE_TOOLBAR_PINS: List<QuickPin> = DEFAULT_TOOLBAR_PINS
@@ -174,9 +181,10 @@ internal fun resolveHeaderReferenceRowCount(includeNumberRow: Boolean): Int = if
  */
 internal fun DuoKeyboardSurfaceState.resolveSurfaceDimensions(
     availableHeightDp: Float,
-    base: DuoDimensionTokens = DuoDefaultDimensions
+    base: DuoDimensionTokens = DuoDefaultDimensions,
+    reservedExtraHeightDp: Float = 0f
 ): DuoDimensionTokens = resolveAdaptiveDimensions(
-    availableHeightDp = availableHeightDp,
+    availableHeightDp = (availableHeightDp - reservedExtraHeightDp).coerceAtLeast(1f),
     keyRowCount = resolveHeaderReferenceRowCount(includeNumberRow),
     hasSyllableRail = false,
     base = base,
@@ -207,28 +215,30 @@ internal fun DuoKeyboardSurfaceState.resolveHeaderSlotMode(): HeaderSlotMode {
  * Pure-JVM mapping from [DuoKeyboardSurfaceState] to [DuoToolbarState], shared by
  * [DuoKeyboardSurface] and invariant tests to prevent drift between UI and test state wiring.
  */
-internal fun DuoKeyboardSurfaceState.toToolbarState(): DuoToolbarState = DuoToolbarState(
-    activeChineseScheme = activeChineseScheme,
-    effectiveLanguage = effectiveLanguage,
-    variant = snapshot.variant,
-    heightFraction = heightFraction,
-    isOverlayMode = isOverlayMode,
-    drawerOpen = drawerOpen,
-    canToggleLanguage = canToggleLanguage,
-    canSwapScreen = canSwapScreen,
-    canSwitchIme = canSwitchIme,
-    showDismiss = showDismiss,
-    includeNumberRow = includeNumberRow,
-    pins = toolbarPins,
-    extensionButtons = extensionButtons,
-    engineIssueTag = engineIssueTag,
-    langKeyPlacement = langKeyPlacement,
-    canUseClipboard = canUseClipboard,
-    canUseVoice = canUseVoice,
-    isVoiceLockedOut = voiceState.isLockedOut,
-    activePanel = activePanel,
-    hostOwnsHeight = hostOwnsHeight
-)
+internal fun DuoKeyboardSurfaceState.toToolbarState(accessoryCollapsed: Boolean = false): DuoToolbarState =
+    DuoToolbarState(
+        activeChineseScheme = activeChineseScheme,
+        effectiveLanguage = effectiveLanguage,
+        variant = snapshot.variant,
+        heightFraction = heightFraction,
+        isOverlayMode = isOverlayMode,
+        drawerOpen = drawerOpen,
+        canToggleLanguage = canToggleLanguage,
+        canSwapScreen = canSwapScreen,
+        canSwitchIme = canSwitchIme,
+        showDismiss = showDismiss,
+        includeNumberRow = includeNumberRow,
+        pins = toolbarPins,
+        extensionButtons = if (accessoryButtons.isNotEmpty()) emptyList() else extensionButtons,
+        engineIssueTag = engineIssueTag,
+        langKeyPlacement = langKeyPlacement,
+        canUseClipboard = canUseClipboard,
+        canUseVoice = canUseVoice,
+        isVoiceLockedOut = voiceState.isLockedOut,
+        activePanel = activePanel,
+        hostOwnsHeight = hostOwnsHeight,
+        showAccessoryExpandChip = accessoryButtons.isNotEmpty() && accessoryCollapsed && toolbarMode == ToolbarMode.FULL
+    )
 
 internal fun DuoKeyboardSurfaceState.showsExpandedCandidates(): Boolean = !drawerOpen &&
     (
@@ -288,7 +298,8 @@ public data class DuoKeyboardCallbacks(
     public val onSelectWindowCandidate: (Int) -> Unit = onSelectCandidate,
     public val onLoadMoreCandidates: () -> Unit = {},
     public val onUnlockSyllablesFrom: (Int) -> Unit = { onSelectSyllable(-1) },
-    public val onVoiceAction: (VoiceUiAction) -> Unit = {}
+    public val onVoiceAction: (VoiceUiAction) -> Unit = {},
+    public val onExtensionButtonLongPress: (ExtensionToolbarButton) -> Unit = {}
 )
 
 /**
@@ -300,17 +311,40 @@ public data class DuoKeyboardCallbacks(
  *
  * Depends solely on `:core` models and pure Compose Foundation (zero Material 3).
  */
+@Suppress("LongParameterList")
 @Composable
 public fun DuoKeyboardSurface(
     state: DuoKeyboardSurfaceState,
     callbacks: DuoKeyboardCallbacks,
     modifier: Modifier = Modifier,
     sketchBoardState: SketchBoardState? = null,
-    sketchCallbacks: DuoSketchCallbacks = DuoSketchCallbacks.NONE
+    sketchCallbacks: DuoSketchCallbacks = DuoSketchCallbacks.NONE,
+    hostAccessorySlot: (@Composable () -> Unit)? = null
 ) {
     val colors = LocalDuoColors.current
     val baseDimensions = LocalDuoDimensions.current
-    val toolbarState = state.toToolbarState()
+    var accessoryCollapsed by remember { mutableStateOf(false) }
+    LaunchedEffect(state.accessoryButtons.isEmpty()) {
+        if (state.accessoryButtons.isEmpty()) {
+            accessoryCollapsed = false
+        }
+    }
+    val canCollapseAccessory = state.toolbarMode == ToolbarMode.FULL
+    val effectiveCollapsed = accessoryCollapsed && canCollapseAccessory
+    val toolbarState = state.toToolbarState(accessoryCollapsed = effectiveCollapsed)
+    val hasCustomAccessorySlot = hostAccessorySlot != null
+    val showBuiltInAccessoryBar = !hasCustomAccessorySlot && state.accessoryButtons.isNotEmpty() && !effectiveCollapsed
+    val showAccessoryRow = hasCustomAccessorySlot || showBuiltInAccessoryBar
+
+    val accessoryCallbacks = remember(callbacks) {
+        DuoHostAccessoryBarCallbacks(
+            onButtonClick = callbacks.onExtensionButton,
+            onButtonLongPress = callbacks.onExtensionButtonLongPress,
+            onCollapse = { accessoryCollapsed = true },
+            onKeyPressDown = callbacks.onKeyPressDown,
+            onKeyRepeat = callbacks.onKeyRepeat
+        )
+    }
     val candidateCallbacks = remember(callbacks) {
         CandidateBarCallbacks(
             onSelectCandidate = callbacks.onSelectCandidate,
@@ -324,10 +358,15 @@ public fun DuoKeyboardSurface(
 
     val headerMode = state.resolveHeaderSlotMode()
     val hasHeader = headerMode != HeaderSlotMode.NONE
+    val reservedAccessoryHeightDp = if (showAccessoryRow) HOST_ACCESSORY_BAR_TOTAL_HEIGHT_DP else 0f
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val resolvedDimensions = if (constraints.hasBoundedHeight) {
-            state.resolveSurfaceDimensions(availableHeightDp = maxHeight.value, base = baseDimensions)
+            state.resolveSurfaceDimensions(
+                availableHeightDp = maxHeight.value,
+                base = baseDimensions,
+                reservedExtraHeightDp = reservedAccessoryHeightDp
+            )
         } else {
             baseDimensions
         }
@@ -340,6 +379,14 @@ public fun DuoKeyboardSurface(
         CompositionLocalProvider(LocalDuoDimensions provides resolvedDimensions) {
             Column(modifier = columnModifier.surfaceBackground(colors.keyboardBackground)) {
                 val snap = state.snapshot
+                AccessoryBarSlotRow(
+                    state = state,
+                    callbacks = accessoryCallbacks,
+                    hostAccessorySlot = hostAccessorySlot,
+                    showBuiltInAccessoryBar = showBuiltInAccessoryBar,
+                    canCollapseAccessory = canCollapseAccessory,
+                    dividerColor = colors.divider
+                )
                 if (hasHeader) {
                     Box(
                         modifier = Modifier
@@ -356,7 +403,8 @@ public fun DuoKeyboardSurface(
                                 onAction = callbacks.onKeyAction,
                                 onExtensionButton = callbacks.onExtensionButton,
                                 onDismissEngineError = callbacks.onDismissEngineError,
-                                onKeyPressDown = callbacks.onKeyPressDown
+                                onKeyPressDown = callbacks.onKeyPressDown,
+                                onExpandAccessory = { accessoryCollapsed = false }
                             )
                             HeaderSlotMode.NONE -> Unit
                         }
@@ -382,6 +430,37 @@ public fun DuoKeyboardSurface(
             }
         }
     }
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun AccessoryBarSlotRow(
+    state: DuoKeyboardSurfaceState,
+    callbacks: DuoHostAccessoryBarCallbacks,
+    hostAccessorySlot: (@Composable () -> Unit)?,
+    showBuiltInAccessoryBar: Boolean,
+    canCollapseAccessory: Boolean,
+    dividerColor: androidx.compose.ui.graphics.Color
+) {
+    if (hostAccessorySlot == null && !showBuiltInAccessoryBar) return
+    if (hostAccessorySlot != null) {
+        hostAccessorySlot()
+    } else {
+        DuoHostAccessoryBar(
+            state = DuoHostAccessoryBarState(
+                buttons = state.accessoryButtons,
+                modifierState = state.extensionModifiers,
+                canCollapse = canCollapseAccessory
+            ),
+            callbacks = callbacks
+        )
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(dividerColor)
+    )
 }
 
 @Composable

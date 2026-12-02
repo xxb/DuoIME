@@ -195,4 +195,7 @@
     <string name="duo_cursor_down">下移光标</string>
     <string name="duo_cursor_left">左移光标</string>
     <string name="duo_cursor_right">右移光标</string>
+    <string name="duo_accessory_collapse">收起应用快捷键</string>
+    <string name="duo_accessory_expand">展开应用快捷键</string>
+    <string name="duo_accessory_ext_chip">快捷</string>
 </resources>

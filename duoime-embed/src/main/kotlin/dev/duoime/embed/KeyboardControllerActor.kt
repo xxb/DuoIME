@@ -92,6 +92,7 @@ internal class KeyboardControllerActor(
     private var clipboardRecordingEnabled: Boolean = true
     private var activeGamepadKeymap: GamepadKeymap = config.gamepadKeymap
     private var hostModifiers: HostModifiers = HostModifiers.NONE
+    private val extensionModifierTracker = ExtensionModifierTracker()
 
     private val handwriting = HandwritingSessionCoordinator(
         scope = scope,
@@ -101,24 +102,23 @@ internal class KeyboardControllerActor(
         s2tTransform = config.handwritingS2tTransform,
         debounceMs = config.handwritingDebounceMs
     )
-    private val candidateNav = CandidateNavCoordinator(
-        res = CandidateNavResources(
-            candidateWindow,
-            handwriting,
-            sinkDispatcher,
-            sketchBoardState,
-            config.sinkDispatcher
-        ),
-        hooks = CandidateNavHooks(
-            currentDerived = ::currentDerived,
-            currentPrefs = { prefs },
-            withSink = { block -> withSink(block) },
-            toggleExpanded = {
-                session = KeyboardNavReducer.toggleCandidateExpand(prefs, session, effectiveConstraints()).session
-            },
-            collapseExpanded = ::collapseExpanded,
-            publishState = ::publishState
-        )
+    private val navHooks = CandidateNavHooks(
+        currentDerived = ::currentDerived,
+        currentPrefs = { prefs },
+        withSink = { block -> withSink(block) },
+        toggleExpanded = {
+            session = KeyboardNavReducer.toggleCandidateExpand(prefs, session, effectiveConstraints()).session
+        },
+        collapseExpanded = ::collapseExpanded,
+        publishState = ::publishState
+    )
+    private val candidateNav = createActorCandidateNav(
+        candidateWindow,
+        handwriting,
+        sinkDispatcher,
+        sketchBoardState,
+        config.sinkDispatcher,
+        navHooks
     )
 
     private val _uiState = MutableStateFlow(buildUiState(isEngineReady = false, snapshot = EngineSnapshot.EMPTY))
@@ -256,11 +256,16 @@ internal class KeyboardControllerActor(
                 hostModifiers = event.modifiers
                 publishState(engine)
             }
-            is ControllerEvent.ExtensionButton -> dispatchExtensionButtonAction(
-                button = event.button,
-                onSendText = { text -> handleDirectText(engine, text) },
-                withSink = { block -> withSink(block) }
-            )
+            is ControllerEvent.ExtensionButton -> {
+                val changed = extensionModifierTracker.handleEvent(
+                    event.button,
+                    event.longPress,
+                    hostModifiers,
+                    { handleDirectText(engine, it) },
+                    { withSink(it) }
+                )
+                if (changed) publishState(engine)
+            }
             else -> {
                 val handled = candidateNav.processCandidateEvent(
                     engine,
@@ -277,6 +282,7 @@ internal class KeyboardControllerActor(
         when (event) {
             is ControllerEvent.EditorChanged -> {
                 editorContext = event.context
+                if (!event.restarting) extensionModifierTracker.reset()
                 applyConstraintsTransition(engine, event.context.toInputConstraints(), event.restarting)
             }
             is ControllerEvent.ConstraintsChanged ->
@@ -506,7 +512,9 @@ internal class KeyboardControllerActor(
 
     private suspend fun handleKeyAction(engine: InputEngine, action: KeyAction) {
         mapKeyActionToNavCommand(action, prefs)?.let { return handleNavCommand(engine, it) }
-        if (hostModifiers.anyActive && candidateNav.dispatchHostModifiedKeyIfActive(engine, action, hostModifiers)) {
+        val modifiers = hostModifiers.merge(extensionModifierTracker.state.toHostModifiers())
+        if (modifiers.anyActive && candidateNav.dispatchHostModifiedKeyIfActive(engine, action, modifiers)) {
+            if (extensionModifierTracker.clearOneShots()) publishState(engine)
             return
         }
         resolveDirectTextAction(action)?.let { (text, keepPanelOpen) ->
@@ -617,21 +625,16 @@ internal class KeyboardControllerActor(
 
     private fun resolveMemoryKey(context: EditorContext): String? =
         LanguageMemoryStore.normalizeKey(languageMemoryKey ?: context.packageName)
-
     private fun effectiveConstraints(base: InputConstraints = constraints): InputConstraints =
         applyHostPolicyDefaults(base, editorContext, hostLangKeyPlacement, hostInitialSymbolTab, hostToolbarMode)
-
     private fun currentDerived(): DerivedKeyboardState =
         deriveKeyboardState(prefs, session, effectiveConstraints(), activeSchemaIds, activeChineseSchemeSchemaIds)
-
     private fun collapseExpanded() {
         session = session.copy(candidatesExpanded = false)
     }
-
     private fun onHandwritingResult(revision: Long, result: HandwritingResult) {
         eventChannel.trySend(ControllerEvent.HandwritingRecognized(revision, result))
     }
-
     private suspend fun syncHandwritingTransition(
         engine: InputEngine,
         before: DerivedKeyboardState,
@@ -645,7 +648,6 @@ internal class KeyboardControllerActor(
         prefs.variant,
         ::onHandwritingResult
     )
-
     private fun retriggerHandwritingForVariant(derived: DerivedKeyboardState) =
         handwriting.retriggerOnVariantChange(derived, prefs.variant, ::onHandwritingResult)
 
@@ -676,7 +678,8 @@ internal class KeyboardControllerActor(
         return buildControllerUiState(
             isEngineReady, engineIssue, isUsingFallbackEngine, snapshot, heightFraction, isOverlayMode,
             editorContext, prefs, session, effective, derived, windowItems, hasMoreWindow,
-            clipboardEntries, clipboardRecordingEnabled, handwriting.status, hostOwnsHeight, hostModifiers
+            clipboardEntries, clipboardRecordingEnabled, handwriting.status, hostOwnsHeight, hostModifiers,
+            extensionModifierTracker.state
         )
     }
 }

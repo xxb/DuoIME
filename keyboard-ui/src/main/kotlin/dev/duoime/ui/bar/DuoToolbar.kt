@@ -119,7 +119,8 @@ internal data class DuoToolbarState(
     val canUseVoice: Boolean = false,
     val isVoiceLockedOut: Boolean = false,
     val activePanel: KeyboardPanel = KeyboardPanel.PRIMARY,
-    val hostOwnsHeight: Boolean = false
+    val hostOwnsHeight: Boolean = false,
+    val showAccessoryExpandChip: Boolean = false
 )
 
 private fun DuoToolbarState.effectivePins(): List<QuickPin> {
@@ -222,7 +223,8 @@ internal fun DuoToolbar(
     onExtensionButton: (ExtensionToolbarButton) -> Unit,
     modifier: Modifier = Modifier,
     onDismissEngineError: () -> Unit = {},
-    onKeyPressDown: (FeedbackKey) -> Unit = {}
+    onKeyPressDown: (FeedbackKey) -> Unit = {},
+    onExpandAccessory: () -> Unit = {}
 ) {
     val colors = LocalDuoColors.current
     val dimensions = LocalDuoDimensions.current
@@ -287,6 +289,11 @@ internal fun DuoToolbar(
                         colors = colors,
                         onDismiss = onDismissEngineError
                     )
+                }
+            }
+            if (state.showAccessoryExpandChip) {
+                item(key = "expand_accessory") {
+                    AccessoryExpandToolbarChip(colors, onKeyPressDown, onExpandAccessory)
                 }
             }
             items(
@@ -620,6 +627,32 @@ private fun EngineIssueChip(tag: String, colors: DuoColorTokens, onDismiss: () -
             style = warningStyle
         )
     }
+}
+
+@Composable
+private fun AccessoryExpandToolbarChip(
+    colors: DuoColorTokens,
+    onKeyPressDown: (FeedbackKey) -> Unit,
+    onExpandAccessory: () -> Unit
+) {
+    val expandDesc = stringResource(R.string.duo_accessory_expand)
+    val extLabel = "${stringResource(R.string.duo_accessory_ext_chip)} ▸"
+    ToolbarChip(
+        label = extLabel,
+        selected = false,
+        colors = colors,
+        onClick = { bounds ->
+            onKeyPressDown(
+                FeedbackKey(
+                    action = KeyAction.Custom("accessory_expand"),
+                    label = expandDesc,
+                    zone = FeedbackZone.TOOLBAR,
+                    bounds = bounds
+                )
+            )
+            onExpandAccessory()
+        }
+    )
 }
 
 @Composable

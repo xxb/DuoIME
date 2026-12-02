@@ -178,6 +178,14 @@ public data class HostModifiers(
     public val anyActive: Boolean
         get() = ctrl || alt || shift || meta
 
+    /** Combines two [HostModifiers] states using logical OR per modifier key. */
+    public fun merge(other: HostModifiers): HostModifiers = HostModifiers(
+        ctrl = ctrl || other.ctrl,
+        alt = alt || other.alt,
+        shift = shift || other.shift,
+        meta = meta || other.meta
+    )
+
     /** Converts active flags into Android `KeyEvent.META_*_ON` bitmask constants. */
     public fun toAndroidMetaState(): Int {
         var state = 0
@@ -190,6 +198,94 @@ public data class HostModifiers(
 
     public companion object {
         public val NONE: HostModifiers = HostModifiers()
+    }
+}
+
+/**
+ * Sticky state for a single software modifier key exposed in a host accessory bar.
+ */
+public enum class ExtensionModifierLatch {
+    OFF,
+    ONE_SHOT,
+    LOCKED;
+
+    public val isActive: Boolean
+        get() = this != OFF
+}
+
+/**
+ * Pure-JVM sticky modifier latch state shared across controller logic and accessory bar UI.
+ */
+public data class ExtensionModifierState(
+    public val ctrl: ExtensionModifierLatch = ExtensionModifierLatch.OFF,
+    public val alt: ExtensionModifierLatch = ExtensionModifierLatch.OFF,
+    public val shift: ExtensionModifierLatch = ExtensionModifierLatch.OFF,
+    public val meta: ExtensionModifierLatch = ExtensionModifierLatch.OFF
+) {
+    public val anyActive: Boolean
+        get() = ctrl.isActive || alt.isActive || shift.isActive || meta.isActive
+
+    /** Returns the [ExtensionModifierLatch] for `"ctrl"`, `"alt"`, `"shift"`, or `"meta"`. */
+    public fun latchOf(modifier: String): ExtensionModifierLatch = when (modifier.trim().lowercase()) {
+        "ctrl" -> ctrl
+        "alt" -> alt
+        "shift" -> shift
+        "meta" -> meta
+        else -> ExtensionModifierLatch.OFF
+    }
+
+    /** Projects active one-shot and locked flags onto [HostModifiers]. */
+    public fun toHostModifiers(): HostModifiers = HostModifiers(
+        ctrl = ctrl.isActive,
+        alt = alt.isActive,
+        shift = shift.isActive,
+        meta = meta.isActive
+    )
+
+    /** Applies a tap transition (`OFF -> ONE_SHOT`, `ONE_SHOT -> LOCKED` on double-tap or `OFF`). */
+    public fun tap(modifier: String, withinDoubleTapWindow: Boolean = false): ExtensionModifierState =
+        withModifier(modifier) { current ->
+            when (current) {
+                ExtensionModifierLatch.OFF -> ExtensionModifierLatch.ONE_SHOT
+                ExtensionModifierLatch.ONE_SHOT ->
+                    if (withinDoubleTapWindow) ExtensionModifierLatch.LOCKED else ExtensionModifierLatch.OFF
+                ExtensionModifierLatch.LOCKED -> ExtensionModifierLatch.OFF
+            }
+        }
+
+    /** Toggles sticky lock on long press (`LOCKED -> OFF`, otherwise `LOCKED`). */
+    public fun longPress(modifier: String): ExtensionModifierState = withModifier(modifier) { current ->
+        if (current == ExtensionModifierLatch.LOCKED) {
+            ExtensionModifierLatch.OFF
+        } else {
+            ExtensionModifierLatch.LOCKED
+        }
+    }
+
+    /** Clears all [ExtensionModifierLatch.ONE_SHOT] flags while keeping [ExtensionModifierLatch.LOCKED]. */
+    public fun clearOneShots(): ExtensionModifierState = ExtensionModifierState(
+        ctrl = clearOneShotLatch(ctrl),
+        alt = clearOneShotLatch(alt),
+        shift = clearOneShotLatch(shift),
+        meta = clearOneShotLatch(meta)
+    )
+
+    private fun clearOneShotLatch(latch: ExtensionModifierLatch): ExtensionModifierLatch =
+        if (latch == ExtensionModifierLatch.ONE_SHOT) ExtensionModifierLatch.OFF else latch
+
+    private fun withModifier(
+        modifier: String,
+        transform: (ExtensionModifierLatch) -> ExtensionModifierLatch
+    ): ExtensionModifierState = when (modifier.trim().lowercase()) {
+        "ctrl" -> copy(ctrl = transform(ctrl))
+        "alt" -> copy(alt = transform(alt))
+        "shift" -> copy(shift = transform(shift))
+        "meta" -> copy(meta = transform(meta))
+        else -> this
+    }
+
+    public companion object {
+        public val NONE: ExtensionModifierState = ExtensionModifierState()
     }
 }
 

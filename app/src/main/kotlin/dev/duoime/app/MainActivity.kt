@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -39,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -199,13 +201,11 @@ private fun DuoImeSettingsScreen(
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text(text = stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
-        Text(
-            text = stringResource(
+        AppHeaderSection(
+            engineSubtitle = stringResource(
                 R.string.app_subtitle,
                 formatDuoImeEngineStatusLabel(settings.engineBackend, engineStatus)
-            ),
-            style = MaterialTheme.typography.bodyMedium
+            )
         )
 
         AppLanguageCard(
@@ -304,6 +304,34 @@ private fun DuoImeSettingsScreen(
 
         PrivacyLicenseCard(isOnlineFlavor = runtime.isOnlineVoiceSupported)
     }
+}
+
+@Composable
+private fun AppHeaderSection(engineSubtitle: String) {
+    val flavorLabel = stringResource(
+        if (BuildConfig.VOICE_ONLINE_ENABLED) R.string.app_flavor_online else R.string.app_flavor_offline
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(text = stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+        ) {
+            Text(
+                text = stringResource(R.string.app_version_badge, BuildConfig.VERSION_NAME, flavorLabel),
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+    Text(text = engineSubtitle, style = MaterialTheme.typography.bodyMedium)
 }
 
 @Composable
@@ -413,12 +441,20 @@ private fun AppLanguageCard(selected: AppLanguage, onSelected: (AppLanguage) -> 
 
 @Composable
 private fun PrivacyLicenseCard(isOnlineFlavor: Boolean) {
+    val flavorLabel = stringResource(
+        if (isOnlineFlavor) R.string.app_flavor_online else R.string.app_flavor_offline
+    )
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(text = stringResource(R.string.card_privacy_title), style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = stringResource(R.string.privacy_version_line, BuildConfig.VERSION_NAME, flavorLabel),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Text(
                 text = stringResource(
                     if (isOnlineFlavor) R.string.privacy_summary_online else R.string.privacy_summary

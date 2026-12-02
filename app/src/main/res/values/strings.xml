@@ -62,4 +62,8 @@
     <string name="privacy_summary_online">Online flavor declares INTERNET solely for user-configured voice endpoints and opt-in model downloads, with allowBackup=false, device-transfer exclusion, and automatic voice lockout in user incognito mode.</string>
     <string name="license_summary">Licensed under BSD-3-Clause with permissive MIT, Apache-2.0, BSL-1.0, and BSD-2-Clause notices preserved for bundled :engine-lite, :engine-rime, :engine-handwriting, and :engine-voice-offline components.</string>
     <string name="card_backup_title">10. Local Backup &amp; Restore</string>
+    <string name="app_flavor_offline">Offline</string>
+    <string name="app_flavor_online">Online</string>
+    <string name="app_version_badge">v%1$s (%2$s)</string>
+    <string name="privacy_version_line">App Version: v%1$s (%2$s)</string>
 </resources>
