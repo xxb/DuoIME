@@ -86,6 +86,7 @@ val verifyAars by tasks.registering {
                 val isRuntime = aar.name.startsWith("duoime-runtime-")
                 val isSettings = aar.name.startsWith("duoime-settings-")
                 val isEmbed = aar.name.startsWith("duoime-embed-")
+                val isKeyboardUi = aar.name.startsWith("keyboard-ui-")
                 val isRime = aar.name.startsWith("engine-rime-")
                 val isHandwriting = aar.name.startsWith("engine-handwriting-")
                 val isVoiceOffline = aar.name.startsWith("engine-voice-offline-")
@@ -114,9 +115,54 @@ val verifyAars by tasks.registering {
                         "${aar.name} classes.jar unexpectedly contains AndroidKeystoreSecretStore"
                     }
                 }
+                if (isEmbed) {
+                    val requiredEmbedClasses = listOf(
+                        "dev/duoime/embed/DuoImeEmbed.class",
+                        "dev/duoime/embed/ChromePolicy.class",
+                        "dev/duoime/embed/HostChrome.class",
+                        "dev/duoime/embed/KeyboardController.class",
+                        "dev/duoime/embed/KeyboardControllerConfig.class",
+                        "dev/duoime/embed/KeyboardHostCallbacks.class"
+                    )
+                    requiredEmbedClasses.forEach { className ->
+                        require(className in classEntries) {
+                            "${aar.name} missing $className"
+                        }
+                    }
+                }
+                if (isKeyboardUi) {
+                    val requiredUiClasses = listOf(
+                        "dev/duoime/ui/DuoKeyboardSurfaceState.class",
+                        "dev/duoime/ui/sketch/SketchBoardState.class",
+                        "dev/duoime/ui/theme/DuoThemePreset.class"
+                    )
+                    requiredUiClasses.forEach { className ->
+                        require(className in classEntries) {
+                            "${aar.name} missing $className"
+                        }
+                    }
+                }
                 if (isRuntime) {
-                    require("dev/duoime/runtime/DuoImeRuntime.class" in classEntries) {
-                        "${aar.name} missing dev/duoime/runtime/DuoImeRuntime.class"
+                    val requiredRuntimeClasses = listOf(
+                        "dev/duoime/runtime/DuoImeRuntime.class",
+                        "dev/duoime/runtime/DuoImeRuntimeConfig.class",
+                        "dev/duoime/runtime/host/DuoImeHostBridges.class"
+                    )
+                    requiredRuntimeClasses.forEach { className ->
+                        require(className in classEntries) {
+                            "${aar.name} missing $className"
+                        }
+                    }
+                }
+                if (isRime) {
+                    val requiredRimeClasses = listOf(
+                        "dev/duoime/engine/rime/RimeInputEngine.class",
+                        "dev/duoime/engine/rime/RimeWorkspaceManager.class"
+                    )
+                    requiredRimeClasses.forEach { className ->
+                        require(className in classEntries) {
+                            "${aar.name} missing $className"
+                        }
                     }
                 }
                 if (isSettings) {
