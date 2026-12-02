@@ -15,6 +15,7 @@ from generate_rime_starter_assets import (
     generate_starter_assets,
     parse_core_dict,
     parse_s2t_dict,
+    scale_rime_weight,
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -125,16 +126,21 @@ class TestGenerateRimeStarterAssets(unittest.TestCase):
 
             data_lines = dict_text.split("...\n", 1)[1].splitlines()
             self.assertEqual(len(data_lines), m1["dict_entries"])
-            sample_pairs = set()
+            sample_weights: dict[tuple[str, str], int] = {}
             for row in data_lines:
                 cols = row.split("\t")
                 self.assertEqual(len(cols), 3)
                 self.assertTrue(cols[0] and cols[1] and cols[2].isdigit())
-                if cols[0] in ("啊", "伴侣", "妈妈"):
-                    sample_pairs.add((cols[0], cols[1]))
-            self.assertIn(("啊", "a"), sample_pairs)
-            self.assertIn(("伴侣", "ban lv"), sample_pairs)
-            self.assertIn(("妈妈", "ma ma"), sample_pairs)
+                wt = int(cols[2])
+                self.assertGreater(wt, 0)
+                self.assertLessEqual(wt, 20000)
+                if cols[0] in ("啊", "阿", "伴侣", "妈妈"):
+                    sample_weights[(cols[0], cols[1])] = wt
+            self.assertIn(("啊", "a"), sample_weights)
+            self.assertIn(("阿", "a"), sample_weights)
+            self.assertIn(("伴侣", "ban lv"), sample_weights)
+            self.assertIn(("妈妈", "ma ma"), sample_weights)
+            self.assertGreater(sample_weights[("啊", "a")], sample_weights[("阿", "a")])
 
             # Validate OpenCC text config and strictly unique keys
             s2t_json = json.loads((out1 / "opencc/duoime_s2t.json").read_text(encoding="utf-8"))
@@ -223,6 +229,11 @@ class TestGenerateRimeStarterAssets(unittest.TestCase):
             self.assertEqual(actual, {expected_code}, f"Xiaohe mapping mismatch for '{syllable}'")
 
     def test_deduplication_and_validation(self) -> None:
+        self.assertEqual(scale_rime_weight(0), 0)
+        self.assertEqual(scale_rime_weight(1), 1)
+        self.assertEqual(scale_rime_weight(500), 5)
+        self.assertEqual(scale_rime_weight(999000), 9990)
+
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             core = root / "core.tsv"

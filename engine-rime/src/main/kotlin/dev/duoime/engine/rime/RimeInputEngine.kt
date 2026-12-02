@@ -57,6 +57,7 @@ public class RimeInputEngine internal constructor(
     private var currentNativeSchemaId: String = ""
     private var forcedIncognitoAscii: Boolean = false
     private val t9Coordinator = T9SyllableCoordinator()
+    private val t9Helper = T9NativeCompositionHelper(bridge, t9Coordinator)
 
     private val _state = MutableStateFlow(EngineSnapshot.EMPTY)
     public override val state: StateFlow<EngineSnapshot> = _state.asStateFlow()
@@ -108,7 +109,7 @@ public class RimeInputEngine internal constructor(
             return@invokeNative KeyProcessResult.PassThrough
         }
         val result = if (isDuoImeT9SchemaActive()) {
-            handleT9KeyLocked(event)
+            t9Helper.handleKey(sessionId, event, ::processStandardKeyLocked)
         } else {
             processStandardKeyLocked(event.keysym, event.mask)
         }
@@ -121,27 +122,21 @@ public class RimeInputEngine internal constructor(
             return@invokeNative KeyProcessResult.PassThrough
         }
         val isT9 = isDuoImeT9SchemaActive()
-        if (isT9 && isSyntheticConfirmedPrefixOnlyLocked()) {
-            return@invokeNative selectSyntheticConfirmedPrefixLocked(indexOnPage)
+        if (isT9 && t9Helper.isSyntheticConfirmedPrefixOnly(sessionId)) {
+            val res = t9Helper.selectSyntheticConfirmedPrefix(sessionId, indexOnPage)
+            if (res !is KeyProcessResult.PassThrough) publishSnapshotLocked()
+            return@invokeNative res
         }
+        val priorConfirmedLen = if (isT9) t9Helper.currentConfirmedInputLen(sessionId) else 0
         if (!bridge.selectCandidateOnCurrentPage(sessionId, indexOnPage)) {
             return@invokeNative KeyProcessResult.PassThrough
         }
         val commit = bridge.getCommitText(sessionId)
         val snap = bridge.getSnapshot(sessionId)
         if (isT9) {
-            val outcome = t9Coordinator.syncAfterSelection(commit, snap)
-            if (outcome.needsReplay) {
-                replayT9ToRimeLocked()
-                publishSnapshotLocked(preFetched = null)
-            } else {
-                publishSnapshotLocked(snap)
-            }
-            return@invokeNative if (!outcome.commitText.isNullOrEmpty()) {
-                KeyProcessResult.CommitText(outcome.commitText)
-            } else {
-                KeyProcessResult.Consumed
-            }
+            val applied = t9Helper.handleSelectionAfterCandidate(sessionId, commit, snap, priorConfirmedLen)
+            publishSnapshotLocked(applied.snapshotForPublish)
+            return@invokeNative applied.result
         }
         publishSnapshotLocked(snap)
         if (!commit.isNullOrEmpty()) KeyProcessResult.CommitText(commit) else KeyProcessResult.Consumed
@@ -154,7 +149,7 @@ public class RimeInputEngine internal constructor(
         if (!t9Coordinator.lockSyllableByIndex(index)) {
             return@invokeNative false
         }
-        replayT9ToRimeLocked()
+        t9Helper.syncTail(sessionId, hadNativeTail = true)
         publishSnapshotLocked()
         true
     }
@@ -166,7 +161,7 @@ public class RimeInputEngine internal constructor(
         if (!t9Coordinator.unlockFrom(index)) {
             return@invokeNative false
         }
-        replayT9ToRimeLocked()
+        t9Helper.syncTail(sessionId, hadNativeTail = true)
         publishSnapshotLocked()
         true
     }
@@ -418,106 +413,6 @@ public class RimeInputEngine internal constructor(
         _state.value = EngineSnapshot.EMPTY
     }
 
-    private fun isSyntheticConfirmedPrefixOnlyLocked(nativeSnap: RimeNativeSnapshot? = null): Boolean =
-        t9Coordinator.hasConfirmedPrefix &&
-            !t9Coordinator.hasPendingDigits &&
-            (nativeSnap ?: bridge.getSnapshot(sessionId))?.isComposing != true
-
-    private fun selectSyntheticConfirmedPrefixLocked(indexOnPage: Int): KeyProcessResult {
-        if (indexOnPage != 0) return KeyProcessResult.PassThrough
-        val committed = t9Coordinator.consumeConfirmedPrefix()
-        bridge.clearComposition(sessionId)
-        publishSnapshotLocked()
-        return KeyProcessResult.CommitText(committed)
-    }
-
-    private fun handleT9KeyLocked(event: EngineKeyEvent): KeyProcessResult = when (event.keysym) {
-        KeyCodes.KEYSYM_BACKSPACE -> handleT9BackspaceLocked()
-        KeyCodes.KEYSYM_SPACE, KeyCodes.KEYSYM_RETURN -> handleT9ConfirmKeyLocked()
-        KeyCodes.KEYSYM_ESCAPE -> handleT9EscapeLocked()
-        else -> handleT9CharLocked(event)
-    }
-
-    private fun handleT9EscapeLocked(): KeyProcessResult {
-        if (!t9Coordinator.isActive) return KeyProcessResult.PassThrough
-        t9Coordinator.clear()
-        bridge.clearComposition(sessionId)
-        return KeyProcessResult.Consumed
-    }
-
-    private fun handleT9BackspaceLocked(): KeyProcessResult {
-        if (!t9Coordinator.isActive) return KeyProcessResult.PassThrough
-        if (!t9Coordinator.hasPendingDigits && bridge.getSnapshot(sessionId)?.isComposing == true) {
-            val res = processStandardKeyLocked(KeyCodes.KEYSYM_BACKSPACE, 0)
-            return finalizeT9SelectionLocked(res, bridge.getSnapshot(sessionId))
-        }
-        t9Coordinator.backspace()
-        replayT9ToRimeLocked()
-        return KeyProcessResult.Consumed
-    }
-
-    private fun handleT9ConfirmKeyLocked(): KeyProcessResult {
-        if (!t9Coordinator.isActive) return KeyProcessResult.PassThrough
-        if (isSyntheticConfirmedPrefixOnlyLocked()) {
-            val committed = t9Coordinator.consumeConfirmedPrefix()
-            bridge.clearComposition(sessionId)
-            return KeyProcessResult.CommitText(committed)
-        }
-        val res = processStandardKeyLocked(KeyCodes.KEYSYM_SPACE, 0)
-        return finalizeT9SelectionLocked(res, bridge.getSnapshot(sessionId))
-    }
-
-    private fun handleT9CharLocked(event: EngineKeyEvent): KeyProcessResult {
-        val ch = KeyCodes.charForKeysym(event.keysym)
-            ?: return processStandardKeyLocked(event.keysym, event.mask)
-        return when {
-            ch in '2'..'9' -> {
-                t9Coordinator.appendDigit(ch)
-                replayT9ToRimeLocked()
-                KeyProcessResult.Consumed
-            }
-            (ch == '\'' || ch == '1') && t9Coordinator.isActive -> {
-                if (t9Coordinator.appendDelimiter()) {
-                    replayT9ToRimeLocked()
-                }
-                KeyProcessResult.Consumed
-            }
-            ch == '0' && t9Coordinator.isActive -> handleT9ConfirmKeyLocked()
-            else -> {
-                val res = processStandardKeyLocked(event.keysym, event.mask)
-                if (res is KeyProcessResult.PassThrough) {
-                    KeyProcessResult.PassThrough
-                } else {
-                    finalizeT9SelectionLocked(res, bridge.getSnapshot(sessionId))
-                }
-            }
-        }
-    }
-
-    private fun finalizeT9SelectionLocked(
-        nativeResult: KeyProcessResult,
-        postSnap: RimeNativeSnapshot?
-    ): KeyProcessResult {
-        val nativeCommit = (nativeResult as? KeyProcessResult.CommitText)?.text
-        val outcome = t9Coordinator.syncAfterSelection(nativeCommit, postSnap)
-        if (outcome.needsReplay) {
-            replayT9ToRimeLocked()
-        }
-        return when {
-            !outcome.commitText.isNullOrEmpty() -> KeyProcessResult.CommitText(outcome.commitText)
-            nativeResult is KeyProcessResult.PassThrough -> KeyProcessResult.PassThrough
-            else -> KeyProcessResult.Consumed
-        }
-    }
-
-    private fun replayT9ToRimeLocked() {
-        bridge.clearComposition(sessionId)
-        val seq = t9Coordinator.buildReplaySequence()
-        for (ch in seq) {
-            bridge.processKey(sessionId, KeyCodes.keysymForChar(ch), 0)
-        }
-    }
-
     private fun processStandardKeyLocked(keysym: Int, mask: Int): KeyProcessResult {
         val handled = bridge.processKey(sessionId, keysym, mask)
         val commit = if (handled) bridge.getCommitText(sessionId) else null
@@ -638,7 +533,7 @@ public class RimeInputEngine internal constructor(
 
     private fun buildChineseSnapshot(nativeSnap: RimeNativeSnapshot?): EngineSnapshot {
         val isT9 = isDuoImeT9SchemaActive()
-        if (isT9 && isSyntheticConfirmedPrefixOnlyLocked(nativeSnap)) {
+        if (isT9 && t9Helper.isSyntheticConfirmedPrefixOnly(sessionId, nativeSnap)) {
             return buildSyntheticConfirmedPrefixSnapshot(nativeSnap)
         }
         val items = buildCandidateItems(nativeSnap)
@@ -686,11 +581,7 @@ public class RimeInputEngine internal constructor(
 
     private fun resolveCompositePreedit(isT9: Boolean, nativeSnap: RimeNativeSnapshot?, isComposing: Boolean): String {
         val nativePreedit = resolvePreeditText(nativeSnap, isComposing)
-        return if (isT9 && isComposing && t9Coordinator.hasConfirmedPrefix) {
-            t9Coordinator.confirmedPrefixText() + nativePreedit
-        } else {
-            nativePreedit
-        }
+        return if (isT9) t9Helper.resolveCompositePreedit(nativePreedit, isComposing) else nativePreedit
     }
 
     private fun resolveEffectiveVariant(nativeSnap: RimeNativeSnapshot?): ChineseVariant =
