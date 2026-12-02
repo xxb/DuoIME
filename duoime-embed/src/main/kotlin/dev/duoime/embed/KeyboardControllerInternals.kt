@@ -21,6 +21,7 @@ import dev.duoime.core.model.DerivedKeyboardState
 import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.EngineSnapshot
 import dev.duoime.core.model.EnterBehavior
+import dev.duoime.core.model.ExtensionModifierState
 import dev.duoime.core.model.FieldKind
 import dev.duoime.core.model.GamepadKeymap
 import dev.duoime.core.model.HostModifiers
@@ -109,7 +110,7 @@ internal sealed interface ControllerEvent {
 
     data class Page(val forward: Boolean) : ControllerEvent
 
-    data class ExtensionButton(val button: ExtensionToolbarButton) : ControllerEvent
+    data class ExtensionButton(val button: ExtensionToolbarButton, val longPress: Boolean = false) : ControllerEvent
 
     data class EditorChanged(val context: EditorContext, val restarting: Boolean) : ControllerEvent
 
@@ -773,18 +774,120 @@ internal suspend fun dispatchEngineKeyAction(
     else -> false
 }
 
+@Suppress("LongParameterList")
+internal fun createActorCandidateNav(
+    candidateWindow: CandidateWindowTracker,
+    handwriting: HandwritingSessionCoordinator,
+    sinkDispatcher: EngineSinkDispatcher,
+    sketchBoardState: SketchBoardState,
+    sinkCoroutineDispatcher: CoroutineDispatcher,
+    hooks: CandidateNavHooks
+): CandidateNavCoordinator = CandidateNavCoordinator(
+    res = CandidateNavResources(
+        candidateWindow,
+        handwriting,
+        sinkDispatcher,
+        sketchBoardState,
+        sinkCoroutineDispatcher
+    ),
+    hooks = hooks
+)
+
+internal class ExtensionModifierTracker(
+    private val clockMs: () -> Long = { System.nanoTime() / NANOS_PER_MS }
+) {
+    var state: ExtensionModifierState = ExtensionModifierState.NONE
+        private set
+    private var lastTapKey: String? = null
+    private var lastTapMs: Long = 0L
+
+    fun onButton(modifierKey: String, longPress: Boolean): ExtensionModifierState {
+        state = if (longPress) {
+            lastTapKey = null
+            state.longPress(modifierKey)
+        } else {
+            val nowMs = clockMs()
+            val withinWindow = lastTapKey == modifierKey && (nowMs - lastTapMs) <= DOUBLE_TAP_WINDOW_MS
+            val next = state.tap(modifierKey, withinWindow)
+            if (next.latchOf(modifierKey) == dev.duoime.core.model.ExtensionModifierLatch.ONE_SHOT) {
+                lastTapKey = modifierKey
+                lastTapMs = nowMs
+            } else {
+                lastTapKey = null
+            }
+            next
+        }
+        return state
+    }
+
+    fun clearOneShots(): Boolean {
+        val cleared = state.clearOneShots()
+        if (cleared == state) return false
+        state = cleared
+        lastTapKey = null
+        return true
+    }
+
+    fun reset() {
+        state = ExtensionModifierState.NONE
+        lastTapKey = null
+    }
+
+    suspend fun handleEvent(
+        button: ExtensionToolbarButton,
+        longPress: Boolean,
+        hostModifiers: HostModifiers,
+        onSendText: suspend (String) -> Unit,
+        withSink: suspend ((InputSink) -> Unit) -> Unit
+    ): Boolean {
+        if (button.actionType == dev.duoime.core.protocol.ExtensionActionType.MODIFIER) {
+            onButton(button.value, longPress)
+            return true
+        }
+        val effective = hostModifiers.merge(state.toHostModifiers())
+        val consumedOneShots = dispatchExtensionButtonAction(button, effective, onSendText, withSink)
+        return consumedOneShots && clearOneShots()
+    }
+
+    private companion object {
+        private const val DOUBLE_TAP_WINDOW_MS: Long = 380L
+        private const val NANOS_PER_MS: Long = 1_000_000L
+    }
+}
+
 internal suspend fun dispatchExtensionButtonAction(
     button: ExtensionToolbarButton,
+    effectiveModifiers: HostModifiers,
     onSendText: suspend (String) -> Unit,
     withSink: suspend ((InputSink) -> Unit) -> Unit
-) {
-    when (button.actionType) {
-        dev.duoime.core.protocol.ExtensionActionType.SEND_TEXT -> onSendText(button.value)
-        dev.duoime.core.protocol.ExtensionActionType.SEND_KEY ->
-            button.value.toIntOrNull()?.let { code -> withSink { it.sendKey(code) } }
-        dev.duoime.core.protocol.ExtensionActionType.HOST_COMMAND ->
-            withSink { it.sendHostCommand(button.id, button.value) }
+): Boolean = when (button.actionType) {
+    dev.duoime.core.protocol.ExtensionActionType.SEND_TEXT -> {
+        val modifiedKey = if (effectiveModifiers.hasChordModifier && button.value.length == 1) {
+            resolveHostModifiedKeyEvent(KeyAction.Text(button.value), effectiveModifiers)
+        } else {
+            null
+        }
+        if (modifiedKey != null) {
+            withSink { it.sendKey(modifiedKey.first, modifiedKey.second) }
+        } else {
+            onSendText(button.value)
+        }
+        true
     }
+    dev.duoime.core.protocol.ExtensionActionType.SEND_KEY -> {
+        val code = button.value.toIntOrNull()
+        if (code != null) {
+            withSink { it.sendKey(code, effectiveModifiers.toAndroidMetaState()) }
+            true
+        } else {
+            false
+        }
+    }
+    dev.duoime.core.protocol.ExtensionActionType.HOST_COMMAND -> {
+        withSink { it.sendHostCommand(button.id, button.value) }
+        false
+    }
+    dev.duoime.core.protocol.ExtensionActionType.MODIFIER -> false
 }
 
 internal suspend fun resolveDirectPasteCandidate(
@@ -1216,7 +1319,8 @@ internal fun buildControllerUiState(
     clipboardRecordingEnabled: Boolean,
     handwritingStatus: dev.duoime.core.handwriting.HandwritingStatus,
     hostOwnsHeight: Boolean = false,
-    hostModifiers: HostModifiers = HostModifiers.NONE
+    hostModifiers: HostModifiers = HostModifiers.NONE,
+    extensionModifiers: ExtensionModifierState = ExtensionModifierState.NONE
 ): KeyboardUiState = KeyboardUiState(
     isEngineReady = isEngineReady,
     engineIssue = engineIssue,
@@ -1237,5 +1341,6 @@ internal fun buildControllerUiState(
     clipboardState = buildClipboardState(clipboardEntries, clipboardRecordingEnabled, derived, editorContext),
     handwritingStatus = handwritingStatus,
     isSelectionActive = isCandidateSelectionActive(snapshot, windowItems, derived),
-    hostModifiers = hostModifiers
+    hostModifiers = hostModifiers,
+    extensionModifiers = extensionModifiers
 )

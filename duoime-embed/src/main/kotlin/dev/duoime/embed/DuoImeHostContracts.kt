@@ -93,6 +93,7 @@ public data class HostChrome(
     public val onSwitchIme: (() -> Unit)? = null,
     public val onDismiss: (() -> Unit)? = null,
     public val onExtensionButton: ((ExtensionToolbarButton) -> Unit)? = null,
+    public val onExtensionButtonLongPress: ((ExtensionToolbarButton) -> Unit)? = null,
     public val canUseClipboard: Boolean = false,
     public val onOpenSettings: (() -> Unit)? = null,
     public val onRequestSketchExport: ((SketchExportTarget) -> Unit)? = null,

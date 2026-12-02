@@ -38,13 +38,15 @@ public object DuoImeEmbed {
  * Capability-driven Jetpack Compose embed entry point shared by `:app` (system IME) and
  * third-party Compose apps. Renders pure Compose Foundation + [DuoTheme] (zero Material 3).
  */
+@Suppress("LongParameterList")
 @Composable
 public fun DuoImeKeyboard(
     controller: KeyboardController,
     sink: InputSink,
     modifier: Modifier = Modifier,
     chromePolicy: ChromePolicy = ChromePolicy.EMBED_DEFAULT,
-    hostChrome: HostChrome = HostChrome.NONE
+    hostChrome: HostChrome = HostChrome.NONE,
+    hostAccessorySlot: (@Composable () -> Unit)? = null
 ) {
     DisposableEffect(controller, sink) {
         controller.attachSink(sink)
@@ -57,7 +59,8 @@ public fun DuoImeKeyboard(
         controller = controller,
         chromePolicy = chromePolicy,
         hostChrome = hostChrome,
-        modifier = modifier
+        modifier = modifier,
+        hostAccessorySlot = hostAccessorySlot
     )
 }
 
@@ -65,13 +68,15 @@ public fun DuoImeKeyboard(
  * Capability-driven Jetpack Compose embed entry point backed by [DuoImeState] (pairs seamlessly
  * with [DuoImeTextInputHost] when [sink] is omitted, or accepts an explicit custom [sink]).
  */
+@Suppress("LongParameterList")
 @Composable
 public fun DuoImeKeyboard(
     state: DuoImeState,
     modifier: Modifier = Modifier,
     sink: InputSink? = null,
     chromePolicy: ChromePolicy = ChromePolicy.EMBED_DEFAULT,
-    hostChrome: HostChrome = HostChrome.NONE
+    hostChrome: HostChrome = HostChrome.NONE,
+    hostAccessorySlot: (@Composable () -> Unit)? = null
 ) {
     if (sink != null) {
         DisposableEffect(state.controller, sink) {
@@ -93,7 +98,8 @@ public fun DuoImeKeyboard(
         chromePolicy = chromePolicy,
         hostChrome = hostChrome,
         modifier = modifier,
-        preDispatch = preDispatch
+        preDispatch = preDispatch,
+        hostAccessorySlot = hostAccessorySlot
     )
 }
 
@@ -154,13 +160,15 @@ internal data class SessionPreDispatch(
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun DuoImeKeyboardContent(
     controller: KeyboardController,
     chromePolicy: ChromePolicy,
     hostChrome: HostChrome,
     modifier: Modifier = Modifier,
-    preDispatch: SessionPreDispatch = SessionPreDispatch.NONE
+    preDispatch: SessionPreDispatch = SessionPreDispatch.NONE,
+    hostAccessorySlot: (@Composable () -> Unit)? = null
 ) {
     val effectiveHostLangPlacement = resolveEffectiveLangKeyPlacement(
         requested = chromePolicy.langKeyPlacement,
@@ -264,7 +272,8 @@ private fun DuoImeKeyboardContent(
             callbacks = callbacks,
             sketchBoardState = controller.activeSketchBoardState(state.derived.sketchMode),
             sketchCallbacks = sketchCallbacks,
-            modifier = modifier
+            modifier = modifier,
+            hostAccessorySlot = hostAccessorySlot
         )
     }
 }
@@ -324,7 +333,9 @@ internal fun buildSurfaceState(
         canInsertNewline = state.editorContext.supportsNewline(derived.fieldKind),
         enterBehavior = state.editorContext.resolveEnterBehavior(),
         hostOwnsHeight = chromePolicy.hostOwnsHeight,
-        sketchInputEnabled = if (derived.sketchMode == SketchMode.WHITEBOARD) hostChrome.sketchInputEnabled else true
+        sketchInputEnabled = if (derived.sketchMode == SketchMode.WHITEBOARD) hostChrome.sketchInputEnabled else true,
+        accessoryButtons = state.editorContext.extension?.accessoryButtons.orEmpty(),
+        extensionModifiers = state.extensionModifiers
     )
 }
 
@@ -370,6 +381,17 @@ internal fun buildKeyboardCallbacks(
             preDispatch.syncIfComposing()
             preDispatch.onNewInputAction()
             controller.dispatchExtensionButton(button)
+        }
+    },
+    onExtensionButtonLongPress = { button ->
+        val handler = hostChromeState.value.onExtensionButtonLongPress
+        if (handler != null) {
+            handler(button)
+        } else {
+            val preDispatch = preDispatchState.value
+            preDispatch.syncIfComposing()
+            preDispatch.onNewInputAction()
+            controller.dispatchExtensionButton(button, longPress = true)
         }
     },
     onKeyPressDown = { feedbackKey ->

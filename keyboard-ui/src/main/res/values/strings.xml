@@ -195,4 +195,7 @@
     <string name="duo_cursor_down">Move cursor down</string>
     <string name="duo_cursor_left">Move cursor left</string>
     <string name="duo_cursor_right">Move cursor right</string>
+    <string name="duo_accessory_collapse">Hide host shortcuts</string>
+    <string name="duo_accessory_expand">Show host shortcuts</string>
+    <string name="duo_accessory_ext_chip">EXT</string>
 </resources>

@@ -13,6 +13,7 @@ import dev.duoime.core.model.ClipboardState
 import dev.duoime.core.model.DerivedKeyboardState
 import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.EngineSnapshot
+import dev.duoime.core.model.ExtensionModifierState
 import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.GamepadKeymap
 import dev.duoime.core.model.HostModifiers
@@ -72,7 +73,8 @@ public data class KeyboardUiState(
     public val clipboardState: ClipboardState = ClipboardState(),
     public val handwritingStatus: HandwritingStatus = HandwritingStatus.READY,
     public val isSelectionActive: Boolean = false,
-    public val hostModifiers: HostModifiers = HostModifiers.NONE
+    public val hostModifiers: HostModifiers = HostModifiers.NONE,
+    public val extensionModifiers: ExtensionModifierState = ExtensionModifierState.NONE
 )
 
 /**
