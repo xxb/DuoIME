@@ -58,6 +58,18 @@ OPENCC_S2T_CONFIG = {
 }
 
 
+RIME_WEIGHT_SCALE = 100
+
+
+def scale_rime_weight(weight: int) -> int:
+    """Scales linear starter weights into librime's corpus frequency range so newly
+    memorized UserDictionary phrases (~log(0.00248) = -6.0) outrank static entries
+    during Poet sentence composition while preserving relative frequency ordering."""
+    if weight <= 0:
+        return 0
+    return max(1, round(weight / RIME_WEIGHT_SCALE))
+
+
 def sha256_file(path: Path) -> str:
     h = hashlib.sha256()
     with path.open("rb") as f:
@@ -142,7 +154,7 @@ def generate_starter_assets(
     with dict_out.open("w", encoding="utf-8", newline="\n") as f:
         f.write(DICT_HEADER)
         for word, pinyin, weight in dict_rows:
-            f.write(f"{word}\t{pinyin}\t{weight}\n")
+            f.write(f"{word}\t{pinyin}\t{scale_rime_weight(weight)}\n")
 
     s2t_txt_out = opencc_dir / "duoime_s2t.txt"
     with s2t_txt_out.open("w", encoding="utf-8", newline="\n") as f:

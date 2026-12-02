@@ -23,9 +23,17 @@ class RimeInputEngineTest {
         private val failAcquire: Boolean = false,
         private val failDeploy: Boolean = false
     ) : RimeNativeBridge {
+        private data class ConfirmedSegment(
+            val text: String,
+            val inputStart: Int,
+            val inputEnd: Int
+        )
+
         var acquireCount: Int = 0
         var releaseCount: Int = 0
         var deployCount: Int = 0
+        var clearCompositionCount: Int = 0
+        var clearWholeOnEscape: Boolean = false
         var nextSession: Long = 1L
         var failNextCreateSession: Boolean = false
         var failNextSelectSchema: Boolean = false
@@ -37,6 +45,7 @@ class RimeInputEngineTest {
         val selectedSchemas = mutableListOf<String>()
         val setOptionsLog = mutableListOf<Pair<String, Boolean>>()
         val lifecycleEvents = mutableListOf<String>()
+        val memorizedPhrases = mutableListOf<String>()
         var availableSchemas: List<Pair<String, String>> = defaultStarterSchemas()
 
         private var currentSchema: String = RimeEngineMetadata.SCHEMA_PINYIN_26
@@ -44,8 +53,17 @@ class RimeInputEngineTest {
         private val input = StringBuilder()
         private var pageIndex: Int = 0
         private var pendingCommit: String? = null
-        private var confirmedPrefix: String = ""
+        private val confirmedSegments = mutableListOf<ConfirmedSegment>()
         private var partialCommitMode: Boolean = false
+
+        private val tailStart: Int
+            get() = confirmedSegments.lastOrNull()?.inputEnd ?: 0
+
+        private val tailInput: String
+            get() = if (tailStart >= input.length) "" else input.substring(tailStart)
+
+        private val confirmedText: String
+            get() = confirmedSegments.joinToString("") { it.text }
 
         private val pagedDict: Map<String, List<List<String>>> = mapOf(
             "nihao" to listOf(
@@ -127,8 +145,9 @@ class RimeInputEngineTest {
 
         override fun processKey(sessionId: Long, keysym: Int, mask: Int): Boolean {
             if (keysym == KeyCodes.KEYSYM_BACKSPACE) {
-                if (confirmedPrefix.isNotEmpty()) {
-                    confirmedPrefix = ""
+                if (confirmedSegments.isNotEmpty() && tailStart >= input.length) {
+                    confirmedSegments.removeAt(confirmedSegments.lastIndex)
+                    pageIndex = 0
                     return true
                 }
                 if (input.isEmpty()) return false
@@ -137,26 +156,38 @@ class RimeInputEngineTest {
                 return true
             }
             if (keysym == KeyCodes.KEYSYM_SPACE) {
-                if (input.isEmpty()) return false
+                if (input.isEmpty() && confirmedSegments.isEmpty()) return false
+                if (tailInput.isEmpty()) return commitComposition(sessionId)
                 return selectCandidateOnCurrentPage(sessionId, 0)
             }
             if (keysym == KeyCodes.KEYSYM_RETURN) {
                 if (input.isEmpty()) return false
                 pendingCommit = input.toString()
-                clearComposition(sessionId)
+                clearCompositionInternal()
                 return true
             }
             if (keysym == KeyCodes.KEYSYM_ESCAPE) {
                 if (input.isEmpty()) return false
-                clearComposition(sessionId)
+                if (!clearWholeOnEscape && confirmedSegments.isNotEmpty() && tailStart < input.length) {
+                    input.setLength(tailStart)
+                    pageIndex = 0
+                } else {
+                    clearCompositionInternal()
+                }
                 return true
             }
             val ch = KeyCodes.charForKeysym(keysym) ?: return false
             if (ch == ',') {
-                pendingCommit = if (input.isNotEmpty()) {
-                    val primary = resolvePages(input.toString()).firstOrNull()?.firstOrNull().orEmpty()
-                    clearComposition(sessionId)
-                    "$confirmedPrefix$primary，"
+                pendingCommit = if (input.isNotEmpty() || confirmedSegments.isNotEmpty()) {
+                    val primary = if (tailInput.isNotEmpty()) {
+                        resolvePages(tailInput).firstOrNull()?.firstOrNull().orEmpty()
+                    } else {
+                        ""
+                    }
+                    val phrase = "$confirmedText$primary"
+                    recordMemorizedPhrase(phrase)
+                    clearCompositionInternal()
+                    "$phrase，"
                 } else {
                     "，"
                 }
@@ -178,21 +209,16 @@ class RimeInputEngineTest {
 
         override fun getSnapshot(sessionId: Long): RimeNativeSnapshot {
             val raw = input.toString()
-            val pages = resolvePages(raw)
-            val isComposing = raw.isNotEmpty()
+            val tail = tailInput
+            val pages = resolvePages(tail)
+            val isComposing = raw.isNotEmpty() || confirmedSegments.isNotEmpty()
             val safePage = if (pages.isEmpty()) 0 else pageIndex.coerceIn(0, pages.lastIndex)
             val isTrad = options[EngineOptions.TRADITIONALIZATION] == true
             val pageCandidates = pages.getOrNull(safePage).orEmpty().map { cand ->
                 if (isTrad) s2tMap[cand] ?: cand else cand
             }
-            val preeditDisplay = if (confirmedPrefix.isNotEmpty()) {
-                val tail = when (raw) {
-                    "626262" -> "6262"
-                    "6264'26" -> "64'26"
-                    "ma'62", "6262" -> "62"
-                    else -> raw.substringAfter('\'', raw)
-                }
-                "$confirmedPrefix$tail"
+            val preeditDisplay = if (confirmedSegments.isNotEmpty()) {
+                "$confirmedText$tail"
             } else {
                 raw
             }
@@ -203,7 +229,7 @@ class RimeInputEngineTest {
                 isAsciiMode = options[EngineOptions.ASCII_MODE] == true,
                 isTraditional = isTrad,
                 preedit = preeditDisplay,
-                commitTextPreview = pageCandidates.firstOrNull().orEmpty(),
+                commitTextPreview = "$confirmedText${pageCandidates.firstOrNull().orEmpty()}",
                 pageIndex = safePage,
                 isLastPage = pages.isEmpty() || safePage >= pages.lastIndex,
                 highlightedIndex = 0,
@@ -215,39 +241,39 @@ class RimeInputEngineTest {
         }
 
         override fun selectCandidateOnCurrentPage(sessionId: Long, indexOnPage: Int): Boolean {
-            val raw = input.toString()
-            val pages = resolvePages(raw)
+            val tail = tailInput
+            val pages = resolvePages(tail)
             val list = pages.getOrNull(pageIndex) ?: return false
             val base = list.getOrNull(indexOnPage) ?: return false
             val isTrad = options[EngineOptions.TRADITIONALIZATION] == true
             val text = if (isTrad) s2tMap[base] ?: base else base
-            // Single-char "妈"/"马" on multi-syllable input demonstrates partial commit vs in-composition confirm
+            // Single-char "妈"/"马" on multi-syllable tail demonstrates partial commit vs in-composition confirm
             val isPartialCandidate = (base == "妈" || base == "马") &&
-                (raw == "ma'62" || raw == "6262" || raw == "626262" || raw == "6264'26")
-            if (confirmedPrefix.isEmpty() && isPartialCandidate) {
-                if (partialCommitMode) {
+                (tail == "ma'62" || tail == "6262" || tail == "626262" || tail == "6264'26")
+            if (isPartialCandidate) {
+                val consumedLen = if (tail == "ma'62") 3 else 2
+                if (partialCommitMode && confirmedSegments.isEmpty()) {
                     pendingCommit = text
-                    val nextTail = when (raw) {
-                        "626262" -> "6262"
-                        "6264'26" -> "64'26"
-                        else -> "62"
-                    }
+                    val nextTail = tail.substring(consumedLen)
                     input.clear()
                     input.append(nextTail)
                     pageIndex = 0
                 } else {
-                    confirmedPrefix = text
+                    val start = tailStart
+                    confirmedSegments.add(ConfirmedSegment(text = text, inputStart = start, inputEnd = start + consumedLen))
                     pageIndex = 0
                 }
                 return true
             }
-            pendingCommit = confirmedPrefix + text
-            clearComposition(sessionId)
+            val committed = confirmedText + text
+            recordMemorizedPhrase(committed)
+            pendingCommit = committed
+            clearCompositionInternal()
             return true
         }
 
         override fun changePage(sessionId: Long, backward: Boolean): Boolean {
-            val pages = resolvePages(input.toString())
+            val pages = resolvePages(tailInput)
             if (pages.size <= 1) return false
             val next = if (backward) pageIndex - 1 else pageIndex + 1
             if (next !in pages.indices) return false
@@ -284,12 +310,33 @@ class RimeInputEngineTest {
         }
 
         override fun clearComposition(sessionId: Long) {
+            clearCompositionCount++
+            clearCompositionInternal()
+        }
+
+        private fun clearCompositionInternal() {
             input.clear()
-            confirmedPrefix = ""
+            confirmedSegments.clear()
             pageIndex = 0
         }
 
-        override fun commitComposition(sessionId: Long): Boolean = selectCandidateOnCurrentPage(sessionId, 0)
+        private fun recordMemorizedPhrase(phrase: String) {
+            if (!currentSchema.endsWith(RimeEngineMetadata.INCOGNITO_SUFFIX) && phrase.isNotEmpty()) {
+                memorizedPhrases.add(phrase)
+            }
+        }
+
+        override fun commitComposition(sessionId: Long): Boolean {
+            if (input.isEmpty() && confirmedSegments.isEmpty()) return false
+            if (tailInput.isNotEmpty()) {
+                return selectCandidateOnCurrentPage(sessionId, 0)
+            }
+            val committed = confirmedText
+            recordMemorizedPhrase(committed)
+            pendingCommit = committed
+            clearCompositionInternal()
+            return true
+        }
 
         override fun getSchemaList(): List<Pair<String, String>> = availableSchemas
 
@@ -308,9 +355,6 @@ class RimeInputEngineTest {
 
         private fun resolvePages(raw: String): List<List<String>> {
             if (raw.isEmpty()) return emptyList()
-            if (confirmedPrefix.isNotEmpty()) {
-                return pagedDict["62"] ?: listOf(listOf(raw))
-            }
             return pagedDict[raw] ?: listOf(listOf(raw))
         }
     }
@@ -605,7 +649,8 @@ class RimeInputEngineTest {
         )
         val fullOutcome = coordinator.syncAfterSelection(committedText = null, postSnapshot = fullConfirmSnap)
         assertEquals("妈妈", fullOutcome.commitText)
-        assertTrue(fullOutcome.needsReplay)
+        assertFalse(fullOutcome.needsReplay)
+        assertTrue(fullOutcome.needsNativeCommit)
         assertFalse(coordinator.isActive)
 
         // 5) Explicit tail delimiter preservation: "6264'26" -> select "妈" must replay "64'26" (NOT "6426" / "nian")!
@@ -645,13 +690,13 @@ class RimeInputEngineTest {
             if (ch == '\'') spaceRenderedExplicit.appendDelimiter() else spaceRenderedExplicit.appendDigit(ch)
         }
         val explicitOutcome = spaceRenderedExplicit.syncAfterSelection(null, snapWithPreedit("妈64 26", "6264'26"))
-        assertTrue(explicitOutcome.needsReplay)
+        assertFalse(explicitOutcome.needsReplay)
         assertEquals("64'26", spaceRenderedExplicit.buildReplaySequence())
 
         val autoSegmented = T9SyllableCoordinator()
         for (ch in "626426") autoSegmented.appendDigit(ch)
         val autoOutcome = autoSegmented.syncAfterSelection(null, snapWithPreedit("妈64 26", "626426"))
-        assertTrue(autoOutcome.needsReplay)
+        assertFalse(autoOutcome.needsReplay)
         assertEquals("6426", autoSegmented.buildReplaySequence())
         assertTrue("Un-delimited 6426 tail must keep 'nian' available", "nian" in autoSegmented.currentOptions())
 
@@ -1137,5 +1182,79 @@ class RimeInputEngineTest {
         )
         engine.close()
         assertEquals(1, bridge.releaseCount)
+    }
+
+    @Test
+    fun t9MultiSegmentPhraseLearningPreservesNativeCompositionAcrossLockingAndUndo() {
+        val bridge = FakeRimeNativeBridge()
+        val engine = createEngine(bridge, initialSchemaId = EngineSchemas.T9_PINYIN)
+        val clearsAfterInit = bridge.clearCompositionCount
+
+        // 1) Multi-segment T9 phrase without rail lock: "6262" -> select "妈" -> select "马"
+        typeChars(engine, "6262")
+        assertEquals(KeyProcessResult.Consumed, engine.selectCandidate(2)) // "妈"
+        assertEquals(KeyProcessResult.CommitText("妈马"), engine.selectCandidate(1)) // "马"
+        assertEquals(clearsAfterInit, bridge.clearCompositionCount)
+        assertTrue("Expected native memorization of '妈马'", "妈马" in bridge.memorizedPhrases)
+
+        // 2) Multi-segment T9 phrase WITH mid-phrase syllable rail lock + paging: "626262" -> "妈马拿"
+        typeChars(engine, "626262")
+        assertEquals(KeyProcessResult.Consumed, engine.selectCandidate(1)) // "妈"
+        assertTrue(engine.selectSyllable(engine.state.value.syllables.indexOf("ma")))
+        assertEquals(KeyProcessResult.Consumed, engine.selectCandidate(2)) // "马"
+        assertTrue(engine.page(forward = true))
+        assertEquals(KeyProcessResult.CommitText("妈马拿"), engine.selectCandidate(0)) // "拿"
+        assertEquals(clearsAfterInit, bridge.clearCompositionCount)
+        assertTrue("Expected native memorization of '妈马拿'", "妈马拿" in bridge.memorizedPhrases)
+
+        // 3) Backspace undo across 2nd segment preserves 1st segment natively without clearComposition
+        bridge.memorizedPhrases.clear()
+        typeChars(engine, "626262")
+        assertEquals(KeyProcessResult.Consumed, engine.selectCandidate(1)) // "妈"
+        assertTrue(engine.selectSyllable(engine.state.value.syllables.indexOf("ma")))
+        assertEquals(KeyProcessResult.Consumed, engine.selectCandidate(2)) // "马", tail "62"
+        assertEquals(KeyProcessResult.Consumed, engine.onKey(EngineKeyEvent(KeyCodes.KEYSYM_BACKSPACE)))
+        assertEquals(KeyProcessResult.Consumed, engine.onKey(EngineKeyEvent(KeyCodes.KEYSYM_BACKSPACE)))
+        assertEquals("妈马", engine.state.value.preedit)
+        // Undo 2nd segment "马" back to "妈ma'62" while preserving 1st segment "妈" in librime
+        assertEquals(KeyProcessResult.Consumed, engine.onKey(EngineKeyEvent(KeyCodes.KEYSYM_BACKSPACE)))
+        assertEquals("妈ma'62", engine.state.value.preedit)
+        assertEquals(listOf("ma"), engine.state.value.lockedSyllables)
+        assertEquals(clearsAfterInit, bridge.clearCompositionCount)
+        assertEquals(KeyProcessResult.Consumed, engine.selectCandidate(2)) // "马" again
+        assertTrue(engine.page(forward = true))
+        assertEquals(KeyProcessResult.CommitText("妈马拿"), engine.selectCandidate(0))
+        assertEquals(clearsAfterInit, bridge.clearCompositionCount)
+        assertEquals(listOf("妈马拿"), bridge.memorizedPhrases)
+
+        // 4) Empty-tail commit via Space / ',' commits natively so single confirmed segment memorizes too
+        bridge.memorizedPhrases.clear()
+        typeChars(engine, "6262")
+        assertEquals(KeyProcessResult.Consumed, engine.selectCandidate(2)) // "妈"
+        assertEquals(KeyProcessResult.Consumed, engine.onKey(EngineKeyEvent(KeyCodes.KEYSYM_BACKSPACE)))
+        assertEquals(KeyProcessResult.Consumed, engine.onKey(EngineKeyEvent(KeyCodes.KEYSYM_BACKSPACE)))
+        assertEquals(KeyProcessResult.CommitText("妈"), engine.onKey(EngineKeyEvent(KeyCodes.KEYSYM_SPACE)))
+        assertEquals(listOf("妈"), bridge.memorizedPhrases)
+
+        // 5) Incognito T9 selects *_incognito and never records into memorizedPhrases
+        bridge.memorizedPhrases.clear()
+        engine.setOption(EngineOptions.INCOGNITO, true)
+        assertEquals("duoime_t9_incognito", bridge.selectedSchemas.last())
+        typeChars(engine, "6262")
+        assertEquals(KeyProcessResult.Consumed, engine.selectCandidate(2)) // "妈"
+        assertEquals(KeyProcessResult.CommitText("妈马"), engine.selectCandidate(1))
+        assertTrue("Incognito must never memorize phrases", bridge.memorizedPhrases.isEmpty())
+
+        // 6) Detached fallback safety when a custom schema clears whole composition on ESC
+        engine.setOption(EngineOptions.INCOGNITO, false)
+        bridge.clearWholeOnEscape = true
+        typeChars(engine, "6262")
+        assertEquals(KeyProcessResult.Consumed, engine.selectCandidate(2)) // "妈", tail "62"
+        assertTrue(engine.selectSyllable(engine.state.value.syllables.indexOf("ma")))
+        assertEquals("妈ma", engine.state.value.preedit)
+        assertEquals(KeyProcessResult.CommitText("妈马"), engine.selectCandidate(1))
+        assertFalse(engine.state.value.isComposing)
+
+        engine.close()
     }
 }

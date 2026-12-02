@@ -5,12 +5,15 @@ package dev.duoime.engine.rime
 internal data class ConfirmedT9Segment(
     val text: String,
     val priorRawDigits: String,
-    val priorLocked: List<String>
+    val priorLocked: List<String>,
+    val nativeConfirmed: Boolean = true,
+    val priorNativeConfirmedInputLen: Int = 0
 )
 
 internal data class T9SelectionOutcome(
     val commitText: String?,
-    val needsReplay: Boolean
+    val needsReplay: Boolean,
+    val needsNativeCommit: Boolean = false
 )
 
 /**
@@ -32,6 +35,9 @@ internal class T9SyllableCoordinator {
 
     val hasConfirmedPrefix: Boolean
         get() = confirmedSegments.isNotEmpty()
+
+    val hasNativeConfirmedPrefix: Boolean
+        get() = confirmedSegments.isNotEmpty() && confirmedSegments.all { it.nativeConfirmed }
 
     val hasPendingDigits: Boolean
         get() = rawDigits.isNotEmpty()
@@ -65,16 +71,26 @@ internal class T9SyllableCoordinator {
             trimInvalidLockedPrefix()
             return true
         }
-        if (confirmedSegments.isNotEmpty()) {
-            val popped = confirmedSegments.removeAt(confirmedSegments.lastIndex)
-            rawDigits.clear()
-            rawDigits.append(popped.priorRawDigits)
-            locked.clear()
-            locked.addAll(popped.priorLocked)
-            trimInvalidLockedPrefix()
-            return true
+        return popLastConfirmedSegment() != null
+    }
+
+    fun popLastConfirmedSegment(): ConfirmedT9Segment? {
+        if (rawDigits.isNotEmpty() || confirmedSegments.isEmpty()) return null
+        val popped = confirmedSegments.removeAt(confirmedSegments.lastIndex)
+        rawDigits.clear()
+        rawDigits.append(popped.priorRawDigits)
+        locked.clear()
+        locked.addAll(popped.priorLocked)
+        trimInvalidLockedPrefix()
+        return popped
+    }
+
+    fun markConfirmedDetached() {
+        for (i in confirmedSegments.indices) {
+            if (confirmedSegments[i].nativeConfirmed) {
+                confirmedSegments[i] = confirmedSegments[i].copy(nativeConfirmed = false)
+            }
         }
-        return false
     }
 
     fun clear() {
@@ -159,16 +175,21 @@ internal class T9SyllableCoordinator {
     /**
      * Re-synchronizes local T9 digit/lock/confirmed-segment state after Rime handles candidate
      * selection or commit:
-     * - Non-empty [committedText]: prepends any stacked confirmed prefix, clears confirmed segments,
-     *   and either clears completely (`!postSnapshot.isComposing`) or syncs the remaining tail
-     *   (immediate partial-commit mode).
+     * - Non-empty [committedText]: when prior confirmed segments remained native in Rime,
+     *   [committedText] already contains the full committed phrase; otherwise prepends the
+     *   detached confirmed prefix. Clears confirmed segments and syncs any remaining tail.
      * - In-composition confirmed Hanzi prefix (`committedText` empty and [postSnapshot.preedit]
      *   contains non-ASCII): splits strictly from `postSnapshot.preedit` (never falling back to
-     *   `postSnapshot.rawInput`), pushes a [ConfirmedT9Segment], replaces `rawDigits`/`locked`
-     *   with the remaining tail, and requests a clean native replay (`needsReplay = true`) — or
-     *   commits the combined prefix immediately if no uncommitted tail remains.
+     *   `postSnapshot.rawInput`), appends the newly confirmed [ConfirmedT9Segment], replaces
+     *   `rawDigits`/`locked` with the remaining tail, and preserves Rime's native multi-segment
+     *   composition (`needsReplay = false` when native) so `ScriptTranslator::Memorize` sees the
+     *   full phrase upon final commit.
      */
-    fun syncAfterSelection(committedText: String?, postSnapshot: RimeNativeSnapshot?): T9SelectionOutcome {
+    fun syncAfterSelection(
+        committedText: String?,
+        postSnapshot: RimeNativeSnapshot?,
+        priorNativeConfirmedInputLen: Int = 0
+    ): T9SelectionOutcome {
         if (!committedText.isNullOrEmpty()) {
             return syncAfterCommit(committedText, postSnapshot)
         }
@@ -177,7 +198,7 @@ internal class T9SyllableCoordinator {
             return T9SelectionOutcome(commitText = null, needsReplay = false)
         }
         if (hasNonAsciiConfirmedPrefix(postSnapshot.preedit)) {
-            return syncAfterInCompositionConfirm(postSnapshot.preedit)
+            return syncAfterInCompositionConfirm(postSnapshot.preedit, priorNativeConfirmedInputLen)
         }
         val priorDigits = rawDigits.toString()
         val trailingAscii = extractTrailingUncommittedInput(postSnapshot.preedit, postSnapshot.rawInput)
@@ -186,7 +207,11 @@ internal class T9SyllableCoordinator {
     }
 
     private fun syncAfterCommit(committedText: String, postSnapshot: RimeNativeSnapshot?): T9SelectionOutcome {
-        val combinedCommit = confirmedPrefixText() + committedText
+        val combinedCommit = if (hasNativeConfirmedPrefix) {
+            committedText
+        } else {
+            confirmedPrefixText() + committedText
+        }
         if (postSnapshot == null || !postSnapshot.isComposing) {
             clear()
             return T9SelectionOutcome(commitText = combinedCommit, needsReplay = false)
@@ -202,29 +227,73 @@ internal class T9SyllableCoordinator {
         return T9SelectionOutcome(commitText = combinedCommit, needsReplay = false)
     }
 
-    private fun syncAfterInCompositionConfirm(preedit: String): T9SelectionOutcome {
-        val (confirmedPart, trailingAscii) = splitConfirmedPreedit(preedit)
+    private fun syncAfterInCompositionConfirm(
+        preedit: String,
+        priorNativeConfirmedInputLen: Int
+    ): T9SelectionOutcome {
+        val (confirmedAll, trailingAscii) = splitConfirmedPreedit(preedit)
         val priorDigits = rawDigits.toString()
-        val priorLocked = locked.toList()
-        if (confirmedPart.isNotEmpty()) {
-            confirmedSegments.add(
-                ConfirmedT9Segment(
-                    text = confirmedPart,
-                    priorRawDigits = priorDigits,
-                    priorLocked = priorLocked
-                )
-            )
-        }
+        appendConfirmedSegmentDelta(
+            confirmedAll = confirmedAll,
+            priorDigits = priorDigits,
+            priorLocked = locked.toList(),
+            priorNativeConfirmedInputLen = priorNativeConfirmedInputLen
+        )
         if (trailingAscii.isEmpty()) {
-            val combined = consumeConfirmedPrefix()
-            return T9SelectionOutcome(commitText = combined, needsReplay = true)
+            return emptyTailConfirmOutcome()
         }
         replaceDigitsFromTrailing(trailingAscii, priorDigits)
         if (rawDigits.isEmpty()) {
-            val combined = consumeConfirmedPrefix()
-            return T9SelectionOutcome(commitText = combined, needsReplay = true)
+            return emptyTailConfirmOutcome()
         }
-        return T9SelectionOutcome(commitText = null, needsReplay = true)
+        val preserveNative = hasNativeConfirmedPrefix
+        return T9SelectionOutcome(commitText = null, needsReplay = !preserveNative)
+    }
+
+    private fun appendConfirmedSegmentDelta(
+        confirmedAll: String,
+        priorDigits: String,
+        priorLocked: List<String>,
+        priorNativeConfirmedInputLen: Int
+    ) {
+        val existingNativePrefix = if (hasNativeConfirmedPrefix) confirmedPrefixText() else ""
+        if (existingNativePrefix.isNotEmpty() && !confirmedAll.startsWith(existingNativePrefix)) {
+            confirmedSegments.clear()
+            if (confirmedAll.isNotEmpty()) {
+                confirmedSegments.add(
+                    ConfirmedT9Segment(
+                        text = confirmedAll,
+                        priorRawDigits = priorDigits,
+                        priorLocked = priorLocked,
+                        nativeConfirmed = false,
+                        priorNativeConfirmedInputLen = priorNativeConfirmedInputLen
+                    )
+                )
+            }
+            return
+        }
+        val addedConfirmed = if (existingNativePrefix.isNotEmpty()) {
+            confirmedAll.removePrefix(existingNativePrefix)
+        } else {
+            confirmedAll
+        }
+        if (addedConfirmed.isNotEmpty()) {
+            confirmedSegments.add(
+                ConfirmedT9Segment(
+                    text = addedConfirmed,
+                    priorRawDigits = priorDigits,
+                    priorLocked = priorLocked,
+                    nativeConfirmed = confirmedSegments.isEmpty() || hasNativeConfirmedPrefix,
+                    priorNativeConfirmedInputLen = priorNativeConfirmedInputLen
+                )
+            )
+        }
+    }
+
+    private fun emptyTailConfirmOutcome(): T9SelectionOutcome {
+        val wasNative = hasNativeConfirmedPrefix
+        val combined = consumeConfirmedPrefix()
+        return T9SelectionOutcome(commitText = combined, needsReplay = !wasNative, needsNativeCommit = wasNative)
     }
 
     private fun replaceDigitsFromTrailing(trailingAscii: String, priorRawDigits: String) {
