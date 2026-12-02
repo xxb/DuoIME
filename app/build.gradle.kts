@@ -355,6 +355,7 @@ dependencies {
     implementation(project(":keyboard-ui"))
 
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.autofill)
     implementation(libs.androidx.lifecycle.runtime)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
