@@ -45,15 +45,26 @@ class OverlayLayoutMetricsTest {
         assertEquals(684, m75.contentHeightPx)
         assertTrue(m75.windowHeightPx <= 960 - 48)
 
-        // 95% with tall 3-button nav + cutout MUST cap at (displayHeight - topInset) so status bar is untouched
-        val m95TallNav = OverlayLayoutCalculator.computeOverlayLayoutMetrics(
+        // 100% with tall 3-button nav + cutout MUST cap at (displayHeight - topInset) so status bar is untouched
+        val m100TallNav = OverlayLayoutCalculator.computeOverlayLayoutMetrics(
             displayHeightPx = 960,
             topInsetPx = 64,
             bottomInsetPx = 128,
-            heightFraction = 0.95f
+            heightFraction = 1.00f
         )
-        assertEquals(960 - 64, m95TallNav.windowHeightPx)
-        assertEquals(960 - 64 - 128, m95TallNav.contentHeightPx)
+        assertEquals(960 - 64, m100TallNav.windowHeightPx)
+        assertEquals(960 - 64 - 128, m100TallNav.contentHeightPx)
+
+        // 100% on an immersive full-screen opposite display (topInset=0, bottomInset=0) fills 100% edge-to-edge
+        val m100Fullscreen = OverlayLayoutCalculator.computeOverlayLayoutMetrics(
+            displayHeightPx = 960,
+            topInsetPx = 0,
+            bottomInsetPx = 0,
+            heightFraction = 1.00f
+        )
+        assertEquals(960, m100Fullscreen.windowHeightPx)
+        assertEquals(960, m100Fullscreen.contentHeightPx)
+        assertEquals(0, m100Fullscreen.bottomInsetPx)
 
         // 40% compact floor produces readable non-zero content above bottom inset
         val m40 = OverlayLayoutCalculator.computeOverlayLayoutMetrics(
@@ -65,6 +76,40 @@ class OverlayLayoutMetricsTest {
         assertEquals(432, m40.windowHeightPx) // 0.40 * 960 + 48
         assertEquals(384, m40.contentHeightPx)
         assertTrue(m40.windowHeightPx < m60.windowHeightPx)
+    }
+
+    @Test
+    fun effectiveVerticalInsetsIgnoreHiddenNavBarsWhileHonoringVisibleBarsAndCutouts() {
+        // Hidden nav bar -> 0 bottom inset
+        assertEquals(
+            0 to 0,
+            OverlayLayoutCalculator.resolveEffectiveVerticalInsets(
+                visibleSystemBarTopPx = 0,
+                visibleSystemBarBottomPx = 0,
+                cutoutTopPx = 0,
+                cutoutBottomPx = 0
+            )
+        )
+        // Visible 3-button / gesture nav bar -> reserves exact bottom padding
+        assertEquals(
+            0 to 128,
+            OverlayLayoutCalculator.resolveEffectiveVerticalInsets(
+                visibleSystemBarTopPx = 0,
+                visibleSystemBarBottomPx = 128,
+                cutoutTopPx = 0,
+                cutoutBottomPx = 0
+            )
+        )
+        // Physical display cutout always reserves cutout height even when status bar is hidden
+        assertEquals(
+            44 to 0,
+            OverlayLayoutCalculator.resolveEffectiveVerticalInsets(
+                visibleSystemBarTopPx = 0,
+                visibleSystemBarBottomPx = 0,
+                cutoutTopPx = 44,
+                cutoutBottomPx = 0
+            )
+        )
     }
 
     @Test

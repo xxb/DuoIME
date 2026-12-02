@@ -11,5 +11,5 @@ package dev.duoime.core
 public object DuoImeCoreInfo {
     public const val EXTENSION_SCHEMA_KEY: String = "dev.duoime.ext.v1"
     public const val MIN_OVERLAY_HEIGHT_FRACTION: Float = 0.40f
-    public const val MAX_OVERLAY_HEIGHT_FRACTION: Float = 0.95f
+    public const val MAX_OVERLAY_HEIGHT_FRACTION: Float = 1.00f
 }

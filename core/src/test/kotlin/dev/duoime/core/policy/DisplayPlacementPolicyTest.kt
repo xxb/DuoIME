@@ -181,9 +181,9 @@ class DisplayPlacementPolicyTest {
     }
 
     @Test
-    fun case20_heightFractionAboveMaximumClampsTo95Percent() {
+    fun case20_heightFractionAboveMaximumClampsTo100Percent() {
         val decision = DisplayPlacementPolicy.resolve(dualScreenInput(heightFraction = 1.15f))
-        assertEquals(PlacementDecision.Overlay(targetDisplayId = 2, heightFraction = 0.95f), decision)
+        assertEquals(PlacementDecision.Overlay(targetDisplayId = 2, heightFraction = 1.00f), decision)
     }
 
     @Test

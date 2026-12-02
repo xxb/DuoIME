@@ -174,6 +174,7 @@ class DuoImeService : InputMethodService() {
     private var isClipboardViewActive: Boolean = false
     private var lastSourceDisplayId: Int = Display.INVALID_DISPLAY
     private var lastDisplayActiveStates: Map<Int, Boolean> = emptyMap()
+    private var pendingOverlayInsetsRefresh: Boolean = false
 
     private val inputSink = InputConnectionSink(
         connectionProvider = {
@@ -347,11 +348,18 @@ class DuoImeService : InputMethodService() {
         super.onComputeInsets(outInsets)
         val overlayActive = decisionFlow.value is PlacementDecision.Overlay && isOverlayCurrentlyShowing()
         if (overlayActive) {
-            val decorHeight = window?.window?.decorView?.height ?: 0
+            val decorView = window?.window?.decorView
+            val decorHeight = decorView?.height ?: 0
             outInsets.contentTopInsets = decorHeight
             outInsets.visibleTopInsets = decorHeight
             outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
             outInsets.touchableRegion.setEmpty()
+            if (decorHeight > 0) {
+                pendingOverlayInsetsRefresh = false
+            } else if (!pendingOverlayInsetsRefresh) {
+                pendingOverlayInsetsRefresh = true
+                decorView?.post { requestInsetsRefresh() }
+            }
         }
     }
 
@@ -438,6 +446,7 @@ class DuoImeService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        pendingOverlayInsetsRefresh = false
         attachComposeOwnerToDecor()
         refreshSettings()
         refreshEligiblePeerDisplay()

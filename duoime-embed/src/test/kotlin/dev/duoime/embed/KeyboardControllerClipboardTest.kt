@@ -97,8 +97,13 @@ class KeyboardControllerClipboardTest {
         advanceUntilIdle()
         assertEquals(ClipboardPauseReason.NONE, controller.uiState.value.clipboardState.pauseReason)
 
-        // Editor-forced incognito / terminal noLearning -> INCOGNITO
+        // Normal terminal editor allows clipboard recording unless incognito/noLearning is active
         controller.updateEditorContext(EditorContext(fieldKind = FieldKind.TERMINAL))
+        advanceUntilIdle()
+        assertEquals(ClipboardPauseReason.NONE, controller.uiState.value.clipboardState.pauseReason)
+
+        // Editor-forced incognito / terminal noLearning -> INCOGNITO
+        controller.updateEditorContext(EditorContext(fieldKind = FieldKind.TERMINAL, incognito = true))
         advanceUntilIdle()
         assertEquals(ClipboardPauseReason.INCOGNITO, controller.uiState.value.clipboardState.pauseReason)
 

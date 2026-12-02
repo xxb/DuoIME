@@ -11,6 +11,8 @@ import dev.duoime.core.model.InputMode
 import dev.duoime.core.model.Language
 import dev.duoime.embed.KeyboardController
 import dev.duoime.embed.KeyboardUiState
+import dev.duoime.engine.lite.LiteInputEngine
+import dev.duoime.engine.lite.UserLearningStore
 import dev.duoime.engine.rime.RimeEngineMetadata
 import dev.duoime.engine.rime.RimeInputEngine
 import dev.duoime.engine.rime.RimeNativeExecutor
@@ -21,10 +23,12 @@ import dev.duoime.engine.rime.RimeWorkspaceInstaller
 import dev.duoime.runtime.settings.DuoImeSettings
 import dev.duoime.runtime.settings.EngineBackend
 import java.io.File
+import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -183,7 +187,7 @@ public class DuoImeEngineSessionFactory public constructor(
                 workspaceRoot = workspaceRoot
             )
         },
-        liteEngineFactory = KeyboardController.DEFAULT_ENGINE_FACTORY,
+        liteEngineFactory = createPersistentLiteEngineFactory(workspaceRoot),
         statusSink = statusSink,
         onRimeFailure = onRimeFailure,
         offlineUserDictImporter = AndroidOfflineRimeUserDictImporter(
@@ -454,6 +458,21 @@ public class DuoImeEngineSessionFactory public constructor(
     public companion object {
         public const val DEFAULT_DISTRIBUTION_VERSION: String = "0.1.0"
         private const val LOG_TAG: String = "DuoImeEngine"
+        private const val LITE_USER_LEARNING_FILE: String = "lite_user_learning.json"
+
+        internal fun createPersistentLiteEngineFactory(
+            workspaceRoot: File,
+            asyncSaveExecutor: Executor? = Dispatchers.IO.asExecutor()
+        ): suspend () -> InputEngine {
+            val learningFile = File(workspaceRoot, LITE_USER_LEARNING_FILE)
+            return {
+                val learningStore = UserLearningStore(
+                    backingFile = learningFile,
+                    asyncSaveExecutor = asyncSaveExecutor
+                )
+                LiteInputEngine.createDefault(learningStore = learningStore)
+            }
+        }
 
         private val DEFAULT_RIME_FAILURE_LOGGER: (Throwable) -> Unit = { err ->
             Log.w(LOG_TAG, "Rime bootstrap failed (${err::class.simpleName}): ${err.message.orEmpty()}")

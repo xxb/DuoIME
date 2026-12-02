@@ -451,13 +451,13 @@ class DuoImePreferencesTest {
     fun inlineKeyboardHeightExpandsTo78PercentWhenSketchExpandedWhileCappingNormalAt54Percent() {
         val normalAtMax = DuoImePreferences.computeInlineKeyboardHeightPx(
             windowHeightPx = 1000,
-            heightFraction = 0.95f,
+            heightFraction = 1.00f,
             density = 2.0f,
             expanded = false
         )
         val expandedAtMax = DuoImePreferences.computeInlineKeyboardHeightPx(
             windowHeightPx = 1000,
-            heightFraction = 0.95f,
+            heightFraction = 1.00f,
             density = 2.0f,
             expanded = true
         )
@@ -467,13 +467,13 @@ class DuoImePreferencesTest {
         // Tall screen confirms expanded=true reaches 78% while expanded=false stays at 54%
         val tallNormal = DuoImePreferences.computeInlineKeyboardHeightPx(
             windowHeightPx = 2400,
-            heightFraction = 0.95f,
+            heightFraction = 1.00f,
             density = 3.0f,
             expanded = false
         )
         val tallExpanded = DuoImePreferences.computeInlineKeyboardHeightPx(
             windowHeightPx = 2400,
-            heightFraction = 0.95f,
+            heightFraction = 1.00f,
             density = 3.0f,
             expanded = true
         )

@@ -158,16 +158,28 @@ class KeyboardNavStateTest {
             assertNull(c.forcedPanel)
         }
 
-        // TERMINAL sets ENGLISH + noLearning + CLI symbol tab + allowChinese
-        val term = EditorContext(
+        // TERMINAL sets ENGLISH + CLI symbol tab + allowChinese while allowing learning unless incognito/noLearning
+        val termRelaxed = EditorContext(
             fieldKind = FieldKind.TERMINAL,
             extension = ExtensionConfig(noLearning = false)
         ).toInputConstraints()
-        assertEquals(FieldKind.TERMINAL, term.kind)
-        assertTrue(term.allowChinese)
-        assertTrue("TERMINAL noLearning cannot be weakened", term.noLearning)
-        assertEquals(Language.ENGLISH, term.initialLanguage)
-        assertEquals(SymbolTabId.CLI, term.defaultSymbolTab)
+        assertEquals(FieldKind.TERMINAL, termRelaxed.kind)
+        assertTrue(termRelaxed.allowChinese)
+        assertFalse("Default TERMINAL allows dictionary learning", termRelaxed.noLearning)
+        assertEquals(Language.ENGLISH, termRelaxed.initialLanguage)
+        assertEquals(SymbolTabId.CLI, termRelaxed.defaultSymbolTab)
+
+        val termIncognito = EditorContext(
+            fieldKind = FieldKind.TERMINAL,
+            incognito = true
+        ).toInputConstraints()
+        assertTrue(termIncognito.noLearning)
+
+        val termExtNoLearning = EditorContext(
+            fieldKind = FieldKind.TERMINAL,
+            extension = ExtensionConfig(noLearning = true)
+        ).toInputConstraints()
+        assertTrue(termExtNoLearning.noLearning)
 
         // Incognito cannot be weakened by extension noLearning = false, while extension noLearning = true tightens TEXT
         val incog = EditorContext(
@@ -288,7 +300,7 @@ class KeyboardNavStateTest {
             extension = termRelaxHint
         ).toInputConstraints()
         assertEquals(FieldKind.TERMINAL, termConstraints.kind)
-        assertTrue(termConstraints.noLearning)
+        assertFalse(termConstraints.noLearning)
         assertEquals(SymbolTabId.CLI, termConstraints.defaultSymbolTab)
         assertEquals(Language.ENGLISH, termConstraints.initialLanguage)
 

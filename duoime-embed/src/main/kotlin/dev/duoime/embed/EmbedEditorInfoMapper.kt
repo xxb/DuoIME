@@ -101,12 +101,17 @@ public object EmbedEditorInfoMapper {
             platformIsPassword = basePassword
         )
         val effectivePassword = basePassword || mergedKind == FieldKind.PASSWORD
+        val visiblePasswordTerminal = isTerminalStyleVisiblePassword(inputType, imeOptions)
         val extNoLearning = extension?.noLearning == true
         return EditorContext(
             packageName = packageName,
             inputType = inputType,
             imeOptions = imeOptions,
-            incognito = userIncognito || effectivePassword || noLearningFlag || extNoLearning,
+            incognito = userIncognito ||
+                effectivePassword ||
+                visiblePasswordTerminal ||
+                noLearningFlag ||
+                extNoLearning,
             isPassword = effectivePassword,
             extension = extension,
             fieldKind = mergedKind
