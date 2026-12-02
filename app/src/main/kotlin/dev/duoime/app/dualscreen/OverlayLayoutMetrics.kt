@@ -25,10 +25,27 @@ data class OverlayLayoutMetrics(
 
 object OverlayLayoutCalculator {
     /**
+     * Resolves `(topInsetPx, bottomInsetPx)` by honoring only *currently visible* system bars
+     * (so hidden/immersive navigation bars reserve zero dead padding) alongside physical display
+     * cutouts regardless of transient bar visibility.
+     */
+    fun resolveEffectiveVerticalInsets(
+        visibleSystemBarTopPx: Int,
+        visibleSystemBarBottomPx: Int,
+        cutoutTopPx: Int,
+        cutoutBottomPx: Int
+    ): Pair<Int, Int> {
+        val top = maxOf(visibleSystemBarTopPx.coerceAtLeast(0), cutoutTopPx.coerceAtLeast(0))
+        val bottom = maxOf(visibleSystemBarBottomPx.coerceAtLeast(0), cutoutBottomPx.coerceAtLeast(0))
+        return top to bottom
+    }
+
+    /**
      * Computes overlay window height from target display metrics:
      * `windowHeightPx = (clampHeightFraction(heightFraction) * (displayHeightPx - topInsetPx)) + bottomInsetPx`,
-     * capped at `displayHeightPx - topInsetPx` so 90% height can never collide with the status bar
-     * or display cutout even when a tall 3-button navigation bar is active.
+     * capped at `displayHeightPx - topInsetPx` so 100% height fills the entire usable opposite
+     * screen without colliding with status bars or display cutouts even when a tall 3-button
+     * navigation bar is active.
      */
     fun computeOverlayLayoutMetrics(
         displayHeightPx: Int,

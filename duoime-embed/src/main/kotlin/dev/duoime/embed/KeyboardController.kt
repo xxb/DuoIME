@@ -419,7 +419,7 @@ public class KeyboardController(
     private fun sendNav(command: NavCommand) = sendEvent(ControllerEvent.Nav(command))
 
     public companion object {
-        public val HEIGHT_PRESETS: List<Float> = listOf(0.50f, 0.75f, 0.90f)
+        public val HEIGHT_PRESETS: List<Float> = listOf(0.50f, 0.75f, 0.90f, 1.00f)
         public val DEFAULT_ENGINE_FACTORY: suspend () -> InputEngine = { LiteInputEngine.createDefault() }
     }
 }

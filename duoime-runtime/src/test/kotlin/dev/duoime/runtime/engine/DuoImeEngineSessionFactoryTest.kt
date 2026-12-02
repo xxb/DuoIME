@@ -327,4 +327,49 @@ class DuoImeEngineSessionFactoryTest {
             (uninitRes as RimeUserDictImportResult.Failure).reason
         )
     }
+
+    @Test
+    fun persistentLiteEngineFactoryRetainsLearnedPhrasesAcrossEngineRecreations() = runTest {
+        val workspaceRoot = tempFolder.newFolder("rime_workspace")
+        val directExecutor = java.util.concurrent.Executor { runnable -> runnable.run() }
+        val liteFactory = DuoImeEngineSessionFactory.createPersistentLiteEngineFactory(
+            workspaceRoot = workspaceRoot,
+            asyncSaveExecutor = directExecutor
+        )
+
+        val engine1 = liteFactory()
+        val committed = StringBuilder()
+        try {
+            assertTrue(engine1.selectSchema(EngineSchemas.PINYIN_26))
+            for (ch in "ceshiciyu") {
+                engine1.onKey(EngineKeyEvent(ch.code, 0))
+            }
+            var steps = 0
+            while (engine1.state.value.isComposing && steps < 10) {
+                val res = engine1.selectCandidate(0)
+                if (res is KeyProcessResult.CommitText) {
+                    committed.append(res.text)
+                }
+                steps++
+            }
+            assertFalse("Expected full pre-edit to commit within 10 selections", engine1.state.value.isComposing)
+            assertTrue("Expected committed text", committed.isNotEmpty())
+            val learningFile = File(workspaceRoot, "lite_user_learning.json")
+            assertTrue("Expected persisted Lite learning file at ${learningFile.path}", learningFile.isFile)
+        } finally {
+            engine1.close()
+        }
+
+        val engine2 = liteFactory()
+        try {
+            assertTrue(engine2.selectSchema(EngineSchemas.PINYIN_26))
+            for (ch in "ceshiciyu") {
+                engine2.onKey(EngineKeyEvent(ch.code, 0))
+            }
+            val firstCandidate = engine2.state.value.candidates.firstOrNull()?.text
+            assertEquals(committed.toString(), firstCandidate)
+        } finally {
+            engine2.close()
+        }
+    }
 }

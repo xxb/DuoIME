@@ -64,8 +64,8 @@ class DuoImePreferences private constructor(
         /**
          * Inline keyboard window height scale bounds interpolated linearly across
          * [DisplayPlacementPolicy.MIN_HEIGHT_FRACTION]..[DisplayPlacementPolicy.MAX_HEIGHT_FRACTION]
-         * (`40%..95%`), ensuring every 1% step is strictly monotonic while staying readable at
-         * `40%` and preserving editor visibility above at `95%`.
+         * (`40%..100%`), ensuring every 1% step is strictly monotonic while staying readable at
+         * `40%` and preserving editor visibility above at `100%`.
          */
         const val INLINE_MIN_HEIGHT_SCALE: Float = 0.26f
         const val INLINE_MAX_HEIGHT_SCALE: Float = 0.54f
@@ -100,12 +100,12 @@ class DuoImePreferences private constructor(
         }
 
         /**
-         * Computes a strictly monotonic inline keyboard height in pixels across `40%–95%` via
+         * Computes a strictly monotonic inline keyboard height in pixels across `40%–100%` via
          * linear interpolation between `minInlinePx` (`min(150dp, 26% * h)`) and `maxInlinePx`
          * (`min(560dp, 54% * h)`).
          *
          * When [expanded] is `true` (temporary `[⛶]` sketch canvas expansion), inline height
-         * expands to `78%` ([INLINE_SKETCH_EXPANDED_HEIGHT_SCALE]) instead of the `95%`
+         * expands to `78%` ([INLINE_SKETCH_EXPANDED_HEIGHT_SCALE]) instead of the `100%`
          * opposite-display overlay height so the host editor remains visible above the canvas.
          * When `!expanded && sketchActive`, raises the minimum height floor to
          * `min(260dp, maxInlinePx)` ([INLINE_SKETCH_MIN_HEIGHT_DP]) so unexpanded inline sketching

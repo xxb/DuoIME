@@ -87,7 +87,7 @@ class EditorInfoMapperTest {
         for ((windowHeightPx, density, label) in profiles) {
             var prev = DuoImePreferences.computeInlineKeyboardHeightPx(windowHeightPx, 0.40f, density)
             assertTrue("Expected readable 40% height on $label, got $prev", prev >= (windowHeightPx * 0.18f).toInt())
-            for (pct in 41..95) {
+            for (pct in 41..100) {
                 val curr = DuoImePreferences.computeInlineKeyboardHeightPx(windowHeightPx, pct / 100f, density)
                 assertTrue(
                     "Inline height must increase monotonically at $pct% on $label ($prev -> $curr)",
@@ -96,16 +96,16 @@ class EditorInfoMapperTest {
                 prev = curr
             }
             assertTrue(
-                "95% inline height must preserve editor space above on $label (got $prev / $windowHeightPx)",
+                "100% inline height must preserve editor space above on $label (got $prev / $windowHeightPx)",
                 prev <= (windowHeightPx * DuoImePreferences.INLINE_MAX_HEIGHT_SCALE).toInt() + 1
             )
         }
 
-        // Derived inline & overlay ranges across continuous 40%..95% bounds
+        // Derived inline & overlay ranges across continuous 40%..100% bounds
         assertEquals(0.26f, DuoImePreferences.INLINE_MIN_HEIGHT_SCALE, 0.0001f)
         assertEquals(0.54f, DuoImePreferences.INLINE_MAX_HEIGHT_SCALE, 0.0001f)
-        assertEquals(26..54, DuoImePreferences.inlineHeightPercentRange(listOf(0.40f, 0.95f)))
-        assertEquals(40..95, DuoImePreferences.overlayHeightPercentRange(listOf(0.40f, 0.95f)))
+        assertEquals(26..54, DuoImePreferences.inlineHeightPercentRange(listOf(0.40f, 1.00f)))
+        assertEquals(40..100, DuoImePreferences.overlayHeightPercentRange(listOf(0.40f, 1.00f)))
     }
 
     @Test
@@ -296,9 +296,17 @@ class EditorInfoMapperTest {
         assertEquals(FieldKind.TERMINAL, terminalCtx.fieldKind)
         val termConstraints = terminalCtx.toInputConstraints()
         assertEquals(FieldKind.TERMINAL, termConstraints.kind)
-        assertTrue(termConstraints.noLearning)
+        assertFalse(termConstraints.noLearning)
         assertEquals(Language.ENGLISH, termConstraints.initialLanguage)
         assertEquals(SymbolTabId.CLI, termConstraints.defaultSymbolTab)
+
+        val noLearnTerminalCtx = EditorInfoMapper.buildEditorContext(
+            packageName = "dev.example.term",
+            inputType = EditorInfoMapper.TYPE_NULL,
+            imeOptions = EditorInfoMapper.IME_FLAG_NO_PERSONALIZED_LEARNING
+        )
+        assertTrue(noLearnTerminalCtx.incognito)
+        assertTrue(noLearnTerminalCtx.toInputConstraints().noLearning)
 
         // URI & EMAIL also keep ENGLISH initialLanguage against ext.initialLanguage = "chinese"
         val uriAndEmailInputs = listOf(
@@ -334,7 +342,7 @@ class EditorInfoMapperTest {
                 imeOptions = imeOptions
             )
             assertFalse("Terminal visible-password for $pkg must not be isPassword", ctx.isPassword)
-            assertFalse("Terminal visible-password without flag mirrors TYPE_NULL ctx.incognito", ctx.incognito)
+            assertTrue("Terminal visible-password for $pkg stays fail-closed incognito", ctx.incognito)
             assertEquals(FieldKind.TERMINAL, ctx.fieldKind)
             assertTrue(ctx.supportsNewline())
 

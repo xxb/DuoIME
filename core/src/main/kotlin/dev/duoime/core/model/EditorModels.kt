@@ -142,9 +142,9 @@ public fun mergeFieldKindConstraint(
 
 /**
  * Converts [EditorContext] into fail-closed [InputConstraints] for the orthogonal navigation state
- * machine. Background learning protections (`PASSWORD`, `incognito`, `TERMINAL` `noLearning`) stay
- * fail-closed, while text-capable fields (including `PASSWORD` and `IME_FLAG_FORCE_ASCII`) default
- * to `Language.ENGLISH` without locking manual language switching.
+ * machine. Background learning protections (`PASSWORD`, `incognito`, explicit host `noLearning`)
+ * stay fail-closed, while standard text and `TERMINAL` fields allow user-dictionary learning
+ * (with `TERMINAL` still defaulting to `Language.ENGLISH` and `SymbolTabId.CLI`).
  */
 public fun EditorContext.toInputConstraints(): InputConstraints {
     val ext = extension
@@ -166,7 +166,7 @@ public fun EditorContext.toInputConstraints(): InputConstraints {
         allowChinese = resolveAllowChinese(effectiveKind),
         forcedPanel = if (effectiveKind.isNumericFieldKind()) KeyboardPanel.NUMBER else null,
         forceNumberRow = effectiveKind == FieldKind.PASSWORD,
-        noLearning = baseNoLearning || effectiveKind == FieldKind.PASSWORD || effectiveKind == FieldKind.TERMINAL,
+        noLearning = baseNoLearning || effectiveKind == FieldKind.PASSWORD,
         initialLanguage = resolveInitialLanguage(effectiveKind, forceAscii, ext?.initialLanguage),
         defaultSymbolTab = defaultSymbolTab,
         langKeyPlacementOverride = ext?.langKeyPlacement,

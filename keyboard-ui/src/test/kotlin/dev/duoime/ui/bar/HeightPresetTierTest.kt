@@ -30,24 +30,24 @@ class HeightPresetTierTest {
         assertEquals(HeightPresetTier.COMPACT, resolveHeightPresetTier(0.60f))
         assertEquals(HeightPresetTier.STANDARD, resolveHeightPresetTier(0.75f))
         assertEquals(HeightPresetTier.TALL, resolveHeightPresetTier(0.90f))
-        assertEquals(HeightPresetTier.TALL, resolveHeightPresetTier(0.95f))
+        assertEquals(HeightPresetTier.TALL, resolveHeightPresetTier(1.00f))
     }
 
     @Test
-    fun heightResizeHelpersQuantizeStepAndMapTrackCleanlyAcross40To95Percent() {
+    fun heightResizeHelpersQuantizeStepAndMapTrackCleanlyAcross40To100Percent() {
         assertEquals(0.40f, quantizeHeightFraction(0.10f), 0.0001f)
-        assertEquals(0.95f, quantizeHeightFraction(1.20f), 0.0001f)
+        assertEquals(1.00f, quantizeHeightFraction(1.20f), 0.0001f)
         assertEquals(0.75f, quantizeHeightFraction(Float.NaN), 0.0001f)
         assertEquals(0.73f, stepHeightFraction(0.75f, -HEIGHT_RESIZE_STEP), 0.0001f)
         assertEquals(0.77f, stepHeightFraction(0.75f, HEIGHT_RESIZE_STEP), 0.0001f)
         assertEquals(0.40f, stepHeightFraction(0.41f, -HEIGHT_RESIZE_STEP), 0.0001f)
-        assertEquals(0.95f, stepHeightFraction(0.94f, HEIGHT_RESIZE_STEP), 0.0001f)
+        assertEquals(1.00f, stepHeightFraction(0.99f, HEIGHT_RESIZE_STEP), 0.0001f)
 
         assertEquals(0.40f, heightFractionFromTrackX(0f, 200f), 0.0001f)
-        assertEquals(0.95f, heightFractionFromTrackX(200f, 200f), 0.0001f)
-        assertEquals(0.68f, heightFractionFromTrackX(100f, 200f), 0.01f)
+        assertEquals(1.00f, heightFractionFromTrackX(200f, 200f), 0.0001f)
+        assertEquals(0.70f, heightFractionFromTrackX(100f, 200f), 0.01f)
         assertEquals(0.0f, heightTrackRatio(0.40f), 0.0001f)
-        assertEquals(1.0f, heightTrackRatio(0.95f), 0.0001f)
+        assertEquals(1.0f, heightTrackRatio(1.00f), 0.0001f)
 
         // Padded slider track (padX = thumbRadius = 16px on 232px canvas -> trackWidth = 200px) maps 1:1 with drawn thumb
         val padX = 16f
@@ -57,8 +57,8 @@ class HeightPresetTierTest {
         assertEquals(0.40f, heightFractionFromTrackX(0f, canvasWidth, padX), 0.0001f)
         val thumb75X = padX + trackWidth * heightTrackRatio(0.75f)
         assertEquals(0.75f, heightFractionFromTrackX(thumb75X, canvasWidth, padX), 0.0001f)
-        assertEquals(0.95f, heightFractionFromTrackX(canvasWidth - padX, canvasWidth, padX), 0.0001f)
-        assertEquals(0.95f, heightFractionFromTrackX(canvasWidth, canvasWidth, padX), 0.0001f)
+        assertEquals(1.00f, heightFractionFromTrackX(canvasWidth - padX, canvasWidth, padX), 0.0001f)
+        assertEquals(1.00f, heightFractionFromTrackX(canvasWidth, canvasWidth, padX), 0.0001f)
     }
 
     @Test

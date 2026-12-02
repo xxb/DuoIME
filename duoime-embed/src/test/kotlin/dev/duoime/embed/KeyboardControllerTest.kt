@@ -485,12 +485,13 @@ class KeyboardControllerTest {
         controller.dispatchKeyAction(KeyAction.CycleHeight)
         controller.dispatchKeyAction(KeyAction.CycleHeight)
         controller.dispatchKeyAction(KeyAction.CycleHeight)
+        controller.dispatchKeyAction(KeyAction.CycleHeight)
         advanceUntilIdle()
 
         val expectedCommits = (0 until 25).map { "commit:k$it" } + listOf("key:111:0", "host:board:open")
         assertEquals(expectedCommits, sink.events)
         assertEquals(1, swaps)
-        assertEquals(listOf(0.75f, 0.90f, 0.50f), recordedHeights)
+        assertEquals(listOf(0.75f, 0.90f, 1.00f, 0.50f), recordedHeights)
         controller.close()
     }
 
@@ -578,12 +579,12 @@ class KeyboardControllerTest {
         advanceUntilIdle()
         assertEquals(listOf(0.62f), persisted)
 
-        // Out-of-bounds values clamp cleanly to 0.40f..0.95f
+        // Out-of-bounds values clamp cleanly to 0.40f..1.00f
         controller.dispatchKeyAction(KeyAction.SetHeightFraction(0.10f, persist = true))
         controller.dispatchKeyAction(KeyAction.SetHeightFraction(1.40f, persist = true))
         advanceUntilIdle()
-        assertEquals(0.95f, controller.uiState.value.heightFraction, 0.0001f)
-        assertEquals(listOf(0.62f, 0.40f, 0.95f), persisted)
+        assertEquals(1.00f, controller.uiState.value.heightFraction, 0.0001f)
+        assertEquals(listOf(0.62f, 0.40f, 1.00f), persisted)
 
         // External Settings sync updates uiState without echoing onHeightFractionChanged
         persisted.clear()
