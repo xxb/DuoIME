@@ -260,7 +260,13 @@ class RimeInputEngineTest {
                     pageIndex = 0
                 } else {
                     val start = tailStart
-                    confirmedSegments.add(ConfirmedSegment(text = text, inputStart = start, inputEnd = start + consumedLen))
+                    confirmedSegments.add(
+                        ConfirmedSegment(
+                            text = text,
+                            inputStart = start,
+                            inputEnd = start + consumedLen
+                        )
+                    )
                     pageIndex = 0
                 }
                 return true

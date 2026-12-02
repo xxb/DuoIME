@@ -227,10 +227,7 @@ internal class T9SyllableCoordinator {
         return T9SelectionOutcome(commitText = combinedCommit, needsReplay = false)
     }
 
-    private fun syncAfterInCompositionConfirm(
-        preedit: String,
-        priorNativeConfirmedInputLen: Int
-    ): T9SelectionOutcome {
+    private fun syncAfterInCompositionConfirm(preedit: String, priorNativeConfirmedInputLen: Int): T9SelectionOutcome {
         val (confirmedAll, trailingAscii) = splitConfirmedPreedit(preedit)
         val priorDigits = rawDigits.toString()
         appendConfirmedSegmentDelta(
