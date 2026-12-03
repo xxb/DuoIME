@@ -94,6 +94,10 @@ internal sealed interface NavCommand {
 internal sealed interface ControllerEvent {
     data class Action(val action: KeyAction) : ControllerEvent
 
+    data class BeginKeyHold(val holdToken: Long) : ControllerEvent
+
+    data class EndKeyHold(val holdToken: Long) : ControllerEvent
+
     data class GuardedAction(val action: GuardedEditorAction, val canExecute: () -> Boolean) : ControllerEvent
 
     data class Nav(val command: NavCommand) : ControllerEvent
@@ -1320,7 +1324,8 @@ internal fun buildControllerUiState(
     handwritingStatus: dev.duoime.core.handwriting.HandwritingStatus,
     hostOwnsHeight: Boolean = false,
     hostModifiers: HostModifiers = HostModifiers.NONE,
-    extensionModifiers: ExtensionModifierState = ExtensionModifierState.NONE
+    extensionModifiers: ExtensionModifierState = ExtensionModifierState.NONE,
+    brakedHoldToken: Long? = null
 ): KeyboardUiState = KeyboardUiState(
     isEngineReady = isEngineReady,
     engineIssue = engineIssue,
@@ -1342,5 +1347,6 @@ internal fun buildControllerUiState(
     handwritingStatus = handwritingStatus,
     isSelectionActive = isCandidateSelectionActive(snapshot, windowItems, derived),
     hostModifiers = hostModifiers,
-    extensionModifiers = extensionModifiers
+    extensionModifiers = extensionModifiers,
+    brakedHoldToken = brakedHoldToken
 )

@@ -279,4 +279,33 @@ class KeyHoldControllerTest {
         assertEquals(12, controller.activePopupKeyIndex)
         assertEquals(KeyAction.Text("0"), controller.onKeyUp(pointerId = 7L, releasedKey = compT9Space))
     }
+
+    @Test
+    fun backspaceRepeatLoopStopsImmediatelyWhenHoldTokenIsBraked() = runTest {
+        val repeatActions = mutableListOf<KeyAction>()
+        val repeatFeedback = mutableListOf<FeedbackKey>()
+        var brakedToken: Long? = null
+        val controller = KeyHoldController(
+            scope = this,
+            onRepeatAction = { repeatActions.add(it) },
+            onVisualChanged = {},
+            onRepeatFeedback = { repeatFeedback.add(it) },
+            isHoldBraked = { token -> brakedToken == token }
+        )
+        val backspace = BuiltInLayouts.qwerty().rows[2].keys.last()
+
+        controller.onKeyDown(pointerId = 1L, keyIndex = 20, key = backspace, holdToken = 42L)
+        advanceTimeBy(400L + 55L + 10L)
+        runCurrent()
+        assertEquals(2, repeatActions.size)
+        assertEquals(2, repeatFeedback.size)
+
+        // Actor publishes brake for holdToken = 42 -> loop exits without emitting any extra tick/haptic
+        brakedToken = 42L
+        advanceTimeBy(500L)
+        runCurrent()
+        assertEquals(2, repeatActions.size)
+        assertEquals(2, repeatFeedback.size)
+        assertNull(controller.onKeyUp(pointerId = 1L, releasedKey = backspace))
+    }
 }

@@ -138,7 +138,8 @@ public data class DuoKeyboardSurfaceState(
     public val hostOwnsHeight: Boolean = false,
     public val sketchInputEnabled: Boolean = true,
     public val accessoryButtons: List<ExtensionToolbarButton> = emptyList(),
-    public val extensionModifiers: ExtensionModifierState = ExtensionModifierState.NONE
+    public val extensionModifiers: ExtensionModifierState = ExtensionModifierState.NONE,
+    public val brakedHoldToken: Long? = null
 ) {
     public companion object {
         public val DEFAULT_SURFACE_TOOLBAR_PINS: List<QuickPin> = DEFAULT_TOOLBAR_PINS
@@ -299,7 +300,9 @@ public data class DuoKeyboardCallbacks(
     public val onLoadMoreCandidates: () -> Unit = {},
     public val onUnlockSyllablesFrom: (Int) -> Unit = { onSelectSyllable(-1) },
     public val onVoiceAction: (VoiceUiAction) -> Unit = {},
-    public val onExtensionButtonLongPress: (ExtensionToolbarButton) -> Unit = {}
+    public val onExtensionButtonLongPress: (ExtensionToolbarButton) -> Unit = {},
+    public val onBeginKeyHold: (Long) -> Unit = {},
+    public val onEndKeyHold: (Long) -> Unit = {}
 )
 
 /**
@@ -637,6 +640,9 @@ private fun PrimaryGridWithCursorOverlay(
                     cursorCallbacks = cursorCallbacks,
                     enterBehavior = state.enterBehavior,
                     chineseVariant = state.snapshot.variant,
+                    onBeginKeyHold = callbacks.onBeginKeyHold,
+                    onEndKeyHold = callbacks.onEndKeyHold,
+                    brakedHoldToken = state.brakedHoldToken,
                     modifier = childModifier
                 )
             }
@@ -733,6 +739,9 @@ private fun T9GridWithLeftRail(
                 cursorCallbacks = cursorCallbacks,
                 enterBehavior = state.enterBehavior,
                 chineseVariant = state.snapshot.variant,
+                onBeginKeyHold = callbacks.onBeginKeyHold,
+                onEndKeyHold = callbacks.onEndKeyHold,
+                brakedHoldToken = state.brakedHoldToken,
                 modifier = Modifier.fillMaxSize()
             )
             T9LeftRail(

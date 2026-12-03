@@ -409,6 +409,7 @@ public final class dev/duoime/embed/KeyboardController {
 	public final fun activeSketchBoardState (Ldev/duoime/core/sketch/SketchMode;)Ldev/duoime/ui/sketch/SketchBoardState;
 	public static synthetic fun activeSketchBoardState$default (Ldev/duoime/embed/KeyboardController;Ldev/duoime/core/sketch/SketchMode;ILjava/lang/Object;)Ldev/duoime/ui/sketch/SketchBoardState;
 	public final fun attachSink (Ldev/duoime/core/engine/InputSink;)V
+	public final fun beginKeyHold (J)V
 	public final fun close ()V
 	public final fun closePanel ()V
 	public final fun collapseCandidates ()V
@@ -425,6 +426,7 @@ public final class dev/duoime/embed/KeyboardController {
 	public final fun dispatchKeyAction (Ldev/duoime/core/model/KeyAction;)V
 	public final fun dispatchNav (Ldev/duoime/core/model/CandidateNavAction;Lkotlin/jvm/functions/Function0;)V
 	public static synthetic fun dispatchNav$default (Ldev/duoime/embed/KeyboardController;Ldev/duoime/core/model/CandidateNavAction;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)V
+	public final fun endKeyHold (J)V
 	public final fun getGamepadKeymap ()Ldev/duoime/core/model/GamepadKeymap;
 	public final fun getHandwritingBoardState ()Ldev/duoime/ui/sketch/SketchBoardState;
 	public final fun getSketchBoardState ()Ldev/duoime/ui/sketch/SketchBoardState;
@@ -564,8 +566,8 @@ public final class dev/duoime/embed/KeyboardHostCallbacks {
 public final class dev/duoime/embed/KeyboardUiState {
 	public static final field $stable I
 	public fun <init> ()V
-	public fun <init> (ZLdev/duoime/embed/EngineIssue;ZLdev/duoime/core/model/EngineSnapshot;Ldev/duoime/core/layout/LayoutSpec;ZZFZLdev/duoime/core/model/EditorContext;Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/InputConstraints;Ldev/duoime/core/model/DerivedKeyboardState;Ljava/util/List;ZLdev/duoime/core/model/ClipboardState;Ldev/duoime/core/handwriting/HandwritingStatus;ZLdev/duoime/core/model/HostModifiers;Ldev/duoime/core/model/ExtensionModifierState;)V
-	public synthetic fun <init> (ZLdev/duoime/embed/EngineIssue;ZLdev/duoime/core/model/EngineSnapshot;Ldev/duoime/core/layout/LayoutSpec;ZZFZLdev/duoime/core/model/EditorContext;Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/InputConstraints;Ldev/duoime/core/model/DerivedKeyboardState;Ljava/util/List;ZLdev/duoime/core/model/ClipboardState;Ldev/duoime/core/handwriting/HandwritingStatus;ZLdev/duoime/core/model/HostModifiers;Ldev/duoime/core/model/ExtensionModifierState;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (ZLdev/duoime/embed/EngineIssue;ZLdev/duoime/core/model/EngineSnapshot;Ldev/duoime/core/layout/LayoutSpec;ZZFZLdev/duoime/core/model/EditorContext;Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/InputConstraints;Ldev/duoime/core/model/DerivedKeyboardState;Ljava/util/List;ZLdev/duoime/core/model/ClipboardState;Ldev/duoime/core/handwriting/HandwritingStatus;ZLdev/duoime/core/model/HostModifiers;Ldev/duoime/core/model/ExtensionModifierState;Ljava/lang/Long;)V
+	public synthetic fun <init> (ZLdev/duoime/embed/EngineIssue;ZLdev/duoime/core/model/EngineSnapshot;Ldev/duoime/core/layout/LayoutSpec;ZZFZLdev/duoime/core/model/EditorContext;Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/InputConstraints;Ldev/duoime/core/model/DerivedKeyboardState;Ljava/util/List;ZLdev/duoime/core/model/ClipboardState;Ldev/duoime/core/handwriting/HandwritingStatus;ZLdev/duoime/core/model/HostModifiers;Ldev/duoime/core/model/ExtensionModifierState;Ljava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Z
 	public final fun component10 ()Ldev/duoime/core/model/EditorContext;
 	public final fun component11 ()Ldev/duoime/core/model/KeyboardPrefs;
@@ -580,6 +582,7 @@ public final class dev/duoime/embed/KeyboardUiState {
 	public final fun component2 ()Ldev/duoime/embed/EngineIssue;
 	public final fun component20 ()Ldev/duoime/core/model/HostModifiers;
 	public final fun component21 ()Ldev/duoime/core/model/ExtensionModifierState;
+	public final fun component22 ()Ljava/lang/Long;
 	public final fun component3 ()Z
 	public final fun component4 ()Ldev/duoime/core/model/EngineSnapshot;
 	public final fun component5 ()Ldev/duoime/core/layout/LayoutSpec;
@@ -587,10 +590,11 @@ public final class dev/duoime/embed/KeyboardUiState {
 	public final fun component7 ()Z
 	public final fun component8 ()F
 	public final fun component9 ()Z
-	public final fun copy (ZLdev/duoime/embed/EngineIssue;ZLdev/duoime/core/model/EngineSnapshot;Ldev/duoime/core/layout/LayoutSpec;ZZFZLdev/duoime/core/model/EditorContext;Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/InputConstraints;Ldev/duoime/core/model/DerivedKeyboardState;Ljava/util/List;ZLdev/duoime/core/model/ClipboardState;Ldev/duoime/core/handwriting/HandwritingStatus;ZLdev/duoime/core/model/HostModifiers;Ldev/duoime/core/model/ExtensionModifierState;)Ldev/duoime/embed/KeyboardUiState;
-	public static synthetic fun copy$default (Ldev/duoime/embed/KeyboardUiState;ZLdev/duoime/embed/EngineIssue;ZLdev/duoime/core/model/EngineSnapshot;Ldev/duoime/core/layout/LayoutSpec;ZZFZLdev/duoime/core/model/EditorContext;Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/InputConstraints;Ldev/duoime/core/model/DerivedKeyboardState;Ljava/util/List;ZLdev/duoime/core/model/ClipboardState;Ldev/duoime/core/handwriting/HandwritingStatus;ZLdev/duoime/core/model/HostModifiers;Ldev/duoime/core/model/ExtensionModifierState;ILjava/lang/Object;)Ldev/duoime/embed/KeyboardUiState;
+	public final fun copy (ZLdev/duoime/embed/EngineIssue;ZLdev/duoime/core/model/EngineSnapshot;Ldev/duoime/core/layout/LayoutSpec;ZZFZLdev/duoime/core/model/EditorContext;Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/InputConstraints;Ldev/duoime/core/model/DerivedKeyboardState;Ljava/util/List;ZLdev/duoime/core/model/ClipboardState;Ldev/duoime/core/handwriting/HandwritingStatus;ZLdev/duoime/core/model/HostModifiers;Ldev/duoime/core/model/ExtensionModifierState;Ljava/lang/Long;)Ldev/duoime/embed/KeyboardUiState;
+	public static synthetic fun copy$default (Ldev/duoime/embed/KeyboardUiState;ZLdev/duoime/embed/EngineIssue;ZLdev/duoime/core/model/EngineSnapshot;Ldev/duoime/core/layout/LayoutSpec;ZZFZLdev/duoime/core/model/EditorContext;Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/InputConstraints;Ldev/duoime/core/model/DerivedKeyboardState;Ljava/util/List;ZLdev/duoime/core/model/ClipboardState;Ldev/duoime/core/handwriting/HandwritingStatus;ZLdev/duoime/core/model/HostModifiers;Ldev/duoime/core/model/ExtensionModifierState;Ljava/lang/Long;ILjava/lang/Object;)Ldev/duoime/embed/KeyboardUiState;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getActiveLayout ()Ldev/duoime/core/layout/LayoutSpec;
+	public final fun getBrakedHoldToken ()Ljava/lang/Long;
 	public final fun getClipboardState ()Ldev/duoime/core/model/ClipboardState;
 	public final fun getConstraints ()Ldev/duoime/core/model/InputConstraints;
 	public final fun getDerived ()Ldev/duoime/core/model/DerivedKeyboardState;

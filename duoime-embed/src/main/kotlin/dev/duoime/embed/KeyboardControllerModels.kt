@@ -74,7 +74,8 @@ public data class KeyboardUiState(
     public val handwritingStatus: HandwritingStatus = HandwritingStatus.READY,
     public val isSelectionActive: Boolean = false,
     public val hostModifiers: HostModifiers = HostModifiers.NONE,
-    public val extensionModifiers: ExtensionModifierState = ExtensionModifierState.NONE
+    public val extensionModifiers: ExtensionModifierState = ExtensionModifierState.NONE,
+    public val brakedHoldToken: Long? = null
 )
 
 /**
