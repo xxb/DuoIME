@@ -220,6 +220,23 @@ public class KeyboardController(
         sendEvent(ControllerEvent.GuardedAction(action, canExecute))
     }
 
+    /**
+     * Routes an unmodified or chord-modified Android hardware/host [keyCode] and [metaState]
+     * through the single FIFO actor queue under the unified composing policy:
+     * - While composing (or showing handwriting candidates), consumes composing navigation (`DPAD_*`,
+     *   `PAGE_UP`/`PAGE_DOWN`), cancellation (`KEYCODE_ESCAPE`), `ENTER`, and `DEL` without invoking
+     *   [onPassThrough].
+     * - Other unmodified keys flush active composition before invoking [onPassThrough] on
+     *   `sinkDispatcher`; chord-modified keys (`Ctrl`/`Alt`/`Meta`) discard active composition before
+     *   invoking [onPassThrough].
+     * - When idle (or after the controller is closed), invokes [onPassThrough] directly.
+     */
+    public fun dispatchGuardedKey(keyCode: Int, metaState: Int = 0, onPassThrough: () -> Unit = {}) {
+        if (eventChannel.trySend(ControllerEvent.GuardedKey(keyCode, metaState, onPassThrough)).isFailure) {
+            onPassThrough()
+        }
+    }
+
     public fun toggleLanguage() {
         sendNav(NavCommand.ToggleLanguage)
     }
@@ -308,6 +325,17 @@ public class KeyboardController(
         sendEvent(ControllerEvent.ExtensionButton(button, longPress = longPress))
     }
 
+    /**
+     * Updates the active [EditorContext] and derived [InputConstraints].
+     *
+     * Hosts entering a transient incognito/password prompt in a terminal or command field should
+     * dismiss any active pre-edit first (e.g. `dispatchGuardedKey(KeyCodes.KEYCODE_ESCAPE)` or
+     * `reset()`) and call `setLanguage(Language.ENGLISH)` prior to `updateEditorContext(EditorContext(
+     * fieldKind = FieldKind.TERMINAL, incognito = true), restarting = true)` so Rime skips a
+     * redundant Chinese `*_incognito` schema reload without committing stale pinyin into the
+     * password field, while applying `EngineOptions.INCOGNITO`, pausing clipboard history, keeping
+     * persistent prefs unchanged, and preserving offline voice availability.
+     */
     public fun updateEditorContext(context: EditorContext, restarting: Boolean = false) {
         sendEvent(ControllerEvent.EditorChanged(context, restarting))
     }

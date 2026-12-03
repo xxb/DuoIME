@@ -100,6 +100,12 @@ internal sealed interface ControllerEvent {
 
     data class GuardedAction(val action: GuardedEditorAction, val canExecute: () -> Boolean) : ControllerEvent
 
+    data class GuardedKey(
+        val keyCode: Int,
+        val metaState: Int,
+        val onPassThrough: () -> Unit
+    ) : ControllerEvent
+
     data class Nav(val command: NavCommand) : ControllerEvent
 
     data class SelectCandidate(val indexOnPage: Int) : ControllerEvent
@@ -515,6 +521,7 @@ internal fun nextHeightPresetFraction(current: Float, presets: List<Float>): Flo
 internal fun isEngineInputEvent(event: ControllerEvent): Boolean = when (event) {
     is ControllerEvent.Action,
     is ControllerEvent.GuardedAction,
+    is ControllerEvent.GuardedKey,
     is ControllerEvent.SelectCandidate,
     is ControllerEvent.SelectWindowCandidate,
     is ControllerEvent.LoadMoreCandidates,
@@ -729,22 +736,12 @@ internal data class EngineActionContext(
     val editorContext: EditorContext
 )
 
-private fun isDpadKeyCode(keyCode: Int): Boolean = keyCode in KeyCodes.KEYCODE_DPAD_UP..KeyCodes.KEYCODE_DPAD_RIGHT
-
 internal suspend fun dispatchEngineKeyAction(
     ctx: EngineActionContext,
     action: KeyAction,
     withSink: suspend ((InputSink) -> Unit) -> Unit,
     publishState: () -> Unit
 ): Boolean = when (action) {
-    is KeyAction.Code -> {
-        if (isDpadKeyCode(action.keyCode) && ctx.engine.state.value.isComposing) {
-            ctx.sinkDispatcher.flushComposition(ctx.engine)
-            publishState()
-        }
-        withSink { it.sendKey(action.keyCode, action.metaState) }
-        true
-    }
     is KeyAction.Engine -> {
         ctx.sinkDispatcher.dispatchEngineKey(ctx.engine, EngineKeyEvent(action.keysym, action.mask))
         publishState()
@@ -837,61 +834,10 @@ internal class ExtensionModifierTracker(
         lastTapKey = null
     }
 
-    suspend fun handleEvent(
-        button: ExtensionToolbarButton,
-        longPress: Boolean,
-        hostModifiers: HostModifiers,
-        onSendText: suspend (String) -> Unit,
-        withSink: suspend ((InputSink) -> Unit) -> Unit
-    ): Boolean {
-        if (button.actionType == dev.duoime.core.protocol.ExtensionActionType.MODIFIER) {
-            onButton(button.value, longPress)
-            return true
-        }
-        val effective = hostModifiers.merge(state.toHostModifiers())
-        val consumedOneShots = dispatchExtensionButtonAction(button, effective, onSendText, withSink)
-        return consumedOneShots && clearOneShots()
-    }
-
     private companion object {
         private const val DOUBLE_TAP_WINDOW_MS: Long = 380L
         private const val NANOS_PER_MS: Long = 1_000_000L
     }
-}
-
-internal suspend fun dispatchExtensionButtonAction(
-    button: ExtensionToolbarButton,
-    effectiveModifiers: HostModifiers,
-    onSendText: suspend (String) -> Unit,
-    withSink: suspend ((InputSink) -> Unit) -> Unit
-): Boolean = when (button.actionType) {
-    dev.duoime.core.protocol.ExtensionActionType.SEND_TEXT -> {
-        val modifiedKey = if (effectiveModifiers.hasChordModifier && button.value.length == 1) {
-            resolveHostModifiedKeyEvent(KeyAction.Text(button.value), effectiveModifiers)
-        } else {
-            null
-        }
-        if (modifiedKey != null) {
-            withSink { it.sendKey(modifiedKey.first, modifiedKey.second) }
-        } else {
-            onSendText(button.value)
-        }
-        true
-    }
-    dev.duoime.core.protocol.ExtensionActionType.SEND_KEY -> {
-        val code = button.value.toIntOrNull()
-        if (code != null) {
-            withSink { it.sendKey(code, effectiveModifiers.toAndroidMetaState()) }
-            true
-        } else {
-            false
-        }
-    }
-    dev.duoime.core.protocol.ExtensionActionType.HOST_COMMAND -> {
-        withSink { it.sendHostCommand(button.id, button.value) }
-        false
-    }
-    dev.duoime.core.protocol.ExtensionActionType.MODIFIER -> false
 }
 
 internal suspend fun resolveDirectPasteCandidate(

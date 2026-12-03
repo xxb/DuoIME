@@ -109,6 +109,16 @@ internal class KeyboardControllerActor(
         { session = KeyboardNavReducer.toggleCandidateExpand(prefs, session, effectiveConstraints()).session },
         ::collapseExpanded, ::publishState
     )
+    private val composingKeyRouter = createActorComposingKeyRouter(
+        candidateNav,
+        sinkDispatcher,
+        extensionModifierTracker,
+        config.sinkDispatcher,
+        { constraints },
+        { editorContext },
+        ::withSink,
+        ::publishState
+    )
 
     private val _uiState = MutableStateFlow(buildUiState(isEngineReady = false, snapshot = EngineSnapshot.EMPTY))
     val uiState: StateFlow<KeyboardUiState> = _uiState.asStateFlow()
@@ -238,18 +248,12 @@ internal class KeyboardControllerActor(
                 hostModifiers = event.modifiers
                 publishState(engine)
             }
-            is ControllerEvent.ExtensionButton -> {
-                val changed = extensionModifierTracker.handleEvent(
-                    event.button,
-                    event.longPress,
-                    hostModifiers,
-                    { handleDirectText(engine, it) },
-                    { withSink(it) }
-                )
-                if (changed) publishState(engine)
-            }
             else -> {
-                val handled = candidateNav.processCandidateEvent(
+                val handled = composingKeyRouter.handleControllerEvent(
+                    engine,
+                    event,
+                    hostModifiers
+                ) { handleDirectText(engine, it) } || candidateNav.processCandidateEvent(
                     engine,
                     event,
                     activeGamepadKeymap,
@@ -495,10 +499,7 @@ internal class KeyboardControllerActor(
     private suspend fun handleKeyAction(engine: InputEngine, action: KeyAction) {
         mapKeyActionToNavCommand(action, prefs)?.let { return handleNavCommand(engine, it) }
         val modifiers = hostModifiers.merge(extensionModifierTracker.state.toHostModifiers())
-        if (modifiers.anyActive && candidateNav.dispatchHostModifiedKeyIfActive(engine, action, modifiers)) {
-            if (extensionModifierTracker.clearOneShots()) publishState(engine)
-            return
-        }
+        if (composingKeyRouter.dispatchModifiedOrCodeAction(engine, action, modifiers)) return
         resolveDirectTextAction(action)?.let { (text, keepPanelOpen) ->
             handleDirectText(engine, text, DirectTextOptions(keepPanelOpen = keepPanelOpen))
             return
