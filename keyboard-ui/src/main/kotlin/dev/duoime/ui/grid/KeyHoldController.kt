@@ -26,16 +26,19 @@ internal class KeyHoldController(
     private val onRepeatAction: (KeyAction) -> Unit,
     private val onVisualChanged: () -> Unit,
     private val timings: KeyHoldTimings = KeyHoldTimings(),
-    private val onRepeatFeedback: (FeedbackKey) -> Unit = {}
+    private val onRepeatFeedback: (FeedbackKey) -> Unit = {},
+    private val isHoldBraked: (Long) -> Boolean = { false }
 ) {
     private class ActiveHold(
         val keyIndex: Int,
         val key: KeySpec,
         val feedbackBounds: FeedbackKeyBounds? = null,
-        var job: Job? = null,
-        var repeated: Boolean = false,
+        val holdToken: Long = 0L
+    ) {
+        var job: Job? = null
+        var repeated: Boolean = false
         var longPressed: Boolean = false
-    )
+    }
 
     private val holds = HashMap<Long, ActiveHold>(4)
 
@@ -45,12 +48,14 @@ internal class KeyHoldController(
     var activePopupLabel: String? = null
         private set
 
+    @Suppress("LongParameterList")
     fun onKeyDown(
         pointerId: Long,
         keyIndex: Int,
         key: KeySpec,
         popupLabel: String? = key.secondaryLabel,
-        feedbackBounds: FeedbackKeyBounds? = null
+        feedbackBounds: FeedbackKeyBounds? = null,
+        holdToken: Long = 0L
     ) {
         cancelPointer(pointerId)
         if (!key.enabled) return
@@ -58,12 +63,20 @@ internal class KeyHoldController(
         if (!key.repeatable && secondaryAction == null) {
             return
         }
-        val entry = ActiveHold(keyIndex = keyIndex, key = key, feedbackBounds = feedbackBounds)
+        val entry = ActiveHold(
+            keyIndex = keyIndex,
+            key = key,
+            feedbackBounds = feedbackBounds,
+            holdToken = holdToken
+        )
         holds[pointerId] = entry
         entry.job = scope.launch {
             if (key.repeatable) {
                 delay(timings.repeatInitialDelayMs)
                 while (isActive && holds[pointerId] === entry) {
+                    if (entry.holdToken != 0L && isHoldBraked(entry.holdToken)) {
+                        break
+                    }
                     entry.repeated = true
                     onRepeatFeedback(FeedbackKey(key.action, key.label, key.zone, entry.feedbackBounds))
                     onRepeatAction(key.action)

@@ -146,6 +146,22 @@ public class KeyboardController(
     }
 
     /**
+     * Records the start of an active Backspace hold ([holdToken]) on the single FIFO actor queue
+     * so pre-edit auto-braking observes the exact composing state after any queued keystrokes.
+     */
+    public fun beginKeyHold(holdToken: Long) {
+        sendEvent(ControllerEvent.BeginKeyHold(holdToken))
+    }
+
+    /**
+     * Records the end or cancellation of an active Backspace hold ([holdToken]) on the FIFO
+     * actor queue. Must be dispatched before a short-tap `KeyAction.Backspace` so taps never brake.
+     */
+    public fun endKeyHold(holdToken: Long) {
+        sendEvent(ControllerEvent.EndKeyHold(holdToken))
+    }
+
+    /**
      * Dispatches a semantic [CandidateNavAction] through the single FIFO actor queue.
      *
      * Active candidate selection is evaluated atomically on the actor thread: when active, the

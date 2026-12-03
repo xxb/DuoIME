@@ -93,6 +93,7 @@ internal class KeyboardControllerActor(
     private var activeGamepadKeymap: GamepadKeymap = config.gamepadKeymap
     private var hostModifiers: HostModifiers = HostModifiers.NONE
     private val extensionModifierTracker = ExtensionModifierTracker()
+    private val backspaceHoldBrake = BackspaceHoldBrakeTracker()
 
     private val handwriting = HandwritingSessionCoordinator(
         scope = scope,
@@ -102,23 +103,11 @@ internal class KeyboardControllerActor(
         s2tTransform = config.handwritingS2tTransform,
         debounceMs = config.handwritingDebounceMs
     )
-    private val navHooks = CandidateNavHooks(
-        currentDerived = ::currentDerived,
-        currentPrefs = { prefs },
-        withSink = { block -> withSink(block) },
-        toggleExpanded = {
-            session = KeyboardNavReducer.toggleCandidateExpand(prefs, session, effectiveConstraints()).session
-        },
-        collapseExpanded = ::collapseExpanded,
-        publishState = ::publishState
-    )
-    private val candidateNav = createActorCandidateNav(
-        candidateWindow,
-        handwriting,
-        sinkDispatcher,
-        sketchBoardState,
-        config.sinkDispatcher,
-        navHooks
+    private val candidateNav = createActorCandidateNavCoordinator(
+        candidateWindow, handwriting, sinkDispatcher, sketchBoardState, config.sinkDispatcher,
+        ::currentDerived, { prefs }, ::withSink,
+        { session = KeyboardNavReducer.toggleCandidateExpand(prefs, session, effectiveConstraints()).session },
+        ::collapseExpanded, ::publishState
     )
 
     private val _uiState = MutableStateFlow(buildUiState(isEngineReady = false, snapshot = EngineSnapshot.EMPTY))
@@ -140,7 +129,12 @@ internal class KeyboardControllerActor(
                 engineFactory,
                 fallbackEngineFactory
             )
-            var activeEngine = applyInitialBootSafely(boot)
+            var activeEngine = applyActorInitialBootSafely(
+                boot = boot,
+                activeSchemaIds = activeSchemaIds,
+                activeChineseSchemeSchemaIds = activeChineseSchemeSchemaIds,
+                applyBoot = ::applyBootstrappedEngine
+            )
             currentEngine = activeEngine
             for (event in eventChannel) {
                 activeEngine = when (event) {
@@ -157,17 +151,6 @@ internal class KeyboardControllerActor(
                 closeEngineSafely(currentEngine)
             }
         }
-    }
-
-    @Suppress("TooGenericExceptionCaught")
-    private suspend fun applyInitialBootSafely(boot: EngineBootstrapResult): InputEngine = try {
-        applyBootstrappedEngine(boot)
-    } catch (cancelled: CancellationException) {
-        withContext(NonCancellable) { closeEngineSafely(boot.engine) }
-        throw cancelled
-    } catch (error: Throwable) {
-        withContext(NonCancellable) { closeEngineSafely(boot.engine) }
-        applyBootstrappedEngine(passThroughFallbackResult(activeSchemaIds, activeChineseSchemeSchemaIds, error))
     }
 
     private fun applyBootstrappedEngine(boot: EngineBootstrapResult): InputEngine {
@@ -194,32 +177,24 @@ internal class KeyboardControllerActor(
         return boot.engine
     }
 
-    @Suppress("TooGenericExceptionCaught")
     private suspend fun handleReloadEngine(prev: InputEngine, event: ControllerEvent.ReloadEngine): InputEngine {
-        resetEngineSafely(prev)
-        clearSinkComposingSafely(sinkDispatcher)
-        candidateWindow.reset()
-        val boot = bootstrapControllerEngine(
-            event.modeSchemaIds,
-            event.chineseSchemeSchemaIds,
-            event.engineFactory,
-            event.fallbackEngineFactory
+        backspaceHoldBrake.clear()
+        return executeActorReloadEngine(
+            prev = prev,
+            event = event,
+            sinkDispatcher = sinkDispatcher,
+            onResetCandidates = candidateWindow::reset,
+            onApplyBoot = { boot ->
+                val next = applyBootstrappedEngine(boot)
+                currentFallbackEngineFactory = event.fallbackEngineFactory
+                next
+            },
+            onReloadFailure = { error ->
+                engineIssue = EngineIssue(EngineIssueKind.PERSISTENT, "Reload: ${errorClassTag(error)}")
+                resetEngineSafely(prev)
+                publishState(prev)
+            }
         )
-        return try {
-            val next = applyBootstrappedEngine(boot)
-            currentFallbackEngineFactory = event.fallbackEngineFactory
-            withContext(NonCancellable) { closeEngineIfDistinct(prev, next) }
-            next
-        } catch (cancelled: CancellationException) {
-            withContext(NonCancellable) { closeEngineIfDistinct(boot.engine, prev) }
-            throw cancelled
-        } catch (error: Throwable) {
-            withContext(NonCancellable) { closeEngineIfDistinct(boot.engine, prev) }
-            engineIssue = EngineIssue(EngineIssueKind.PERSISTENT, "Reload: ${errorClassTag(error)}")
-            resetEngineSafely(prev)
-            publishState(prev)
-            prev
-        }
     }
 
     @Suppress("TooGenericExceptionCaught")
@@ -250,6 +225,13 @@ internal class KeyboardControllerActor(
     private suspend fun processEvent(engine: InputEngine, event: ControllerEvent) {
         when (event) {
             is ControllerEvent.Action -> handleKeyAction(engine, event.action)
+            is ControllerEvent.BeginKeyHold,
+            is ControllerEvent.EndKeyHold -> dispatchActorHoldEvent(
+                event,
+                backspaceHoldBrake,
+                engine,
+                currentDerived().panel == KeyboardPanel.PRIMARY
+            ) { publishState(engine) }
             is ControllerEvent.Nav -> handleNavCommand(engine, event.command)
             is ControllerEvent.SetGamepadKeymap -> activeGamepadKeymap = event.keymap
             is ControllerEvent.SetHostModifiers -> {
@@ -281,6 +263,7 @@ internal class KeyboardControllerActor(
     private suspend fun processLifecycleEvent(engine: InputEngine, event: ControllerEvent) {
         when (event) {
             is ControllerEvent.EditorChanged -> {
+                if (!event.restarting) backspaceHoldBrake.clear()
                 editorContext = event.context
                 if (!event.restarting) extensionModifierTracker.reset()
                 applyConstraintsTransition(engine, event.context.toInputConstraints(), event.restarting)
@@ -294,7 +277,10 @@ internal class KeyboardControllerActor(
                 engineIssue = null
                 publishState(engine)
             }
-            is ControllerEvent.Reset -> candidateNav.handleReset(engine)
+            is ControllerEvent.Reset -> {
+                backspaceHoldBrake.clear()
+                candidateNav.handleReset(engine)
+            }
             is ControllerEvent.UpdateSchemaMappings -> handleUpdateSchemaMappings(engine, event)
             is ControllerEvent.ClipboardStateChanged -> {
                 clipboardEntries = event.entries
@@ -358,56 +344,46 @@ internal class KeyboardControllerActor(
         val before = currentDerived()
         constraints = newConstraints
         val effective = effectiveConstraints(newConstraints)
-        val remembered = resolveRememberedLanguage(
+        val updated = enterEditorForConstraintsTransition(
             restarting,
             prefs,
+            session,
             effective,
             editorContext,
             languageMemory,
             resolveMemoryKey(editorContext)
         )
-        val updated = KeyboardNavReducer.enterEditor(prefs, session, effective, remembered, restarting)
         prefs = updated.prefs
         session = updated.session
         val after = currentDerived()
-        val prevSnap = engine.state.value
-        applyEnginePrivacyOptions(engine, prefs, effective, editorContext)
-        val privacyChanged = composingChangedAfterPrivacy(prevSnap, engine.state.value)
-        syncEngineForConstraintsTransition(
-            engine,
-            sinkDispatcher,
-            before,
-            after,
-            restarting,
-            privacyChanged,
-            ::syncEngineSchemaIfChanged,
-            ::syncSchemaWithComposingCleanup
+        syncActorPostConstraintsTransition(
+            engine, sinkDispatcher, prefs, effective, editorContext, before, after, restarting,
+            sketchBoardState, config.sinkDispatcher, ::syncEngineSchemaIfChanged, ::syncSchemaWithComposingCleanup,
+            ::syncHandwritingTransition
         )
-        syncSketchBoardTransition(sketchBoardState, before, after, config.sinkDispatcher, freshEditor = !restarting)
-        syncHandwritingTransition(engine, before, after)
         publishState(engine)
     }
 
     private suspend fun handlePrefsChanged(engine: InputEngine, updatedPrefs: KeyboardPrefs) {
         val before = currentDerived()
-        val previousVariant = prefs.variant
-        val previousIncognito = prefs.incognito
+        val previousPrefs = prefs
         val prevSnap = engine.state.value
         prefs = updatedPrefs
         val after = currentDerived()
-        if (updatedPrefs.variant != previousVariant || engine.state.value.variant != updatedPrefs.variant) {
-            engine.setOption(EngineOptions.TRADITIONALIZATION, prefs.variant == ChineseVariant.TRADITIONAL)
-        }
-        val privacyChanged = (
-            updatedPrefs.incognito != previousIncognito || after.effectiveIncognito != before.effectiveIncognito
-            ) && run {
-            applyEnginePrivacyOptions(engine, prefs, effectiveConstraints(), editorContext)
-            composingChangedAfterPrivacy(prevSnap, engine.state.value)
-        }
+        val privacyChanged = applyActorPrefsEngineSync(
+            engine,
+            prefs,
+            previousPrefs,
+            before.effectiveIncognito,
+            after.effectiveIncognito,
+            prevSnap,
+            effectiveConstraints(),
+            editorContext
+        )
         syncSchemaWithComposingCleanup(engine, before, after)
         syncSketchBoardTransition(sketchBoardState, before, after, config.sinkDispatcher)
         syncHandwritingTransition(engine, before, after)
-        if (updatedPrefs.variant != previousVariant) retriggerHandwritingForVariant(after)
+        if (updatedPrefs.variant != previousPrefs.variant) retriggerHandwritingForVariant(after)
         if (privacyChanged) sinkDispatcher.syncComposingOnly(engine.state.value)
         publishState(engine)
     }
@@ -428,12 +404,15 @@ internal class KeyboardControllerActor(
             sinkDispatcher = sinkDispatcher,
             onResetCandidates = { candidateWindow.reset() },
             onClosedFallback = {
-                applyInitialBootSafely(
+                applyActorInitialBootSafely(
                     bootstrapClosedEngineFallback(
                         activeSchemaIds,
                         activeChineseSchemeSchemaIds,
                         currentFallbackEngineFactory
-                    )
+                    ),
+                    activeSchemaIds,
+                    activeChineseSchemeSchemaIds,
+                    ::applyBootstrappedEngine
                 )
             },
             onActivePublished = { schemaId ->
@@ -486,12 +465,15 @@ internal class KeyboardControllerActor(
         val prevSnap = engine.state.value
         prefs = update.prefs
         session = update.session
-        if (prefs != previousPrefs) {
-            applyEnginePrivacyOptions(engine, prefs, effectiveConstraints(), editorContext)
-            if (composingChangedAfterPrivacy(prevSnap, engine.state.value)) {
-                sinkDispatcher.syncComposingOnly(engine.state.value)
-            }
-        }
+        applyActorIncognitoPrivacy(
+            engine,
+            sinkDispatcher,
+            previousPrefs,
+            prevSnap,
+            prefs,
+            effectiveConstraints(),
+            editorContext
+        )
     }
 
     private suspend fun syncSchemaWithComposingCleanup(
@@ -536,6 +518,14 @@ internal class KeyboardControllerActor(
             return candidateNav.commitHighlightedAndPublish(engine)
         }
         if (action is KeyAction.Engine) candidateWindow.clearLocalHighlight()
+        if (action is KeyAction.Backspace) {
+            return dispatchActorBackspaceWithBrake(
+                engine,
+                sinkDispatcher,
+                backspaceHoldBrake,
+                currentDerived().panel == KeyboardPanel.PRIMARY
+            ) { publishState(engine) }
+        }
         val handledByEngine = dispatchEngineKeyAction(
             ctx = EngineActionContext(engine, sinkDispatcher, constraints, editorContext),
             action = action,
@@ -552,7 +542,14 @@ internal class KeyboardControllerActor(
             ) { engine.selectSyllable(action.index) }
             is KeyAction.UnlockSyllablesFrom ->
                 candidateNav.handleSyllableMutation(engine) { engine.unlockSyllablesFrom(action.fromIndex) }
-            is KeyAction.PasteLatestClipboard -> handlePasteLatestClipboard(engine)
+            is KeyAction.PasteLatestClipboard -> {
+                val direct = resolveDirectPasteCandidate(hostCallbacks, clipboardEntries, config.sinkDispatcher)
+                if (direct != null) {
+                    handleDirectText(engine, direct)
+                } else {
+                    handleNavCommand(engine, NavCommand.OpenPanel(KeyboardPanel.CLIPBOARD, null))
+                }
+            }
             is KeyAction.SetHeightFraction -> applyHeightAction(engine, action.fraction, action.persist)
             is KeyAction.CycleHeight -> applyHeightAction(
                 engine,
@@ -563,24 +560,17 @@ internal class KeyboardControllerActor(
         }
     }
 
-    private suspend fun handlePasteLatestClipboard(engine: InputEngine) {
-        val direct = resolveDirectPasteCandidate(hostCallbacks, clipboardEntries, config.sinkDispatcher)
-        if (direct != null) {
-            handleDirectText(engine, direct)
-        } else {
-            handleNavCommand(engine, NavCommand.OpenPanel(KeyboardPanel.CLIPBOARD, null))
-        }
-    }
-
     private suspend fun applyHeightAction(engine: InputEngine, fraction: Float, persist: Boolean) {
         if (hostOwnsHeight) return
-        resolveHeightFractionUpdate(heightFraction, fraction)?.let { updated ->
+        applyActorHeightUpdate(
+            heightFraction,
+            fraction,
+            persist,
+            hostCallbacks,
+            config.sinkDispatcher
+        )?.let { updated ->
             heightFraction = updated
             publishState(engine)
-        }
-        if (persist) {
-            val persisted = heightFraction
-            withContext(config.sinkDispatcher) { hostCallbacks.onHeightFractionChanged(persisted) }
         }
     }
 
@@ -600,14 +590,15 @@ internal class KeyboardControllerActor(
             options
         )
         if (!committed) return false
-        if (wasInHandwriting || handwriting.hasCandidates) {
-            handwriting.clearCandidates(bumpRevision = true)
-            collapseExpanded()
-        }
+        finalizeDirectTextSession(
+            wasInHandwriting,
+            handwriting,
+            sketchBoardState,
+            config.sinkDispatcher,
+            ::collapseExpanded
+        )
         session = resolvePostDirectTextSession(beforeDerived, prefs, session, effectiveConstraints(), options.keepPanelOpen)
-        val afterDerived = currentDerived()
-        if (wasInHandwriting) withContext(config.sinkDispatcher) { sketchBoardState.clearHandwritingStrokesSilent() }
-        syncSketchBoardTransition(sketchBoardState, beforeDerived, afterDerived, config.sinkDispatcher)
+        syncSketchBoardTransition(sketchBoardState, beforeDerived, currentDerived(), config.sinkDispatcher)
         publishState(engine)
         return true
     }
@@ -679,8 +670,24 @@ internal class KeyboardControllerActor(
             isEngineReady, engineIssue, isUsingFallbackEngine, snapshot, heightFraction, isOverlayMode,
             editorContext, prefs, session, effective, derived, windowItems, hasMoreWindow,
             clipboardEntries, clipboardRecordingEnabled, handwriting.status, hostOwnsHeight, hostModifiers,
-            extensionModifierTracker.state
+            extensionModifierTracker.state, backspaceHoldBrake.brakedHoldToken
         )
+    }
+}
+
+private suspend fun finalizeDirectTextSession(
+    wasInHandwriting: Boolean,
+    handwriting: HandwritingSessionCoordinator,
+    sketchBoardState: SketchBoardState,
+    sinkDispatcher: CoroutineDispatcher,
+    collapseExpanded: () -> Unit
+) {
+    if (wasInHandwriting || handwriting.hasCandidates) {
+        handwriting.clearCandidates(bumpRevision = true)
+        collapseExpanded()
+    }
+    if (wasInHandwriting) {
+        withContext(sinkDispatcher) { sketchBoardState.clearHandwritingStrokesSilent() }
     }
 }
 
@@ -872,3 +879,187 @@ private suspend fun executeActorRunWithEngine(
         }
     }
 }
+
+@Suppress("LongParameterList", "TooGenericExceptionCaught")
+private suspend fun executeActorReloadEngine(
+    prev: InputEngine,
+    event: ControllerEvent.ReloadEngine,
+    sinkDispatcher: EngineSinkDispatcher,
+    onResetCandidates: () -> Unit,
+    onApplyBoot: suspend (EngineBootstrapResult) -> InputEngine,
+    onReloadFailure: (Throwable) -> Unit
+): InputEngine {
+    resetEngineSafely(prev)
+    clearSinkComposingSafely(sinkDispatcher)
+    onResetCandidates()
+    val boot = bootstrapControllerEngine(
+        event.modeSchemaIds,
+        event.chineseSchemeSchemaIds,
+        event.engineFactory,
+        event.fallbackEngineFactory
+    )
+    return try {
+        val next = onApplyBoot(boot)
+        withContext(NonCancellable) { closeEngineIfDistinct(prev, next) }
+        next
+    } catch (cancelled: CancellationException) {
+        withContext(NonCancellable) { closeEngineIfDistinct(boot.engine, prev) }
+        throw cancelled
+    } catch (error: Throwable) {
+        withContext(NonCancellable) { closeEngineIfDistinct(boot.engine, prev) }
+        onReloadFailure(error)
+        prev
+    }
+}
+
+@Suppress("LongParameterList")
+private suspend fun applyActorIncognitoPrivacy(
+    engine: InputEngine,
+    sinkDispatcher: EngineSinkDispatcher,
+    previousPrefs: KeyboardPrefs,
+    prevSnap: EngineSnapshot,
+    prefs: KeyboardPrefs,
+    effectiveConstraints: InputConstraints,
+    editorContext: EditorContext
+) {
+    if (prefs == previousPrefs) return
+    applyEnginePrivacyOptions(engine, prefs, effectiveConstraints, editorContext)
+    if (composingChangedAfterPrivacy(prevSnap, engine.state.value)) {
+        sinkDispatcher.syncComposingOnly(engine.state.value)
+    }
+}
+
+private suspend fun applyActorHeightUpdate(
+    currentFraction: Float,
+    requestedFraction: Float,
+    persist: Boolean,
+    hostCallbacks: KeyboardHostCallbacks,
+    sinkDispatcher: CoroutineDispatcher
+): Float? {
+    val updated = resolveHeightFractionUpdate(currentFraction, requestedFraction)
+    val effective = updated ?: currentFraction
+    if (persist) {
+        withContext(sinkDispatcher) { hostCallbacks.onHeightFractionChanged(effective) }
+    }
+    return updated
+}
+
+@Suppress("TooGenericExceptionCaught")
+private suspend fun applyActorInitialBootSafely(
+    boot: EngineBootstrapResult,
+    activeSchemaIds: Map<InputMode, String>,
+    activeChineseSchemeSchemaIds: Map<ChineseScheme, String>,
+    applyBoot: (EngineBootstrapResult) -> InputEngine
+): InputEngine = try {
+    applyBoot(boot)
+} catch (cancelled: CancellationException) {
+    withContext(NonCancellable) { closeEngineSafely(boot.engine) }
+    throw cancelled
+} catch (error: Throwable) {
+    withContext(NonCancellable) { closeEngineSafely(boot.engine) }
+    applyBoot(passThroughFallbackResult(activeSchemaIds, activeChineseSchemeSchemaIds, error))
+}
+
+@Suppress("LongParameterList")
+private fun applyActorPrefsEngineSync(
+    engine: InputEngine,
+    prefs: KeyboardPrefs,
+    previousPrefs: KeyboardPrefs,
+    beforeEffectiveIncognito: Boolean,
+    afterEffectiveIncognito: Boolean,
+    prevSnap: EngineSnapshot,
+    effectiveConstraints: InputConstraints,
+    editorContext: EditorContext
+): Boolean {
+    if (prefs.variant != previousPrefs.variant || engine.state.value.variant != prefs.variant) {
+        engine.setOption(EngineOptions.TRADITIONALIZATION, prefs.variant == ChineseVariant.TRADITIONAL)
+    }
+    val incognitoChanged = prefs.incognito != previousPrefs.incognito ||
+        afterEffectiveIncognito != beforeEffectiveIncognito
+    if (!incognitoChanged) return false
+    applyEnginePrivacyOptions(engine, prefs, effectiveConstraints, editorContext)
+    return composingChangedAfterPrivacy(prevSnap, engine.state.value)
+}
+
+@Suppress("LongParameterList")
+private fun enterEditorForConstraintsTransition(
+    restarting: Boolean,
+    prefs: KeyboardPrefs,
+    session: SessionState,
+    effective: InputConstraints,
+    editorContext: EditorContext,
+    languageMemory: LanguageMemoryStore,
+    memoryKey: String?
+): KeyboardNavUpdate {
+    val remembered = resolveRememberedLanguage(
+        restarting,
+        prefs,
+        effective,
+        editorContext,
+        languageMemory,
+        memoryKey
+    )
+    return KeyboardNavReducer.enterEditor(prefs, session, effective, remembered, restarting)
+}
+
+@Suppress("LongParameterList")
+private suspend fun syncActorPostConstraintsTransition(
+    engine: InputEngine,
+    sinkDispatcher: EngineSinkDispatcher,
+    prefs: KeyboardPrefs,
+    effective: InputConstraints,
+    editorContext: EditorContext,
+    before: DerivedKeyboardState,
+    after: DerivedKeyboardState,
+    restarting: Boolean,
+    sketchBoardState: SketchBoardState,
+    coroutineDispatcher: CoroutineDispatcher,
+    syncEngineSchemaIfChanged: (InputEngine, DerivedKeyboardState) -> Unit,
+    syncSchemaWithComposingCleanup: suspend (InputEngine, DerivedKeyboardState, DerivedKeyboardState) -> Unit,
+    syncHandwritingTransition: suspend (InputEngine, DerivedKeyboardState, DerivedKeyboardState) -> Unit
+) {
+    val prevSnap = engine.state.value
+    applyEnginePrivacyOptions(engine, prefs, effective, editorContext)
+    val privacyChanged = composingChangedAfterPrivacy(prevSnap, engine.state.value)
+    syncEngineForConstraintsTransition(
+        engine,
+        sinkDispatcher,
+        before,
+        after,
+        restarting,
+        privacyChanged,
+        syncEngineSchemaIfChanged,
+        syncSchemaWithComposingCleanup
+    )
+    syncSketchBoardTransition(sketchBoardState, before, after, coroutineDispatcher, freshEditor = !restarting)
+    syncHandwritingTransition(engine, before, after)
+}
+
+@Suppress("LongParameterList")
+private fun createActorCandidateNavCoordinator(
+    candidateWindow: CandidateWindowTracker,
+    handwriting: HandwritingSessionCoordinator,
+    sinkDispatcher: EngineSinkDispatcher,
+    sketchBoardState: SketchBoardState,
+    coroutineDispatcher: CoroutineDispatcher,
+    currentDerived: () -> DerivedKeyboardState,
+    currentPrefs: () -> KeyboardPrefs,
+    withSink: suspend ((InputSink) -> Unit) -> Unit,
+    toggleExpanded: () -> Unit,
+    collapseExpanded: () -> Unit,
+    publishState: (InputEngine) -> Unit
+): CandidateNavCoordinator = createActorCandidateNav(
+    candidateWindow,
+    handwriting,
+    sinkDispatcher,
+    sketchBoardState,
+    coroutineDispatcher,
+    CandidateNavHooks(
+        currentDerived = currentDerived,
+        currentPrefs = currentPrefs,
+        withSink = withSink,
+        toggleExpanded = toggleExpanded,
+        collapseExpanded = collapseExpanded,
+        publishState = publishState
+    )
+)

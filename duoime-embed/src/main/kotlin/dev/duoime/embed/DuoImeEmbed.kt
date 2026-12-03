@@ -335,7 +335,8 @@ internal fun buildSurfaceState(
         hostOwnsHeight = chromePolicy.hostOwnsHeight,
         sketchInputEnabled = if (derived.sketchMode == SketchMode.WHITEBOARD) hostChrome.sketchInputEnabled else true,
         accessoryButtons = state.editorContext.extension?.accessoryButtons.orEmpty(),
-        extensionModifiers = state.extensionModifiers
+        extensionModifiers = state.extensionModifiers,
+        brakedHoldToken = state.brakedHoldToken
     )
 }
 
@@ -420,7 +421,9 @@ internal fun buildKeyboardCallbacks(
         } else if (voiceAction == VoiceUiAction.ClosePanel) {
             controller.closePanel()
         }
-    }
+    },
+    onBeginKeyHold = controller::beginKeyHold,
+    onEndKeyHold = controller::endKeyHold
 )
 
 private fun isSyllableAction(action: KeyAction): Boolean =

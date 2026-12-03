@@ -1263,4 +1263,30 @@ class RimeInputEngineTest {
 
         engine.close()
     }
+
+    @Test
+    fun t9BackspaceThroughSyntheticConfirmedPrefixOnlyNeverReturnsPassThroughWhileComposing() {
+        val bridge = FakeRimeNativeBridge()
+        val engine = createEngine(bridge, initialSchemaId = EngineSchemas.T9_PINYIN)
+        try {
+            typeChars(engine, "6262")
+            assertEquals(KeyProcessResult.Consumed, engine.selectCandidate(2)) // "妈"
+            assertEquals(KeyProcessResult.Consumed, engine.onKey(EngineKeyEvent(KeyCodes.KEYSYM_BACKSPACE)))
+            assertEquals(KeyProcessResult.Consumed, engine.onKey(EngineKeyEvent(KeyCodes.KEYSYM_BACKSPACE)))
+            assertTrue(engine.state.value.isComposing)
+            assertEquals("妈", engine.state.value.preedit)
+
+            var steps = 0
+            while (engine.state.value.isComposing) {
+                assertTrue("Expected bounded Backspace unwind", steps++ < 8)
+                val res = engine.onKey(EngineKeyEvent(KeyCodes.KEYSYM_BACKSPACE))
+                assertEquals(KeyProcessResult.Consumed, res)
+            }
+            assertFalse(engine.state.value.isComposing)
+            // Next Backspace when idle passes through normally
+            assertEquals(KeyProcessResult.PassThrough, engine.onKey(EngineKeyEvent(KeyCodes.KEYSYM_BACKSPACE)))
+        } finally {
+            engine.close()
+        }
+    }
 }
