@@ -256,4 +256,27 @@ class KeyHoldControllerTest {
         assertTrue(repeatFeedback.all { it.bounds == expectedBounds })
         controller.cancelAll()
     }
+
+    @Test
+    fun longPressOnT9SpaceSurvivesIdleToComposingLayoutFlipUsingCapturedKey() = runTest {
+        val controller = KeyHoldController(
+            scope = this,
+            onRepeatAction = {},
+            onVisualChanged = {}
+        )
+        val idleLayout = BuiltInLayouts.t9(isComposing = false)
+        val compLayout = BuiltInLayouts.t9(isComposing = true)
+        val idleT9Space = idleLayout.rows[3].keys.first { it.id == "t9_space" }
+        val compT9Space = compLayout.rows[3].keys.first { it.id == "t9_space" }
+        assertTrue(idleT9Space.allowLongPress)
+        assertEquals(KeyAction.Text("0"), idleT9Space.resolveSecondaryAction())
+        assertNull(compT9Space.resolveSecondaryAction())
+
+        // Long-press started while T9 was idle still resolves "0" even if composing starts before lift
+        controller.onKeyDown(pointerId = 7L, keyIndex = 12, key = idleT9Space)
+        advanceTimeBy(390L)
+        runCurrent()
+        assertEquals(12, controller.activePopupKeyIndex)
+        assertEquals(KeyAction.Text("0"), controller.onKeyUp(pointerId = 7L, releasedKey = compT9Space))
+    }
 }

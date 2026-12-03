@@ -81,7 +81,8 @@ internal class KeyGridFlickController {
     private class PointerFlickState(
         val originIdx: Int,
         val downX: Float,
-        val downY: Float
+        val downY: Float,
+        val originKey: KeySpec? = null
     ) {
         var armedDirection: KeyFlickDirection = KeyFlickDirection.NONE
         var armedVariant: KeyPopupVariant? = null
@@ -97,9 +98,14 @@ internal class KeyGridFlickController {
     var activePopup: KeyFlickPopupState? = null
         private set
 
-    fun onPointerDown(pointerId: Long, originIdx: Int, x: Float, y: Float) {
+    fun onPointerDown(pointerId: Long, originIdx: Int, x: Float, y: Float, originKey: KeySpec? = null) {
         if (originIdx < 0) return
-        pointers[pointerId] = PointerFlickState(originIdx = originIdx, downX = x, downY = y)
+        pointers[pointerId] = PointerFlickState(
+            originIdx = originIdx,
+            downX = x,
+            downY = y,
+            originKey = originKey
+        )
     }
 
     fun onPointerMove(
@@ -113,7 +119,7 @@ internal class KeyGridFlickController {
         if (state.aborted || state.originIdx !in ctx.hitMap.keys.indices) {
             return KeyFlickMoveResult()
         }
-        val originKey = ctx.hitMap.keys[state.originIdx]
+        val originKey = state.originKey ?: ctx.hitMap.keys[state.originIdx]
         if (!originKey.enabled || originKey.repeatable) {
             return KeyFlickMoveResult()
         }

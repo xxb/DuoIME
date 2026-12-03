@@ -323,4 +323,33 @@ class KeyGridFlickTest {
         assertEquals(KeyFlickUpOutcome.PrimaryOrHold(bsIdx), flicks.onPointerUp(30L))
         assertNull(holds.onKeyUp(30L, hitMap.keys[bsIdx]))
     }
+
+    @Test
+    fun flickControllerUsesTouchDownOriginKeyAcrossMidTouchShiftAndT9LayoutFlips() {
+        val shiftedMap = qwertyHitMap(includeNumberRow = false, shifted = true, englishMode = true)
+        val unshiftedMap = qwertyHitMap(includeNumberRow = false, shifted = false, englishMode = true)
+        val qIdx = shiftedMap.keys.indexOfFirst { it.id == "key_q" }
+        val (qx, qy) = centerOf(shiftedMap, qIdx)
+        val flicks = KeyGridFlickController()
+
+        // 1) Start touch on shifted 'Q' (tertiary = lowercase 'q'), then flip layout to unshifted mid-hold
+        flicks.onPointerDown(1L, qIdx, qx, qy, originKey = shiftedMap.keys[qIdx])
+        val unshiftedCtx = KeyFlickContext(hitMap = unshiftedMap, density = 2f, reverseFlickDirection = false)
+        flicks.onPointerMove(1L, qx, qy + 52f, unshiftedCtx)
+        assertEquals(KeyPopupVariant.TERTIARY, flicks.activePopup?.variant)
+        assertEquals("q", flicks.activePopup?.label)
+        assertEquals(KeyFlickUpOutcome.Armed(qIdx, KeyAction.Text("q")), flicks.onPointerUp(1L))
+
+        // 2) Start touch on idle t9_space (secondary = "0"), then flick UP after layout flips to composing
+        val idleT9 = KeyGridGeometry.computeHitMap(BuiltInLayouts.t9(isComposing = false), 1000f, 400f, 8f, 8f)
+        val compT9 = KeyGridGeometry.computeHitMap(BuiltInLayouts.t9(isComposing = true), 1000f, 400f, 8f, 8f)
+        val spaceIdx = idleT9.keys.indexOfFirst { it.id == "t9_space" }
+        val (sx, sy) = centerOf(idleT9, spaceIdx)
+        flicks.onPointerDown(2L, spaceIdx, sx, sy, originKey = idleT9.keys[spaceIdx])
+        val compCtx = KeyFlickContext(hitMap = compT9, density = 2f, reverseFlickDirection = false)
+        flicks.onPointerMove(2L, sx, sy - 52f, compCtx)
+        assertEquals(KeyPopupVariant.SECONDARY, flicks.activePopup?.variant)
+        assertEquals("0", flicks.activePopup?.label)
+        assertEquals(KeyFlickUpOutcome.Armed(spaceIdx, KeyAction.Text("0")), flicks.onPointerUp(2L))
+    }
 }

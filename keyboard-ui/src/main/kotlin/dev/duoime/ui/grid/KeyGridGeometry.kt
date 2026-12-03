@@ -6,6 +6,7 @@ import androidx.compose.runtime.Immutable
 import dev.duoime.core.layout.KeyRowSpec
 import dev.duoime.core.layout.KeySpec
 import dev.duoime.core.layout.LayoutSpec
+import dev.duoime.core.model.KeyboardPanel
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -36,7 +37,8 @@ internal class KeyGridHitMap(
     val rects: FloatArray,
     val widthPx: Float,
     val heightPx: Float,
-    val slots: Map<String, KeySlotRect> = emptyMap()
+    val slots: Map<String, KeySlotRect> = emptyMap(),
+    val panel: KeyboardPanel = KeyboardPanel.PRIMARY
 ) {
     val size: Int get() = keys.size
 
@@ -67,7 +69,8 @@ internal object KeyGridGeometry {
     private class HitMapBuilder(
         capacity: Int,
         val widthPx: Float,
-        val heightPx: Float
+        val heightPx: Float,
+        val panel: KeyboardPanel
     ) {
         val keys = ArrayList<KeySpec>(capacity)
         private val rawRects = FloatArray(capacity * KeyGridHitMap.RECT_STRIDE)
@@ -95,7 +98,8 @@ internal object KeyGridGeometry {
             rects = rawRects.copyOf(count * KeyGridHitMap.RECT_STRIDE),
             widthPx = widthPx,
             heightPx = heightPx,
-            slots = slots
+            slots = slots,
+            panel = panel
         )
     }
 
@@ -138,7 +142,7 @@ internal object KeyGridGeometry {
         val totalVGap = safeVGap * (rows.size - 1)
         val rowHeight = max(1f, (heightPx - totalVGap) / rows.size)
         val frame = GridLayoutFrame(widthPx, safeHGap, GridVerticalMetrics(rows.size, rowHeight, safeVGap, heightPx))
-        val builder = HitMapBuilder(totalEntries, widthPx, heightPx)
+        val builder = HitMapBuilder(totalEntries, widthPx, heightPx, layout.panel)
 
         val columnWeights = layout.columnWeights?.takeIf { it.isNotEmpty() }
         if (columnWeights == null) {
@@ -450,10 +454,11 @@ internal object KeyGridGeometry {
     const val MIN_SECONDARY_KEY_HEIGHT_DP: Float = 36f
 
     /**
-     * Returns `true` when [next] preserves the geometry size and key identity/action of every
-     * currently pressed key in [activeKeyIndices], so mid-touch layout refreshes (e.g., T9
-     * `t9_idle` <-> `t9_comp` during Backspace auto-repeat or two-thumb rollover) keep active
-     * pointers and hold timers intact instead of dropping them.
+     * Returns `true` when [next] preserves the geometry size, panel, and key identity/repeat
+     * mode of every currently pressed key in [activeKeyIndices] while remaining enabled, so
+     * mid-touch layout refreshes (e.g., Shift case flips on fast rollover or T9 `t9_idle` <->
+     * `t9_comp` transitions) keep active pointers and hold timers intact. Pressed intent is
+     * preserved independently via touch-down `KeySpec` capture.
      */
     fun canPreserveActivePointers(
         previous: KeyGridHitMap,
@@ -461,13 +466,16 @@ internal object KeyGridGeometry {
         activeKeyIndices: Collection<Int>
     ): Boolean {
         if (activeKeyIndices.isEmpty()) return false
-        if (previous.size != next.size) return false
-        if (previous.widthPx != next.widthPx || previous.heightPx != next.heightPx) return false
+        val sameGrid = previous.panel == next.panel &&
+            previous.size == next.size &&
+            previous.widthPx == next.widthPx &&
+            previous.heightPx == next.heightPx
+        if (!sameGrid) return false
         for (index in activeKeyIndices) {
             if (index !in previous.keys.indices || index !in next.keys.indices) return false
             val prevKey = previous.keys[index]
             val nextKey = next.keys[index]
-            if (!nextKey.enabled || prevKey.id != nextKey.id || prevKey.action != nextKey.action) {
+            if (!nextKey.enabled || prevKey.id != nextKey.id || prevKey.repeatable != nextKey.repeatable) {
                 return false
             }
         }
@@ -482,22 +490,27 @@ internal data class KeyLabelVerticalPlacement(val primaryTop: Float, val seconda
 
 /**
  * Pure-JVM multi-touch pointer tracker keyed by `pointerId` for single-`pointerInput` key grids.
- * Supports true two-thumb rollover and clean pointer cancellation without leaking stuck press states.
+ * Supports true two-thumb rollover, touch-down [KeySpec] capture, and clean pointer cancellation
+ * without leaking stuck press states.
  */
 internal class MultiTouchPointerTracker {
     private val activePointers = HashMap<Long, Int>(8)
+    private val capturedKeys = HashMap<Long, KeySpec>(8)
     private var pressedCounts = IntArray(0)
 
     val activePointerCount: Int get() = activePointers.size
 
     fun reset(keyCount: Int) {
         activePointers.clear()
+        capturedKeys.clear()
         pressedCounts = IntArray(keyCount.coerceAtLeast(0))
     }
 
     fun isKeyPressed(keyIndex: Int): Boolean = keyIndex in pressedCounts.indices && pressedCounts[keyIndex] > 0
 
     fun keyForPointer(pointerId: Long): Int = activePointers[pointerId] ?: -1
+
+    fun capturedKeyForPointer(pointerId: Long): KeySpec? = capturedKeys[pointerId]
 
     fun activeKeyIndices(): Collection<Int> = activePointers.values
 
@@ -507,6 +520,7 @@ internal class MultiTouchPointerTracker {
         val idx = KeyGridGeometry.hitTestIndex(hitMap, x, y)
         if (idx >= 0) {
             activePointers[pointerId] = idx
+            capturedKeys[pointerId] = hitMap.keys[idx]
             pressedCounts[idx]++
         }
         return idx
@@ -535,11 +549,13 @@ internal class MultiTouchPointerTracker {
 
     fun cancelAll() {
         activePointers.clear()
+        capturedKeys.clear()
         pressedCounts.fill(0)
     }
 
     private fun clearPointer(pointerId: Long): Int {
         val prev = activePointers.remove(pointerId) ?: return -1
+        capturedKeys.remove(pointerId)
         if (prev in pressedCounts.indices && pressedCounts[prev] > 0) {
             pressedCounts[prev]--
         }
@@ -550,6 +566,7 @@ internal class MultiTouchPointerTracker {
         if (pressedCounts.size != size) {
             pressedCounts = IntArray(size.coerceAtLeast(0))
             activePointers.clear()
+            capturedKeys.clear()
         }
     }
 }
