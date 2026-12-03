@@ -23,7 +23,9 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -61,6 +63,7 @@ internal fun RepeatablePanelActionButton(
     val dimensions = LocalDuoDimensions.current
     val corner = RoundedCornerShape(dimensions.keyCornerRadius)
     val coroutineScope = rememberCoroutineScope()
+    val currentKeySpec = rememberUpdatedState(keySpec)
     val currentOnAction = rememberUpdatedState(onAction)
     val currentOnKeyPressDown = rememberUpdatedState(onKeyPressDown)
     val currentOnKeyRepeat = rememberUpdatedState(onKeyRepeat)
@@ -85,19 +88,19 @@ internal fun RepeatablePanelActionButton(
     }
 
     val bg = if (pressedState.value) colors.actionKeyPressedBackground else colors.actionKeyBackground
-    val baseModifier = modifier
+    val resolvedDesc = contentDesc ?: keySpec.label
+    val semanticsModifier = modifier
         .fillMaxHeight()
         .clip(corner)
         .background(bg)
         .border(width = 1.dp, color = colors.keyBorder, shape = corner)
-    val semanticsModifier = if (contentDesc != null) {
-        baseModifier.semantics {
-            role = Role.Button
-            contentDescription = contentDesc
+        .semantics(mergeDescendants = true) {
+            applyRepeatablePanelActionSemantics(
+                contentDesc = resolvedDesc,
+                keySpecState = currentKeySpec,
+                dispatch = dispatch
+            )
         }
-    } else {
-        baseModifier
-    }
     Box(
         modifier = semanticsModifier.pointerInput(holdController, keySpec) {
             handleRepeatableButtonPointers(
@@ -201,3 +204,19 @@ private fun cancelIfActive(
 }
 
 private const val PANEL_REPEATABLE_KEY_INDEX: Int = 0
+
+internal fun SemanticsPropertyReceiver.applyRepeatablePanelActionSemantics(
+    contentDesc: String,
+    keySpecState: State<KeySpec>,
+    dispatch: RepeatableButtonDispatch
+) {
+    role = Role.Button
+    contentDescription = contentDesc
+    onClick(label = contentDesc) {
+        val spec = keySpecState.value
+        if (!spec.enabled) return@onClick false
+        dispatch.onKeyPressDownState.value(FeedbackKey(spec.action, spec.label, spec.zone))
+        dispatch.onActionState.value(spec.action)
+        true
+    }
+}

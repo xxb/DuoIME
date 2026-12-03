@@ -28,6 +28,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -228,7 +231,8 @@ internal fun T9LeftRail(
                         .border(width = 1.dp, color = colors.keyBorder, shape = corner)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
-                            indication = indication
+                            indication = indication,
+                            role = Role.Button
                         ) {
                             val action = KeyAction.Text(punct)
                             onKeyPressDown(FeedbackKey(action, punct, FeedbackZone.SYMBOL))
@@ -373,8 +377,10 @@ private fun VerticalSyllableChip(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = indication,
+                role = Role.Button,
                 onClick = onClick
             )
+            .semantics { this.selected = selected }
             .padding(horizontal = 4.dp),
         contentAlignment = Alignment.Center
     ) {

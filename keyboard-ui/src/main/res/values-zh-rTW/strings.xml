@@ -198,4 +198,20 @@
     <string name="duo_accessory_collapse">收合應用快捷鍵</string>
     <string name="duo_accessory_expand">展開應用快捷鍵</string>
     <string name="duo_accessory_ext_chip">快捷</string>
+    <string name="duo_key_a11y_shift">切換大小寫</string>
+    <string name="duo_key_a11y_shift_on">大寫</string>
+    <string name="duo_key_a11y_shift_off">小寫</string>
+    <string name="duo_key_a11y_capital_letter">大寫 %1$s</string>
+    <string name="duo_key_a11y_symbols">符號</string>
+    <string name="duo_key_a11y_numbers">數字鍵盤</string>
+    <string name="duo_key_a11y_space_with_mode">空格，%1$s</string>
+    <string name="duo_key_a11y_t9_digit_letters">%1$s，%2$s</string>
+    <string name="duo_key_a11y_lang_chinese_traditional">中文，繁體</string>
+    <string name="duo_key_a11y_cursor_pad_expanded">方向鍵已展開</string>
+    <string name="duo_key_a11y_cursor_pad_open">展開方向鍵</string>
+    <string name="duo_key_a11y_input_secondary">輸入 %1$s</string>
+    <string name="duo_key_a11y_action_previous">上一項</string>
+    <string name="duo_symbol_lock">鎖定符號面板</string>
+    <string name="duo_symbol_lock_on">已鎖定</string>
+    <string name="duo_symbol_lock_off">未鎖定</string>
 </resources>

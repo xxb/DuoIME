@@ -198,4 +198,20 @@
     <string name="duo_accessory_collapse">Hide host shortcuts</string>
     <string name="duo_accessory_expand">Show host shortcuts</string>
     <string name="duo_accessory_ext_chip">EXT</string>
+    <string name="duo_key_a11y_shift">Shift</string>
+    <string name="duo_key_a11y_shift_on">Uppercase</string>
+    <string name="duo_key_a11y_shift_off">Lowercase</string>
+    <string name="duo_key_a11y_capital_letter">Capital %1$s</string>
+    <string name="duo_key_a11y_symbols">Symbols</string>
+    <string name="duo_key_a11y_numbers">Numbers</string>
+    <string name="duo_key_a11y_space_with_mode">Space, %1$s</string>
+    <string name="duo_key_a11y_t9_digit_letters">%1$s, %2$s</string>
+    <string name="duo_key_a11y_lang_chinese_traditional">Chinese, Traditional</string>
+    <string name="duo_key_a11y_cursor_pad_expanded">Arrow keys open</string>
+    <string name="duo_key_a11y_cursor_pad_open">Open arrow keys</string>
+    <string name="duo_key_a11y_input_secondary">Input %1$s</string>
+    <string name="duo_key_a11y_action_previous">Previous</string>
+    <string name="duo_symbol_lock">Keep symbols open</string>
+    <string name="duo_symbol_lock_on">Locked</string>
+    <string name="duo_symbol_lock_off">Unlocked</string>
 </resources>
