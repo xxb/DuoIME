@@ -85,6 +85,8 @@ internal sealed interface NavCommand {
 
     data class SetChineseSwipeDownLowercaseAscii(val enabled: Boolean) : NavCommand
 
+    data class SetEinkKeycapStampMs(val durationMs: Long) : NavCommand
+
     data class SetIncognito(val enabled: Boolean) : NavCommand
 
     data object ToggleIncognito : NavCommand
@@ -905,6 +907,8 @@ internal fun applySimplePrefNavCommand(prefs: KeyboardPrefs, command: NavCommand
     is NavCommand.SetReverseFlick -> prefs.copy(reverseFlickDirection = command.enabled)
     is NavCommand.SetChineseSwipeDownLowercaseAscii ->
         prefs.copy(chineseSwipeDownLowercaseAscii = command.enabled)
+    is NavCommand.SetEinkKeycapStampMs ->
+        prefs.copy(einkKeycapStampMs = KeyboardPrefs.clampEinkKeycapStampMs(command.durationMs))
     else -> null
 }
 

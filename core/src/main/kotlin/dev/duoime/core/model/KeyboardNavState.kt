@@ -140,8 +140,16 @@ public data class KeyboardPrefs(
     val incognito: Boolean = false,
     val reverseFlickDirection: Boolean = false,
     val preferredSketchMode: SketchMode = SketchMode.HANDWRITING,
-    val chineseSwipeDownLowercaseAscii: Boolean = false
-)
+    val chineseSwipeDownLowercaseAscii: Boolean = false,
+    val einkKeycapStampMs: Long = DEFAULT_EINK_KEYCAP_STAMP_MS
+) {
+    public companion object {
+        public const val DEFAULT_EINK_KEYCAP_STAMP_MS: Long = 260L
+        public const val MAX_EINK_KEYCAP_STAMP_MS: Long = 1000L
+
+        public fun clampEinkKeycapStampMs(durationMs: Long): Long = durationMs.coerceIn(0L, MAX_EINK_KEYCAP_STAMP_MS)
+    }
+}
 
 /**
  * Layer 2 (Transient Editor Session State): ephemeral panel, lock, tab, shift, drawer, and
@@ -203,7 +211,8 @@ public data class DerivedKeyboardState(
     val candidatesExpanded: Boolean = false,
     val sketchMode: SketchMode = SketchMode.HANDWRITING,
     val sketchExpanded: Boolean = false,
-    val chineseSwipeDownLowercaseAscii: Boolean = false
+    val chineseSwipeDownLowercaseAscii: Boolean = false,
+    val einkKeycapStampMs: Long = KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS
 )
 
 /**
@@ -265,7 +274,8 @@ public fun deriveKeyboardState(
         candidatesExpanded = session.candidatesExpanded && canExpandCandidates && !session.drawerOpen,
         sketchMode = sketchMode,
         sketchExpanded = sketchExpanded,
-        chineseSwipeDownLowercaseAscii = prefs.chineseSwipeDownLowercaseAscii
+        chineseSwipeDownLowercaseAscii = prefs.chineseSwipeDownLowercaseAscii,
+        einkKeycapStampMs = KeyboardPrefs.clampEinkKeycapStampMs(prefs.einkKeycapStampMs)
     )
 }
 

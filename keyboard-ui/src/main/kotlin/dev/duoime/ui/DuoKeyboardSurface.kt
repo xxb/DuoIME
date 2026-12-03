@@ -45,6 +45,7 @@ import dev.duoime.core.model.FeedbackKeyBounds
 import dev.duoime.core.model.FieldKind
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyboardPanel
+import dev.duoime.core.model.KeyboardPrefs
 import dev.duoime.core.model.LangKeyPlacement
 import dev.duoime.core.model.Language
 import dev.duoime.core.model.QuickPin
@@ -143,7 +144,8 @@ public data class DuoKeyboardSurfaceState(
     public val sketchInputEnabled: Boolean = true,
     public val accessoryButtons: List<ExtensionToolbarButton> = emptyList(),
     public val extensionModifiers: ExtensionModifierState = ExtensionModifierState.NONE,
-    public val brakedHoldToken: Long? = null
+    public val brakedHoldToken: Long? = null,
+    public val einkKeycapStampMs: Long = KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS
 ) {
     public companion object {
         public val DEFAULT_SURFACE_TOOLBAR_PINS: List<QuickPin> = DEFAULT_TOOLBAR_PINS
@@ -781,6 +783,7 @@ private fun PrimaryGridWithCursorOverlay(
                     onBeginShiftHold = callbacks.onBeginShiftHold,
                     onEndShiftHold = callbacks.onEndShiftHold,
                     onFlickArmed = callbacks.onFlickArmed,
+                    einkKeycapStampMs = state.einkKeycapStampMs,
                     modifier = childModifier
                 )
             }
@@ -887,6 +890,7 @@ private fun T9GridWithLeftRail(
                 onBeginShiftHold = callbacks.onBeginShiftHold,
                 onEndShiftHold = callbacks.onEndShiftHold,
                 onFlickArmed = callbacks.onFlickArmed,
+                einkKeycapStampMs = state.einkKeycapStampMs,
                 modifier = Modifier.fillMaxSize()
             )
             T9LeftRail(

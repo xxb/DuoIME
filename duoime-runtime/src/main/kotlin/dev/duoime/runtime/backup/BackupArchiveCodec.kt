@@ -4,6 +4,7 @@ package dev.duoime.runtime.backup
 
 import dev.duoime.core.model.ChineseScheme
 import dev.duoime.core.model.ChineseVariant
+import dev.duoime.core.model.KeyboardPrefs
 import dev.duoime.core.model.Language
 import dev.duoime.core.policy.DisplayPlacementPolicy
 import dev.duoime.core.sketch.SketchMode
@@ -91,7 +92,8 @@ internal data class DuoImeSettingsBackup(
     val voicePolishBaseUrl: String = "",
     val voicePolishModel: String = "",
     val voicePolishCustomPrompt: String = "",
-    val chineseSwipeDownLowercaseAscii: Boolean = false
+    val chineseSwipeDownLowercaseAscii: Boolean = false,
+    val einkKeycapStampMs: Long = KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS
 ) {
     fun toSettings(): DuoImeSettings = DuoImeSettings(
         engineBackend = parseEnumOrDefault(engineBackend, EngineBackend.RIME),
@@ -130,7 +132,8 @@ internal data class DuoImeSettingsBackup(
         voicePolishBaseUrl = voicePolishBaseUrl.trim(),
         voicePolishModel = voicePolishModel.trim(),
         voicePolishCustomPrompt = voicePolishCustomPrompt,
-        chineseSwipeDownLowercaseAscii = chineseSwipeDownLowercaseAscii
+        chineseSwipeDownLowercaseAscii = chineseSwipeDownLowercaseAscii,
+        einkKeycapStampMs = KeyboardPrefs.clampEinkKeycapStampMs(einkKeycapStampMs)
     )
 }
 
@@ -171,7 +174,8 @@ internal fun DuoImeSettings.toBackup(): DuoImeSettingsBackup = DuoImeSettingsBac
     voicePolishBaseUrl = voicePolishBaseUrl.trim(),
     voicePolishModel = voicePolishModel.trim(),
     voicePolishCustomPrompt = voicePolishCustomPrompt,
-    chineseSwipeDownLowercaseAscii = chineseSwipeDownLowercaseAscii
+    chineseSwipeDownLowercaseAscii = chineseSwipeDownLowercaseAscii,
+    einkKeycapStampMs = KeyboardPrefs.clampEinkKeycapStampMs(einkKeycapStampMs)
 )
 
 private inline fun <reified T : Enum<T>> parseEnumOrDefault(raw: String?, default: T): T {

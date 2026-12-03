@@ -47,12 +47,14 @@ import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FeedbackKeyBounds
 import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
+import dev.duoime.core.model.KeyboardPrefs
 import dev.duoime.ui.R
 import dev.duoime.ui.i18n.KeyGridLabels
 import dev.duoime.ui.i18n.rememberKeyGridLabels
 import dev.duoime.ui.theme.DuoColorTokens
 import dev.duoime.ui.theme.LocalDuoColors
 import dev.duoime.ui.theme.LocalDuoDimensions
+import dev.duoime.ui.theme.LocalDuoThemePreset
 import dev.duoime.ui.theme.disabledTextColor
 
 /**
@@ -106,7 +108,8 @@ private class GridGeometrySnapshot {
 private class GridRenderState(
     val geometry: GridGeometrySnapshot,
     val holdController: KeyHoldController,
-    val cursorPadController: CursorPadGestureController
+    val cursorPadController: CursorPadGestureController,
+    val stampTracker: KeycapStampTracker
 ) {
     var hitMap: KeyGridHitMap
         get() = geometry.hitMap
@@ -155,7 +158,8 @@ private class GridFlickDispatch(
     val reverseFlickState: State<Boolean>,
     val labelsState: State<KeyGridLabels>,
     val densityState: State<Float>,
-    val onFlickArmedState: State<(FeedbackKey) -> Unit>
+    val onFlickArmedState: State<(FeedbackKey) -> Unit>,
+    val einkStampMsState: State<Long>
 )
 
 private class GridCursorDispatch(
@@ -206,6 +210,8 @@ private class GridPointerDispatch(
         get() = flickDispatch.labelsState
     val densityState: State<Float>
         get() = flickDispatch.densityState
+    val einkStampMsState: State<Long>
+        get() = flickDispatch.einkStampMsState
     val cursorCallbacksState: State<KeyGridCursorCallbacks>
         get() = cursorDispatch.callbacksState
     val cursorPadDescState: State<String>
@@ -245,10 +251,12 @@ internal fun KeyGrid(
     orderedDispatcher: OrderedKeyDispatcher? = null,
     onBeginShiftHold: () -> Unit = {},
     onEndShiftHold: (chordUsed: Boolean, cancelled: Boolean) -> Unit = { _, _ -> },
-    onFlickArmed: (FeedbackKey) -> Unit = {}
+    onFlickArmed: (FeedbackKey) -> Unit = {},
+    einkKeycapStampMs: Long = KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS
 ) {
     val colors = LocalDuoColors.current
     val dimensions = LocalDuoDimensions.current
+    val effectiveStampMs = resolveEffectiveEinkKeycapStampMs(LocalDuoThemePreset.current, einkKeycapStampMs)
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
     val coroutineScope = rememberCoroutineScope()
@@ -281,7 +289,8 @@ internal fun KeyGrid(
         orderedDispatcher = orderedDispatcher,
         onBeginShiftHold = onBeginShiftHold,
         onEndShiftHold = onEndShiftHold,
-        onFlickArmed = onFlickArmed
+        onFlickArmed = onFlickArmed,
+        einkStampMs = effectiveStampMs
     )
     val renderState = remember(coroutineScope) {
         createGridRenderState(
@@ -440,6 +449,7 @@ private fun buildKeyGridContainerModifier(
             renderState = renderState,
             colors = colors,
             cornerRadiusPx = cornerRadiusPx,
+            stampBorderWidthPx = computeKeycapStampBorderWidthPx(metrics.hGapPx, metrics.vGapPx, metrics.density),
             enabled = enabled,
             cursorPadExpanded = cursorPadExpanded
         )
@@ -463,8 +473,26 @@ private fun KeyGridLifecycleEffects(
             renderState.flickController.cancelAll()
             renderState.holdController.cancelAll()
             renderState.cursorPadController.cancelAll()
+            renderState.stampTracker.clearAll()
             pressDrawTrigger.intValue++
         }
+    }
+
+    val effectiveStampMs = pointerDispatch.einkStampMsState.value
+    LaunchedEffect(effectiveStampMs, renderState) {
+        if (effectiveStampMs <= 0L && renderState.stampTracker.clearAll()) {
+            pressDrawTrigger.intValue++
+        }
+    }
+
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, renderState) {
+        val observer = bindKeycapStampLifecycle(lifecycleOwner.lifecycle) {
+            if (renderState.stampTracker.clearAll()) {
+                pressDrawTrigger.intValue++
+            }
+        }
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     DisposableEffect(renderState) {
@@ -477,6 +505,7 @@ private fun KeyGridLifecycleEffects(
             renderState.holdController.cancelAll()
             renderState.flickController.cancelAll()
             renderState.cursorPadController.cancelAll()
+            renderState.stampTracker.clearAll()
         }
     }
 }
@@ -498,7 +527,8 @@ private fun rememberPointerDispatch(
     orderedDispatcher: OrderedKeyDispatcher?,
     onBeginShiftHold: () -> Unit,
     onEndShiftHold: (Boolean, Boolean) -> Unit,
-    onFlickArmed: (FeedbackKey) -> Unit
+    onFlickArmed: (FeedbackKey) -> Unit,
+    einkStampMs: Long
 ): GridPointerDispatch {
     val currentEnabled = rememberUpdatedState(enabled)
     val currentOnKeyAction = rememberUpdatedState(onKeyAction)
@@ -508,6 +538,7 @@ private fun rememberPointerDispatch(
     val currentLabels = rememberUpdatedState(labels)
     val currentDensity = rememberUpdatedState(safeDensity)
     val currentOnFlickArmed = rememberUpdatedState(onFlickArmed)
+    val currentEinkStampMs = rememberUpdatedState(einkStampMs)
     val currentCursorCallbacks = rememberUpdatedState(cursorCallbacks)
     val currentCursorPadDesc = rememberUpdatedState(cursorPadDesc)
     val currentOnBeginKeyHold = rememberUpdatedState(onBeginKeyHold)
@@ -524,7 +555,8 @@ private fun rememberPointerDispatch(
                 reverseFlickState = currentReverseFlick,
                 labelsState = currentLabels,
                 densityState = currentDensity,
-                onFlickArmedState = currentOnFlickArmed
+                onFlickArmedState = currentOnFlickArmed,
+                einkStampMsState = currentEinkStampMs
             ),
             cursorDispatch = GridCursorDispatch(
                 callbacksState = currentCursorCallbacks,
@@ -619,6 +651,10 @@ private fun createGridRenderState(
                 onDismissPad = { dispatch.cursorCallbacksState.value.onDismissPad() },
                 onVisualChanged = { pressDrawTrigger.intValue++ }
             )
+        ),
+        stampTracker = KeycapStampTracker(
+            scope = coroutineScope,
+            onVisualChanged = { pressDrawTrigger.intValue++ }
         )
     )
 }
@@ -641,8 +677,10 @@ private suspend fun PointerInputScope.handleKeyGridPointers(
                 val shiftCancelled =
                     cancelShiftHoldIfActive(renderState, dispatch.holdDispatch.onEndShiftHoldState.value)
                 dispatch.orderedDispatcher?.flushBuffered()
+                val stampsCleared = renderState.stampTracker.clearAll()
                 if (endedHolds.isNotEmpty() ||
                     shiftCancelled ||
+                    stampsCleared ||
                     tracker.activePointerCount > 0 ||
                     flicks.activePointerCount > 0 ||
                     renderState.cursorPadController.activePointerId != null
@@ -687,10 +725,11 @@ private fun handlePointerCancel(pid: Long, renderState: GridRenderState, dispatc
     }
     renderState.holdController.cancelPointer(pid)
     dispatch.orderedDispatcher?.onPointerCancelled(pid)
+    val stampCleared = renderState.stampTracker.onPointerCancel(pid)
     val cursorCleared = renderState.cursorPadController.onPointerCancel(pid)
     val flickCleared = renderState.flickController.onPointerCancel(pid)
     val pressCleared = renderState.pointerTracker.onPointerCancel(pid)
-    return cursorCleared || flickCleared || pressCleared
+    return stampCleared || cursorCleared || flickCleared || pressCleared
 }
 
 private fun handlePointerDown(
@@ -720,6 +759,7 @@ private fun handlePointerDown(
     if (effectiveKey.action == KeyAction.ToggleCursorPad) {
         dispatch.orderedDispatcher?.onBarrierDown()
         renderState.geometry.cursorPadKeyIndex = idx
+        renderState.stampTracker.onPointerDown(pid, effectiveKey.id, dispatch.einkStampMsState.value)
         renderState.cursorPadController.onPointerDown(pid, idx, change.position.x, change.position.y)
         dispatch.onPressDownState.value(
             FeedbackKey(effectiveKey.action, dispatch.cursorPadDescState.value, effectiveKey.zone, keyBounds)
@@ -729,6 +769,7 @@ private fun handlePointerDown(
     if (dispatch.cursorCallbacksState.value.expanded) {
         dispatch.cursorCallbacksState.value.onDismissPad()
     }
+    renderState.stampTracker.onPointerDown(pid, effectiveKey.id, dispatch.einkStampMsState.value)
     val labels = dispatch.labelsState.value
     val holdToken = if (effectiveKey.action == KeyAction.Backspace && effectiveKey.repeatable) {
         // Barrier flush precedes Backspace beginKeyHold so buffered letters update engine.isComposing first.
@@ -769,6 +810,7 @@ private fun handleShiftPointerDown(
     dispatch: GridPointerDispatch
 ): Boolean {
     dispatch.orderedDispatcher?.onBarrierDown()
+    renderState.stampTracker.onPointerDown(pid, key.id, dispatch.einkStampMsState.value)
     renderState.shiftChordTracker.onShiftPointerDown(pid)
     dispatch.holdDispatch.onBeginShiftHoldState.value()
     val feedbackLabel = dispatch.labelsState.value.resolvePrimary(key)
@@ -840,6 +882,7 @@ private fun handlePointerMove(
         renderState.holdController.cancelPointer(pid)
     }
     if (moveResult.newlyAborted) {
+        renderState.stampTracker.onPointerCancel(pid)
         renderState.pointerTracker.onPointerCancel(pid)
         dispatch.orderedDispatcher?.onPointerCancelled(pid)
     } else {
@@ -860,12 +903,14 @@ private fun handlePointerUp(
     val pid = change.id.value
     renderState.shiftChordTracker.onShiftPointerUp(pid)?.let { chordUsed ->
         change.consume()
+        renderState.stampTracker.onPointerUp(pid, dispatch.einkStampMsState.value)
         renderState.pointerTracker.onPointerUp(pid)
         dispatch.holdDispatch.onEndShiftHoldState.value(chordUsed, false)
         return true
     }
     if (renderState.cursorPadController.isTracking(pid)) {
         change.consume()
+        renderState.stampTracker.onPointerUp(pid, dispatch.einkStampMsState.value)
         val releasedIdx = renderState.pointerTracker.onPointerUp(pid)
         val handled = renderState.cursorPadController.onPointerUp(
             pointerId = pid,
@@ -896,16 +941,19 @@ private fun handlePointerUp(
     change.consume()
     return when (flickOutcome) {
         is KeyFlickUpOutcome.Armed -> {
+            renderState.stampTracker.onPointerUp(pid, dispatch.einkStampMsState.value)
             endPointerHold(pid, endedHoldToken, renderState, dispatch)
             dispatch.dispatchAction(pid, flickOutcome.action)
             true
         }
         KeyFlickUpOutcome.Aborted -> {
+            renderState.stampTracker.onPointerCancel(pid)
             endPointerHold(pid, endedHoldToken, renderState, dispatch)
             dispatch.orderedDispatcher?.onPointerCancelled(pid)
             true
         }
-        is KeyFlickUpOutcome.PrimaryOrHold ->
+        is KeyFlickUpOutcome.PrimaryOrHold -> {
+            renderState.stampTracker.onPointerUp(pid, dispatch.einkStampMsState.value)
             completePrimaryOrHoldPointerUp(
                 pid,
                 releasedIdx,
@@ -915,7 +963,9 @@ private fun handlePointerUp(
                 renderState,
                 dispatch
             )
+        }
         KeyFlickUpOutcome.NotTracked -> {
+            renderState.stampTracker.onPointerCancel(pid)
             endPointerHold(pid, endedHoldToken, renderState, dispatch)
             dispatch.orderedDispatcher?.onPointerCancelled(pid)
             releasedIdx >= 0
@@ -1028,6 +1078,7 @@ private fun updateRenderCache(
 ) {
     val previousSize = state.lastSize
     val previousHitMap = state.hitMap
+    val layoutIdChanged = state.lastLayoutId.isNotEmpty() && state.lastLayoutId != layout.id
     state.lastSize = size
     state.lastLayoutId = layout.id
     state.lastLabelsCacheKey = labels.cacheKey
@@ -1046,6 +1097,9 @@ private fun updateRenderCache(
         next = hitMap,
         activeKeyIndices = state.pointerTracker.activeKeyIndices()
     )
+    if (layoutIdChanged || !preservePointers) {
+        state.stampTracker.clearAll()
+    }
     if (!preservePointers) {
         for (token in state.drainAllBackspaceHolds()) {
             onEndKeyHold(token)
@@ -1095,10 +1149,12 @@ private fun updateRenderCache(
     }
 }
 
+@Suppress("LongParameterList")
 private fun DrawScope.drawKeyGrid(
     renderState: GridRenderState,
     colors: DuoColorTokens,
     cornerRadiusPx: Float,
+    stampBorderWidthPx: Float,
     enabled: Boolean,
     cursorPadExpanded: Boolean
 ) {
@@ -1110,6 +1166,15 @@ private fun DrawScope.drawKeyGrid(
         drawKeyGridCell(renderState, i, colors, radius, stroke, enabled, cursorPadExpanded)
     }
     if (enabled) {
+        if (renderState.stampTracker.hasActiveStamps) {
+            drawKeycapStampPass(
+                hitMap = hitMap,
+                stampTracker = renderState.stampTracker,
+                borderColor = colors.keyBorder,
+                borderWidthPx = stampBorderWidthPx,
+                cornerRadiusPx = cornerRadiusPx
+            )
+        }
         drawActiveKeyGridPopup(renderState, colors, radius)
     } else {
         drawRect(color = colors.disabledScrim)
@@ -1132,7 +1197,8 @@ private fun DrawScope.drawKeyGridCell(
     val top = hitMap.top(index)
     val width = hitMap.right(index) - left
     val height = hitMap.bottom(index) - top
-    val pressed = enabled && key.enabled && renderState.pointerTracker.isKeyPressed(index)
+    val pressed = enabled && key.enabled &&
+        (renderState.pointerTracker.isKeyPressed(index) || renderState.stampTracker.isStamped(key.id))
     val highlighted = key.highlighted || (key.action == KeyAction.ToggleCursorPad && cursorPadExpanded)
 
     val bg = keyFillColor(key, pressed, colors, highlighted)

@@ -1011,6 +1011,19 @@ class KeyboardControllerOrthogonalStateTest {
         advanceUntilIdle()
         assertFalse(controller.uiState.value.snapshot.isComposing)
         assertEquals(listOf("commit:你", "compose:<clear>", "commit:."), sink.events)
+
+        assertEquals(KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS, controller.uiState.value.prefs.einkKeycapStampMs)
+        assertEquals(KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS, controller.uiState.value.derived.einkKeycapStampMs)
+        controller.setEinkKeycapStampMs(0L)
+        advanceUntilIdle()
+        assertEquals(0L, controller.uiState.value.prefs.einkKeycapStampMs)
+        assertEquals(0L, controller.uiState.value.derived.einkKeycapStampMs)
+        assertEquals(0L, persistedPrefs.lastOrNull()?.einkKeycapStampMs)
+
+        controller.setEinkKeycapStampMs(320L)
+        advanceUntilIdle()
+        assertEquals(320L, controller.uiState.value.prefs.einkKeycapStampMs)
+        assertEquals(320L, controller.uiState.value.derived.einkKeycapStampMs)
         controller.close()
     }
 }

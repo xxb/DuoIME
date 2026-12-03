@@ -66,6 +66,7 @@ class BackupArchiveCodecTest {
                 includeNumberRow = true,
                 reverseFlickDirection = true,
                 chineseSwipeDownLowercaseAscii = true,
+                einkKeycapStampMs = 0L,
                 preferredLanguage = Language.ENGLISH,
                 chineseScheme = ChineseScheme.XIAOHE_SHUANGPIN,
                 chineseVariant = ChineseVariant.TRADITIONAL,
