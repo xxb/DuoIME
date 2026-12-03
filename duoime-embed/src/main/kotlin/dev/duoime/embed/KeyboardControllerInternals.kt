@@ -83,6 +83,8 @@ internal sealed interface NavCommand {
 
     data class SetReverseFlick(val enabled: Boolean) : NavCommand
 
+    data class SetChineseSwipeDownLowercaseAscii(val enabled: Boolean) : NavCommand
+
     data class SetIncognito(val enabled: Boolean) : NavCommand
 
     data object ToggleIncognito : NavCommand
@@ -898,6 +900,14 @@ internal suspend fun dispatchHostCallbackAction(
     }
 }
 
+internal fun applySimplePrefNavCommand(prefs: KeyboardPrefs, command: NavCommand): KeyboardPrefs? = when (command) {
+    is NavCommand.SetNumberRow -> prefs.copy(includeNumberRow = command.enabled)
+    is NavCommand.SetReverseFlick -> prefs.copy(reverseFlickDirection = command.enabled)
+    is NavCommand.SetChineseSwipeDownLowercaseAscii ->
+        prefs.copy(chineseSwipeDownLowercaseAscii = command.enabled)
+    else -> null
+}
+
 internal fun resolveKeyboardLayout(
     derived: DerivedKeyboardState,
     prefs: KeyboardPrefs,
@@ -916,7 +926,8 @@ internal fun resolveKeyboardLayout(
             canToggleLanguage = derived.canToggleLanguage,
             langKeyPlacement = derived.langKeyPlacement ?: LangKeyPlacement.GRID,
             allowNewline = derived.fieldKind.allowsNewline(),
-            shiftLocked = derived.shiftState == ShiftState.LOCKED
+            shiftLocked = derived.shiftState == ShiftState.LOCKED,
+            chineseSwipeDownLowercaseAscii = derived.chineseSwipeDownLowercaseAscii
         )
         InputMode.ENGLISH -> BuiltInLayouts.qwerty(
             includeNumberRow = derived.includeNumberRow,
@@ -927,7 +938,8 @@ internal fun resolveKeyboardLayout(
             canToggleLanguage = derived.canToggleLanguage,
             langKeyPlacement = derived.langKeyPlacement ?: LangKeyPlacement.GRID,
             allowNewline = derived.fieldKind.allowsNewline(),
-            shiftLocked = derived.shiftState == ShiftState.LOCKED
+            shiftLocked = derived.shiftState == ShiftState.LOCKED,
+            chineseSwipeDownLowercaseAscii = derived.chineseSwipeDownLowercaseAscii
         )
         InputMode.PINYIN_T9 -> BuiltInLayouts.t9(
             isComposing = isComposing,

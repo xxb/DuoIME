@@ -4,6 +4,7 @@ package dev.duoime.ui.grid
 
 import androidx.compose.runtime.Immutable
 import dev.duoime.core.layout.KeySpec
+import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
 import kotlin.math.abs
 
@@ -44,13 +45,27 @@ internal data class KeyFlickContext(
 )
 
 /**
+ * Newly armed vertical-flick transition metadata emitted once per logical direction transition.
+ */
+internal data class KeyFlickArmedFeedback(
+    val originIdx: Int,
+    val action: KeyAction,
+    val label: String,
+    val zone: FeedbackZone
+)
+
+/**
  * Side-effect summary returned from [KeyGridFlickController.onPointerMove].
  */
 internal data class KeyFlickMoveResult(
     val cancelHold: Boolean = false,
     val newlyAborted: Boolean = false,
-    val visualChanged: Boolean = false
-)
+    val visualChanged: Boolean = false,
+    val armedFeedback: KeyFlickArmedFeedback? = null
+) {
+    val newlyArmed: Boolean
+        get() = armedFeedback != null
+}
 
 /**
  * Release outcome resolved by [KeyGridFlickController.onPointerUp].
@@ -116,35 +131,35 @@ internal class KeyGridFlickController {
         resolvePopupLabel: (KeySpec, KeyPopupVariant) -> String? = ::defaultFlickPopupLabel
     ): KeyFlickMoveResult {
         val state = pointers[pointerId] ?: return KeyFlickMoveResult()
-        if (state.aborted || state.originIdx !in ctx.hitMap.keys.indices) {
-            return KeyFlickMoveResult()
-        }
-        val originKey = state.originKey ?: ctx.hitMap.keys[state.originIdx]
-        if (!originKey.enabled || originKey.repeatable) {
-            return KeyFlickMoveResult()
-        }
-        if (!x.isFinite() || !y.isFinite()) {
-            return KeyFlickMoveResult()
-        }
-
+        val originKey = resolveMovableOriginKey(state, ctx, x, y) ?: return KeyFlickMoveResult()
         val keyWidth = (ctx.hitMap.right(state.originIdx) - ctx.hitMap.left(state.originIdx)).coerceAtLeast(1f)
         val keyHeight = (ctx.hitMap.bottom(state.originIdx) - ctx.hitMap.top(state.originIdx)).coerceAtLeast(1f)
-        val dx = x - state.downX
+        val absDx = abs(x - state.downX)
         val dy = y - state.downY
-        val absDx = abs(dx)
-        val absDy = abs(dy)
         val thresholdPx = computeFlickThresholdPx(keyHeight, ctx.density)
+        val rawDir = if (dy < 0f) KeyFlickDirection.UP else KeyFlickDirection.DOWN
+        val requiredDyPx = if (state.armedDirection == rawDir) thresholdPx * DISARM_THRESHOLD_RATIO else thresholdPx
 
-        if (absDy >= thresholdPx && absDy > absDx * VERTICAL_DOMINANCE_RATIO) {
+        if (abs(dy) >= requiredDyPx && abs(dy) > absDx * VERTICAL_DOMINANCE_RATIO) {
             return handleVerticalFlick(
                 state = state,
                 originKey = originKey,
-                dy = dy,
+                rawDir = rawDir,
                 reverseFlickDirection = ctx.reverseFlickDirection,
                 resolvePopupLabel = resolvePopupLabel
             )
         }
+        return disarmOrAbortMove(state, absDx, keyWidth)
+    }
 
+    private fun resolveMovableOriginKey(state: PointerFlickState, ctx: KeyFlickContext, x: Float, y: Float): KeySpec? {
+        if (state.aborted || state.originIdx !in ctx.hitMap.keys.indices) return null
+        if (!x.isFinite() || !y.isFinite()) return null
+        val originKey = state.originKey ?: ctx.hitMap.keys[state.originIdx]
+        return originKey.takeIf { it.enabled && !it.repeatable && it.action != KeyAction.ToggleCursorPad }
+    }
+
+    private fun disarmOrAbortMove(state: PointerFlickState, absDx: Float, keyWidth: Float): KeyFlickMoveResult {
         val disarmed = disarm(state)
         if (state.armedDirection == KeyFlickDirection.NONE && absDx > keyWidth * SIDEWAYS_ABORT_WIDTH_RATIO) {
             state.aborted = true
@@ -206,11 +221,11 @@ internal class KeyGridFlickController {
     private fun handleVerticalFlick(
         state: PointerFlickState,
         originKey: KeySpec,
-        dy: Float,
+        rawDir: KeyFlickDirection,
         reverseFlickDirection: Boolean,
         resolvePopupLabel: (KeySpec, KeyPopupVariant) -> String?
     ): KeyFlickMoveResult {
-        val rawDir = if (dy < 0f) KeyFlickDirection.UP else KeyFlickDirection.DOWN
+        val prevVariant = state.armedVariant
         val logicalDir = resolveLogicalFlickDirection(rawDir, reverseFlickDirection)
         val variant = if (logicalDir == KeyFlickDirection.UP) KeyPopupVariant.SECONDARY else KeyPopupVariant.TERTIARY
         val action = when (variant) {
@@ -234,10 +249,21 @@ internal class KeyGridFlickController {
         state.armedLabel = label
         val prevPopup = activePopup
         activePopup = label?.let { KeyFlickPopupState(state.originIdx, variant, it) } ?: findLatestPopup()
+        val armedFeedback = if (prevVariant != variant) {
+            KeyFlickArmedFeedback(
+                originIdx = state.originIdx,
+                action = action,
+                label = label ?: originKey.label,
+                zone = originKey.zone
+            )
+        } else {
+            null
+        }
         return KeyFlickMoveResult(
             cancelHold = true,
             newlyAborted = false,
-            visualChanged = changed || prevPopup != activePopup
+            visualChanged = changed || prevPopup != activePopup,
+            armedFeedback = armedFeedback
         )
     }
 
@@ -270,6 +296,7 @@ internal class KeyGridFlickController {
         const val MIN_FLICK_THRESHOLD_DP: Float = 12f
         const val MAX_FLICK_THRESHOLD_DP: Float = 22f
         const val KEY_HEIGHT_FLICK_RATIO: Float = 0.45f
+        const val DISARM_THRESHOLD_RATIO: Float = 0.7f
         const val VERTICAL_DOMINANCE_RATIO: Float = 1.15f
         const val SIDEWAYS_ABORT_WIDTH_RATIO: Float = 1.25f
 

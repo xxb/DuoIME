@@ -154,7 +154,8 @@ private data class GridLayoutMetrics(val hGapPx: Float, val vGapPx: Float, val d
 private class GridFlickDispatch(
     val reverseFlickState: State<Boolean>,
     val labelsState: State<KeyGridLabels>,
-    val densityState: State<Float>
+    val densityState: State<Float>,
+    val onFlickArmedState: State<(FeedbackKey) -> Unit>
 )
 
 private class GridCursorDispatch(
@@ -243,7 +244,8 @@ internal fun KeyGrid(
     brakedHoldToken: Long? = null,
     orderedDispatcher: OrderedKeyDispatcher? = null,
     onBeginShiftHold: () -> Unit = {},
-    onEndShiftHold: (chordUsed: Boolean, cancelled: Boolean) -> Unit = { _, _ -> }
+    onEndShiftHold: (chordUsed: Boolean, cancelled: Boolean) -> Unit = { _, _ -> },
+    onFlickArmed: (FeedbackKey) -> Unit = {}
 ) {
     val colors = LocalDuoColors.current
     val dimensions = LocalDuoDimensions.current
@@ -278,7 +280,8 @@ internal fun KeyGrid(
         brakedHoldToken = brakedHoldToken,
         orderedDispatcher = orderedDispatcher,
         onBeginShiftHold = onBeginShiftHold,
-        onEndShiftHold = onEndShiftHold
+        onEndShiftHold = onEndShiftHold,
+        onFlickArmed = onFlickArmed
     )
     val renderState = remember(coroutineScope) {
         createGridRenderState(
@@ -494,7 +497,8 @@ private fun rememberPointerDispatch(
     brakedHoldToken: Long?,
     orderedDispatcher: OrderedKeyDispatcher?,
     onBeginShiftHold: () -> Unit,
-    onEndShiftHold: (Boolean, Boolean) -> Unit
+    onEndShiftHold: (Boolean, Boolean) -> Unit,
+    onFlickArmed: (FeedbackKey) -> Unit
 ): GridPointerDispatch {
     val currentEnabled = rememberUpdatedState(enabled)
     val currentOnKeyAction = rememberUpdatedState(onKeyAction)
@@ -503,6 +507,7 @@ private fun rememberPointerDispatch(
     val currentReverseFlick = rememberUpdatedState(reverseFlickDirection)
     val currentLabels = rememberUpdatedState(labels)
     val currentDensity = rememberUpdatedState(safeDensity)
+    val currentOnFlickArmed = rememberUpdatedState(onFlickArmed)
     val currentCursorCallbacks = rememberUpdatedState(cursorCallbacks)
     val currentCursorPadDesc = rememberUpdatedState(cursorPadDesc)
     val currentOnBeginKeyHold = rememberUpdatedState(onBeginKeyHold)
@@ -518,7 +523,8 @@ private fun rememberPointerDispatch(
             flickDispatch = GridFlickDispatch(
                 reverseFlickState = currentReverseFlick,
                 labelsState = currentLabels,
-                densityState = currentDensity
+                densityState = currentDensity,
+                onFlickArmedState = currentOnFlickArmed
             ),
             cursorDispatch = GridCursorDispatch(
                 callbacksState = currentCursorCallbacks,
@@ -789,6 +795,23 @@ private fun resolveLocalizedFlickPopupLabel(labels: KeyGridLabels, key: KeySpec,
         KeyPopupVariant.TERTIARY -> key.tertiaryLabel
     }
 
+private fun emitFlickArmedFeedback(
+    moveResult: KeyFlickMoveResult,
+    renderState: GridRenderState,
+    dispatch: GridPointerDispatch
+) {
+    val armed = moveResult.armedFeedback ?: return
+    val bounds = renderState.geometry.keyBounds(armed.originIdx)
+    dispatch.flickDispatch.onFlickArmedState.value(
+        FeedbackKey(
+            action = armed.action,
+            label = armed.label,
+            zone = armed.zone,
+            bounds = bounds
+        )
+    )
+}
+
 private fun handlePointerMove(
     change: PointerInputChange,
     renderState: GridRenderState,
@@ -812,6 +835,7 @@ private fun handlePointerMove(
         ctx = buildFlickContext(renderState, dispatch),
         resolvePopupLabel = { key, variant -> resolveLocalizedFlickPopupLabel(labels, key, variant) }
     )
+    emitFlickArmedFeedback(moveResult, renderState, dispatch)
     if (moveResult.cancelHold) {
         renderState.holdController.cancelPointer(pid)
     }
@@ -859,6 +883,7 @@ private fun handlePointerUp(
         ctx = buildFlickContext(renderState, dispatch),
         resolvePopupLabel = { key, variant -> resolveLocalizedFlickPopupLabel(labels, key, variant) }
     )
+    emitFlickArmedFeedback(moveResult, renderState, dispatch)
     if (moveResult.cancelHold) {
         renderState.holdController.cancelPointer(pid)
     }

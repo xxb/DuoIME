@@ -199,6 +199,19 @@ public class KeyFeedbackController(
         }
     }
 
+    @Suppress("UNUSED_PARAMETER")
+    public fun onFlickArmed(key: FeedbackKey, options: KeyFeedbackOptions) {
+        if (released.get()) return
+        if (options.hapticEnabled && options.hapticStrength > 0) {
+            triggerHaptic(
+                profile = KeyFeedbackProfile.MODIFIER,
+                strength = (options.hapticStrength - 1).coerceAtLeast(1),
+                minGapNs = 12_000_000L,
+                fallbackHapticConstant = HapticFeedbackConstants.CLOCK_TICK
+            )
+        }
+    }
+
     public fun playPreview(
         style: KeySoundStyle,
         volume: Float = KeyFeedbackOptions.DEFAULT_SOUND_VOLUME,
@@ -460,22 +473,27 @@ public class KeyFeedbackController(
         return styleBits or slotBits or rateBits
     }
 
-    private fun triggerHaptic(profile: KeyFeedbackProfile, strength: Int, minGapNs: Long) {
+    private fun triggerHaptic(
+        profile: KeyFeedbackProfile,
+        strength: Int,
+        minGapNs: Long,
+        fallbackHapticConstant: Int = HapticFeedbackConstants.KEYBOARD_TAP
+    ) {
         if (strength <= 0) return
         val now = System.nanoTime()
         val prev = lastHapticNs.get()
         if (now - prev < minGapNs || !lastHapticNs.compareAndSet(prev, now)) return
 
         if (!hapticDriver.trigger(profile = profile, strength = strength)) {
-            performFallbackViewHaptic()
+            performFallbackViewHaptic(fallbackHapticConstant)
         }
     }
 
-    private fun performFallbackViewHaptic() {
+    private fun performFallbackViewHaptic(hapticConstant: Int = HapticFeedbackConstants.KEYBOARD_TAP) {
         val view = fallbackViewRef.get()?.get() ?: return
         runCatching {
             view.performHapticFeedback(
-                HapticFeedbackConstants.KEYBOARD_TAP,
+                hapticConstant,
                 HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
             )
         }

@@ -80,6 +80,11 @@ public fun DuoImeKeyboardPreferencesCard(
                 onCheckedChange = { onSettingsChanged(settings.copy(reverseFlickDirection = it)) }
             )
             DuoImeSettingSwitchRow(
+                title = stringResource(R.string.duoime_pref_chinese_swipe_down_lowercase_ascii),
+                checked = settings.chineseSwipeDownLowercaseAscii,
+                onCheckedChange = { onSettingsChanged(settings.copy(chineseSwipeDownLowercaseAscii = it)) }
+            )
+            DuoImeSettingSwitchRow(
                 title = stringResource(R.string.duoime_pref_always_incognito),
                 checked = settings.alwaysIncognito,
                 onCheckedChange = { onSettingsChanged(settings.copy(alwaysIncognito = it)) }

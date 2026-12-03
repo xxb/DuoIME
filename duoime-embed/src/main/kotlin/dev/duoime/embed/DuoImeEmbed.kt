@@ -403,6 +403,7 @@ internal fun buildKeyboardCallbacks(
         }
     },
     onKeyRepeat = controller::onKeyRepeat,
+    onFlickArmed = controller::onFlickArmed,
     onDismissEngineError = controller::dismissEngineError,
     onSelectWindowCandidate = { globalIndex ->
         if (!preDispatchState.value.syncIfComposing()) {

@@ -310,7 +310,8 @@ public data class DuoKeyboardCallbacks(
     public val onBeginShiftHold: () -> Unit = {},
     public val onEndShiftHold: (chordUsed: Boolean, cancelled: Boolean) -> Unit = { chordUsed, cancelled ->
         if (!chordUsed && !cancelled) onKeyAction(KeyAction.Shift)
-    }
+    },
+    public val onFlickArmed: (FeedbackKey) -> Unit = {}
 )
 
 @Composable
@@ -368,7 +369,8 @@ private fun rememberBarrierCallbacks(
         onBeginKeyHold = callbacks.onBeginKeyHold,
         onEndKeyHold = callbacks.onEndKeyHold,
         onBeginShiftHold = callbacks.onBeginShiftHold,
-        onEndShiftHold = callbacks.onEndShiftHold
+        onEndShiftHold = callbacks.onEndShiftHold,
+        onFlickArmed = callbacks.onFlickArmed
     )
 }
 
@@ -778,6 +780,7 @@ private fun PrimaryGridWithCursorOverlay(
                     orderedDispatcher = orderedDispatcher,
                     onBeginShiftHold = callbacks.onBeginShiftHold,
                     onEndShiftHold = callbacks.onEndShiftHold,
+                    onFlickArmed = callbacks.onFlickArmed,
                     modifier = childModifier
                 )
             }
@@ -883,6 +886,7 @@ private fun T9GridWithLeftRail(
                 orderedDispatcher = orderedDispatcher,
                 onBeginShiftHold = callbacks.onBeginShiftHold,
                 onEndShiftHold = callbacks.onEndShiftHold,
+                onFlickArmed = callbacks.onFlickArmed,
                 modifier = Modifier.fillMaxSize()
             )
             T9LeftRail(

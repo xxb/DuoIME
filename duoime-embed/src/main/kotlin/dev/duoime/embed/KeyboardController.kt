@@ -141,6 +141,10 @@ public class KeyboardController(
         hostCallbacks.onRepeatFeedbackKey(feedbackKey)
     }
 
+    public fun onFlickArmed(feedbackKey: FeedbackKey) {
+        hostCallbacks.onFlickArmed(feedbackKey)
+    }
+
     public fun dispatchKeyAction(action: KeyAction) {
         sendEvent(ControllerEvent.Action(action))
     }
@@ -380,6 +384,10 @@ public class KeyboardController(
 
     public fun setReverseFlickDirection(enabled: Boolean) {
         sendNav(NavCommand.SetReverseFlick(enabled))
+    }
+
+    public fun setChineseSwipeDownLowercaseAscii(enabled: Boolean) {
+        sendNav(NavCommand.SetChineseSwipeDownLowercaseAscii(enabled))
     }
 
     public fun setIncognito(enabled: Boolean) {

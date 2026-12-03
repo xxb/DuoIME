@@ -789,27 +789,37 @@ class KeyboardControllerTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val pressKeys = mutableListOf<FeedbackKey>()
         val repeatKeys = mutableListOf<FeedbackKey>()
+        val flickArmedKeys = mutableListOf<FeedbackKey>()
         val controller = KeyboardController(
             scope = this,
             config = KeyboardControllerConfig(engineDispatcher = dispatcher, sinkDispatcher = dispatcher),
             engineFactory = { LiteInputEngine.createDefault() },
             hostCallbacks = KeyboardHostCallbacks(
                 onFeedbackKey = { pressKeys.add(it) },
-                onRepeatFeedbackKey = { repeatKeys.add(it) }
+                onRepeatFeedbackKey = { repeatKeys.add(it) },
+                onFlickArmed = { flickArmedKeys.add(it) }
             )
         )
         advanceUntilIdle()
 
         val letterKey = FeedbackKey(KeyAction.Engine(KeyCodes.keysymForChar('a')), "a", FeedbackZone.LETTER)
         val backspaceKey = FeedbackKey(KeyAction.Backspace, "⌫", FeedbackZone.BACKSPACE)
+        val flickKey = FeedbackKey(KeyAction.Text("1"), "1", FeedbackZone.LETTER)
 
         controller.onKeyPressDown(letterKey)
         assertEquals(listOf(letterKey), pressKeys)
         assertTrue(repeatKeys.isEmpty())
+        assertTrue(flickArmedKeys.isEmpty())
 
         controller.onKeyRepeat(backspaceKey)
         assertEquals(listOf(letterKey), pressKeys)
         assertEquals(listOf(backspaceKey), repeatKeys)
+        assertTrue(flickArmedKeys.isEmpty())
+
+        controller.onFlickArmed(flickKey)
+        assertEquals(listOf(letterKey), pressKeys)
+        assertEquals(listOf(backspaceKey), repeatKeys)
+        assertEquals(listOf(flickKey), flickArmedKeys)
         controller.close()
     }
 

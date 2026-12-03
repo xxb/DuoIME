@@ -139,7 +139,8 @@ public data class KeyboardPrefs(
     val includeNumberRow: Boolean = false,
     val incognito: Boolean = false,
     val reverseFlickDirection: Boolean = false,
-    val preferredSketchMode: SketchMode = SketchMode.HANDWRITING
+    val preferredSketchMode: SketchMode = SketchMode.HANDWRITING,
+    val chineseSwipeDownLowercaseAscii: Boolean = false
 )
 
 /**
@@ -201,7 +202,8 @@ public data class DerivedKeyboardState(
     val reverseFlickDirection: Boolean = false,
     val candidatesExpanded: Boolean = false,
     val sketchMode: SketchMode = SketchMode.HANDWRITING,
-    val sketchExpanded: Boolean = false
+    val sketchExpanded: Boolean = false,
+    val chineseSwipeDownLowercaseAscii: Boolean = false
 )
 
 /**
@@ -262,7 +264,8 @@ public fun deriveKeyboardState(
         reverseFlickDirection = prefs.reverseFlickDirection,
         candidatesExpanded = session.candidatesExpanded && canExpandCandidates && !session.drawerOpen,
         sketchMode = sketchMode,
-        sketchExpanded = sketchExpanded
+        sketchExpanded = sketchExpanded,
+        chineseSwipeDownLowercaseAscii = prefs.chineseSwipeDownLowercaseAscii
     )
 }
 

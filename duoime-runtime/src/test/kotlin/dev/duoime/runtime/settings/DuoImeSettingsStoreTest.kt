@@ -209,11 +209,13 @@ class DuoImeSettingsStoreTest {
             includeNumberRow = true,
             incognito = true,
             reverseFlickDirection = true,
-            preferredSketchMode = SketchMode.WHITEBOARD
+            preferredSketchMode = SketchMode.WHITEBOARD,
+            chineseSwipeDownLowercaseAscii = true
         )
         store.updateKeyboardPrefs(next)
         assertTrue(notifications > 0)
         assertEquals(next, SharedPreferencesDuoImeSettingsStore(backing).load().toKeyboardPrefs())
+        assertTrue(SharedPreferencesDuoImeSettingsStore(backing).load().chineseSwipeDownLowercaseAscii)
         handle.close()
     }
 
