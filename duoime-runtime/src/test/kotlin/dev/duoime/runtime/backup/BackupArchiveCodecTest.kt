@@ -65,6 +65,7 @@ class BackupArchiveCodecTest {
                 appLanguage = AppLanguage.ZH_TW,
                 includeNumberRow = true,
                 reverseFlickDirection = true,
+                chineseSwipeDownLowercaseAscii = true,
                 preferredLanguage = Language.ENGLISH,
                 chineseScheme = ChineseScheme.XIAOHE_SHUANGPIN,
                 chineseVariant = ChineseVariant.TRADITIONAL,

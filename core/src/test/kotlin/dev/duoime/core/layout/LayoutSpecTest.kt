@@ -108,12 +108,50 @@ class LayoutSpecTest {
         )
         assertEquals(InputMode.ENGLISH, withNumbersShiftedEn.mode)
         assertEquals(5, withNumbersShiftedEn.rows.size)
+        val expectedNumSymbols = listOf("!", "@", "#", "$", "%", "^", "&", "*", "(", ")")
+        withNumbersShiftedEn.rows[0].keys.forEachIndexed { idx, numKey ->
+            val sym = expectedNumSymbols[idx]
+            assertEquals(sym, numKey.secondaryLabel)
+            assertEquals(KeyAction.Text(sym), numKey.resolveSecondaryAction())
+            assertTrue(numKey.allowLongPress)
+        }
         assertEquals("1", withNumbersShiftedEn.rows[0].keys[0].label)
         assertEquals("Q", withNumbersShiftedEn.rows[1].keys[0].label)
         assertEquals(KeyAction.Text("Q"), withNumbersShiftedEn.rows[1].keys[0].action)
         assertNull(withNumbersShiftedEn.rows[1].keys[0].secondaryLabel)
         assertEquals("q", withNumbersShiftedEn.rows[1].keys[0].tertiaryLabel)
         assertEquals(KeyAction.Text("q"), withNumbersShiftedEn.rows[1].keys[0].resolveTertiaryAction())
+
+        // Chinese QWERTY comma/period swipe-down yields ASCII ',' and '.'; English/URI/EMAIL keep null tertiary
+        assertEquals(",", bottom[2].tertiaryLabel)
+        assertEquals(KeyAction.Text(","), bottom[2].resolveTertiaryAction())
+        assertEquals(".", bottom[4].tertiaryLabel)
+        assertEquals(KeyAction.Text("."), bottom[4].resolveTertiaryAction())
+        assertNull(uriBottom[2].resolveTertiaryAction())
+        assertNull(uriBottom[4].resolveTertiaryAction())
+        assertNull(emailBottom[2].resolveTertiaryAction())
+        assertNull(
+            BuiltInLayouts.qwerty(englishMode = true).rows.last().keys
+                .first { it.id == "comma" }
+                .resolveTertiaryAction()
+        )
+
+        // Opt-in Chinese QWERTY swipe-down lowercase ASCII changes tertiary only in Chinese mode
+        val asciiDownCn = BuiltInLayouts.qwerty(chineseSwipeDownLowercaseAscii = true)
+        assertTrue(asciiDownCn.id.contains("_ascii_down"))
+        val asciiDownCnQ = asciiDownCn.rows[0].keys[0]
+        assertEquals("q", asciiDownCnQ.tertiaryLabel)
+        assertEquals(KeyAction.Text("q"), asciiDownCnQ.resolveTertiaryAction())
+        val shiftedAsciiDownCnQ = BuiltInLayouts.qwerty(
+            shifted = true,
+            englishMode = false,
+            chineseSwipeDownLowercaseAscii = true
+        ).rows[0].keys[0]
+        assertEquals("q", shiftedAsciiDownCnQ.tertiaryLabel)
+        assertEquals(KeyAction.Text("q"), shiftedAsciiDownCnQ.resolveTertiaryAction())
+        val asciiDownEn = BuiltInLayouts.qwerty(englishMode = true, chineseSwipeDownLowercaseAscii = true)
+        assertFalse(asciiDownEn.id.contains("_ascii_down"))
+        assertEquals(KeyAction.Text("Q"), asciiDownEn.rows[0].keys[0].resolveTertiaryAction())
 
         // Unshifted Chinese letter keys route tertiary uppercase through KeyAction.Engine (matching primary)
         val unshiftedQ = base.rows[0].keys[0]
@@ -257,6 +295,17 @@ class LayoutSpecTest {
 
         val ids = textPad.rows.flatMap { it.keys }.map { it.id }
         assertEquals(ids.size, ids.toSet().size)
+
+        // Number-row shifted symbols must stay isolated from Numpad & Symbols digits
+        for (pad in listOf(textPad, phonePad, datePad, BuiltInLayouts.symbolsV0())) {
+            val padDigits = pad.rows.flatMap { it.keys }.filter { it.id.startsWith("digit_") }
+            assertTrue(padDigits.isNotEmpty())
+            padDigits.forEach { digitKey ->
+                assertNull(digitKey.secondaryLabel)
+                assertNull(digitKey.resolveSecondaryAction())
+                assertFalse(digitKey.allowLongPress)
+            }
+        }
     }
 
     @Test

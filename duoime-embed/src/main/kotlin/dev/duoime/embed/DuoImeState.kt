@@ -148,6 +148,7 @@ internal fun createForwardingHostCallbacks(provider: () -> KeyboardHostCallbacks
         onPrefsChanged = { prefs -> provider().onPrefsChanged(prefs) },
         onFeedbackKey = { key -> provider().onFeedbackKey(key) },
         onRepeatFeedbackKey = { key -> provider().onRepeatFeedbackKey(key) },
+        onFlickArmed = { key -> provider().onFlickArmed(key) },
         onToggleClipboardPin = { id -> provider().onToggleClipboardPin(id) },
         onDeleteClipboardEntry = { id -> provider().onDeleteClipboardEntry(id) },
         onClearClipboard = { includePinned -> provider().onClearClipboard(includePinned) },

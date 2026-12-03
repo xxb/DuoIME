@@ -85,6 +85,7 @@ public object BuiltInLayouts {
 
     private val fiveColumnTracks = listOf(1f, 1f, 1f, 1f, 1f)
     private val digitsRow = listOf('1', '2', '3', '4', '5', '6', '7', '8', '9', '0')
+    private val numberRowShiftedSymbols = listOf("!", "@", "#", "$", "%", "^", "&", "*", "(", ")")
     private val qwertyRow1 = listOf('q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p')
     private val qwertyRow2 = listOf('a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l')
     private val qwertyRow2Hints = listOf("@", "#", "$", "%", "&", "-", "+", "(", ")")
@@ -103,26 +104,41 @@ public object BuiltInLayouts {
         canToggleLanguage: Boolean = true,
         langKeyPlacement: LangKeyPlacement = LangKeyPlacement.GRID,
         allowNewline: Boolean = true,
-        shiftLocked: Boolean = false
+        shiftLocked: Boolean = false,
+        chineseSwipeDownLowercaseAscii: Boolean = false
     ): LayoutSpec {
         val mode = if (englishMode) InputMode.ENGLISH else InputMode.PINYIN_26
         val effectiveShifted = shifted || shiftLocked
         val rows = ArrayList<KeyRowSpec>()
         if (includeNumberRow) {
-            rows.add(KeyRowSpec(digitsRow.map { digitTextKey(it) }))
+            rows.add(
+                KeyRowSpec(digitsRow.mapIndexed { idx, digit -> numberRowKey(digit, numberRowShiftedSymbols[idx]) })
+            )
         }
         rows.add(
             KeyRowSpec(
                 qwertyRow1.mapIndexed { idx, ch ->
                     val hint = if (includeNumberRow) null else digitsRow[idx].toString()
-                    letterKey(ch, effectiveShifted, englishMode, secondaryLabel = hint)
+                    letterKey(
+                        ch,
+                        effectiveShifted,
+                        englishMode,
+                        secondaryLabel = hint,
+                        chineseSwipeDownLowercaseAscii = chineseSwipeDownLowercaseAscii
+                    )
                 }
             )
         )
         rows.add(
             KeyRowSpec(
                 qwertyRow2.mapIndexed { idx, ch ->
-                    letterKey(ch, effectiveShifted, englishMode, secondaryLabel = qwertyRow2Hints[idx])
+                    letterKey(
+                        ch,
+                        effectiveShifted,
+                        englishMode,
+                        secondaryLabel = qwertyRow2Hints[idx],
+                        chineseSwipeDownLowercaseAscii = chineseSwipeDownLowercaseAscii
+                    )
                 }
             )
         )
@@ -131,7 +147,15 @@ public object BuiltInLayouts {
                 buildList {
                     add(qwertyShiftKey(effectiveShifted, shiftLocked))
                     qwertyRow3.forEachIndexed { idx, ch ->
-                        add(letterKey(ch, effectiveShifted, englishMode, secondaryLabel = qwertyRow3Hints[idx]))
+                        add(
+                            letterKey(
+                                ch,
+                                effectiveShifted,
+                                englishMode,
+                                secondaryLabel = qwertyRow3Hints[idx],
+                                chineseSwipeDownLowercaseAscii = chineseSwipeDownLowercaseAscii
+                            )
+                        )
                     }
                     add(backspaceKey(weight = 1.5f))
                 }
@@ -151,6 +175,7 @@ public object BuiltInLayouts {
         val idSuffix = buildQwertyIdSuffix(
             englishMode = englishMode,
             includeNumberRow = includeNumberRow,
+            chineseSwipeDownLowercaseAscii = chineseSwipeDownLowercaseAscii,
             shifted = effectiveShifted,
             shiftLocked = shiftLocked,
             variant = variant,
@@ -180,6 +205,7 @@ public object BuiltInLayouts {
     private fun buildQwertyIdSuffix(
         englishMode: Boolean,
         includeNumberRow: Boolean,
+        chineseSwipeDownLowercaseAscii: Boolean,
         shifted: Boolean,
         shiftLocked: Boolean,
         variant: ChineseVariant,
@@ -190,6 +216,7 @@ public object BuiltInLayouts {
     ): String = buildString {
         append(if (englishMode) "en" else "pinyin")
         if (includeNumberRow) append("_num")
+        if (!englishMode && chineseSwipeDownLowercaseAscii) append("_ascii_down")
         if (shifted) append("_shift")
         if (shiftLocked) append("_caps")
         if (variant == ChineseVariant.TRADITIONAL) append("_trad")
@@ -550,7 +577,15 @@ public object BuiltInLayouts {
                         )
                     )
                 }
-                add(symbolKey(id = "comma", label = leftPunct, weight = punctWeight))
+                add(
+                    punctuationSymbolKey(
+                        id = "comma",
+                        label = leftPunct,
+                        chineseLabel = "，",
+                        asciiTertiary = ",",
+                        weight = punctWeight
+                    )
+                )
                 add(
                     KeySpec(
                         id = "space",
@@ -561,143 +596,193 @@ public object BuiltInLayouts {
                         allowLongPress = false
                     )
                 )
-                add(symbolKey(id = "period", label = rightPunct, weight = punctWeight))
+                add(
+                    punctuationSymbolKey(
+                        id = "period",
+                        label = rightPunct,
+                        chineseLabel = "。",
+                        asciiTertiary = ".",
+                        weight = punctWeight
+                    )
+                )
                 add(cursorPadKey(weight = 1.00f))
                 add(newlineKey(weight = 1.15f, enabled = allowNewline))
                 add(enterKey(weight = 1.50f))
             }
         )
     }
+}
 
-    private fun langToggleKey(
-        id: String,
-        weight: Float,
-        language: Language,
-        variant: ChineseVariant,
-        canToggleLanguage: Boolean
-    ): KeySpec = KeySpec(
-        id = id,
-        label = "中/英",
-        secondaryLabel = if (variant == ChineseVariant.TRADITIONAL) "繁" else null,
-        action = KeyAction.ToggleLanguage,
-        weight = weight,
-        zone = FeedbackZone.ACTION,
-        enabled = canToggleLanguage,
-        highlighted = language == Language.CHINESE,
-        allowLongPress = false
-    )
-
-    private fun t9SpaceKey(weight: Float, isComposing: Boolean): KeySpec = KeySpec(
-        id = "t9_space",
-        label = "空格",
-        secondaryLabel = if (isComposing) null else "0",
-        action = KeyAction.Space,
-        secondaryAction = if (isComposing) null else KeyAction.Text("0"),
-        weight = weight,
-        zone = FeedbackZone.SPACE,
-        allowLongPress = !isComposing
-    )
-
-    private fun letterKey(
-        baseChar: Char,
-        shifted: Boolean,
-        englishMode: Boolean,
-        secondaryLabel: String? = null
-    ): KeySpec {
-        val displayChar = if (shifted) baseChar.uppercaseChar() else baseChar
-        val altChar = if (shifted) baseChar.lowercaseChar() else baseChar.uppercaseChar()
-        val action = if (englishMode || shifted) {
-            KeyAction.Text(displayChar.toString())
-        } else {
-            KeyAction.Engine(keysym = KeyCodes.keysymForChar(displayChar))
-        }
-        val tertiaryAction = if (englishMode) {
-            KeyAction.Text(altChar.toString())
-        } else {
-            KeyAction.Engine(keysym = KeyCodes.keysymForChar(altChar))
-        }
-        return KeySpec(
-            id = "key_$baseChar",
-            label = displayChar.toString(),
-            secondaryLabel = secondaryLabel,
-            action = action,
-            tertiaryLabel = altChar.toString(),
-            tertiaryAction = tertiaryAction,
-            zone = FeedbackZone.LETTER
-        )
-    }
-
-    private fun t9DigitKey(digit: Char, letters: String, isComposing: Boolean): KeySpec = KeySpec(
-        id = "t9_$digit",
-        label = letters,
-        secondaryLabel = digit.toString(),
-        action = KeyAction.Engine(keysym = KeyCodes.keysymForChar(digit)),
-        secondaryAction = if (isComposing) null else KeyAction.Text(digit.toString()),
-        weight = 1f,
-        zone = FeedbackZone.DIGIT,
-        allowLongPress = !isComposing
-    )
-
-    private fun digitTextKey(digit: Char, weight: Float = 1f): KeySpec = KeySpec(
-        id = "digit_$digit",
-        label = digit.toString(),
-        action = KeyAction.Text(digit.toString()),
-        weight = weight,
-        zone = FeedbackZone.DIGIT,
-        allowLongPress = false
-    )
-
-    private fun symbolKey(id: String, label: String, weight: Float = 1f): KeySpec = KeySpec(
+private fun punctuationSymbolKey(
+    id: String,
+    label: String,
+    chineseLabel: String,
+    asciiTertiary: String,
+    weight: Float
+): KeySpec {
+    val tertiary = asciiTertiary.takeIf { label == chineseLabel }
+    return symbolKey(
         id = id,
         label = label,
-        action = KeyAction.Text(label),
         weight = weight,
-        zone = FeedbackZone.SYMBOL,
-        allowLongPress = false
-    )
-
-    private fun backspaceKey(weight: Float): KeySpec = KeySpec(
-        id = "backspace",
-        label = "⌫",
-        action = KeyAction.Backspace,
-        weight = weight,
-        zone = FeedbackZone.BACKSPACE,
-        repeatable = true,
-        allowLongPress = false
-    )
-
-    private fun langPlacementIdSuffix(placement: LangKeyPlacement): String = when (placement) {
-        LangKeyPlacement.HOST -> "_host"
-        LangKeyPlacement.TOOLBAR -> "_toolbar"
-        LangKeyPlacement.GRID -> ""
-    }
-
-    private fun newlineKey(weight: Float, enabled: Boolean): KeySpec = KeySpec(
-        id = "newline",
-        label = "换行",
-        action = KeyAction.Newline,
-        weight = weight,
-        zone = FeedbackZone.ACTION,
-        enabled = enabled,
-        allowLongPress = false
-    )
-
-    private fun cursorPadKey(weight: Float): KeySpec = KeySpec(
-        id = CURSOR_PAD_KEY_ID,
-        label = "✥",
-        action = KeyAction.ToggleCursorPad,
-        weight = weight,
-        zone = FeedbackZone.ACTION,
-        allowLongPress = false
-    )
-
-    private fun enterKey(weight: Float, rowSpan: Int = 1): KeySpec = KeySpec(
-        id = "enter",
-        label = "⏎",
-        action = KeyAction.Enter,
-        weight = weight,
-        zone = FeedbackZone.ENTER,
-        rowSpan = rowSpan,
-        allowLongPress = false
+        tertiaryLabel = tertiary,
+        tertiaryAction = tertiary?.let { KeyAction.Text(it) }
     )
 }
+
+private fun langToggleKey(
+    id: String,
+    weight: Float,
+    language: Language,
+    variant: ChineseVariant,
+    canToggleLanguage: Boolean
+): KeySpec = KeySpec(
+    id = id,
+    label = "中/英",
+    secondaryLabel = if (variant == ChineseVariant.TRADITIONAL) "繁" else null,
+    action = KeyAction.ToggleLanguage,
+    weight = weight,
+    zone = FeedbackZone.ACTION,
+    enabled = canToggleLanguage,
+    highlighted = language == Language.CHINESE,
+    allowLongPress = false
+)
+
+private fun t9SpaceKey(weight: Float, isComposing: Boolean): KeySpec = KeySpec(
+    id = "t9_space",
+    label = "空格",
+    secondaryLabel = if (isComposing) null else "0",
+    action = KeyAction.Space,
+    secondaryAction = if (isComposing) null else KeyAction.Text("0"),
+    weight = weight,
+    zone = FeedbackZone.SPACE,
+    allowLongPress = !isComposing
+)
+
+private fun letterKey(
+    baseChar: Char,
+    shifted: Boolean,
+    englishMode: Boolean,
+    secondaryLabel: String? = null,
+    chineseSwipeDownLowercaseAscii: Boolean = false
+): KeySpec {
+    val displayChar = if (shifted) baseChar.uppercaseChar() else baseChar
+    val useChineseLowercaseAsciiTertiary = !englishMode && chineseSwipeDownLowercaseAscii
+    val altChar = when {
+        useChineseLowercaseAsciiTertiary -> baseChar.lowercaseChar()
+        shifted -> baseChar.lowercaseChar()
+        else -> baseChar.uppercaseChar()
+    }
+    val action = if (englishMode || shifted) {
+        KeyAction.Text(displayChar.toString())
+    } else {
+        KeyAction.Engine(keysym = KeyCodes.keysymForChar(displayChar))
+    }
+    val tertiaryAction = if (englishMode || useChineseLowercaseAsciiTertiary) {
+        KeyAction.Text(altChar.toString())
+    } else {
+        KeyAction.Engine(keysym = KeyCodes.keysymForChar(altChar))
+    }
+    return KeySpec(
+        id = "key_$baseChar",
+        label = displayChar.toString(),
+        secondaryLabel = secondaryLabel,
+        action = action,
+        tertiaryLabel = altChar.toString(),
+        tertiaryAction = tertiaryAction,
+        zone = FeedbackZone.LETTER
+    )
+}
+
+private fun numberRowKey(digit: Char, shiftedSymbol: String): KeySpec = KeySpec(
+    id = "digit_$digit",
+    label = digit.toString(),
+    secondaryLabel = shiftedSymbol,
+    action = KeyAction.Text(digit.toString()),
+    secondaryAction = KeyAction.Text(shiftedSymbol),
+    weight = 1f,
+    zone = FeedbackZone.DIGIT,
+    allowLongPress = true
+)
+
+private fun t9DigitKey(digit: Char, letters: String, isComposing: Boolean): KeySpec = KeySpec(
+    id = "t9_$digit",
+    label = letters,
+    secondaryLabel = digit.toString(),
+    action = KeyAction.Engine(keysym = KeyCodes.keysymForChar(digit)),
+    secondaryAction = if (isComposing) null else KeyAction.Text(digit.toString()),
+    weight = 1f,
+    zone = FeedbackZone.DIGIT,
+    allowLongPress = !isComposing
+)
+
+private fun digitTextKey(digit: Char, weight: Float = 1f): KeySpec = KeySpec(
+    id = "digit_$digit",
+    label = digit.toString(),
+    action = KeyAction.Text(digit.toString()),
+    weight = weight,
+    zone = FeedbackZone.DIGIT,
+    allowLongPress = false
+)
+
+private fun symbolKey(
+    id: String,
+    label: String,
+    weight: Float = 1f,
+    tertiaryLabel: String? = null,
+    tertiaryAction: KeyAction? = null
+): KeySpec = KeySpec(
+    id = id,
+    label = label,
+    action = KeyAction.Text(label),
+    tertiaryLabel = tertiaryLabel,
+    tertiaryAction = tertiaryAction,
+    weight = weight,
+    zone = FeedbackZone.SYMBOL,
+    allowLongPress = false
+)
+
+private fun backspaceKey(weight: Float): KeySpec = KeySpec(
+    id = "backspace",
+    label = "⌫",
+    action = KeyAction.Backspace,
+    weight = weight,
+    zone = FeedbackZone.BACKSPACE,
+    repeatable = true,
+    allowLongPress = false
+)
+
+private fun langPlacementIdSuffix(placement: LangKeyPlacement): String = when (placement) {
+    LangKeyPlacement.HOST -> "_host"
+    LangKeyPlacement.TOOLBAR -> "_toolbar"
+    LangKeyPlacement.GRID -> ""
+}
+
+private fun newlineKey(weight: Float, enabled: Boolean): KeySpec = KeySpec(
+    id = "newline",
+    label = "换行",
+    action = KeyAction.Newline,
+    weight = weight,
+    zone = FeedbackZone.ACTION,
+    enabled = enabled,
+    allowLongPress = false
+)
+
+private fun cursorPadKey(weight: Float): KeySpec = KeySpec(
+    id = BuiltInLayouts.CURSOR_PAD_KEY_ID,
+    label = "✥",
+    action = KeyAction.ToggleCursorPad,
+    weight = weight,
+    zone = FeedbackZone.ACTION,
+    allowLongPress = false
+)
+
+private fun enterKey(weight: Float, rowSpan: Int = 1): KeySpec = KeySpec(
+    id = "enter",
+    label = "⏎",
+    action = KeyAction.Enter,
+    weight = weight,
+    zone = FeedbackZone.ENTER,
+    rowSpan = rowSpan,
+    allowLongPress = false
+)

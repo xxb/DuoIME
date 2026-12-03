@@ -90,7 +90,8 @@ internal data class DuoImeSettingsBackup(
     val voicePolishReuseStt: Boolean = true,
     val voicePolishBaseUrl: String = "",
     val voicePolishModel: String = "",
-    val voicePolishCustomPrompt: String = ""
+    val voicePolishCustomPrompt: String = "",
+    val chineseSwipeDownLowercaseAscii: Boolean = false
 ) {
     fun toSettings(): DuoImeSettings = DuoImeSettings(
         engineBackend = parseEnumOrDefault(engineBackend, EngineBackend.RIME),
@@ -128,7 +129,8 @@ internal data class DuoImeSettingsBackup(
         voicePolishReuseStt = voicePolishReuseStt,
         voicePolishBaseUrl = voicePolishBaseUrl.trim(),
         voicePolishModel = voicePolishModel.trim(),
-        voicePolishCustomPrompt = voicePolishCustomPrompt
+        voicePolishCustomPrompt = voicePolishCustomPrompt,
+        chineseSwipeDownLowercaseAscii = chineseSwipeDownLowercaseAscii
     )
 }
 
@@ -168,7 +170,8 @@ internal fun DuoImeSettings.toBackup(): DuoImeSettingsBackup = DuoImeSettingsBac
     voicePolishReuseStt = voicePolishReuseStt,
     voicePolishBaseUrl = voicePolishBaseUrl.trim(),
     voicePolishModel = voicePolishModel.trim(),
-    voicePolishCustomPrompt = voicePolishCustomPrompt
+    voicePolishCustomPrompt = voicePolishCustomPrompt,
+    chineseSwipeDownLowercaseAscii = chineseSwipeDownLowercaseAscii
 )
 
 private inline fun <reified T : Enum<T>> parseEnumOrDefault(raw: String?, default: T): T {

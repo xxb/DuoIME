@@ -5,6 +5,7 @@ package dev.duoime.ui.grid
 import dev.duoime.core.layout.BuiltInLayouts
 import dev.duoime.core.layout.KeyCodes
 import dev.duoime.core.model.ChineseVariant
+import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyboardPanel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -351,5 +352,142 @@ class KeyGridFlickTest {
         assertEquals(KeyPopupVariant.SECONDARY, flicks.activePopup?.variant)
         assertEquals("0", flicks.activePopup?.label)
         assertEquals(KeyFlickUpOutcome.Armed(spaceIdx, KeyAction.Text("0")), flicks.onPointerUp(2L))
+    }
+
+    @Test
+    fun flickHysteresisAndArmedFeedbackFireOncePerLogicalTransitionAndSkipNoOpOrCursorPad() {
+        val hitMap = qwertyHitMap(includeNumberRow = false, shifted = false, englishMode = true)
+        val qIdx = hitMap.keys.indexOfFirst { it.id == "key_q" }
+        val (qx, qy) = centerOf(hitMap, qIdx)
+        val keyHeight = hitMap.bottom(qIdx) - hitMap.top(qIdx)
+        val thresholdPx = KeyGridFlickController.computeFlickThresholdPx(keyHeight, density = 2f)
+        val controller = KeyGridFlickController()
+        val ctx = KeyFlickContext(hitMap = hitMap, density = 2f, reverseFlickDirection = false)
+
+        // 1) Below 1.0x threshold does not arm
+        controller.onPointerDown(1L, qIdx, qx, qy)
+        val below = controller.onPointerMove(1L, qx, qy - thresholdPx * 0.85f, ctx)
+        assertFalse(below.newlyArmed)
+        assertNull(below.armedFeedback)
+        assertEquals(KeyFlickDirection.NONE, controller.armedDirectionFor(1L))
+
+        // 2) Crossing >= 1.0x arms once with expected armedFeedback metadata
+        val armUp = controller.onPointerMove(1L, qx, qy - thresholdPx * 1.05f, ctx)
+        assertTrue(armUp.newlyArmed)
+        assertEquals(
+            KeyFlickArmedFeedback(qIdx, KeyAction.Text("1"), "1", FeedbackZone.LETTER),
+            armUp.armedFeedback
+        )
+
+        // 3) Jitter within [0.7x, 1.0x) keeps armed state and does not re-fire armedFeedback
+        val jitterKeep = controller.onPointerMove(1L, qx, qy - thresholdPx * 0.78f, ctx)
+        assertFalse(jitterKeep.newlyArmed)
+        assertNull(jitterKeep.armedFeedback)
+        assertEquals(KeyFlickDirection.UP, controller.armedDirectionFor(1L))
+        assertEquals(KeyFlickPopupState(qIdx, KeyPopupVariant.SECONDARY, "1"), controller.activePopup)
+
+        // 4) Retreating < 0.7x disarms cleanly; re-crossing >= 1.0x fires once again
+        val disarmMove = controller.onPointerMove(1L, qx, qy - thresholdPx * 0.65f, ctx)
+        assertFalse(disarmMove.newlyArmed)
+        assertTrue(disarmMove.visualChanged)
+        assertEquals(KeyFlickDirection.NONE, controller.armedDirectionFor(1L))
+        val reArm = controller.onPointerMove(1L, qx, qy - thresholdPx * 1.05f, ctx)
+        assertTrue(reArm.newlyArmed)
+        assertEquals(KeyAction.Text("1"), reArm.armedFeedback?.action)
+
+        // 5) Direct swing UP -> DOWN: opposite at 0.8x disarms (never arms at 0.7x), at 1.05x arms DOWN once
+        val swingMid = controller.onPointerMove(1L, qx, qy + thresholdPx * 0.80f, ctx)
+        assertFalse(swingMid.newlyArmed)
+        assertEquals(KeyFlickDirection.NONE, controller.armedDirectionFor(1L))
+        val swingArmDown = controller.onPointerMove(1L, qx, qy + thresholdPx * 1.05f, ctx)
+        assertTrue(swingArmDown.newlyArmed)
+        assertEquals(
+            KeyFlickArmedFeedback(qIdx, KeyAction.Text("Q"), "Q", FeedbackZone.LETTER),
+            swingArmDown.armedFeedback
+        )
+        assertEquals(KeyFlickUpOutcome.Armed(qIdx, KeyAction.Text("Q")), controller.onPointerUp(1L))
+
+        // 6) Respects reverseFlickDirection (logical SECONDARY on DOWN flick)
+        val revCtx = ctx.copy(reverseFlickDirection = true)
+        controller.onPointerDown(2L, qIdx, qx, qy)
+        val revArm = controller.onPointerMove(2L, qx, qy + thresholdPx * 1.1f, revCtx)
+        assertTrue(revArm.newlyArmed)
+        assertEquals(KeyAction.Text("1"), revArm.armedFeedback?.action)
+        assertEquals(KeyFlickUpOutcome.Armed(qIdx, KeyAction.Text("1")), controller.onPointerUp(2L))
+
+        // 7) No-op direction (includeNumberRow = true -> letter UP has no secondary) & CursorPad never emit armedFeedback
+        val numRowMap = qwertyHitMap(includeNumberRow = true, shifted = false, englishMode = true)
+        val numQIdx = numRowMap.keys.indexOfFirst { it.id == "key_q" }
+        val (nqx, nqy) = centerOf(numRowMap, numQIdx)
+        val numCtx = KeyFlickContext(hitMap = numRowMap, density = 2f, reverseFlickDirection = false)
+        controller.onPointerDown(3L, numQIdx, nqx, nqy)
+        val noOpUp = controller.onPointerMove(3L, nqx, nqy - 60f, numCtx)
+        assertFalse(noOpUp.newlyArmed)
+        assertEquals(KeyFlickUpOutcome.PrimaryOrHold(numQIdx), controller.onPointerUp(3L))
+
+        val cursorIdx = hitMap.keys.indexOfFirst { it.action == KeyAction.ToggleCursorPad }
+        val (cx, cy) = centerOf(hitMap, cursorIdx)
+        controller.onPointerDown(4L, cursorIdx, cx, cy)
+        val cursorMove = controller.onPointerMove(4L, cx, cy - 60f, ctx)
+        assertFalse(cursorMove.newlyArmed)
+        assertFalse(cursorMove.cancelHold)
+        assertEquals(KeyFlickUpOutcome.PrimaryOrHold(cursorIdx), controller.onPointerUp(4L))
+    }
+
+    @Test
+    fun numberRowShiftedSymbolsChinesePunctuationAndAsciiDownFlicksWorkIncludingReversed() {
+        val cnNumMap = KeyGridGeometry.computeHitMap(
+            layout = BuiltInLayouts.qwerty(
+                includeNumberRow = true,
+                shifted = false,
+                englishMode = false,
+                chineseSwipeDownLowercaseAscii = true
+            ),
+            widthPx = 1000f,
+            heightPx = 500f,
+            horizontalGapPx = 8f,
+            verticalGapPx = 8f
+        )
+        val controller = KeyGridFlickController()
+        val normalCtx = KeyFlickContext(hitMap = cnNumMap, density = 2f, reverseFlickDirection = false)
+        val revCtx = normalCtx.copy(reverseFlickDirection = true)
+
+        // Number-row '1' UP -> '!' (DOWN when reversed)
+        val digit1Idx = cnNumMap.keys.indexOfFirst { it.id == "digit_1" }
+        val (d1x, d1y) = centerOf(cnNumMap, digit1Idx)
+        controller.onPointerDown(1L, digit1Idx, d1x, d1y)
+        val d1Arm = controller.onPointerMove(1L, d1x, d1y - 60f, normalCtx)
+        assertEquals(KeyAction.Text("!"), d1Arm.armedFeedback?.action)
+        assertEquals(KeyFlickUpOutcome.Armed(digit1Idx, KeyAction.Text("!")), controller.onPointerUp(1L))
+        controller.onPointerDown(2L, digit1Idx, d1x, d1y)
+        controller.onPointerMove(2L, d1x, d1y + 60f, revCtx)
+        assertEquals(KeyFlickUpOutcome.Armed(digit1Idx, KeyAction.Text("!")), controller.onPointerUp(2L))
+
+        // Chinese '，' and '。' swipe-down -> ',' and '.' (swipe-up when reversed)
+        val commaIdx = cnNumMap.keys.indexOfFirst { it.id == "comma" }
+        val periodIdx = cnNumMap.keys.indexOfFirst { it.id == "period" }
+        val (cmx, cmy) = centerOf(cnNumMap, commaIdx)
+        val (px, py) = centerOf(cnNumMap, periodIdx)
+        controller.onPointerDown(3L, commaIdx, cmx, cmy)
+        controller.onPointerMove(3L, cmx, cmy + 60f, normalCtx)
+        assertEquals(KeyFlickPopupState(commaIdx, KeyPopupVariant.TERTIARY, ","), controller.activePopup)
+        assertEquals(KeyFlickUpOutcome.Armed(commaIdx, KeyAction.Text(",")), controller.onPointerUp(3L))
+        controller.onPointerDown(4L, periodIdx, px, py)
+        controller.onPointerMove(4L, px, py - 60f, revCtx)
+        assertEquals(KeyFlickPopupState(periodIdx, KeyPopupVariant.TERTIARY, "."), controller.activePopup)
+        assertEquals(KeyFlickUpOutcome.Armed(periodIdx, KeyAction.Text(".")), controller.onPointerUp(4L))
+
+        // Opt-in Chinese QWERTY 'q' swipe-down -> lowercase ASCII Text("q") (UP when reversed)
+        val qIdx = cnNumMap.keys.indexOfFirst { it.id == "key_q" }
+        val (qx, qy) = centerOf(cnNumMap, qIdx)
+        controller.onPointerDown(5L, qIdx, qx, qy)
+        val qArm = controller.onPointerMove(5L, qx, qy + 60f, normalCtx)
+        assertTrue(qArm.newlyArmed)
+        assertEquals("q", qArm.armedFeedback?.label)
+        assertEquals(KeyFlickPopupState(qIdx, KeyPopupVariant.TERTIARY, "q"), controller.activePopup)
+        assertEquals(KeyFlickUpOutcome.Armed(qIdx, KeyAction.Text("q")), controller.onPointerUp(5L))
+        controller.onPointerDown(6L, qIdx, qx, qy)
+        controller.onPointerMove(6L, qx, qy - 60f, revCtx)
+        assertEquals(KeyFlickUpOutcome.Armed(qIdx, KeyAction.Text("q")), controller.onPointerUp(6L))
     }
 }

@@ -426,14 +426,18 @@ internal class KeyboardControllerActor(
 
     private suspend fun handleNavCommand(engine: InputEngine, command: NavCommand) {
         val previousPrefs = prefs
+        applySimplePrefNavCommand(prefs, command)?.let { updated ->
+            prefs = updated
+            publishState(engine)
+            notifyPrefsChangedIfMutated(previousPrefs)
+            return
+        }
         when (command) {
             is NavCommand.SetVariant -> {
                 prefs = prefs.copy(variant = command.variant)
                 engine.setOption(EngineOptions.TRADITIONALIZATION, command.variant == ChineseVariant.TRADITIONAL)
                 retriggerHandwritingForVariant(currentDerived())
             }
-            is NavCommand.SetNumberRow -> prefs = prefs.copy(includeNumberRow = command.enabled)
-            is NavCommand.SetReverseFlick -> prefs = prefs.copy(reverseFlickDirection = command.enabled)
             is NavCommand.SetIncognito -> applyIncognitoUpdate(
                 engine,
                 KeyboardNavReducer.setIncognito(prefs, session, effectiveConstraints(), command.enabled)

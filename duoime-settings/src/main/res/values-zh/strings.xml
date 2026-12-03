@@ -91,6 +91,7 @@
     <string name="duoime_theme_preset_eink">墨水屏</string>
     <string name="duoime_pref_number_row">显示顶部数字行（26键）</string>
     <string name="duoime_pref_reverse_flick">反转按键上下滑（下滑符号 / 上滑大小写）</string>
+    <string name="duoime_pref_chinese_swipe_down_lowercase_ascii">中文 26 键字母下滑直出小写英文</string>
     <string name="duoime_pref_always_incognito">始终无痕模式（禁用词频学习）</string>
     <string name="duoime_pref_clipboard_enabled">剪贴板历史记录</string>
     <string name="duoime_pref_clipboard_summary">本机离线保存：%1$d 条（%2$d 条置顶）</string>

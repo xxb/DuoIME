@@ -68,7 +68,7 @@ internal class ShiftChordTracker {
         if (baseChar !in 'a'..'z' || key.label != baseChar.toString()) return key
         val upper = baseChar.uppercaseChar().toString()
         val lower = baseChar.toString()
-        val flippedTertiaryAction = if (key.action is KeyAction.Text) {
+        val flippedTertiaryAction = if (key.action is KeyAction.Text || key.tertiaryAction is KeyAction.Text) {
             KeyAction.Text(lower)
         } else {
             KeyAction.Engine(keysym = KeyCodes.keysymForChar(baseChar))

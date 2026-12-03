@@ -902,6 +902,7 @@ class DuoImeEmbedSdkTest {
             onPrefsChanged = { log += "prefs1:${it.includeNumberRow}" },
             onFeedbackKey = { log += "fb1:${it.label}" },
             onRepeatFeedbackKey = { log += "rfb1:${it.label}" },
+            onFlickArmed = { log += "fa1:${it.label}" },
             onToggleClipboardPin = { log += "pin1:$it" },
             onDeleteClipboardEntry = { log += "del1:$it" },
             onClearClipboard = { log += "clear1:$it" },
@@ -917,6 +918,7 @@ class DuoImeEmbedSdkTest {
         forwarded.onPrefsChanged(KeyboardPrefs(includeNumberRow = true))
         forwarded.onFeedbackKey(key)
         forwarded.onRepeatFeedbackKey(key)
+        forwarded.onFlickArmed(key)
         forwarded.onToggleClipboardPin("entry-1")
         forwarded.onDeleteClipboardEntry("entry-2")
         forwarded.onClearClipboard(true)
@@ -931,6 +933,7 @@ class DuoImeEmbedSdkTest {
                 "prefs1:true",
                 "fb1: ",
                 "rfb1: ",
+                "fa1: ",
                 "pin1:entry-1",
                 "del1:entry-2",
                 "clear1:true"
@@ -938,19 +941,21 @@ class DuoImeEmbedSdkTest {
             log
         )
 
-        // Swapping backing callbacks live (matching rememberUpdatedState recomposition) routes clipboard hooks too
+        // Swapping backing callbacks live (matching rememberUpdatedState recomposition) routes clipboard & flick hooks too
         log.clear()
         current = KeyboardHostCallbacks(
+            onFlickArmed = { log += "fa2:${it.label}" },
             onToggleClipboardPin = { log += "pin2:$it" },
             onDeleteClipboardEntry = { log += "del2:$it" },
             onClearClipboard = { log += "clear2:$it" },
             readDirectPasteText = { "paste2" }
         )
+        forwarded.onFlickArmed(key)
         forwarded.onToggleClipboardPin("entry-3")
         forwarded.onDeleteClipboardEntry("entry-4")
         forwarded.onClearClipboard(false)
         assertEquals("paste2", forwarded.readDirectPasteText())
-        assertEquals(listOf("pin2:entry-3", "del2:entry-4", "clear2:false"), log)
+        assertEquals(listOf("fa2: ", "pin2:entry-3", "del2:entry-4", "clear2:false"), log)
     }
 
     @Test

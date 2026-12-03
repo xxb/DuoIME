@@ -794,6 +794,7 @@ private fun createDuoImeHostCallbacks(
     onPrefsChanged = onPrefsChanged,
     onFeedbackKey = { key -> feedbackController.onKeyPress(key, feedbackOptionsProvider()) },
     onRepeatFeedbackKey = { key -> feedbackController.onKeyRepeat(key, feedbackOptionsProvider()) },
+    onFlickArmed = { key -> feedbackController.onFlickArmed(key, feedbackOptionsProvider()) },
     onToggleClipboardPin = { id -> clipboardStore.togglePin(id) },
     onDeleteClipboardEntry = { id ->
         clipboardMonitor.markCurrentClipSeen()

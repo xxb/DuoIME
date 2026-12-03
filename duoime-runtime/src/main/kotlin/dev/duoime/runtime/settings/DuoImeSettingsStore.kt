@@ -78,7 +78,8 @@ public enum class DuoImeSettingOwnership {
  *
  * ### Explicit Host-vs-SDK Setting Ownership
  * - **SDK-owned** ([DuoImeSettingOwnership.SDK]): [engineBackend], [includeNumberRow],
- *   [reverseFlickDirection], [preferredLanguage], [chineseScheme], [chineseVariant],
+ *   [reverseFlickDirection], [chineseSwipeDownLowercaseAscii], [preferredLanguage], [chineseScheme],
+ *   [chineseVariant],
  *   [preferredSketchMode], [alwaysIncognito], [hapticEnabled], [hapticStrength], [soundEnabled],
  *   [soundStyle], [soundVolume], [followSystemRingerMode], [customRimeSchemaId],
  *   [clipboardEnabled], [voiceEngineKind], [voiceLanguageHint], [voicePolishPreset],
@@ -126,7 +127,8 @@ public data class DuoImeSettings(
     public val voicePolishReuseStt: Boolean = true,
     public val voicePolishBaseUrl: String = "",
     public val voicePolishModel: String = "",
-    public val voicePolishCustomPrompt: String = ""
+    public val voicePolishCustomPrompt: String = "",
+    public val chineseSwipeDownLowercaseAscii: Boolean = false
 ) {
     public val darkTheme: Boolean
         get() = themePreset == DuoThemePreset.DARK
@@ -138,7 +140,8 @@ public data class DuoImeSettings(
         includeNumberRow = includeNumberRow,
         incognito = alwaysIncognito,
         reverseFlickDirection = reverseFlickDirection,
-        preferredSketchMode = preferredSketchMode
+        preferredSketchMode = preferredSketchMode,
+        chineseSwipeDownLowercaseAscii = chineseSwipeDownLowercaseAscii
     )
 
     public fun withKeyboardPrefs(keyboardPrefs: KeyboardPrefs): DuoImeSettings = copy(
@@ -148,7 +151,8 @@ public data class DuoImeSettings(
         includeNumberRow = keyboardPrefs.includeNumberRow,
         alwaysIncognito = keyboardPrefs.incognito,
         reverseFlickDirection = keyboardPrefs.reverseFlickDirection,
-        preferredSketchMode = keyboardPrefs.preferredSketchMode
+        preferredSketchMode = keyboardPrefs.preferredSketchMode,
+        chineseSwipeDownLowercaseAscii = keyboardPrefs.chineseSwipeDownLowercaseAscii
     )
 
     public fun toFeedbackOptions(): KeyFeedbackOptions = KeyFeedbackOptions(
@@ -289,6 +293,8 @@ public class SharedPreferencesDuoImeSettingsStore(
             .orEmpty()
         val alwaysIncognito = prefs.getBoolean(KEY_ALWAYS_INCOGNITO, false)
         val reverseFlickDirection = prefs.getBoolean(KEY_REVERSE_FLICK_DIRECTION, false)
+        val chineseSwipeDownLowercaseAscii =
+            prefs.getBoolean(KEY_CHINESE_SWIPE_DOWN_LOWERCASE_ASCII, false)
         val keyboardPrefs = resolvePersistedKeyboardPrefs(
             rawLanguage = prefs.getString(KEY_PREFERRED_LANGUAGE, null),
             rawScheme = prefs.getString(KEY_CHINESE_SCHEME, null),
@@ -298,7 +304,8 @@ public class SharedPreferencesDuoImeSettingsStore(
             rawSketchMode = prefs.getString(KEY_PREFERRED_SKETCH_MODE, null)
         ).copy(
             incognito = alwaysIncognito,
-            reverseFlickDirection = reverseFlickDirection
+            reverseFlickDirection = reverseFlickDirection,
+            chineseSwipeDownLowercaseAscii = chineseSwipeDownLowercaseAscii
         )
         val themePreset = resolvePersistedThemePreset(
             rawThemePreset = prefs.getString(KEY_THEME_PRESET, null),
@@ -354,7 +361,8 @@ public class SharedPreferencesDuoImeSettingsStore(
             voicePolishReuseStt = prefs.getBoolean(KEY_VOICE_POLISH_REUSE_STT, true),
             voicePolishBaseUrl = prefs.getString(KEY_VOICE_POLISH_BASE_URL, null)?.trim().orEmpty(),
             voicePolishModel = prefs.getString(KEY_VOICE_POLISH_MODEL, null)?.trim().orEmpty(),
-            voicePolishCustomPrompt = prefs.getString(KEY_VOICE_POLISH_CUSTOM_PROMPT, null).orEmpty()
+            voicePolishCustomPrompt = prefs.getString(KEY_VOICE_POLISH_CUSTOM_PROMPT, null).orEmpty(),
+            chineseSwipeDownLowercaseAscii = keyboardPrefs.chineseSwipeDownLowercaseAscii
         )
     }
 
@@ -371,6 +379,7 @@ public class SharedPreferencesDuoImeSettingsStore(
             .putBoolean(KEY_DARK_THEME, settings.darkTheme)
             .putBoolean(KEY_NUMBER_ROW, settings.includeNumberRow)
             .putBoolean(KEY_REVERSE_FLICK_DIRECTION, settings.reverseFlickDirection)
+            .putBoolean(KEY_CHINESE_SWIPE_DOWN_LOWERCASE_ASCII, settings.chineseSwipeDownLowercaseAscii)
             .putString(KEY_PREFERRED_LANGUAGE, settings.preferredLanguage.name)
             .putString(KEY_CHINESE_SCHEME, settings.chineseScheme.name)
             .putString(KEY_CHINESE_VARIANT, settings.chineseVariant.name)
@@ -442,6 +451,7 @@ public class SharedPreferencesDuoImeSettingsStore(
         public const val KEY_DARK_THEME: String = "dark_theme"
         public const val KEY_NUMBER_ROW: String = "include_number_row"
         public const val KEY_REVERSE_FLICK_DIRECTION: String = "reverse_flick_direction"
+        public const val KEY_CHINESE_SWIPE_DOWN_LOWERCASE_ASCII: String = "chinese_swipe_down_lowercase_ascii"
         public const val KEY_PREFERRED_LANGUAGE: String = "preferred_language"
         public const val KEY_CHINESE_SCHEME: String = "chinese_scheme"
         public const val KEY_CHINESE_VARIANT: String = "chinese_variant"

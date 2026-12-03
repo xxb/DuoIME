@@ -139,5 +139,6 @@ public data class KeyboardHostCallbacks(
     public val onToggleClipboardPin: (String) -> Unit = {},
     public val onDeleteClipboardEntry: (String) -> Unit = {},
     public val onClearClipboard: (Boolean) -> Unit = {},
-    public val readDirectPasteText: () -> String? = { null }
+    public val readDirectPasteText: () -> String? = { null },
+    public val onFlickArmed: (FeedbackKey) -> Unit = {}
 )

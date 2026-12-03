@@ -979,6 +979,38 @@ class KeyboardControllerOrthogonalStateTest {
         advanceUntilIdle()
         assertTrue(controller.uiState.value.snapshot.isComposing)
         assertEquals("a", controller.uiState.value.snapshot.composingText)
+        controller.dispatchKeyAction(KeyAction.ClearPreedit)
+        controller.dispatchKeyAction(KeyAction.Shift) // back to Shift OFF
+        advanceUntilIdle()
+
+        // Opt-in Chinese QWERTY swipe-down lowercase ASCII + "。" swipe-down '.' both flush active Pinyin
+        assertFalse(controller.uiState.value.prefs.chineseSwipeDownLowercaseAscii)
+        controller.setChineseSwipeDownLowercaseAscii(true)
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.prefs.chineseSwipeDownLowercaseAscii)
+        assertTrue(controller.uiState.value.derived.chineseSwipeDownLowercaseAscii)
+        assertEquals(true, persistedPrefs.lastOrNull()?.chineseSwipeDownLowercaseAscii)
+
+        typeEngineChars(controller, "ni")
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.isComposing)
+        sink.events.clear()
+        val cnLowerQ = controller.uiState.value.activeLayout.rows[0].keys[0]
+        assertEquals(KeyAction.Text("q"), cnLowerQ.resolveTertiaryAction())
+        controller.dispatchKeyAction(cnLowerQ.resolveTertiaryAction()!!)
+        advanceUntilIdle()
+        assertFalse(controller.uiState.value.snapshot.isComposing)
+        assertEquals(listOf("commit:你", "compose:<clear>", "commit:q"), sink.events)
+
+        typeEngineChars(controller, "ni")
+        advanceUntilIdle()
+        sink.events.clear()
+        val periodKey = controller.uiState.value.activeLayout.rows.last().keys.first { it.id == "period" }
+        assertEquals(KeyAction.Text("."), periodKey.resolveTertiaryAction())
+        controller.dispatchKeyAction(periodKey.resolveTertiaryAction()!!)
+        advanceUntilIdle()
+        assertFalse(controller.uiState.value.snapshot.isComposing)
+        assertEquals(listOf("commit:你", "compose:<clear>", "commit:."), sink.events)
         controller.close()
     }
 }
