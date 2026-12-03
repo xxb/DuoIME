@@ -1289,4 +1289,47 @@ class RimeInputEngineTest {
             engine.close()
         }
     }
+
+    @Test
+    fun incognitoToggleWhileInEnglishSkipsChineseSchemaSwapUntilReturningToChinese() {
+        val bridge = FakeRimeNativeBridge()
+        val engine = createEngine(bridge, initialSchemaId = EngineSchemas.T9_PINYIN)
+        try {
+            assertEquals(RimeEngineMetadata.SCHEMA_T9_PINYIN, bridge.selectedSchemas.last())
+
+            // Switching to ENGLISH before enabling INCOGNITO avoids redundant *_incognito reload
+            bridge.selectedSchemas.clear()
+            assertTrue(engine.selectSchema(EngineSchemas.ENGLISH))
+            assertEquals(InputMode.ENGLISH, engine.state.value.mode)
+
+            engine.setOption(EngineOptions.INCOGNITO, true)
+            assertTrue(
+                "Expected zero Chinese *_incognito schema swaps while in English, got ${bridge.selectedSchemas}",
+                bridge.selectedSchemas.isEmpty()
+            )
+            assertEquals(EngineSchemas.ENGLISH, engine.state.value.schemaId)
+
+            // Switching back to Chinese while INCOGNITO=true immediately enters *_incognito
+            assertTrue(engine.selectSchema(EngineSchemas.T9_PINYIN))
+            assertEquals(
+                listOf("${RimeEngineMetadata.SCHEMA_T9_PINYIN}${RimeEngineMetadata.INCOGNITO_SUFFIX}"),
+                bridge.selectedSchemas
+            )
+
+            // Leaving to ENGLISH and disabling INCOGNITO also avoids extra schema swaps
+            bridge.selectedSchemas.clear()
+            assertTrue(engine.selectSchema(EngineSchemas.ENGLISH))
+            engine.setOption(EngineOptions.INCOGNITO, false)
+            assertTrue(
+                "Expected zero Chinese schema swaps when leaving incognito in English, got ${bridge.selectedSchemas}",
+                bridge.selectedSchemas.isEmpty()
+            )
+
+            // Restoring T9 returns to non-incognito schema
+            assertTrue(engine.selectSchema(EngineSchemas.T9_PINYIN))
+            assertEquals(listOf(RimeEngineMetadata.SCHEMA_T9_PINYIN), bridge.selectedSchemas)
+        } finally {
+            engine.close()
+        }
+    }
 }

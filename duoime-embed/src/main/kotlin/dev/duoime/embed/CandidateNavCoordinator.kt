@@ -311,12 +311,51 @@ internal class CandidateNavCoordinator(
         handleCandidateNav(engine, action, event.onPassThrough)
     }
 
+    fun isHandwritingShowingCandidates(): Boolean = res.handwriting.isShowingCandidates(hooks.currentDerived())
+
+    suspend fun executeEngineComposingNav(engine: InputEngine, action: CandidateNavAction) {
+        val derived = hooks.currentDerived()
+        syncCandidateWindowIfNeeded(engine, derived)
+        executeAction(engine, derived, action)
+        hooks.publishState(engine)
+    }
+
+    suspend fun cancelCompositionOrHandwriting(engine: InputEngine, includeHandwriting: Boolean): Boolean {
+        if (engine.state.value.isComposing) {
+            resetEngineComposition(engine)
+            hooks.publishState(engine)
+            return true
+        }
+        if (includeHandwriting && isHandwritingShowingCandidates()) {
+            clearHandwritingCandidates()
+            hooks.publishState(engine)
+            return true
+        }
+        return false
+    }
+
+    suspend fun discardCompositionIfActive(engine: InputEngine): Boolean =
+        cancelCompositionOrHandwriting(engine, includeHandwriting = false)
+
+    suspend fun flushCompositionIfActive(engine: InputEngine): Boolean {
+        if (!engine.state.value.isComposing) return false
+        res.sinkDispatcher.flushComposition(engine)
+        res.candidateWindow.reset()
+        hooks.collapseExpanded()
+        hooks.publishState(engine)
+        return true
+    }
+
+    suspend fun commitHandwritingIfActive(engine: InputEngine): Boolean {
+        if (!isHandwritingShowingCandidates()) return false
+        res.handwriting.commitHighlighted(res.sketchBoardState, hooks.withSink, hooks.collapseExpanded)
+        hooks.publishState(engine)
+        return true
+    }
+
     suspend fun handleCandidateNav(engine: InputEngine, action: CandidateNavAction, onPassThrough: () -> Unit) {
         val derived = hooks.currentDerived()
-        val hwShowing = res.handwriting.isShowingCandidates(derived)
-        if (!hwShowing && res.candidateWindow.items.isEmpty() && engine.state.value.candidates.isNotEmpty()) {
-            res.candidateWindow.syncWithSnapshot(engine.state.value)
-        }
+        syncCandidateWindowIfNeeded(engine, derived)
         val snap = res.handwriting.effectiveSnapshot(engine.state.value, derived, hooks.currentPrefs())
         val (windowItems, _) = res.handwriting.effectiveWindowCandidates(
             res.candidateWindow.items,
@@ -329,6 +368,26 @@ internal class CandidateNavCoordinator(
         }
         executeAction(engine, derived, action)
         hooks.publishState(engine)
+    }
+
+    private fun syncCandidateWindowIfNeeded(engine: InputEngine, derived: DerivedKeyboardState) {
+        val hwShowing = res.handwriting.isShowingCandidates(derived)
+        if (!hwShowing && res.candidateWindow.items.isEmpty() && engine.state.value.candidates.isNotEmpty()) {
+            res.candidateWindow.syncWithSnapshot(engine.state.value)
+        }
+    }
+
+    private suspend fun resetEngineComposition(engine: InputEngine) {
+        engine.reset()
+        res.candidateWindow.reset()
+        hooks.collapseExpanded()
+        res.sinkDispatcher.syncComposingOnly(engine.state.value)
+    }
+
+    private suspend fun clearHandwritingCandidates() {
+        res.handwriting.clearCandidates(bumpRevision = true)
+        hooks.collapseExpanded()
+        withContext(res.sinkCoroutineDispatcher) { res.sketchBoardState.clearHandwritingStrokesSilent() }
     }
 
     suspend fun dispatchHostModifiedKeyIfActive(
@@ -472,15 +531,10 @@ internal class CandidateNavCoordinator(
 
     private suspend fun executeCancel(engine: InputEngine, derived: DerivedKeyboardState) {
         if (res.handwriting.isShowingCandidates(derived)) {
-            res.handwriting.clearCandidates(bumpRevision = true)
-            hooks.collapseExpanded()
-            withContext(res.sinkCoroutineDispatcher) { res.sketchBoardState.clearHandwritingStrokesSilent() }
+            clearHandwritingCandidates()
             return
         }
-        engine.reset()
-        res.candidateWindow.reset()
-        hooks.collapseExpanded()
-        res.sinkDispatcher.syncComposingOnly(engine.state.value)
+        resetEngineComposition(engine)
     }
 
     private suspend fun executeBackspace(engine: InputEngine, derived: DerivedKeyboardState) {

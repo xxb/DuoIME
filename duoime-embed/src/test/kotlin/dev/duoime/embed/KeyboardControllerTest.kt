@@ -1031,7 +1031,7 @@ class KeyboardControllerTest {
     }
 
     @Test
-    fun dpadNavigationFlushesActiveCompositionAndToggleCursorPadNeverSendsHostCommand() = runTest {
+    fun dpadNavigationRoutesToCandidatesWhileComposingAndNonNavCodeFlushes() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val sink = RecordingInputSink(SinkCapabilities.STANDARD_IME)
         val controller = KeyboardController(
@@ -1068,20 +1068,32 @@ class KeyboardControllerTest {
         advanceUntilIdle()
         assertTrue(sink.events.isEmpty())
 
-        // Active composing is flushed BEFORE sending DPAD cursor movement
+        // While composing, DPAD navigates candidates without committing or leaking raw key
         typeEngineChars(controller, "ni")
         advanceUntilIdle()
         assertTrue(controller.uiState.value.snapshot.isComposing)
+        assertEquals(0, controller.uiState.value.snapshot.highlightedIndex)
         sink.events.clear()
 
+        controller.dispatchKeyAction(KeyAction.Code(KeyCodes.KEYCODE_DPAD_RIGHT))
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.isComposing)
+        assertEquals(1, controller.uiState.value.snapshot.highlightedIndex)
         controller.dispatchKeyAction(KeyAction.Code(KeyCodes.KEYCODE_DPAD_LEFT))
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.isComposing)
+        assertEquals(0, controller.uiState.value.snapshot.highlightedIndex)
+        assertTrue(sink.events.isEmpty())
+
+        // Non-nav KeyAction.Code (e.g. TAB) flushes active composition BEFORE sending key
+        controller.dispatchKeyAction(KeyAction.Code(KeyCodes.KEYCODE_TAB))
         advanceUntilIdle()
         assertFalse(controller.uiState.value.snapshot.isComposing)
         assertEquals(
             listOf(
                 "commit:你",
                 "compose:<clear>",
-                "key:${KeyCodes.KEYCODE_DPAD_LEFT}:0"
+                "key:${KeyCodes.KEYCODE_TAB}:0"
             ),
             sink.events
         )
