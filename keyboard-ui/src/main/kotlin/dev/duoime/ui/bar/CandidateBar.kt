@@ -129,6 +129,13 @@ internal object CandidateBarMeta {
 }
 
 /**
+ * Resolves the clear action for the [CandidateBar] pre-edit chip: returns [KeyAction.ClearPreedit]
+ * whenever composition is active with non-empty pre-edit text, or `null` otherwise.
+ */
+internal fun resolvePreeditClearAction(snapshot: EngineSnapshot): KeyAction? =
+    if (snapshot.isComposing && snapshot.preedit.isNotEmpty()) KeyAction.ClearPreedit else null
+
+/**
  * Immutable callbacks for [CandidateBar].
  */
 @Immutable
@@ -168,18 +175,14 @@ internal fun CandidateBar(state: CandidateBarState, callbacks: CandidateBarCallb
     ) {
         if (state.candidatesExpanded) {
             if (snapshot.preedit.isNotEmpty()) {
-                BasicText(
-                    text = snapshot.preedit,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(
-                        color = colors.preeditText,
-                        fontSize = dimensions.preeditFontSp.sp,
-                        fontWeight = FontWeight.SemiBold
-                    ),
+                CandidatePreeditChip(
+                    snapshot = snapshot,
+                    colors = colors,
+                    callbacks = callbacks,
+                    horizontalPaddingDp = 6f,
                     modifier = Modifier
                         .weight(1f)
-                        .padding(horizontal = 6.dp)
+                        .fillMaxHeight()
                 )
             } else {
                 Spacer(modifier = Modifier.weight(1f))
@@ -193,18 +196,14 @@ internal fun CandidateBar(state: CandidateBarState, callbacks: CandidateBarCallb
         }
 
         if (snapshot.preedit.isNotEmpty()) {
-            BasicText(
-                text = snapshot.preedit,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = TextStyle(
-                    color = colors.preeditText,
-                    fontSize = dimensions.preeditFontSp.sp,
-                    fontWeight = FontWeight.SemiBold
-                ),
+            CandidatePreeditChip(
+                snapshot = snapshot,
+                colors = colors,
+                callbacks = callbacks,
+                horizontalPaddingDp = 4f,
                 modifier = Modifier
                     .widthIn(max = CandidateBarLayout.PREEDIT_MAX_WIDTH_DP.dp)
-                    .padding(horizontal = 4.dp)
+                    .fillMaxHeight()
             )
         }
 
@@ -251,6 +250,78 @@ internal fun CandidateBar(state: CandidateBarState, callbacks: CandidateBarCallb
                 callbacks = callbacks
             )
         }
+    }
+}
+
+@Composable
+private fun CandidatePreeditChip(
+    snapshot: EngineSnapshot,
+    colors: DuoColorTokens,
+    callbacks: CandidateBarCallbacks,
+    horizontalPaddingDp: Float,
+    modifier: Modifier = Modifier
+) {
+    val dimensions = LocalDuoDimensions.current
+    val clearAction = resolvePreeditClearAction(snapshot)
+    if (clearAction == null) {
+        Box(
+            modifier = modifier.padding(horizontal = horizontalPaddingDp.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            BasicText(
+                text = snapshot.preedit,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = TextStyle(
+                    color = colors.preeditText,
+                    fontSize = dimensions.preeditFontSp.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            )
+        }
+        return
+    }
+    val clearLabel = stringResource(R.string.duo_key_t9_clear)
+    val indication = if (LocalDuoThemePreset.current == DuoThemePreset.EINK) null else LocalIndication.current
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .semantics {
+                role = Role.Button
+                contentDescription = "${snapshot.preedit}, $clearLabel"
+            }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = indication,
+                onClick = {
+                    callbacks.onKeyPressDown(FeedbackKey(clearAction, clearLabel, FeedbackZone.TOOLBAR))
+                    callbacks.onAction(clearAction)
+                }
+            )
+            .padding(horizontal = horizontalPaddingDp.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        BasicText(
+            text = snapshot.preedit,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = TextStyle(
+                color = colors.preeditText,
+                fontSize = dimensions.preeditFontSp.sp,
+                fontWeight = FontWeight.SemiBold
+            ),
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        BasicText(
+            text = "×",
+            maxLines = 1,
+            style = TextStyle(
+                color = colors.keySecondaryText,
+                fontSize = dimensions.barButtonFontSp.sp,
+                fontWeight = FontWeight.Medium
+            )
+        )
     }
 }
 
