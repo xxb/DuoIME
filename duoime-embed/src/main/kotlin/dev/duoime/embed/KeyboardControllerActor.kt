@@ -67,7 +67,8 @@ internal class KeyboardControllerActor(
         sinkProvider = activeSinkRef::get,
         coroutineDispatcher = config.sinkDispatcher,
         commitDirectText = ::handleDirectText,
-        publishState = ::publishState
+        publishState = ::publishState,
+        clearAsciiLatch = { asciiLatch.clear() }
     )
 
     private var activeSchemaIds: Map<InputMode, String> = config.modeSchemaIds
@@ -96,6 +97,7 @@ internal class KeyboardControllerActor(
     private val extensionModifierTracker = ExtensionModifierTracker()
     private val backspaceHoldBrake = BackspaceHoldBrakeTracker()
     private val shiftHoldTracker = ShiftHoldTracker()
+    private val asciiLatch = AsciiLatchTracker()
 
     private val handwriting = HandwritingSessionCoordinator(
         scope = scope,
@@ -119,7 +121,8 @@ internal class KeyboardControllerActor(
         { constraints },
         { editorContext },
         ::withSink,
-        ::publishState
+        ::publishState,
+        asciiLatch
     )
 
     private val _uiState = MutableStateFlow(buildUiState(isEngineReady = false, snapshot = EngineSnapshot.EMPTY))
@@ -191,6 +194,7 @@ internal class KeyboardControllerActor(
 
     private suspend fun handleReloadEngine(prev: InputEngine, event: ControllerEvent.ReloadEngine): InputEngine {
         backspaceHoldBrake.clear()
+        asciiLatch.clear()
         return executeActorReloadEngine(
             prev = prev,
             event = event,
@@ -281,6 +285,7 @@ internal class KeyboardControllerActor(
             is ControllerEvent.Reset -> {
                 backspaceHoldBrake.clear()
                 shiftHoldTracker.reset()
+                asciiLatch.clear()
                 session = session.copy(shiftHeld = false)
                 candidateNav.handleReset(engine)
             }
@@ -359,6 +364,7 @@ internal class KeyboardControllerActor(
         prefs = updated.prefs
         session = updated.session
         val after = currentDerived()
+        if (!restarting) asciiLatch.clear() else asciiLatch.onStateTransition(before, after)
         syncActorPostConstraintsTransition(
             engine, sinkDispatcher, prefs, effective, editorContext, before, after, restarting,
             sketchBoardState, config.sinkDispatcher, ::syncEngineSchemaIfChanged, ::syncSchemaWithComposingCleanup,
@@ -386,6 +392,7 @@ internal class KeyboardControllerActor(
         syncSchemaWithComposingCleanup(engine, before, after)
         syncSketchBoardTransition(sketchBoardState, before, after, config.sinkDispatcher)
         syncHandwritingTransition(engine, before, after)
+        asciiLatch.onStateTransition(before, after)
         if (updatedPrefs.variant != previousPrefs.variant) retriggerHandwritingForVariant(after)
         if (privacyChanged) sinkDispatcher.syncComposingOnly(engine.state.value)
         publishState(engine)
@@ -463,6 +470,7 @@ internal class KeyboardControllerActor(
         syncSchemaWithComposingCleanup(engine, before, after)
         syncSketchBoardTransition(sketchBoardState, before, after, config.sinkDispatcher)
         syncHandwritingTransition(engine, before, after)
+        asciiLatch.onStateTransition(before, after)
         if (outcome.recordMemory && !prefs.incognito && LanguageMemoryStore.isEligibleForMemory(effective, editorContext)) {
             languageMemory.put(resolveMemoryKey(editorContext), after.effectiveLanguage)
         }
@@ -504,7 +512,7 @@ internal class KeyboardControllerActor(
         mapKeyActionToNavCommand(action, prefs)?.let { return handleNavCommand(engine, it) }
         val modifiers = hostModifiers.merge(extensionModifierTracker.state.toHostModifiers())
         if (composingKeyRouter.dispatchModifiedOrCodeAction(engine, action, modifiers)) return
-        resolveDirectOrChineseUppercaseText(action, currentDerived())?.let { (text, keepPanelOpen) ->
+        resolveDirectOrLatchedText(action, currentDerived(), asciiLatch)?.let { (text, keepPanelOpen) ->
             handleDirectText(engine, text, DirectTextOptions(keepPanelOpen = keepPanelOpen))
             return
         }
@@ -519,15 +527,17 @@ internal class KeyboardControllerActor(
             if (hwOutcome == HandwritingKeyOutcome.HANDLED_PUBLISH) publishState(engine)
             return
         }
+        if (shouldClearAsciiLatchOnEngineAction(action)) asciiLatch.clear()
         if (action is KeyAction.Space && candidateWindow.hasLocalHighlight) {
             return candidateNav.commitHighlightedAndPublish(engine)
         }
         if (action is KeyAction.Engine) candidateWindow.clearLocalHighlight()
         if (action is KeyAction.Backspace) {
-            return dispatchActorBackspaceWithBrake(
+            return dispatchActorBackspaceWithLatch(
                 engine,
                 sinkDispatcher,
                 backspaceHoldBrake,
+                asciiLatch,
                 currentDerived().panel == KeyboardPanel.PRIMARY
             ) { publishState(engine) }
         }
@@ -540,71 +550,47 @@ internal class KeyboardControllerActor(
         if (!handledByEngine) handleSecondaryKeyAction(engine, action)
     }
 
-    private suspend fun handleSecondaryKeyAction(engine: InputEngine, action: KeyAction) {
-        when (action) {
-            is KeyAction.SelectSyllable -> candidateNav.handleSyllableMutation(
-                engine
-            ) { engine.selectSyllable(action.index) }
-            is KeyAction.UnlockSyllablesFrom ->
-                candidateNav.handleSyllableMutation(engine) { engine.unlockSyllablesFrom(action.fromIndex) }
-            is KeyAction.PasteLatestClipboard -> {
-                val direct = resolveDirectPasteCandidate(hostCallbacks, clipboardEntries, config.sinkDispatcher)
-                if (direct != null) {
-                    handleDirectText(engine, direct)
-                } else {
-                    handleNavCommand(engine, NavCommand.OpenPanel(KeyboardPanel.CLIPBOARD, null))
+    private suspend fun handleSecondaryKeyAction(engine: InputEngine, action: KeyAction) =
+        dispatchActorSecondaryKeyAction(
+            engine,
+            action,
+            SecondaryActionContext(
+                candidateNav,
+                hostCallbacks,
+                clipboardEntries,
+                config.sinkDispatcher,
+                hostOwnsHeight,
+                heightFraction,
+                ::handleDirectText,
+                { handleNavCommand(engine, NavCommand.OpenPanel(KeyboardPanel.CLIPBOARD, null)) },
+                {
+                    heightFraction = it
+                    publishState(engine)
                 }
-            }
-            is KeyAction.SetHeightFraction -> applyActorHeightChange(engine, action.fraction, action.persist)
-            is KeyAction.CycleHeight -> applyActorHeightChange(
-                engine,
-                nextHeightPresetFraction(heightFraction, KeyboardController.HEIGHT_PRESETS),
-                true
             )
-            else -> dispatchHostCallbackAction(action, hostCallbacks, config.sinkDispatcher)
-        }
-    }
-
-    private suspend fun applyActorHeightChange(engine: InputEngine, fraction: Float, persist: Boolean) {
-        if (hostOwnsHeight) return
-        applyActorHeightUpdate(heightFraction, fraction, persist, hostCallbacks, config.sinkDispatcher)?.let {
-            heightFraction = it
-            publishState(engine)
-        }
-    }
+        )
 
     private suspend fun handleDirectText(
         engine: InputEngine,
         text: String,
         options: DirectTextOptions = DirectTextOptions()
-    ): Boolean {
-        val beforeDerived = currentDerived()
-        val wasInHandwriting = handwriting.isActiveInHandwriting(beforeDerived)
-        val committed = commitDirectTextGuarded(
-            engine,
-            sinkDispatcher,
-            config.sinkDispatcher,
-            activeSinkRef::get,
-            text,
-            options
+    ): Boolean = executeActorDirectText(
+        engine,
+        text,
+        options,
+        DirectTextExecutionContext(
+            sinkDispatcher, config.sinkDispatcher, activeSinkRef::get, handwriting, sketchBoardState,
+            asciiLatch, hostCallbacks.shouldStartAsciiLatch, ::currentDerived,
+            { beforeDerived ->
+                val prevShift = session.shiftState
+                session = resolvePostDirectTextSession(
+                    beforeDerived, prefs, session, effectiveConstraints(), options.keepPanelOpen
+                )
+                if (prevShift == ShiftState.ONCE && session.shiftState == ShiftState.OFF) shiftHoldTracker.reset()
+            },
+            ::collapseExpanded, { publishState(engine) }
         )
-        if (!committed) return false
-        finalizeDirectTextSession(
-            wasInHandwriting,
-            handwriting,
-            sketchBoardState,
-            config.sinkDispatcher,
-            ::collapseExpanded
-        )
-        val prevShift = session.shiftState
-        session = resolvePostDirectTextSession(beforeDerived, prefs, session, effectiveConstraints(), options.keepPanelOpen)
-        if (prevShift == ShiftState.ONCE && session.shiftState == ShiftState.OFF) {
-            shiftHoldTracker.reset()
-        }
-        syncSketchBoardTransition(sketchBoardState, beforeDerived, currentDerived(), config.sinkDispatcher)
-        publishState(engine)
-        return true
-    }
+    )
 
     private fun syncEngineSchemaIfChanged(engine: InputEngine, derived: DerivedKeyboardState) {
         if (derived.activeSchemaId == lastSelectedSchemaId) return
@@ -673,7 +659,7 @@ internal class KeyboardControllerActor(
             isEngineReady, engineIssue, isUsingFallbackEngine, snapshot, heightFraction, isOverlayMode,
             editorContext, prefs, session, effective, derived, windowItems, hasMoreWindow,
             clipboardEntries, clipboardRecordingEnabled, handwriting.status, hostOwnsHeight, hostModifiers,
-            extensionModifierTracker.state, backspaceHoldBrake.brakedHoldToken
+            extensionModifierTracker.state, backspaceHoldBrake.brakedHoldToken, asciiLatch.active
         )
     }
 }
@@ -736,11 +722,118 @@ private suspend fun commitDirectTextGuarded(
     return committed
 }
 
+@Suppress("LongParameterList")
+private class SecondaryActionContext(
+    val candidateNav: CandidateNavCoordinator,
+    val hostCallbacks: KeyboardHostCallbacks,
+    val clipboardEntries: List<ClipboardEntry>,
+    val sinkCoroutineDispatcher: CoroutineDispatcher,
+    val hostOwnsHeight: Boolean,
+    val heightFraction: Float,
+    val onDirectText: suspend (InputEngine, String) -> Boolean,
+    val onOpenClipboardPanel: suspend () -> Unit,
+    val onHeightUpdated: (Float) -> Unit
+)
+
+private suspend fun dispatchActorSecondaryKeyAction(
+    engine: InputEngine,
+    action: KeyAction,
+    ctx: SecondaryActionContext
+) {
+    when (action) {
+        is KeyAction.SelectSyllable -> ctx.candidateNav.handleSyllableMutation(
+            engine
+        ) { engine.selectSyllable(action.index) }
+        is KeyAction.UnlockSyllablesFrom ->
+            ctx.candidateNav.handleSyllableMutation(engine) { engine.unlockSyllablesFrom(action.fromIndex) }
+        is KeyAction.PasteLatestClipboard -> {
+            val direct =
+                resolveDirectPasteCandidate(ctx.hostCallbacks, ctx.clipboardEntries, ctx.sinkCoroutineDispatcher)
+            if (direct != null) ctx.onDirectText(engine, direct) else ctx.onOpenClipboardPanel()
+        }
+        is KeyAction.SetHeightFraction -> applyActorHeightChangeIfAllowed(engine, action.fraction, action.persist, ctx)
+        is KeyAction.CycleHeight -> applyActorHeightChangeIfAllowed(
+            engine,
+            nextHeightPresetFraction(ctx.heightFraction, KeyboardController.HEIGHT_PRESETS),
+            true,
+            ctx
+        )
+        else -> dispatchHostCallbackAction(action, ctx.hostCallbacks, ctx.sinkCoroutineDispatcher)
+    }
+}
+
+private suspend fun applyActorHeightChangeIfAllowed(
+    engine: InputEngine,
+    fraction: Float,
+    persist: Boolean,
+    ctx: SecondaryActionContext
+) {
+    if (ctx.hostOwnsHeight) return
+    applyActorHeightUpdate(ctx.heightFraction, fraction, persist, ctx.hostCallbacks, ctx.sinkCoroutineDispatcher)?.let {
+        ctx.onHeightUpdated(it)
+    }
+}
+
+@Suppress("LongParameterList")
+private class DirectTextExecutionContext(
+    val sinkDispatcher: EngineSinkDispatcher,
+    val sinkCoroutineDispatcher: CoroutineDispatcher,
+    val activeSinkProvider: () -> InputSink?,
+    val handwriting: HandwritingSessionCoordinator,
+    val sketchBoardState: SketchBoardState,
+    val asciiLatch: AsciiLatchTracker,
+    val shouldStartAsciiLatch: (String) -> Boolean,
+    val currentDerived: () -> DerivedKeyboardState,
+    val onCommittedSession: (DerivedKeyboardState) -> Unit,
+    val collapseExpanded: () -> Unit,
+    val publishState: () -> Unit
+)
+
+private suspend fun executeActorDirectText(
+    engine: InputEngine,
+    text: String,
+    options: DirectTextOptions,
+    ctx: DirectTextExecutionContext
+): Boolean {
+    val beforeDerived = ctx.currentDerived()
+    val effectiveText = ctx.asciiLatch.transformDirectText(text)
+    val wasInHandwriting = ctx.handwriting.isActiveInHandwriting(beforeDerived)
+    val committed = commitDirectTextGuarded(
+        engine,
+        ctx.sinkDispatcher,
+        ctx.sinkCoroutineDispatcher,
+        ctx.activeSinkProvider,
+        effectiveText,
+        options
+    )
+    if (!committed) return false
+    finalizeDirectTextSession(
+        wasInHandwriting,
+        ctx.handwriting,
+        ctx.sketchBoardState,
+        ctx.sinkCoroutineDispatcher,
+        ctx.collapseExpanded
+    )
+    ctx.onCommittedSession(beforeDerived)
+    val afterDerived = ctx.currentDerived()
+    updateAsciiLatchAfterDirectText(
+        ctx.asciiLatch,
+        effectiveText,
+        afterDerived,
+        ctx.sinkCoroutineDispatcher,
+        ctx.shouldStartAsciiLatch
+    )
+    syncSketchBoardTransition(ctx.sketchBoardState, beforeDerived, afterDerived, ctx.sinkCoroutineDispatcher)
+    ctx.publishState()
+    return true
+}
+
 private class GuardedActionBridge(
     val sinkProvider: () -> InputSink?,
     val coroutineDispatcher: CoroutineDispatcher,
     val commitDirectText: suspend (InputEngine, String, DirectTextOptions) -> Boolean,
-    val publishState: (InputEngine) -> Unit
+    val publishState: (InputEngine) -> Unit,
+    val clearAsciiLatch: () -> Unit
 )
 
 private suspend fun handleVoiceControllerEvent(
@@ -749,18 +842,22 @@ private suspend fun handleVoiceControllerEvent(
     bridge: GuardedActionBridge
 ) {
     when (event) {
-        is ControllerEvent.GuardedAction -> performGuardedEditorAction(ctx, event.action, event.canExecute, bridge)
+        is ControllerEvent.GuardedAction ->
+            performGuardedEditorAction(ctx, event.action, event.canExecute, bridge)
         is ControllerEvent.CommitVoiceText -> performGuardedCommitVoiceText(ctx, event, bridge)
-        is ControllerEvent.UndoVoiceText -> if (event.expectedText.isNotEmpty() &&
-            performGuardedVoiceUndo(
-                ctx.engine,
-                ctx.sinkDispatcher,
-                bridge.coroutineDispatcher,
-                bridge.sinkProvider,
-                event
-            )
-        ) {
-            bridge.publishState(ctx.engine)
+        is ControllerEvent.UndoVoiceText -> {
+            if (event.expectedText.isNotEmpty() &&
+                performGuardedVoiceUndo(
+                    ctx.engine,
+                    ctx.sinkDispatcher,
+                    bridge.coroutineDispatcher,
+                    bridge.sinkProvider,
+                    event
+                )
+            ) {
+                bridge.clearAsciiLatch()
+                bridge.publishState(ctx.engine)
+            }
         }
         else -> Unit
     }
@@ -776,6 +873,7 @@ private suspend fun performGuardedEditorAction(
     return when (action) {
         GuardedEditorAction.ENTER -> {
             ctx.sinkDispatcher.dispatchEnter(ctx.engine, ctx.constraints, ctx.editorContext, canExecute)
+            bridge.clearAsciiLatch()
             bridge.publishState(ctx.engine)
             true
         }

@@ -335,6 +335,8 @@ public final class dev/duoime/core/layout/KeyCodes {
 	public static final field KEYCODE_LEFT_BRACKET I
 	public static final field KEYCODE_M I
 	public static final field KEYCODE_MINUS I
+	public static final field KEYCODE_MOVE_END I
+	public static final field KEYCODE_MOVE_HOME I
 	public static final field KEYCODE_N I
 	public static final field KEYCODE_NUMPAD_ENTER I
 	public static final field KEYCODE_O I

@@ -337,7 +337,8 @@ internal fun buildSurfaceState(
         accessoryButtons = state.editorContext.extension?.accessoryButtons.orEmpty(),
         extensionModifiers = state.extensionModifiers,
         brakedHoldToken = state.brakedHoldToken,
-        einkKeycapStampMs = chromePolicy.resolvedEinkKeycapStampMs(derived.einkKeycapStampMs)
+        einkKeycapStampMs = chromePolicy.resolvedEinkKeycapStampMs(derived.einkKeycapStampMs),
+        asciiLatchActive = state.asciiLatchActive
     )
 }
 

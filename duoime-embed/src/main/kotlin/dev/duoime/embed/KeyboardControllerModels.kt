@@ -75,7 +75,8 @@ public data class KeyboardUiState(
     public val isSelectionActive: Boolean = false,
     public val hostModifiers: HostModifiers = HostModifiers.NONE,
     public val extensionModifiers: ExtensionModifierState = ExtensionModifierState.NONE,
-    public val brakedHoldToken: Long? = null
+    public val brakedHoldToken: Long? = null,
+    public val asciiLatchActive: Boolean = false
 )
 
 /**
@@ -140,5 +141,6 @@ public data class KeyboardHostCallbacks(
     public val onDeleteClipboardEntry: (String) -> Unit = {},
     public val onClearClipboard: (Boolean) -> Unit = {},
     public val readDirectPasteText: () -> String? = { null },
-    public val onFlickArmed: (FeedbackKey) -> Unit = {}
+    public val onFlickArmed: (FeedbackKey) -> Unit = {},
+    public val shouldStartAsciiLatch: (committedText: String) -> Boolean = { false }
 )

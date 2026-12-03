@@ -78,6 +78,8 @@ public object KeyCodes {
     public const val KEYCODE_BUTTON_L2: Int = 104
     public const val KEYCODE_BUTTON_R2: Int = 105
     public const val KEYCODE_ESCAPE: Int = 111
+    public const val KEYCODE_MOVE_HOME: Int = 122
+    public const val KEYCODE_MOVE_END: Int = 123
     public const val KEYCODE_NUMPAD_ENTER: Int = 160
 
     /** Mirrored Android `KeyEvent.META_*_ON` modifier bit flags. */

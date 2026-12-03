@@ -214,4 +214,5 @@
     <string name="duo_symbol_lock">Keep symbols open</string>
     <string name="duo_symbol_lock_on">Locked</string>
     <string name="duo_symbol_lock_off">Unlocked</string>
+    <string name="duo_ascii_latch_clear">Exit temporary ASCII input</string>
 </resources>
