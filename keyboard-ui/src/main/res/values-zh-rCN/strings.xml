@@ -198,4 +198,20 @@
     <string name="duo_accessory_collapse">收起应用快捷键</string>
     <string name="duo_accessory_expand">展开应用快捷键</string>
     <string name="duo_accessory_ext_chip">快捷</string>
+    <string name="duo_key_a11y_shift">切换大小写</string>
+    <string name="duo_key_a11y_shift_on">大写</string>
+    <string name="duo_key_a11y_shift_off">小写</string>
+    <string name="duo_key_a11y_capital_letter">大写 %1$s</string>
+    <string name="duo_key_a11y_symbols">符号</string>
+    <string name="duo_key_a11y_numbers">数字键盘</string>
+    <string name="duo_key_a11y_space_with_mode">空格，%1$s</string>
+    <string name="duo_key_a11y_t9_digit_letters">%1$s，%2$s</string>
+    <string name="duo_key_a11y_lang_chinese_traditional">中文，繁体</string>
+    <string name="duo_key_a11y_cursor_pad_expanded">方向键已展开</string>
+    <string name="duo_key_a11y_cursor_pad_open">展开方向键</string>
+    <string name="duo_key_a11y_input_secondary">输入 %1$s</string>
+    <string name="duo_key_a11y_action_previous">上一项</string>
+    <string name="duo_symbol_lock">锁定符号面板</string>
+    <string name="duo_symbol_lock_on">已锁定</string>
+    <string name="duo_symbol_lock_off">未锁定</string>
 </resources>

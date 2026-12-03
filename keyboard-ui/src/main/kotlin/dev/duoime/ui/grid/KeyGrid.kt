@@ -2,7 +2,6 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.ui.grid
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -13,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -22,11 +22,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -37,6 +40,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.sp
 import dev.duoime.core.layout.KeySpec
 import dev.duoime.core.layout.LayoutSpec
+import dev.duoime.core.model.ChineseVariant
+import dev.duoime.core.model.EnterBehavior
 import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FeedbackKeyBounds
 import dev.duoime.core.model.FeedbackZone
@@ -114,6 +119,8 @@ private class GridRenderState(
         }
     var lastLayoutId: String = ""
     var lastLabelsCacheKey: String = ""
+    var lastHGapPx: Float = Float.NaN
+    var lastVGapPx: Float = Float.NaN
     var cachedPrimaryLayouts: List<TextLayoutResult> = emptyList()
     var cachedSecondaryLayouts: List<TextLayoutResult?> = emptyList()
     var cachedPopupLayouts: List<TextLayoutResult?> = emptyList()
@@ -173,7 +180,10 @@ internal fun KeyGrid(
     onKeyRepeat: (FeedbackKey) -> Unit = {},
     reverseFlickDirection: Boolean = false,
     labels: KeyGridLabels = rememberKeyGridLabels(),
-    cursorCallbacks: KeyGridCursorCallbacks = KeyGridCursorCallbacks()
+    cursorCallbacks: KeyGridCursorCallbacks = KeyGridCursorCallbacks(),
+    enterBehavior: EnterBehavior = EnterBehavior.Newline,
+    chineseVariant: ChineseVariant? = null,
+    accessibilityEnabledOverride: Boolean? = null
 ) {
     val colors = LocalDuoColors.current
     val dimensions = LocalDuoDimensions.current
@@ -192,31 +202,18 @@ internal fun KeyGrid(
 
     val pressDrawTrigger = remember { mutableIntStateOf(0) }
     val currentLayout = rememberUpdatedState(layout)
-    val currentEnabled = rememberUpdatedState(enabled)
-    val currentOnKeyAction = rememberUpdatedState(onKeyAction)
-    val currentOnKeyPressDown = rememberUpdatedState(onKeyPressDown)
-    val currentOnKeyRepeat = rememberUpdatedState(onKeyRepeat)
-    val currentReverseFlick = rememberUpdatedState(reverseFlickDirection)
     val currentLabels = rememberUpdatedState(labels)
-    val currentDensity = rememberUpdatedState(safeDensity)
-    val currentCursorCallbacks = rememberUpdatedState(cursorCallbacks)
-    val currentCursorPadDesc = rememberUpdatedState(cursorPadDesc)
-    val pointerDispatch = remember {
-        GridPointerDispatch(
-            enabledState = currentEnabled,
-            onKeyActionState = currentOnKeyAction,
-            onPressDownState = currentOnKeyPressDown,
-            flickDispatch = GridFlickDispatch(
-                reverseFlickState = currentReverseFlick,
-                labelsState = currentLabels,
-                densityState = currentDensity
-            ),
-            cursorDispatch = GridCursorDispatch(
-                callbacksState = currentCursorCallbacks,
-                descState = currentCursorPadDesc
-            )
-        )
-    }
+    val currentOnKeyRepeat = rememberUpdatedState(onKeyRepeat)
+    val pointerDispatch = rememberPointerDispatch(
+        enabled = enabled,
+        onKeyAction = onKeyAction,
+        onKeyPressDown = onKeyPressDown,
+        reverseFlickDirection = reverseFlickDirection,
+        labels = labels,
+        safeDensity = safeDensity,
+        cursorCallbacks = cursorCallbacks,
+        cursorPadDesc = cursorPadDesc
+    )
     val renderState = remember(coroutineScope) {
         createGridRenderState(
             coroutineScope = coroutineScope,
@@ -225,6 +222,9 @@ internal fun KeyGrid(
             onKeyRepeatState = currentOnKeyRepeat
         )
     }
+    val accessibilityActive = rememberKeyGridAccessibilityEnabled(override = accessibilityEnabledOverride)
+    val a11yStrings = if (accessibilityActive) rememberKeyGridAccessibilityStrings() else null
+    val liveA11yDispatch = rememberLiveA11yDispatch(renderState, pointerDispatch)
 
     DisposableEffect(renderState) {
         onDispose {
@@ -241,29 +241,110 @@ internal fun KeyGrid(
         pressDrawTrigger.intValue++
     }
 
-    Canvas(
-        modifier = modifier
-            .fillMaxSize()
-            .onGloballyPositioned { coords ->
-                val origin = coords.positionInWindow()
-                renderState.geometry.windowOriginX = origin.x
-                renderState.geometry.windowOriginY = origin.y
+    val containerModifier = buildKeyGridContainerModifier(
+        modifier = modifier,
+        accessibilityActive = accessibilityActive,
+        renderState = renderState,
+        pressDrawTrigger = pressDrawTrigger,
+        pointerDispatch = pointerDispatch,
+        currentLayout = currentLayout,
+        currentLabels = currentLabels,
+        metrics = metrics,
+        textMeasurer = textMeasurer,
+        colors = colors,
+        cornerRadiusPx = cornerRadiusPx,
+        enabled = enabled,
+        cursorPadExpanded = cursorCallbacks.expanded
+    )
+
+    Layout(
+        modifier = containerModifier,
+        content = {
+            if (accessibilityActive && a11yStrings != null) {
+                KeyGridSemanticsChildren(
+                    layout = layout,
+                    enabled = enabled,
+                    labels = labels,
+                    strings = a11yStrings,
+                    enterBehavior = enterBehavior,
+                    cursorPadExpanded = cursorCallbacks.expanded,
+                    liveDispatch = liveA11yDispatch,
+                    chineseVariant = chineseVariant
+                )
             }
-            .onSizeChanged { newSize ->
-                val activeLayout = currentLayout.value
-                val activeLabels = currentLabels.value
-                if (newSize != renderState.lastSize ||
-                    renderState.lastLayoutId != activeLayout.id ||
-                    renderState.lastLabelsCacheKey != activeLabels.cacheKey
-                ) {
-                    updateRenderCache(renderState, activeLayout, activeLabels, newSize, metrics, textMeasurer)
-                    pressDrawTrigger.intValue++
-                }
-            }
-            .pointerInput(renderState) {
-                handleKeyGridPointers(renderState, pressDrawTrigger, pointerDispatch)
-            }
-    ) {
+        }
+    ) { measurables, constraints ->
+        measureAndPlaceAccessibleKeys(measurables, constraints) { width, height, measurableCount ->
+            resolveOrComputeHitMap(renderState, layout, metrics, width, height, measurableCount)
+        }
+    }
+}
+
+@Composable
+private fun rememberLiveA11yDispatch(
+    renderState: GridRenderState,
+    pointerDispatch: GridPointerDispatch
+): KeyGridAccessibilityLiveDispatch = remember(renderState, pointerDispatch) {
+    KeyGridAccessibilityLiveDispatch(
+        resolveContext = {
+            KeyAccessibilityDispatchContext(
+                gridEnabled = pointerDispatch.enabledState.value,
+                cursorCallbacks = pointerDispatch.cursorCallbacksState.value,
+                cursorPadDesc = pointerDispatch.cursorPadDescState.value,
+                labels = pointerDispatch.labelsState.value,
+                onKeyPressDown = pointerDispatch.onPressDownState.value,
+                onKeyAction = pointerDispatch.onKeyActionState.value
+            )
+        },
+        resolveHitMap = { renderState.hitMap },
+        resolveKeyBounds = { idx -> renderState.geometry.keyBounds(idx) }
+    )
+}
+
+@Suppress("LongParameterList")
+private fun buildKeyGridContainerModifier(
+    modifier: Modifier,
+    accessibilityActive: Boolean,
+    renderState: GridRenderState,
+    pressDrawTrigger: MutableIntState,
+    pointerDispatch: GridPointerDispatch,
+    currentLayout: State<LayoutSpec>,
+    currentLabels: State<KeyGridLabels>,
+    metrics: GridLayoutMetrics,
+    textMeasurer: TextMeasurer,
+    colors: DuoColorTokens,
+    cornerRadiusPx: Float,
+    enabled: Boolean,
+    cursorPadExpanded: Boolean
+): Modifier = modifier
+    .fillMaxSize()
+    .let { base ->
+        if (accessibilityActive) {
+            base.semantics { isTraversalGroup = true }
+        } else {
+            base
+        }
+    }
+    .onGloballyPositioned { coords ->
+        val origin = coords.positionInWindow()
+        renderState.geometry.windowOriginX = origin.x
+        renderState.geometry.windowOriginY = origin.y
+    }
+    .onSizeChanged { newSize ->
+        val activeLayout = currentLayout.value
+        val activeLabels = currentLabels.value
+        if (newSize != renderState.lastSize ||
+            renderState.lastLayoutId != activeLayout.id ||
+            renderState.lastLabelsCacheKey != activeLabels.cacheKey
+        ) {
+            updateRenderCache(renderState, activeLayout, activeLabels, newSize, metrics, textMeasurer)
+            pressDrawTrigger.intValue++
+        }
+    }
+    .pointerInput(renderState) {
+        handleKeyGridPointers(renderState, pressDrawTrigger, pointerDispatch)
+    }
+    .drawBehind {
         // Read pressDrawTrigger strictly inside the draw phase -> zero recomposition/relayout on key press.
         @Suppress("UNUSED_VARIABLE")
         val drawTick = pressDrawTrigger.intValue
@@ -272,7 +353,72 @@ internal fun KeyGrid(
             colors = colors,
             cornerRadiusPx = cornerRadiusPx,
             enabled = enabled,
-            cursorPadExpanded = cursorCallbacks.expanded
+            cursorPadExpanded = cursorPadExpanded
+        )
+    }
+
+@Suppress("LongParameterList")
+@Composable
+private fun rememberPointerDispatch(
+    enabled: Boolean,
+    onKeyAction: (KeyAction) -> Unit,
+    onKeyPressDown: (FeedbackKey) -> Unit,
+    reverseFlickDirection: Boolean,
+    labels: KeyGridLabels,
+    safeDensity: Float,
+    cursorCallbacks: KeyGridCursorCallbacks,
+    cursorPadDesc: String
+): GridPointerDispatch {
+    val currentEnabled = rememberUpdatedState(enabled)
+    val currentOnKeyAction = rememberUpdatedState(onKeyAction)
+    val currentOnKeyPressDown = rememberUpdatedState(onKeyPressDown)
+    val currentReverseFlick = rememberUpdatedState(reverseFlickDirection)
+    val currentLabels = rememberUpdatedState(labels)
+    val currentDensity = rememberUpdatedState(safeDensity)
+    val currentCursorCallbacks = rememberUpdatedState(cursorCallbacks)
+    val currentCursorPadDesc = rememberUpdatedState(cursorPadDesc)
+    return remember {
+        GridPointerDispatch(
+            enabledState = currentEnabled,
+            onKeyActionState = currentOnKeyAction,
+            onPressDownState = currentOnKeyPressDown,
+            flickDispatch = GridFlickDispatch(
+                reverseFlickState = currentReverseFlick,
+                labelsState = currentLabels,
+                densityState = currentDensity
+            ),
+            cursorDispatch = GridCursorDispatch(
+                callbacksState = currentCursorCallbacks,
+                descState = currentCursorPadDesc
+            )
+        )
+    }
+}
+
+@Suppress("LongParameterList")
+private fun resolveOrComputeHitMap(
+    renderState: GridRenderState,
+    layout: LayoutSpec,
+    metrics: GridLayoutMetrics,
+    width: Int,
+    height: Int,
+    measurableCount: Int
+): KeyGridHitMap {
+    val cacheMatches = renderState.lastLayoutId == layout.id &&
+        renderState.lastSize.width == width &&
+        renderState.lastSize.height == height &&
+        renderState.lastHGapPx == metrics.hGapPx &&
+        renderState.lastVGapPx == metrics.vGapPx &&
+        renderState.hitMap.size == measurableCount
+    return if (cacheMatches) {
+        renderState.hitMap
+    } else {
+        KeyGridGeometry.computeHitMap(
+            layout = layout,
+            widthPx = width.toFloat(),
+            heightPx = height.toFloat(),
+            horizontalGapPx = metrics.hGapPx,
+            verticalGapPx = metrics.vGapPx
         )
     }
 }
@@ -597,6 +743,8 @@ private fun updateRenderCache(
     state.lastSize = size
     state.lastLayoutId = layout.id
     state.lastLabelsCacheKey = labels.cacheKey
+    state.lastHGapPx = metrics.hGapPx
+    state.lastVGapPx = metrics.vGapPx
     val hitMap = KeyGridGeometry.computeHitMap(
         layout = layout,
         widthPx = size.width.toFloat(),

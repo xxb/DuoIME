@@ -33,6 +33,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -192,8 +198,10 @@ private fun SymbolTabChip(label: String, selected: Boolean, colors: DuoColorToke
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = indication,
+                role = Role.Tab,
                 onClick = onClick
             )
+            .semantics { this.selected = selected }
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -225,6 +233,7 @@ private fun SymbolTile(symbol: String, colors: DuoColorTokens, onTap: () -> Unit
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = indication,
+                role = Role.Button,
                 onClick = onTap,
                 onLongClick = onLongPress
             ),
@@ -253,6 +262,12 @@ private fun SymbolBottomActionBar(
     val dimensions = LocalDuoDimensions.current
     val backLabel = stringResource(R.string.duo_symbol_back)
     val spaceLabel = stringResource(R.string.duo_symbol_space)
+    val numbersDesc = stringResource(R.string.duo_key_a11y_numbers)
+    val lockDesc = stringResource(R.string.duo_symbol_lock)
+    val lockStateDesc = stringResource(
+        if (panelLocked) R.string.duo_symbol_lock_on else R.string.duo_symbol_lock_off
+    )
+    val backspaceDesc = stringResource(R.string.duo_candidate_backspace)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -275,6 +290,7 @@ private fun SymbolBottomActionBar(
             highlighted = false,
             colors = colors,
             modifier = Modifier.weight(1.1f),
+            contentDesc = numbersDesc,
             onClick = {
                 val action = KeyAction.OpenPanel(KeyboardPanel.NUMBER)
                 onKeyPressDown(FeedbackKey(action, "123", FeedbackZone.ACTION))
@@ -286,6 +302,8 @@ private fun SymbolBottomActionBar(
             highlighted = panelLocked,
             colors = colors,
             modifier = Modifier.weight(0.9f),
+            contentDesc = lockDesc,
+            stateDesc = lockStateDesc,
             onClick = {
                 onKeyPressDown(FeedbackKey(KeyAction.TogglePanelLock, "🔒", FeedbackZone.ACTION))
                 onAction(KeyAction.TogglePanelLock)
@@ -306,17 +324,21 @@ private fun SymbolBottomActionBar(
             onAction = onAction,
             onKeyPressDown = onKeyPressDown,
             onKeyRepeat = onKeyRepeat,
-            modifier = Modifier.weight(DuoSymbolPanelMeta.BACKSPACE_KEY_SPEC.weight)
+            modifier = Modifier.weight(DuoSymbolPanelMeta.BACKSPACE_KEY_SPEC.weight),
+            contentDesc = backspaceDesc
         )
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun SymbolActionButton(
     label: String,
     highlighted: Boolean,
     colors: DuoColorTokens,
     modifier: Modifier = Modifier,
+    contentDesc: String? = null,
+    stateDesc: String? = null,
     onClick: () -> Unit
 ) {
     val dimensions = LocalDuoDimensions.current
@@ -324,17 +346,27 @@ private fun SymbolActionButton(
     val corner = RoundedCornerShape(dimensions.keyCornerRadius)
     val bg = if (highlighted) colors.chipSelectedBackground else colors.actionKeyBackground
     val fg = if (highlighted) colors.chipSelectedText else colors.keyText
+    val baseModifier = modifier
+        .fillMaxHeight()
+        .clip(corner)
+        .background(bg)
+        .border(width = 1.dp, color = colors.keyBorder, shape = corner)
+        .clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = indication,
+            role = Role.Button,
+            onClick = onClick
+        )
+    val finalModifier = if (contentDesc != null || stateDesc != null) {
+        baseModifier.semantics(mergeDescendants = true) {
+            contentDesc?.let { contentDescription = it }
+            stateDesc?.let { stateDescription = it }
+        }
+    } else {
+        baseModifier
+    }
     Box(
-        modifier = modifier
-            .fillMaxHeight()
-            .clip(corner)
-            .background(bg)
-            .border(width = 1.dp, color = colors.keyBorder, shape = corner)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = indication,
-                onClick = onClick
-            ),
+        modifier = finalModifier,
         contentAlignment = Alignment.Center
     ) {
         BasicText(
