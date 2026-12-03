@@ -121,8 +121,21 @@ class LayoutSpecTest {
         assertEquals("Q", unshiftedQ.tertiaryLabel)
         assertEquals(KeyAction.Engine(KeyCodes.keysymForChar('Q')), unshiftedQ.resolveTertiaryAction())
         val shiftedCnQ = BuiltInLayouts.qwerty(shifted = true, englishMode = false).rows[0].keys[0]
+        assertEquals("Q", shiftedCnQ.label)
+        assertEquals(KeyAction.Text("Q"), shiftedCnQ.action)
         assertEquals("q", shiftedCnQ.tertiaryLabel)
         assertEquals(KeyAction.Engine(KeyCodes.keysymForChar('q')), shiftedCnQ.resolveTertiaryAction())
+        val lockedCnLayout = BuiltInLayouts.qwerty(shifted = true, englishMode = false, shiftLocked = true)
+        assertTrue(lockedCnLayout.id.endsWith("_caps"))
+        assertEquals("CAPS", lockedCnLayout.rows[2].keys.first { it.id == "shift" }.label)
+        assertEquals(
+            listOf(
+                dev.duoime.core.model.ShiftState.OFF,
+                dev.duoime.core.model.ShiftState.ONCE,
+                dev.duoime.core.model.ShiftState.LOCKED
+            ),
+            dev.duoime.core.model.ShiftState.entries
+        )
         // English unshifted letter keys route tertiary uppercase through KeyAction.Text
         val unshiftedEnQ = BuiltInLayouts.qwerty(shifted = false, englishMode = true).rows[0].keys[0]
         assertEquals(KeyAction.Text("Q"), unshiftedEnQ.resolveTertiaryAction())

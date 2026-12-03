@@ -512,6 +512,12 @@ internal class MultiTouchPointerTracker {
 
     fun capturedKeyForPointer(pointerId: Long): KeySpec? = capturedKeys[pointerId]
 
+    fun overrideCapturedKey(pointerId: Long, key: KeySpec) {
+        if (pointerId in activePointers) {
+            capturedKeys[pointerId] = key
+        }
+    }
+
     fun activeKeyIndices(): Collection<Int> = activePointers.values
 
     fun onPointerDown(pointerId: Long, x: Float, y: Float, hitMap: KeyGridHitMap): Int {

@@ -161,6 +161,19 @@ public class KeyboardController(
         sendEvent(ControllerEvent.EndKeyHold(holdToken))
     }
 
+    /** Notifies the actor that Shift key hold has started on the grid (`shiftHeld = true` when `OFF`). */
+    public fun beginShiftHold() {
+        sendEvent(ControllerEvent.ShiftHoldBegin)
+    }
+
+    /**
+     * Completes an active Shift hold on the grid: returns to `OFF` if [chordUsed], clears only
+     * `shiftHeld` if [cancelled], or executes tap/double-tap Caps Lock state progression.
+     */
+    public fun endShiftHold(chordUsed: Boolean = false, cancelled: Boolean = false) {
+        sendEvent(ControllerEvent.ShiftHoldEnd(chordUsed = chordUsed, cancelled = cancelled))
+    }
+
     /**
      * Dispatches a semantic [CandidateNavAction] through the single FIFO actor queue.
      *

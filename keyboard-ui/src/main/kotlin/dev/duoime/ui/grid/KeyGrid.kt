@@ -128,6 +128,7 @@ private class GridRenderState(
     var cachedTertiaryPopupLayouts: List<TextLayoutResult?> = emptyList()
     val pointerTracker: MultiTouchPointerTracker = MultiTouchPointerTracker()
     val flickController: KeyGridFlickController = KeyGridFlickController()
+    val shiftChordTracker: ShiftChordTracker = ShiftChordTracker()
     private var nextHoldToken: Long = 1L
     private val activeBackspaceHolds = HashMap<Long, Long>(2)
 
@@ -164,7 +165,9 @@ private class GridCursorDispatch(
 private class GridHoldDispatch(
     val onBeginKeyHoldState: State<(Long) -> Unit>,
     val onEndKeyHoldState: State<(Long) -> Unit>,
-    val brakedHoldTokenState: State<Long?>
+    val brakedHoldTokenState: State<Long?>,
+    val onBeginShiftHoldState: State<() -> Unit>,
+    val onEndShiftHoldState: State<(Boolean, Boolean) -> Unit>
 )
 
 private class GridActionSink(
@@ -238,7 +241,9 @@ internal fun KeyGrid(
     onBeginKeyHold: (Long) -> Unit = {},
     onEndKeyHold: (Long) -> Unit = {},
     brakedHoldToken: Long? = null,
-    orderedDispatcher: OrderedKeyDispatcher? = null
+    orderedDispatcher: OrderedKeyDispatcher? = null,
+    onBeginShiftHold: () -> Unit = {},
+    onEndShiftHold: (chordUsed: Boolean, cancelled: Boolean) -> Unit = { _, _ -> }
 ) {
     val colors = LocalDuoColors.current
     val dimensions = LocalDuoDimensions.current
@@ -271,7 +276,9 @@ internal fun KeyGrid(
         onBeginKeyHold = onBeginKeyHold,
         onEndKeyHold = onEndKeyHold,
         brakedHoldToken = brakedHoldToken,
-        orderedDispatcher = orderedDispatcher
+        orderedDispatcher = orderedDispatcher,
+        onBeginShiftHold = onBeginShiftHold,
+        onEndShiftHold = onEndShiftHold
     )
     val renderState = remember(coroutineScope) {
         createGridRenderState(
@@ -285,31 +292,12 @@ internal fun KeyGrid(
     val a11yStrings = if (accessibilityActive) rememberKeyGridAccessibilityStrings() else null
     val liveA11yDispatch = rememberLiveA11yDispatch(renderState, pointerDispatch)
 
-    LaunchedEffect(enabled, renderState) {
-        if (!enabled) {
-            for (token in renderState.drainAllBackspaceHolds()) {
-                pointerDispatch.holdDispatch.onEndKeyHoldState.value(token)
-            }
-            pointerDispatch.orderedDispatcher?.flushBuffered()
-            renderState.pointerTracker.cancelAll()
-            renderState.flickController.cancelAll()
-            renderState.holdController.cancelAll()
-            renderState.cursorPadController.cancelAll()
-            pressDrawTrigger.intValue++
-        }
-    }
-
-    DisposableEffect(renderState) {
-        onDispose {
-            for (token in renderState.drainAllBackspaceHolds()) {
-                pointerDispatch.holdDispatch.onEndKeyHoldState.value(token)
-            }
-            pointerDispatch.orderedDispatcher?.flushBuffered()
-            renderState.holdController.cancelAll()
-            renderState.flickController.cancelAll()
-            renderState.cursorPadController.cancelAll()
-        }
-    }
+    KeyGridLifecycleEffects(
+        enabled = enabled,
+        renderState = renderState,
+        pressDrawTrigger = pressDrawTrigger,
+        pointerDispatch = pointerDispatch
+    )
 
     if ((renderState.lastLayoutId != layout.id || renderState.lastLabelsCacheKey != labels.cacheKey) &&
         renderState.lastSize != IntSize.Zero
@@ -322,7 +310,8 @@ internal fun KeyGrid(
             metrics = metrics,
             textMeasurer = textMeasurer,
             onEndKeyHold = { pointerDispatch.holdDispatch.onEndKeyHoldState.value(it) },
-            onFlushOrderedKeys = { pointerDispatch.orderedDispatcher?.flushBuffered() }
+            onFlushOrderedKeys = { pointerDispatch.orderedDispatcher?.flushBuffered() },
+            onEndShiftHold = pointerDispatch.holdDispatch.onEndShiftHoldState.value
         )
         pressDrawTrigger.intValue++
     }
@@ -431,7 +420,8 @@ private fun buildKeyGridContainerModifier(
                 metrics = metrics,
                 textMeasurer = textMeasurer,
                 onEndKeyHold = { pointerDispatch.holdDispatch.onEndKeyHoldState.value(it) },
-                onFlushOrderedKeys = { pointerDispatch.orderedDispatcher?.flushBuffered() }
+                onFlushOrderedKeys = { pointerDispatch.orderedDispatcher?.flushBuffered() },
+                onEndShiftHold = pointerDispatch.holdDispatch.onEndShiftHoldState.value
             )
             pressDrawTrigger.intValue++
         }
@@ -452,6 +442,42 @@ private fun buildKeyGridContainerModifier(
         )
     }
 
+@Composable
+private fun KeyGridLifecycleEffects(
+    enabled: Boolean,
+    renderState: GridRenderState,
+    pressDrawTrigger: MutableIntState,
+    pointerDispatch: GridPointerDispatch
+) {
+    LaunchedEffect(enabled, renderState) {
+        if (!enabled) {
+            for (token in renderState.drainAllBackspaceHolds()) {
+                pointerDispatch.holdDispatch.onEndKeyHoldState.value(token)
+            }
+            cancelShiftHoldIfActive(renderState, pointerDispatch.holdDispatch.onEndShiftHoldState.value)
+            pointerDispatch.orderedDispatcher?.flushBuffered()
+            renderState.pointerTracker.cancelAll()
+            renderState.flickController.cancelAll()
+            renderState.holdController.cancelAll()
+            renderState.cursorPadController.cancelAll()
+            pressDrawTrigger.intValue++
+        }
+    }
+
+    DisposableEffect(renderState) {
+        onDispose {
+            for (token in renderState.drainAllBackspaceHolds()) {
+                pointerDispatch.holdDispatch.onEndKeyHoldState.value(token)
+            }
+            cancelShiftHoldIfActive(renderState, pointerDispatch.holdDispatch.onEndShiftHoldState.value)
+            pointerDispatch.orderedDispatcher?.flushBuffered()
+            renderState.holdController.cancelAll()
+            renderState.flickController.cancelAll()
+            renderState.cursorPadController.cancelAll()
+        }
+    }
+}
+
 @Suppress("LongParameterList")
 @Composable
 private fun rememberPointerDispatch(
@@ -466,7 +492,9 @@ private fun rememberPointerDispatch(
     onBeginKeyHold: (Long) -> Unit,
     onEndKeyHold: (Long) -> Unit,
     brakedHoldToken: Long?,
-    orderedDispatcher: OrderedKeyDispatcher?
+    orderedDispatcher: OrderedKeyDispatcher?,
+    onBeginShiftHold: () -> Unit,
+    onEndShiftHold: (Boolean, Boolean) -> Unit
 ): GridPointerDispatch {
     val currentEnabled = rememberUpdatedState(enabled)
     val currentOnKeyAction = rememberUpdatedState(onKeyAction)
@@ -480,6 +508,8 @@ private fun rememberPointerDispatch(
     val currentOnBeginKeyHold = rememberUpdatedState(onBeginKeyHold)
     val currentOnEndKeyHold = rememberUpdatedState(onEndKeyHold)
     val currentBrakedHoldToken = rememberUpdatedState(brakedHoldToken)
+    val currentOnBeginShiftHold = rememberUpdatedState(onBeginShiftHold)
+    val currentOnEndShiftHold = rememberUpdatedState(onEndShiftHold)
     return remember {
         GridPointerDispatch(
             enabledState = currentEnabled,
@@ -497,7 +527,9 @@ private fun rememberPointerDispatch(
             holdDispatch = GridHoldDispatch(
                 onBeginKeyHoldState = currentOnBeginKeyHold,
                 onEndKeyHoldState = currentOnEndKeyHold,
-                brakedHoldTokenState = currentBrakedHoldToken
+                brakedHoldTokenState = currentBrakedHoldToken,
+                onBeginShiftHoldState = currentOnBeginShiftHold,
+                onEndShiftHoldState = currentOnEndShiftHold
             )
         )
     }
@@ -600,8 +632,11 @@ private suspend fun PointerInputScope.handleKeyGridPointers(
                 for (token in endedHolds) {
                     dispatch.holdDispatch.onEndKeyHoldState.value(token)
                 }
+                val shiftCancelled =
+                    cancelShiftHoldIfActive(renderState, dispatch.holdDispatch.onEndShiftHoldState.value)
                 dispatch.orderedDispatcher?.flushBuffered()
                 if (endedHolds.isNotEmpty() ||
+                    shiftCancelled ||
                     tracker.activePointerCount > 0 ||
                     flicks.activePointerCount > 0 ||
                     renderState.cursorPadController.activePointerId != null
@@ -641,6 +676,9 @@ private fun processPointerChange(
 
 private fun handlePointerCancel(pid: Long, renderState: GridRenderState, dispatch: GridPointerDispatch): Boolean {
     renderState.removeBackspaceHold(pid)?.let { dispatch.holdDispatch.onEndKeyHoldState.value(it) }
+    if (renderState.shiftChordTracker.onShiftPointerCancel(pid)) {
+        dispatch.holdDispatch.onEndShiftHoldState.value(false, true)
+    }
     renderState.holdController.cancelPointer(pid)
     dispatch.orderedDispatcher?.onPointerCancelled(pid)
     val cursorCleared = renderState.cursorPadController.onPointerCancel(pid)
@@ -665,12 +703,20 @@ private fun handlePointerDown(
         return false
     }
     val keyBounds = renderState.geometry.keyBounds(idx)
-    if (key.action == KeyAction.ToggleCursorPad) {
+    if (key.action == KeyAction.Shift) {
+        return handleShiftPointerDown(pid, key, keyBounds, renderState, dispatch)
+    }
+    renderState.shiftChordTracker.onOtherKeyPointerDown()
+    val effectiveKey = renderState.shiftChordTracker.resolveKeyForTouchDown(key)
+    if (effectiveKey !== key) {
+        renderState.pointerTracker.overrideCapturedKey(pid, effectiveKey)
+    }
+    if (effectiveKey.action == KeyAction.ToggleCursorPad) {
         dispatch.orderedDispatcher?.onBarrierDown()
         renderState.geometry.cursorPadKeyIndex = idx
         renderState.cursorPadController.onPointerDown(pid, idx, change.position.x, change.position.y)
         dispatch.onPressDownState.value(
-            FeedbackKey(key.action, dispatch.cursorPadDescState.value, key.zone, keyBounds)
+            FeedbackKey(effectiveKey.action, dispatch.cursorPadDescState.value, effectiveKey.zone, keyBounds)
         )
         return true
     }
@@ -678,7 +724,7 @@ private fun handlePointerDown(
         dispatch.cursorCallbacksState.value.onDismissPad()
     }
     val labels = dispatch.labelsState.value
-    val holdToken = if (key.action == KeyAction.Backspace && key.repeatable) {
+    val holdToken = if (effectiveKey.action == KeyAction.Backspace && effectiveKey.repeatable) {
         // Barrier flush precedes Backspace beginKeyHold so buffered letters update engine.isComposing first.
         dispatch.orderedDispatcher?.onBarrierDown()
         val (replacedToken, newToken) = renderState.startBackspaceHold(pid)
@@ -688,24 +734,45 @@ private fun handlePointerDown(
         dispatch.holdDispatch.onBeginKeyHoldState.value(newToken)
         newToken
     } else {
-        if (OrderedKeyDispatcher.isTypingKey(key)) {
+        if (OrderedKeyDispatcher.isTypingKey(effectiveKey)) {
             dispatch.orderedDispatcher?.onPointerDown(pid)
         } else {
             dispatch.orderedDispatcher?.onBarrierDown()
         }
         0L
     }
-    renderState.flickController.onPointerDown(pid, idx, change.position.x, change.position.y, originKey = key)
+    renderState.flickController.onPointerDown(pid, idx, change.position.x, change.position.y, originKey = effectiveKey)
     renderState.holdController.onKeyDown(
         pointerId = pid,
         keyIndex = idx,
-        key = key,
-        popupLabel = labels.resolveSecondary(key),
+        key = effectiveKey,
+        popupLabel = labels.resolveSecondary(effectiveKey),
         feedbackBounds = keyBounds,
         holdToken = holdToken
     )
-    val feedbackLabel = labels.resolvePrimary(key)
+    val feedbackLabel = labels.resolvePrimary(effectiveKey)
+    dispatch.onPressDownState.value(FeedbackKey(effectiveKey.action, feedbackLabel, effectiveKey.zone, keyBounds))
+    return true
+}
+
+private fun handleShiftPointerDown(
+    pid: Long,
+    key: KeySpec,
+    keyBounds: FeedbackKeyBounds?,
+    renderState: GridRenderState,
+    dispatch: GridPointerDispatch
+): Boolean {
+    dispatch.orderedDispatcher?.onBarrierDown()
+    renderState.shiftChordTracker.onShiftPointerDown(pid)
+    dispatch.holdDispatch.onBeginShiftHoldState.value()
+    val feedbackLabel = dispatch.labelsState.value.resolvePrimary(key)
     dispatch.onPressDownState.value(FeedbackKey(key.action, feedbackLabel, key.zone, keyBounds))
+    return true
+}
+
+private fun cancelShiftHoldIfActive(renderState: GridRenderState, onEndShiftHold: (Boolean, Boolean) -> Unit): Boolean {
+    if (!renderState.shiftChordTracker.cancelAll()) return false
+    onEndShiftHold(false, true)
     return true
 }
 
@@ -767,6 +834,12 @@ private fun handlePointerUp(
 ): Boolean {
     val hitMap = renderState.hitMap
     val pid = change.id.value
+    renderState.shiftChordTracker.onShiftPointerUp(pid)?.let { chordUsed ->
+        change.consume()
+        renderState.pointerTracker.onPointerUp(pid)
+        dispatch.holdDispatch.onEndShiftHoldState.value(chordUsed, false)
+        return true
+    }
     if (renderState.cursorPadController.isTracking(pid)) {
         change.consume()
         val releasedIdx = renderState.pointerTracker.onPointerUp(pid)
@@ -925,7 +998,8 @@ private fun updateRenderCache(
     metrics: GridLayoutMetrics,
     textMeasurer: TextMeasurer,
     onEndKeyHold: (Long) -> Unit = {},
-    onFlushOrderedKeys: () -> Unit = {}
+    onFlushOrderedKeys: () -> Unit = {},
+    onEndShiftHold: (Boolean, Boolean) -> Unit = { _, _ -> }
 ) {
     val previousSize = state.lastSize
     val previousHitMap = state.hitMap
@@ -951,6 +1025,7 @@ private fun updateRenderCache(
         for (token in state.drainAllBackspaceHolds()) {
             onEndKeyHold(token)
         }
+        cancelShiftHoldIfActive(state, onEndShiftHold)
         onFlushOrderedKeys()
         state.pointerTracker.reset(hitMap.size)
         state.flickController.cancelAll()

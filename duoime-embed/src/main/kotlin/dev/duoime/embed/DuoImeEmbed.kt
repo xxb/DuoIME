@@ -423,7 +423,9 @@ internal fun buildKeyboardCallbacks(
         }
     },
     onBeginKeyHold = controller::beginKeyHold,
-    onEndKeyHold = controller::endKeyHold
+    onEndKeyHold = controller::endKeyHold,
+    onBeginShiftHold = controller::beginShiftHold,
+    onEndShiftHold = controller::endShiftHold
 )
 
 private fun isSyllableAction(action: KeyAction): Boolean =

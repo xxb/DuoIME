@@ -102,9 +102,11 @@ public object BuiltInLayouts {
         fieldKind: FieldKind = FieldKind.TEXT,
         canToggleLanguage: Boolean = true,
         langKeyPlacement: LangKeyPlacement = LangKeyPlacement.GRID,
-        allowNewline: Boolean = true
+        allowNewline: Boolean = true,
+        shiftLocked: Boolean = false
     ): LayoutSpec {
         val mode = if (englishMode) InputMode.ENGLISH else InputMode.PINYIN_26
+        val effectiveShifted = shifted || shiftLocked
         val rows = ArrayList<KeyRowSpec>()
         if (includeNumberRow) {
             rows.add(KeyRowSpec(digitsRow.map { digitTextKey(it) }))
@@ -113,33 +115,23 @@ public object BuiltInLayouts {
             KeyRowSpec(
                 qwertyRow1.mapIndexed { idx, ch ->
                     val hint = if (includeNumberRow) null else digitsRow[idx].toString()
-                    letterKey(ch, shifted, englishMode, secondaryLabel = hint)
+                    letterKey(ch, effectiveShifted, englishMode, secondaryLabel = hint)
                 }
             )
         )
         rows.add(
             KeyRowSpec(
                 qwertyRow2.mapIndexed { idx, ch ->
-                    letterKey(ch, shifted, englishMode, secondaryLabel = qwertyRow2Hints[idx])
+                    letterKey(ch, effectiveShifted, englishMode, secondaryLabel = qwertyRow2Hints[idx])
                 }
             )
         )
         rows.add(
             KeyRowSpec(
                 buildList {
-                    add(
-                        KeySpec(
-                            id = "shift",
-                            label = if (shifted) "SHIFT" else "Shift",
-                            action = KeyAction.Shift,
-                            weight = 1.5f,
-                            zone = FeedbackZone.ACTION,
-                            highlighted = shifted,
-                            allowLongPress = false
-                        )
-                    )
+                    add(qwertyShiftKey(effectiveShifted, shiftLocked))
                     qwertyRow3.forEachIndexed { idx, ch ->
-                        add(letterKey(ch, shifted, englishMode, secondaryLabel = qwertyRow3Hints[idx]))
+                        add(letterKey(ch, effectiveShifted, englishMode, secondaryLabel = qwertyRow3Hints[idx]))
                     }
                     add(backspaceKey(weight = 1.5f))
                 }
@@ -156,19 +148,57 @@ public object BuiltInLayouts {
             )
         )
 
-        val idSuffix = buildString {
-            append(if (englishMode) "en" else "pinyin")
-            if (includeNumberRow) append("_num")
-            if (shifted) append("_shift")
-            if (variant == ChineseVariant.TRADITIONAL) append("_trad")
-            if (!canToggleLanguage) append("_nolang")
-            append(langPlacementIdSuffix(langKeyPlacement))
-            if (!allowNewline) append("_nonewline")
-            if (fieldKind == FieldKind.URI || fieldKind == FieldKind.EMAIL) {
-                append('_').append(fieldKind.name.lowercase())
-            }
-        }
+        val idSuffix = buildQwertyIdSuffix(
+            englishMode = englishMode,
+            includeNumberRow = includeNumberRow,
+            shifted = effectiveShifted,
+            shiftLocked = shiftLocked,
+            variant = variant,
+            canToggleLanguage = canToggleLanguage,
+            langKeyPlacement = langKeyPlacement,
+            allowNewline = allowNewline,
+            fieldKind = fieldKind
+        )
         return LayoutSpec(id = "qwerty_$idSuffix", mode = mode, rows = rows, panel = KeyboardPanel.PRIMARY)
+    }
+
+    private fun qwertyShiftKey(effectiveShifted: Boolean, shiftLocked: Boolean): KeySpec = KeySpec(
+        id = "shift",
+        label = when {
+            shiftLocked -> "CAPS"
+            effectiveShifted -> "SHIFT"
+            else -> "Shift"
+        },
+        action = KeyAction.Shift,
+        weight = 1.5f,
+        zone = FeedbackZone.ACTION,
+        highlighted = effectiveShifted,
+        allowLongPress = false
+    )
+
+    @Suppress("LongParameterList")
+    private fun buildQwertyIdSuffix(
+        englishMode: Boolean,
+        includeNumberRow: Boolean,
+        shifted: Boolean,
+        shiftLocked: Boolean,
+        variant: ChineseVariant,
+        canToggleLanguage: Boolean,
+        langKeyPlacement: LangKeyPlacement,
+        allowNewline: Boolean,
+        fieldKind: FieldKind
+    ): String = buildString {
+        append(if (englishMode) "en" else "pinyin")
+        if (includeNumberRow) append("_num")
+        if (shifted) append("_shift")
+        if (shiftLocked) append("_caps")
+        if (variant == ChineseVariant.TRADITIONAL) append("_trad")
+        if (!canToggleLanguage) append("_nolang")
+        append(langPlacementIdSuffix(langKeyPlacement))
+        if (!allowNewline) append("_nonewline")
+        if (fieldKind == FieldKind.URI || fieldKind == FieldKind.EMAIL) {
+            append('_').append(fieldKind.name.lowercase())
+        }
     }
 
     @Suppress("LongParameterList")
@@ -576,7 +606,7 @@ public object BuiltInLayouts {
     ): KeySpec {
         val displayChar = if (shifted) baseChar.uppercaseChar() else baseChar
         val altChar = if (shifted) baseChar.lowercaseChar() else baseChar.uppercaseChar()
-        val action = if (englishMode) {
+        val action = if (englishMode || shifted) {
             KeyAction.Text(displayChar.toString())
         } else {
             KeyAction.Engine(keysym = KeyCodes.keysymForChar(displayChar))

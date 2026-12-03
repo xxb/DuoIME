@@ -155,7 +155,8 @@ public data class SessionState(
     val drawerOpen: Boolean = false,
     val candidatesExpanded: Boolean = false,
     val sketchMode: SketchMode? = null,
-    val sketchExpanded: Boolean = false
+    val sketchExpanded: Boolean = false,
+    val shiftHeld: Boolean = false
 )
 
 /**
@@ -249,7 +250,7 @@ public fun deriveKeyboardState(
         symbolTab = session.symbolTab,
         includeNumberRow = prefs.includeNumberRow || constraints.forceNumberRow,
         shiftState = session.shiftState,
-        shifted = session.shiftState != ShiftState.OFF,
+        shifted = session.shiftState != ShiftState.OFF || session.shiftHeld,
         drawerOpen = session.drawerOpen,
         canToggleLanguage = canToggleLanguage,
         langKeyPlacement = constraints.langKeyPlacementOverride,
@@ -345,6 +346,7 @@ public object KeyboardNavReducer {
             panelLocked = false,
             drawerOpen = false,
             shiftState = ShiftState.OFF,
+            shiftHeld = false,
             languageOverride = language,
             candidatesExpanded = false,
             sketchExpanded = false
@@ -370,6 +372,7 @@ public object KeyboardNavReducer {
                 panelLocked = false,
                 drawerOpen = false,
                 shiftState = ShiftState.OFF,
+                shiftHeld = false,
                 languageOverride = Language.CHINESE,
                 candidatesExpanded = false,
                 sketchExpanded = false
@@ -536,8 +539,11 @@ public object KeyboardNavReducer {
 
     public fun toggleShift(prefs: KeyboardPrefs, session: SessionState): KeyboardNavUpdate {
         val nextShift = if (session.shiftState == ShiftState.OFF) ShiftState.ONCE else ShiftState.OFF
-        return KeyboardNavUpdate(prefs, session.copy(shiftState = nextShift))
+        return KeyboardNavUpdate(prefs, session.copy(shiftState = nextShift, shiftHeld = false))
     }
+
+    public fun setShiftHeld(prefs: KeyboardPrefs, session: SessionState, held: Boolean): KeyboardNavUpdate =
+        KeyboardNavUpdate(prefs, session.copy(shiftHeld = held))
 
     public fun consumeOneShotShift(prefs: KeyboardPrefs, session: SessionState): KeyboardNavUpdate =
         if (session.shiftState == ShiftState.ONCE) {
@@ -579,6 +585,7 @@ public object KeyboardNavReducer {
                 panelLocked = false,
                 symbolTab = constraints.defaultSymbolTab,
                 shiftState = ShiftState.OFF,
+                shiftHeld = false,
                 languageOverride = languageOverride,
                 drawerOpen = false,
                 candidatesExpanded = false,

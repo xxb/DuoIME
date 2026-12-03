@@ -410,6 +410,7 @@ public final class dev/duoime/embed/KeyboardController {
 	public static synthetic fun activeSketchBoardState$default (Ldev/duoime/embed/KeyboardController;Ldev/duoime/core/sketch/SketchMode;ILjava/lang/Object;)Ldev/duoime/ui/sketch/SketchBoardState;
 	public final fun attachSink (Ldev/duoime/core/engine/InputSink;)V
 	public final fun beginKeyHold (J)V
+	public final fun beginShiftHold ()V
 	public final fun close ()V
 	public final fun closePanel ()V
 	public final fun collapseCandidates ()V
@@ -429,6 +430,8 @@ public final class dev/duoime/embed/KeyboardController {
 	public final fun dispatchNav (Ldev/duoime/core/model/CandidateNavAction;Lkotlin/jvm/functions/Function0;)V
 	public static synthetic fun dispatchNav$default (Ldev/duoime/embed/KeyboardController;Ldev/duoime/core/model/CandidateNavAction;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)V
 	public final fun endKeyHold (J)V
+	public final fun endShiftHold (ZZ)V
+	public static synthetic fun endShiftHold$default (Ldev/duoime/embed/KeyboardController;ZZILjava/lang/Object;)V
 	public final fun getGamepadKeymap ()Ldev/duoime/core/model/GamepadKeymap;
 	public final fun getHandwritingBoardState ()Ldev/duoime/ui/sketch/SketchBoardState;
 	public final fun getSketchBoardState ()Ldev/duoime/ui/sketch/SketchBoardState;
