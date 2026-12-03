@@ -967,7 +967,7 @@ class KeyboardControllerOrthogonalStateTest {
         controller.dispatchKeyAction(aKey.resolveTertiaryAction()!!)
         advanceUntilIdle()
         assertFalse(controller.uiState.value.snapshot.isComposing)
-        assertEquals(listOf("commit:你A", "compose:<clear>"), sink.events)
+        assertEquals(listOf("commit:你", "compose:<clear>", "commit:A"), sink.events)
 
         // When shifted in Chinese mode, tertiary lowercase 'a' routes through KeyAction.Engine and composes Pinyin
         sink.events.clear()

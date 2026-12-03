@@ -36,6 +36,7 @@ import dev.duoime.core.model.KeyboardPrefs
 import dev.duoime.core.model.LangKeyPlacement
 import dev.duoime.core.model.Language
 import dev.duoime.core.model.SessionState
+import dev.duoime.core.model.ShiftState
 import dev.duoime.core.model.SymbolTabId
 import dev.duoime.core.model.ToolbarMode
 import dev.duoime.core.model.allowsNewline
@@ -97,6 +98,10 @@ internal sealed interface ControllerEvent {
     data class BeginKeyHold(val holdToken: Long) : ControllerEvent
 
     data class EndKeyHold(val holdToken: Long) : ControllerEvent
+
+    data object ShiftHoldBegin : ControllerEvent
+
+    data class ShiftHoldEnd(val chordUsed: Boolean, val cancelled: Boolean) : ControllerEvent
 
     data class GuardedAction(val action: GuardedEditorAction, val canExecute: () -> Boolean) : ControllerEvent
 
@@ -473,6 +478,11 @@ private fun mapPrefKeyActionToNavCommand(action: KeyAction, prefs: KeyboardPrefs
     else -> null
 }
 
+/**
+ * Updates transient [SessionState] after direct text commits: auto-closes unlocked sub-panels
+ * (unless [keepPanelOpen] is set) and consumes one-shot `ShiftState.ONCE` on
+ * [KeyboardPanel.PRIMARY] in both English and Chinese modes.
+ */
 internal fun resolvePostDirectTextSession(
     beforeDerived: DerivedKeyboardState,
     prefs: KeyboardPrefs,
@@ -487,9 +497,7 @@ internal fun resolvePostDirectTextSession(
             session
         }
     }
-    beforeDerived.effectiveLanguage == Language.ENGLISH ->
-        KeyboardNavReducer.consumeOneShotShift(prefs, session).session
-    else -> session
+    else -> KeyboardNavReducer.consumeOneShotShift(prefs, session).session
 }
 
 @Suppress("TooGenericExceptionCaught")
@@ -520,6 +528,8 @@ internal fun nextHeightPresetFraction(current: Float, presets: List<Float>): Flo
 
 internal fun isEngineInputEvent(event: ControllerEvent): Boolean = when (event) {
     is ControllerEvent.Action,
+    is ControllerEvent.ShiftHoldBegin,
+    is ControllerEvent.ShiftHoldEnd,
     is ControllerEvent.GuardedAction,
     is ControllerEvent.GuardedKey,
     is ControllerEvent.SelectCandidate,
@@ -905,7 +915,8 @@ internal fun resolveKeyboardLayout(
             fieldKind = derived.fieldKind,
             canToggleLanguage = derived.canToggleLanguage,
             langKeyPlacement = derived.langKeyPlacement ?: LangKeyPlacement.GRID,
-            allowNewline = derived.fieldKind.allowsNewline()
+            allowNewline = derived.fieldKind.allowsNewline(),
+            shiftLocked = derived.shiftState == ShiftState.LOCKED
         )
         InputMode.ENGLISH -> BuiltInLayouts.qwerty(
             includeNumberRow = derived.includeNumberRow,
@@ -915,7 +926,8 @@ internal fun resolveKeyboardLayout(
             fieldKind = derived.fieldKind,
             canToggleLanguage = derived.canToggleLanguage,
             langKeyPlacement = derived.langKeyPlacement ?: LangKeyPlacement.GRID,
-            allowNewline = derived.fieldKind.allowsNewline()
+            allowNewline = derived.fieldKind.allowsNewline(),
+            shiftLocked = derived.shiftState == ShiftState.LOCKED
         )
         InputMode.PINYIN_T9 -> BuiltInLayouts.t9(
             isComposing = isComposing,

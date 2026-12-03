@@ -306,7 +306,11 @@ public data class DuoKeyboardCallbacks(
     public val onVoiceAction: (VoiceUiAction) -> Unit = {},
     public val onExtensionButtonLongPress: (ExtensionToolbarButton) -> Unit = {},
     public val onBeginKeyHold: (Long) -> Unit = {},
-    public val onEndKeyHold: (Long) -> Unit = {}
+    public val onEndKeyHold: (Long) -> Unit = {},
+    public val onBeginShiftHold: () -> Unit = {},
+    public val onEndShiftHold: (chordUsed: Boolean, cancelled: Boolean) -> Unit = { chordUsed, cancelled ->
+        if (!chordUsed && !cancelled) onKeyAction(KeyAction.Shift)
+    }
 )
 
 @Composable
@@ -362,7 +366,9 @@ private fun rememberBarrierCallbacks(
             callbacks.onExtensionButtonLongPress(button)
         },
         onBeginKeyHold = callbacks.onBeginKeyHold,
-        onEndKeyHold = callbacks.onEndKeyHold
+        onEndKeyHold = callbacks.onEndKeyHold,
+        onBeginShiftHold = callbacks.onBeginShiftHold,
+        onEndShiftHold = callbacks.onEndShiftHold
     )
 }
 
@@ -770,6 +776,8 @@ private fun PrimaryGridWithCursorOverlay(
                     onEndKeyHold = callbacks.onEndKeyHold,
                     brakedHoldToken = state.brakedHoldToken,
                     orderedDispatcher = orderedDispatcher,
+                    onBeginShiftHold = callbacks.onBeginShiftHold,
+                    onEndShiftHold = callbacks.onEndShiftHold,
                     modifier = childModifier
                 )
             }
@@ -873,6 +881,8 @@ private fun T9GridWithLeftRail(
                 onEndKeyHold = callbacks.onEndKeyHold,
                 brakedHoldToken = state.brakedHoldToken,
                 orderedDispatcher = orderedDispatcher,
+                onBeginShiftHold = callbacks.onBeginShiftHold,
+                onEndShiftHold = callbacks.onEndShiftHold,
                 modifier = Modifier.fillMaxSize()
             )
             T9LeftRail(

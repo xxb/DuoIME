@@ -25,6 +25,7 @@ import dev.duoime.core.model.KeyboardPrefs
 import dev.duoime.core.model.LangKeyPlacement
 import dev.duoime.core.model.Language
 import dev.duoime.core.model.SessionState
+import dev.duoime.core.model.ShiftState
 import dev.duoime.core.model.SymbolTabId
 import dev.duoime.core.model.ToolbarMode
 import dev.duoime.core.model.deriveKeyboardState
@@ -94,6 +95,7 @@ internal class KeyboardControllerActor(
     private var hostModifiers: HostModifiers = HostModifiers.NONE
     private val extensionModifierTracker = ExtensionModifierTracker()
     private val backspaceHoldBrake = BackspaceHoldBrakeTracker()
+    private val shiftHoldTracker = ShiftHoldTracker()
 
     private val handwriting = HandwritingSessionCoordinator(
         scope = scope,
@@ -235,13 +237,6 @@ internal class KeyboardControllerActor(
     private suspend fun processEvent(engine: InputEngine, event: ControllerEvent) {
         when (event) {
             is ControllerEvent.Action -> handleKeyAction(engine, event.action)
-            is ControllerEvent.BeginKeyHold,
-            is ControllerEvent.EndKeyHold -> dispatchActorHoldEvent(
-                event,
-                backspaceHoldBrake,
-                engine,
-                currentDerived().panel == KeyboardPanel.PRIMARY
-            ) { publishState(engine) }
             is ControllerEvent.Nav -> handleNavCommand(engine, event.command)
             is ControllerEvent.SetGamepadKeymap -> activeGamepadKeymap = event.keymap
             is ControllerEvent.SetHostModifiers -> {
@@ -249,15 +244,14 @@ internal class KeyboardControllerActor(
                 publishState(engine)
             }
             else -> {
-                val handled = composingKeyRouter.handleControllerEvent(
-                    engine,
-                    event,
-                    hostModifiers
+                val handled = handleActorHoldOrShiftEvent(
+                    event, backspaceHoldBrake, shiftHoldTracker, engine,
+                    currentDerived().panel == KeyboardPanel.PRIMARY, session,
+                    { session = it }, { publishState(engine) }
+                ) || composingKeyRouter.handleControllerEvent(
+                    engine, event, hostModifiers
                 ) { handleDirectText(engine, it) } || candidateNav.processCandidateEvent(
-                    engine,
-                    event,
-                    activeGamepadKeymap,
-                    editorContext.extension?.gamepadPassthrough == true
+                    engine, event, activeGamepadKeymap, editorContext.extension?.gamepadPassthrough == true
                 )
                 if (!handled) processLifecycleEvent(engine, event)
             }
@@ -267,9 +261,12 @@ internal class KeyboardControllerActor(
     private suspend fun processLifecycleEvent(engine: InputEngine, event: ControllerEvent) {
         when (event) {
             is ControllerEvent.EditorChanged -> {
-                if (!event.restarting) backspaceHoldBrake.clear()
+                if (!event.restarting) {
+                    backspaceHoldBrake.clear()
+                    shiftHoldTracker.reset()
+                    extensionModifierTracker.reset()
+                }
                 editorContext = event.context
-                if (!event.restarting) extensionModifierTracker.reset()
                 applyConstraintsTransition(engine, event.context.toInputConstraints(), event.restarting)
             }
             is ControllerEvent.ConstraintsChanged ->
@@ -283,6 +280,8 @@ internal class KeyboardControllerActor(
             }
             is ControllerEvent.Reset -> {
                 backspaceHoldBrake.clear()
+                shiftHoldTracker.reset()
+                session = session.copy(shiftHeld = false)
                 candidateNav.handleReset(engine)
             }
             is ControllerEvent.UpdateSchemaMappings -> handleUpdateSchemaMappings(engine, event)
@@ -443,6 +442,7 @@ internal class KeyboardControllerActor(
                 engine,
                 KeyboardNavReducer.toggleIncognito(prefs, session, effectiveConstraints())
             )
+            is NavCommand.ToggleShift -> session = shiftHoldTracker.onDirectShiftTap(session)
             else -> applyReducedNavCommand(engine, command)
         }
         publishState(engine)
@@ -500,7 +500,7 @@ internal class KeyboardControllerActor(
         mapKeyActionToNavCommand(action, prefs)?.let { return handleNavCommand(engine, it) }
         val modifiers = hostModifiers.merge(extensionModifierTracker.state.toHostModifiers())
         if (composingKeyRouter.dispatchModifiedOrCodeAction(engine, action, modifiers)) return
-        resolveDirectTextAction(action)?.let { (text, keepPanelOpen) ->
+        resolveDirectOrChineseUppercaseText(action, currentDerived())?.let { (text, keepPanelOpen) ->
             handleDirectText(engine, text, DirectTextOptions(keepPanelOpen = keepPanelOpen))
             return
         }
@@ -551,8 +551,8 @@ internal class KeyboardControllerActor(
                     handleNavCommand(engine, NavCommand.OpenPanel(KeyboardPanel.CLIPBOARD, null))
                 }
             }
-            is KeyAction.SetHeightFraction -> applyHeightAction(engine, action.fraction, action.persist)
-            is KeyAction.CycleHeight -> applyHeightAction(
+            is KeyAction.SetHeightFraction -> applyActorHeightChange(engine, action.fraction, action.persist)
+            is KeyAction.CycleHeight -> applyActorHeightChange(
                 engine,
                 nextHeightPresetFraction(heightFraction, KeyboardController.HEIGHT_PRESETS),
                 true
@@ -561,16 +561,10 @@ internal class KeyboardControllerActor(
         }
     }
 
-    private suspend fun applyHeightAction(engine: InputEngine, fraction: Float, persist: Boolean) {
+    private suspend fun applyActorHeightChange(engine: InputEngine, fraction: Float, persist: Boolean) {
         if (hostOwnsHeight) return
-        applyActorHeightUpdate(
-            heightFraction,
-            fraction,
-            persist,
-            hostCallbacks,
-            config.sinkDispatcher
-        )?.let { updated ->
-            heightFraction = updated
+        applyActorHeightUpdate(heightFraction, fraction, persist, hostCallbacks, config.sinkDispatcher)?.let {
+            heightFraction = it
             publishState(engine)
         }
     }
@@ -598,7 +592,11 @@ internal class KeyboardControllerActor(
             config.sinkDispatcher,
             ::collapseExpanded
         )
+        val prevShift = session.shiftState
         session = resolvePostDirectTextSession(beforeDerived, prefs, session, effectiveConstraints(), options.keepPanelOpen)
+        if (prevShift == ShiftState.ONCE && session.shiftState == ShiftState.OFF) {
+            shiftHoldTracker.reset()
+        }
         syncSketchBoardTransition(sketchBoardState, beforeDerived, currentDerived(), config.sinkDispatcher)
         publishState(engine)
         return true
