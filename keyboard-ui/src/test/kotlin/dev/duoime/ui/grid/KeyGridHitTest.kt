@@ -3,12 +3,19 @@
 package dev.duoime.ui.grid
 
 import dev.duoime.core.layout.BuiltInLayouts
+import dev.duoime.core.layout.KeyRowSpec
+import dev.duoime.core.layout.KeySpec
+import dev.duoime.core.layout.LayoutSpec
 import dev.duoime.core.model.FieldKind
+import dev.duoime.core.model.InputMode
+import dev.duoime.core.model.KeyAction
+import dev.duoime.core.model.KeyboardPanel
 import dev.duoime.core.model.LangKeyPlacement
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -293,27 +300,151 @@ class KeyGridHitTest {
     }
 
     @Test
-    fun canPreserveActivePointersKeepsT9BackspaceAndRolloverAcrossIdleComposingSwapAndResetsOnLayoutChange() {
+    fun canPreserveActivePointersKeepsShiftAndT9RolloverAcrossLayoutFlipsAndGuardsIncompatibleChanges() {
         val t9Idle = KeyGridGeometry.computeHitMap(BuiltInLayouts.t9(isComposing = false), 1000f, 400f, 8f, 10f)
         val t9Comp = KeyGridGeometry.computeHitMap(BuiltInLayouts.t9(isComposing = true), 1000f, 400f, 8f, 10f)
         val qwerty = KeyGridGeometry.computeHitMap(BuiltInLayouts.qwerty(), 1000f, 400f, 8f, 10f)
+        val enShifted = KeyGridGeometry.computeHitMap(
+            BuiltInLayouts.qwerty(shifted = true, englishMode = true),
+            1000f,
+            400f,
+            8f,
+            10f
+        )
+        val enUnshifted = KeyGridGeometry.computeHitMap(
+            BuiltInLayouts.qwerty(shifted = false, englishMode = true),
+            1000f,
+            400f,
+            8f,
+            10f
+        )
+        val pinyinShifted = KeyGridGeometry.computeHitMap(
+            BuiltInLayouts.qwerty(shifted = true, englishMode = false),
+            1000f,
+            400f,
+            8f,
+            10f
+        )
+        val pinyinUnshifted = KeyGridGeometry.computeHitMap(
+            BuiltInLayouts.qwerty(shifted = false, englishMode = false),
+            1000f,
+            400f,
+            8f,
+            10f
+        )
 
         val backspaceIdx = t9Comp.keys.indexOfFirst { it.id == "backspace" }
         val t9Digit4Idx = t9Idle.keys.indexOfFirst { it.id == "t9_4" }
         val t9Key1Idx = t9Idle.keys.indexOfFirst { it.id == "t9_1" }
-        assertTrue(backspaceIdx >= 0 && t9Digit4Idx >= 0 && t9Key1Idx >= 0)
+        val t9SpaceIdx = t9Idle.keys.indexOfFirst { it.id == "t9_space" }
+        val t9BangIdx = t9Idle.keys.indexOfFirst { it.id == "t9_bang" }
+        val enHIdx = enShifted.keys.indexOfFirst { it.id == "key_h" }
+        val pinyinHIdx = pinyinShifted.keys.indexOfFirst { it.id == "key_h" }
+        assertTrue(backspaceIdx >= 0 && t9Digit4Idx >= 0 && t9Key1Idx >= 0 && t9SpaceIdx >= 0 && t9BangIdx >= 0)
+        assertTrue(enHIdx >= 0 && pinyinHIdx >= 0)
 
-        // Held Backspace survives t9_comp -> t9_idle so auto-repeat keeps deleting committed text
+        // Held letter 'h' survives Shift case flip (qwerty_en_shift -> qwerty_en and pinyin_shift -> pinyin)
+        assertTrue(KeyGridGeometry.canPreserveActivePointers(enShifted, enUnshifted, listOf(enHIdx)))
+        assertTrue(KeyGridGeometry.canPreserveActivePointers(pinyinShifted, pinyinUnshifted, listOf(pinyinHIdx)))
+
+        // Held Backspace, digits, space, and t9_1 survive t9_idle <-> t9_comp because touch-down KeySpec is captured
         assertTrue(KeyGridGeometry.canPreserveActivePointers(t9Comp, t9Idle, listOf(backspaceIdx)))
-
-        // Held t9_4 survives t9_idle -> t9_comp so two-thumb rollover is never dropped
         assertTrue(KeyGridGeometry.canPreserveActivePointers(t9Idle, t9Comp, listOf(t9Digit4Idx)))
+        assertTrue(KeyGridGeometry.canPreserveActivePointers(t9Idle, t9Comp, listOf(t9SpaceIdx)))
+        assertTrue(KeyGridGeometry.canPreserveActivePointers(t9Idle, t9Comp, listOf(t9Key1Idx)))
 
-        // Key whose action mutates (t9_1: "、" -> "分词") resets instead of preserving stale press
-        assertFalse(KeyGridGeometry.canPreserveActivePointers(t9Idle, t9Comp, listOf(t9Key1Idx)))
+        // Key whose id changes (t9_bang <-> t9_clear) resets cleanly
+        assertFalse(KeyGridGeometry.canPreserveActivePointers(t9Idle, t9Comp, listOf(t9BangIdx)))
 
-        // Layout switch (T9 -> QWERTY) and empty active pointers always reset cleanly
+        // Panel change, repeatable change, enabled -> false, size/dimension change, and empty indices reset cleanly
+        val primaryLayout = LayoutSpec(
+            id = "p1",
+            mode = InputMode.ENGLISH,
+            panel = KeyboardPanel.PRIMARY,
+            rows = listOf(KeyRowSpec(listOf(KeySpec(id = "k", label = "k", action = KeyAction.Text("k")))))
+        )
+        val numberLayout = primaryLayout.copy(id = "p2", panel = KeyboardPanel.NUMBER)
+        val repeatableLayout = primaryLayout.copy(
+            id = "p3",
+            rows = listOf(
+                KeyRowSpec(
+                    listOf(KeySpec(id = "k", label = "k", action = KeyAction.Text("k"), repeatable = true))
+                )
+            )
+        )
+        val disabledLayout = primaryLayout.copy(
+            id = "p4",
+            rows = listOf(
+                KeyRowSpec(
+                    listOf(KeySpec(id = "k", label = "k", action = KeyAction.Text("k"), enabled = false))
+                )
+            )
+        )
+        val mapPrimary = KeyGridGeometry.computeHitMap(primaryLayout, 400f, 100f)
+        val mapNumber = KeyGridGeometry.computeHitMap(numberLayout, 400f, 100f)
+        val mapRepeatable = KeyGridGeometry.computeHitMap(repeatableLayout, 400f, 100f)
+        val mapDisabled = KeyGridGeometry.computeHitMap(disabledLayout, 400f, 100f)
+        val mapResized = KeyGridGeometry.computeHitMap(primaryLayout, 500f, 100f)
+
+        assertFalse(KeyGridGeometry.canPreserveActivePointers(mapPrimary, mapNumber, listOf(0)))
+        assertFalse(KeyGridGeometry.canPreserveActivePointers(mapPrimary, mapRepeatable, listOf(0)))
+        assertFalse(KeyGridGeometry.canPreserveActivePointers(mapPrimary, mapDisabled, listOf(0)))
+        assertFalse(KeyGridGeometry.canPreserveActivePointers(mapPrimary, mapResized, listOf(0)))
         assertFalse(KeyGridGeometry.canPreserveActivePointers(t9Idle, qwerty, listOf(t9Digit4Idx)))
         assertFalse(KeyGridGeometry.canPreserveActivePointers(t9Idle, t9Comp, emptyList()))
+    }
+
+    @Test
+    fun fastShiftRolloverThPreservesHeldSecondFingerAndCapturedKeySpec() {
+        val shiftedMap = KeyGridGeometry.computeHitMap(
+            BuiltInLayouts.qwerty(shifted = true, englishMode = true),
+            widthPx = 1000f,
+            heightPx = 400f,
+            horizontalGapPx = 8f,
+            verticalGapPx = 10f
+        )
+        val unshiftedMap = KeyGridGeometry.computeHitMap(
+            BuiltInLayouts.qwerty(shifted = false, englishMode = true),
+            widthPx = 1000f,
+            heightPx = 400f,
+            horizontalGapPx = 8f,
+            verticalGapPx = 10f
+        )
+        val tIdx = shiftedMap.keys.indexOfFirst { it.id == "key_t" }
+        val hIdx = shiftedMap.keys.indexOfFirst { it.id == "key_h" }
+        assertTrue(tIdx >= 0 && hIdx >= 0)
+
+        val tracker = MultiTouchPointerTracker()
+        tracker.reset(shiftedMap.size)
+
+        // Thumb 1 presses 'T', thumb 2 lands on 'H' before 'T' lifts
+        val tx = (shiftedMap.left(tIdx) + shiftedMap.right(tIdx)) * 0.5f
+        val ty = (shiftedMap.top(tIdx) + shiftedMap.bottom(tIdx)) * 0.5f
+        val hx = (shiftedMap.left(hIdx) + shiftedMap.right(hIdx)) * 0.5f
+        val hy = (shiftedMap.top(hIdx) + shiftedMap.bottom(hIdx)) * 0.5f
+        assertEquals(tIdx, tracker.onPointerDown(1L, tx, ty, shiftedMap))
+        assertEquals(hIdx, tracker.onPointerDown(2L, hx, hy, shiftedMap))
+        assertEquals(KeyAction.Text("T"), tracker.capturedKeyForPointer(1L)?.action)
+        assertEquals(KeyAction.Text("H"), tracker.capturedKeyForPointer(2L)?.action)
+
+        // Thumb 1 lifts 'T' -> one-shot Shift consumes -> layout flips to unshifted
+        assertEquals(tIdx, tracker.onPointerUp(1L))
+        assertNull(tracker.capturedKeyForPointer(1L))
+        assertTrue(
+            KeyGridGeometry.canPreserveActivePointers(
+                previous = shiftedMap,
+                next = unshiftedMap,
+                activeKeyIndices = tracker.activeKeyIndices()
+            )
+        )
+        assertTrue(tracker.isKeyPressed(hIdx))
+        assertEquals(KeyAction.Text("H"), tracker.capturedKeyForPointer(2L)?.action)
+
+        // When thumb 2 lifts after layout flip, captured touch-down KeySpec is still available and then cleared
+        val capturedBeforeUp = tracker.capturedKeyForPointer(2L)
+        assertEquals(hIdx, tracker.onPointerUp(2L))
+        assertEquals(KeyAction.Text("H"), capturedBeforeUp?.action)
+        assertNull(tracker.capturedKeyForPointer(2L))
+        assertFalse(tracker.isKeyPressed(hIdx))
     }
 }

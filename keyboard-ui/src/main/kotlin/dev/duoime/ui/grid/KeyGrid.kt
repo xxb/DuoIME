@@ -538,7 +538,10 @@ private fun handlePointerDown(
     change.consume()
     if (idx < 0) return false
     val key = hitMap.keys[idx]
-    if (!key.enabled) return false
+    if (!key.enabled) {
+        renderState.pointerTracker.onPointerCancel(pid)
+        return false
+    }
     val keyBounds = renderState.geometry.keyBounds(idx)
     if (key.action == KeyAction.ToggleCursorPad) {
         renderState.geometry.cursorPadKeyIndex = idx
@@ -552,7 +555,7 @@ private fun handlePointerDown(
         dispatch.cursorCallbacksState.value.onDismissPad()
     }
     val labels = dispatch.labelsState.value
-    renderState.flickController.onPointerDown(pid, idx, change.position.x, change.position.y)
+    renderState.flickController.onPointerDown(pid, idx, change.position.x, change.position.y, originKey = key)
     renderState.holdController.onKeyDown(
         pointerId = pid,
         keyIndex = idx,
@@ -642,6 +645,7 @@ private fun handlePointerUp(
     if (moveResult.newlyAborted) {
         renderState.pointerTracker.onPointerCancel(pid)
     }
+    val capturedKey = renderState.pointerTracker.capturedKeyForPointer(pid)
     val releasedIdx = renderState.pointerTracker.onPointerUp(pid)
     change.consume()
     return when (flickOutcome) {
@@ -656,8 +660,8 @@ private fun handlePointerUp(
         }
         is KeyFlickUpOutcome.PrimaryOrHold -> {
             val idx = if (releasedIdx >= 0) releasedIdx else flickOutcome.originIdx
-            if (idx in hitMap.keys.indices) {
-                val releasedKey = hitMap.keys[idx]
+            val releasedKey = capturedKey ?: hitMap.keys.getOrNull(idx)
+            if (releasedKey != null) {
                 val action = if (releasedKey.enabled) {
                     renderState.holdController.onKeyUp(pid, releasedKey)
                 } else {
