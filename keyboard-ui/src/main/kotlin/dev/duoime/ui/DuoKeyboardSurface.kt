@@ -14,11 +14,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
@@ -67,6 +70,7 @@ import dev.duoime.ui.grid.KeyGrid
 import dev.duoime.ui.grid.KeyGridCursorCallbacks
 import dev.duoime.ui.grid.KeyGridGeometry
 import dev.duoime.ui.grid.KeySlotRect
+import dev.duoime.ui.grid.OrderedKeyDispatcher
 import dev.duoime.ui.grid.T9LeftRail
 import dev.duoime.ui.grid.T9LeftRailState
 import dev.duoime.ui.grid.computeCursorInvertedTPadRect
@@ -305,6 +309,63 @@ public data class DuoKeyboardCallbacks(
     public val onEndKeyHold: (Long) -> Unit = {}
 )
 
+@Composable
+private fun rememberBarrierCallbacks(
+    callbacks: DuoKeyboardCallbacks,
+    orderedDispatcher: OrderedKeyDispatcher
+): DuoKeyboardCallbacks = remember(callbacks, orderedDispatcher) {
+    DuoKeyboardCallbacks(
+        onKeyAction = { action ->
+            orderedDispatcher.flushBuffered()
+            callbacks.onKeyAction(action)
+        },
+        onSelectCandidate = { index ->
+            orderedDispatcher.flushBuffered()
+            callbacks.onSelectCandidate(index)
+        },
+        onSelectSyllable = { index ->
+            orderedDispatcher.flushBuffered()
+            callbacks.onSelectSyllable(index)
+        },
+        onPage = { forward ->
+            orderedDispatcher.flushBuffered()
+            callbacks.onPage(forward)
+        },
+        onExtensionButton = { button ->
+            orderedDispatcher.flushBuffered()
+            callbacks.onExtensionButton(button)
+        },
+        onKeyPressDown = callbacks.onKeyPressDown,
+        onKeyRepeat = callbacks.onKeyRepeat,
+        onDismissEngineError = {
+            orderedDispatcher.flushBuffered()
+            callbacks.onDismissEngineError()
+        },
+        onSelectWindowCandidate = { index ->
+            orderedDispatcher.flushBuffered()
+            callbacks.onSelectWindowCandidate(index)
+        },
+        onLoadMoreCandidates = {
+            orderedDispatcher.flushBuffered()
+            callbacks.onLoadMoreCandidates()
+        },
+        onUnlockSyllablesFrom = { index ->
+            orderedDispatcher.flushBuffered()
+            callbacks.onUnlockSyllablesFrom(index)
+        },
+        onVoiceAction = { action ->
+            orderedDispatcher.flushBuffered()
+            callbacks.onVoiceAction(action)
+        },
+        onExtensionButtonLongPress = { button ->
+            orderedDispatcher.flushBuffered()
+            callbacks.onExtensionButtonLongPress(button)
+        },
+        onBeginKeyHold = callbacks.onBeginKeyHold,
+        onEndKeyHold = callbacks.onEndKeyHold
+    )
+}
+
 /**
  * Pure Compose keyboard root rendering:
  * - A fixed-height header slot swapping slim [DuoToolbar] and streamlined [CandidateBar] in place
@@ -314,6 +375,76 @@ public data class DuoKeyboardCallbacks(
  *
  * Depends solely on `:core` models and pure Compose Foundation (zero Material 3).
  */
+@Composable
+private fun rememberSurfaceOrderedDispatcher(
+    state: DuoKeyboardSurfaceState,
+    onKeyAction: (KeyAction) -> Unit
+): OrderedKeyDispatcher {
+    val surfaceScope = rememberCoroutineScope()
+    val currentOnKeyAction = rememberUpdatedState(onKeyAction)
+    val orderedDispatcher = remember(surfaceScope) {
+        OrderedKeyDispatcher(
+            scope = surfaceScope,
+            onDispatch = { action -> currentOnKeyAction.value(action) }
+        )
+    }
+    DisposableEffect(orderedDispatcher) {
+        onDispose { orderedDispatcher.flushBuffered() }
+    }
+    LaunchedEffect(state.activePanel, state.drawerOpen, state.candidatesExpanded, state.isReady) {
+        if (!state.isReady ||
+            state.activePanel != KeyboardPanel.PRIMARY ||
+            state.drawerOpen ||
+            state.candidatesExpanded
+        ) {
+            orderedDispatcher.flushBuffered()
+        }
+    }
+    return orderedDispatcher
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun SurfaceHeaderSlot(
+    state: DuoKeyboardSurfaceState,
+    headerMode: HeaderSlotMode,
+    toolbarState: DuoToolbarState,
+    candidateCallbacks: CandidateBarCallbacks,
+    barrierCallbacks: DuoKeyboardCallbacks,
+    onExpandAccessory: () -> Unit
+) {
+    if (headerMode == HeaderSlotMode.NONE) return
+    val colors = LocalDuoColors.current
+    val dimensions = LocalDuoDimensions.current
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(dimensions.toolbarHeight)
+    ) {
+        when (headerMode) {
+            HeaderSlotMode.CANDIDATES -> CandidateBar(
+                state = state.toCandidateBarState(),
+                callbacks = candidateCallbacks
+            )
+            HeaderSlotMode.TOOLBAR -> DuoToolbar(
+                state = toolbarState,
+                onAction = barrierCallbacks.onKeyAction,
+                onExtensionButton = barrierCallbacks.onExtensionButton,
+                onDismissEngineError = barrierCallbacks.onDismissEngineError,
+                onKeyPressDown = barrierCallbacks.onKeyPressDown,
+                onExpandAccessory = onExpandAccessory
+            )
+            HeaderSlotMode.NONE -> Unit
+        }
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(colors.divider)
+    )
+}
+
 @Suppress("LongParameterList")
 @Composable
 public fun DuoKeyboardSurface(
@@ -326,11 +457,11 @@ public fun DuoKeyboardSurface(
 ) {
     val colors = LocalDuoColors.current
     val baseDimensions = LocalDuoDimensions.current
+    val orderedDispatcher = rememberSurfaceOrderedDispatcher(state, callbacks.onKeyAction)
+    val barrierCallbacks = rememberBarrierCallbacks(callbacks, orderedDispatcher)
     var accessoryCollapsed by remember { mutableStateOf(false) }
     LaunchedEffect(state.accessoryButtons.isEmpty()) {
-        if (state.accessoryButtons.isEmpty()) {
-            accessoryCollapsed = false
-        }
+        if (state.accessoryButtons.isEmpty()) accessoryCollapsed = false
     }
     val canCollapseAccessory = state.toolbarMode == ToolbarMode.FULL
     val effectiveCollapsed = accessoryCollapsed && canCollapseAccessory
@@ -339,28 +470,30 @@ public fun DuoKeyboardSurface(
     val showBuiltInAccessoryBar = !hasCustomAccessorySlot && state.accessoryButtons.isNotEmpty() && !effectiveCollapsed
     val showAccessoryRow = hasCustomAccessorySlot || showBuiltInAccessoryBar
 
-    val accessoryCallbacks = remember(callbacks) {
+    val accessoryCallbacks = remember(barrierCallbacks, orderedDispatcher) {
         DuoHostAccessoryBarCallbacks(
-            onButtonClick = callbacks.onExtensionButton,
-            onButtonLongPress = callbacks.onExtensionButtonLongPress,
-            onCollapse = { accessoryCollapsed = true },
-            onKeyPressDown = callbacks.onKeyPressDown,
-            onKeyRepeat = callbacks.onKeyRepeat
+            onButtonClick = barrierCallbacks.onExtensionButton,
+            onButtonLongPress = barrierCallbacks.onExtensionButtonLongPress,
+            onCollapse = {
+                orderedDispatcher.flushBuffered()
+                accessoryCollapsed = true
+            },
+            onKeyPressDown = barrierCallbacks.onKeyPressDown,
+            onKeyRepeat = barrierCallbacks.onKeyRepeat
         )
     }
-    val candidateCallbacks = remember(callbacks) {
+    val candidateCallbacks = remember(barrierCallbacks) {
         CandidateBarCallbacks(
-            onSelectCandidate = callbacks.onSelectCandidate,
-            onSelectWindowCandidate = callbacks.onSelectWindowCandidate,
-            onLoadMoreCandidates = callbacks.onLoadMoreCandidates,
-            onPage = callbacks.onPage,
-            onAction = callbacks.onKeyAction,
-            onKeyPressDown = callbacks.onKeyPressDown
+            onSelectCandidate = barrierCallbacks.onSelectCandidate,
+            onSelectWindowCandidate = barrierCallbacks.onSelectWindowCandidate,
+            onLoadMoreCandidates = barrierCallbacks.onLoadMoreCandidates,
+            onPage = barrierCallbacks.onPage,
+            onAction = barrierCallbacks.onKeyAction,
+            onKeyPressDown = barrierCallbacks.onKeyPressDown
         )
     }
 
     val headerMode = state.resolveHeaderSlotMode()
-    val hasHeader = headerMode != HeaderSlotMode.NONE
     val reservedAccessoryHeightDp = if (showAccessoryRow) HOST_ACCESSORY_BAR_TOTAL_HEIGHT_DP else 0f
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
@@ -373,15 +506,10 @@ public fun DuoKeyboardSurface(
         } else {
             baseDimensions
         }
-        val columnModifier = if (constraints.hasBoundedHeight) {
-            Modifier.fillMaxSize()
-        } else {
-            Modifier.fillMaxWidth()
-        }
+        val columnModifier = if (constraints.hasBoundedHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
 
         CompositionLocalProvider(LocalDuoDimensions provides resolvedDimensions) {
             Column(modifier = columnModifier.surfaceBackground(colors.keyboardBackground)) {
-                val snap = state.snapshot
                 AccessoryBarSlotRow(
                     state = state,
                     callbacks = accessoryCallbacks,
@@ -390,40 +518,22 @@ public fun DuoKeyboardSurface(
                     canCollapseAccessory = canCollapseAccessory,
                     dividerColor = colors.divider
                 )
-                if (hasHeader) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(resolvedDimensions.toolbarHeight)
-                    ) {
-                        when (headerMode) {
-                            HeaderSlotMode.CANDIDATES -> CandidateBar(
-                                state = state.toCandidateBarState(),
-                                callbacks = candidateCallbacks
-                            )
-                            HeaderSlotMode.TOOLBAR -> DuoToolbar(
-                                state = toolbarState,
-                                onAction = callbacks.onKeyAction,
-                                onExtensionButton = callbacks.onExtensionButton,
-                                onDismissEngineError = callbacks.onDismissEngineError,
-                                onKeyPressDown = callbacks.onKeyPressDown,
-                                onExpandAccessory = { accessoryCollapsed = false }
-                            )
-                            HeaderSlotMode.NONE -> Unit
-                        }
+                SurfaceHeaderSlot(
+                    state = state,
+                    headerMode = headerMode,
+                    toolbarState = toolbarState,
+                    candidateCallbacks = candidateCallbacks,
+                    barrierCallbacks = barrierCallbacks,
+                    onExpandAccessory = {
+                        orderedDispatcher.flushBuffered()
+                        accessoryCollapsed = false
                     }
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(colors.divider)
-                    )
-                }
-
+                )
                 SurfaceBody(
                     state = state,
-                    callbacks = callbacks,
+                    callbacks = barrierCallbacks,
+                    onGridKeyAction = callbacks.onKeyAction,
+                    orderedDispatcher = orderedDispatcher,
                     sketchBoardState = sketchBoardState,
                     sketchCallbacks = sketchCallbacks,
                     modifier = Modifier
@@ -466,10 +576,13 @@ private fun AccessoryBarSlotRow(
     )
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun SurfaceBody(
     state: DuoKeyboardSurfaceState,
     callbacks: DuoKeyboardCallbacks,
+    onGridKeyAction: (KeyAction) -> Unit,
+    orderedDispatcher: OrderedKeyDispatcher,
     sketchBoardState: SketchBoardState?,
     sketchCallbacks: DuoSketchCallbacks,
     modifier: Modifier = Modifier
@@ -493,11 +606,17 @@ private fun SurfaceBody(
             cursorPadExpanded = false
         }
     }
-    val cursorCallbacks = remember(cursorPadExpanded) {
+    val cursorCallbacks = remember(cursorPadExpanded, orderedDispatcher) {
         KeyGridCursorCallbacks(
             expanded = cursorPadExpanded,
-            onExpandPad = { cursorPadExpanded = true },
-            onDismissPad = { cursorPadExpanded = false }
+            onExpandPad = {
+                orderedDispatcher.flushBuffered()
+                cursorPadExpanded = true
+            },
+            onDismissPad = {
+                orderedDispatcher.flushBuffered()
+                cursorPadExpanded = false
+            }
         )
     }
 
@@ -567,6 +686,8 @@ private fun SurfaceBody(
         else -> PrimaryGridWithCursorOverlay(
             state = state,
             callbacks = callbacks,
+            onGridKeyAction = onGridKeyAction,
+            orderedDispatcher = orderedDispatcher,
             cursorCallbacks = cursorCallbacks,
             modifier = modifier.padding(
                 horizontal = dimensions.gridHorizontalPadding,
@@ -576,10 +697,13 @@ private fun SurfaceBody(
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun PrimaryGridWithCursorOverlay(
     state: DuoKeyboardSurfaceState,
     callbacks: DuoKeyboardCallbacks,
+    onGridKeyAction: (KeyAction) -> Unit,
+    orderedDispatcher: OrderedKeyDispatcher,
     cursorCallbacks: KeyGridCursorCallbacks,
     modifier: Modifier = Modifier
 ) {
@@ -626,6 +750,8 @@ private fun PrimaryGridWithCursorOverlay(
                 T9GridWithLeftRail(
                     state = state,
                     callbacks = callbacks,
+                    onGridKeyAction = onGridKeyAction,
+                    orderedDispatcher = orderedDispatcher,
                     cursorCallbacks = cursorCallbacks,
                     modifier = childModifier
                 )
@@ -633,7 +759,7 @@ private fun PrimaryGridWithCursorOverlay(
                 KeyGrid(
                     layout = state.layout,
                     enabled = state.isReady,
-                    onKeyAction = callbacks.onKeyAction,
+                    onKeyAction = onGridKeyAction,
                     onKeyPressDown = callbacks.onKeyPressDown,
                     onKeyRepeat = callbacks.onKeyRepeat,
                     reverseFlickDirection = state.reverseFlickDirection,
@@ -643,6 +769,7 @@ private fun PrimaryGridWithCursorOverlay(
                     onBeginKeyHold = callbacks.onBeginKeyHold,
                     onEndKeyHold = callbacks.onEndKeyHold,
                     brakedHoldToken = state.brakedHoldToken,
+                    orderedDispatcher = orderedDispatcher,
                     modifier = childModifier
                 )
             }
@@ -707,10 +834,13 @@ private fun ExpandedCandidatePanelBody(
     )
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun T9GridWithLeftRail(
     state: DuoKeyboardSurfaceState,
     callbacks: DuoKeyboardCallbacks,
+    onGridKeyAction: (KeyAction) -> Unit,
+    orderedDispatcher: OrderedKeyDispatcher,
     cursorCallbacks: KeyGridCursorCallbacks,
     modifier: Modifier = Modifier
 ) {
@@ -732,7 +862,7 @@ private fun T9GridWithLeftRail(
             KeyGrid(
                 layout = layout,
                 enabled = state.isReady,
-                onKeyAction = callbacks.onKeyAction,
+                onKeyAction = onGridKeyAction,
                 onKeyPressDown = callbacks.onKeyPressDown,
                 onKeyRepeat = callbacks.onKeyRepeat,
                 reverseFlickDirection = state.reverseFlickDirection,
@@ -742,6 +872,7 @@ private fun T9GridWithLeftRail(
                 onBeginKeyHold = callbacks.onBeginKeyHold,
                 onEndKeyHold = callbacks.onEndKeyHold,
                 brakedHoldToken = state.brakedHoldToken,
+                orderedDispatcher = orderedDispatcher,
                 modifier = Modifier.fillMaxSize()
             )
             T9LeftRail(
