@@ -24,6 +24,7 @@ import dev.duoime.core.protocol.ExtensionToolbarButton
 import dev.duoime.ui.bar.CandidateBarLayout
 import dev.duoime.ui.bar.CandidateBarMeta
 import dev.duoime.ui.bar.HOST_ACCESSORY_BAR_TOTAL_HEIGHT_DP
+import dev.duoime.ui.bar.resolvePreeditClearAction
 import dev.duoime.ui.bar.resolveScrollTargetIndex
 import dev.duoime.ui.grid.KeyGridGeometry
 import dev.duoime.ui.grid.T9LeftRailState
@@ -661,5 +662,25 @@ class DuoKeyboardUiSmokeTest {
             "Expected reserved accessory height to shrink toolbar/row budget (${withAccessory.toolbarHeight} vs ${withoutAccessory.toolbarHeight})",
             withAccessory.toolbarHeight < withoutAccessory.toolbarHeight
         )
+    }
+
+    @Test
+    fun candidateBarPreeditClearActionActiveOnlyWhenComposingWithPreedit() {
+        assertEquals(
+            KeyAction.ClearPreedit,
+            resolvePreeditClearAction(EngineSnapshot(preedit = "ni", isComposing = true))
+        )
+        assertEquals(null, resolvePreeditClearAction(EngineSnapshot(preedit = "", isComposing = true)))
+        assertEquals(null, resolvePreeditClearAction(EngineSnapshot(preedit = "ni", isComposing = false)))
+        assertEquals(null, resolvePreeditClearAction(EngineSnapshot.EMPTY))
+
+        val candidateState = DuoKeyboardSurfaceState(
+            snapshot = EngineSnapshot(preedit = "ni", isComposing = true),
+            layout = BuiltInLayouts.qwerty(),
+            isReady = true,
+            heightFraction = 0.75f,
+            isOverlayMode = false
+        ).toCandidateBarState()
+        assertTrue(CandidateBarMeta.visibleActions(candidateState).isEmpty())
     }
 }
