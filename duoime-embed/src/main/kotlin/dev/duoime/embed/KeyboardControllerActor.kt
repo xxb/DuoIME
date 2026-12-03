@@ -79,34 +79,34 @@ internal class KeyboardControllerActor(
     private var prefs: KeyboardPrefs = config.initialPrefs
     private var session: SessionState = SessionState()
     private var constraints: InputConstraints = InputConstraints()
-    private var hostLangKeyPlacement: LangKeyPlacement = LangKeyPlacement.TOOLBAR
-    private var hostInitialSymbolTab: SymbolTabId = SymbolTabId.COMMON
-    private var hostToolbarMode: ToolbarMode = ToolbarMode.FULL
-    private var hostOwnsHeight: Boolean = false
-    private var languageMemoryKey: String? = config.languageMemoryKey
+    private val hostState = ActorHostPresentationState(
+        initialHeightFraction = config.initialHeightFraction,
+        initialOverlayMode = config.initialOverlayMode,
+        initialLanguageMemoryKey = config.languageMemoryKey
+    )
     private val languageMemory = LanguageMemoryStore()
     private val candidateWindow = CandidateWindowTracker()
     private var lastSelectedSchemaId: String? = null
-    private var heightFraction: Float = DisplayPlacementPolicy.clampHeightFraction(config.initialHeightFraction)
-    private var isOverlayMode: Boolean = config.initialOverlayMode
     private var editorContext: EditorContext = EditorContext()
-    private var clipboardEntries: List<ClipboardEntry> = emptyList()
-    private var clipboardRecordingEnabled: Boolean = true
     private var activeGamepadKeymap: GamepadKeymap = config.gamepadKeymap
     private var hostModifiers: HostModifiers = HostModifiers.NONE
     private val extensionModifierTracker = ExtensionModifierTracker()
     private val backspaceHoldBrake = BackspaceHoldBrakeTracker()
     private val shiftHoldTracker = ShiftHoldTracker()
     private val asciiLatch = AsciiLatchTracker()
-
-    private val handwriting = HandwritingSessionCoordinator(
-        scope = scope,
-        recognitionDispatcher = config.engineDispatcher,
-        sinkDispatcher = config.sinkDispatcher,
-        recognizerFactory = config.handwritingRecognizerFactory,
-        s2tTransform = config.handwritingS2tTransform,
-        debounceMs = config.handwritingDebounceMs
+    private val postureTracker = PostureSchemeTracker(config.initialPostureKey, config.initialPostureScheme)
+    private val postureBridge = ActorPostureBridge(
+        postureTracker,
+        asciiLatch,
+        { prefs.chineseScheme },
+        { session },
+        { session = it },
+        ::currentDerived,
+        ::syncEngineSchemaIfChanged,
+        ::publishState
     )
+
+    private val handwriting = createActorHandwriting(scope, config)
     private val candidateNav = createActorCandidateNavCoordinator(
         candidateWindow, handwriting, sinkDispatcher, sketchBoardState, config.sinkDispatcher,
         ::currentDerived, { prefs }, ::withSink,
@@ -114,15 +114,8 @@ internal class KeyboardControllerActor(
         ::collapseExpanded, ::publishState
     )
     private val composingKeyRouter = createActorComposingKeyRouter(
-        candidateNav,
-        sinkDispatcher,
-        extensionModifierTracker,
-        config.sinkDispatcher,
-        { constraints },
-        { editorContext },
-        ::withSink,
-        ::publishState,
-        asciiLatch
+        candidateNav, sinkDispatcher, extensionModifierTracker, config.sinkDispatcher,
+        { constraints }, { editorContext }, ::withSink, ::publishState, asciiLatch
     )
 
     private val _uiState = MutableStateFlow(buildUiState(isEngineReady = false, snapshot = EngineSnapshot.EMPTY))
@@ -152,10 +145,14 @@ internal class KeyboardControllerActor(
             )
             currentEngine = activeEngine
             for (event in eventChannel) {
-                activeEngine = when (event) {
-                    is ControllerEvent.ReloadEngine -> handleReloadEngine(activeEngine, event)
-                    is ControllerEvent.RunWithEngine -> handleRunWithEngine(activeEngine, event)
-                    else -> activeEngine.also { processEventSafely(it, event) }
+                when (event) {
+                    is ControllerEvent.ReloadEngine -> activeEngine = handleReloadEngine(activeEngine, event)
+                    is ControllerEvent.RunWithEngine -> {
+                        val wasComposing = activeEngine.state.value.isComposing
+                        activeEngine = handleRunWithEngine(activeEngine, event)
+                        postureBridge.reconcilePostEvent(activeEngine, wasComposing)
+                    }
+                    else -> processEventSafely(activeEngine, event)
                 }
                 currentEngine = activeEngine
             }
@@ -177,7 +174,8 @@ internal class KeyboardControllerActor(
             nextSession,
             effective,
             boot.schemaIds,
-            boot.chineseSchemeSchemaIds
+            boot.chineseSchemeSchemaIds,
+            postureSchemeOverride = postureTracker.activeOverride
         )
         configureBootstrappedEngine(boot, initialDerived, nextPrefs, effective, editorContext)
         activeSchemaIds = boot.schemaIds
@@ -195,15 +193,15 @@ internal class KeyboardControllerActor(
     private suspend fun handleReloadEngine(prev: InputEngine, event: ControllerEvent.ReloadEngine): InputEngine {
         backspaceHoldBrake.clear()
         asciiLatch.clear()
+        session = session.copy(t9SymbolRailPage = 0)
+        postureTracker.applyPendingIfIdle(isComposing = false)
         return executeActorReloadEngine(
-            prev = prev,
-            event = event,
-            sinkDispatcher = sinkDispatcher,
-            onResetCandidates = candidateWindow::reset,
+            prev,
+            event,
+            sinkDispatcher,
+            candidateWindow::reset,
             onApplyBoot = { boot ->
-                val next = applyBootstrappedEngine(boot)
-                currentFallbackEngineFactory = event.fallbackEngineFactory
-                next
+                applyBootstrappedEngine(boot).also { currentFallbackEngineFactory = event.fallbackEngineFactory }
             },
             onReloadFailure = { error ->
                 engineIssue = EngineIssue(EngineIssueKind.PERSISTENT, "Reload: ${errorClassTag(error)}")
@@ -216,9 +214,14 @@ internal class KeyboardControllerActor(
     @Suppress("TooGenericExceptionCaught")
     private suspend fun processEventSafely(engine: InputEngine, event: ControllerEvent) {
         try {
+            val wasComposing = engine.state.value.isComposing
             processEvent(engine, event)
-            if (engineIssue?.kind == EngineIssueKind.TRANSIENT && isEngineInputEvent(event)) {
+            val recoveredTransient = engineIssue?.kind == EngineIssueKind.TRANSIENT && isEngineInputEvent(event)
+            if (recoveredTransient) {
                 engineIssue = null
+            }
+            val reconciled = postureBridge.reconcilePostEvent(engine, wasComposing)
+            if (recoveredTransient && !reconciled) {
                 publishState(engine)
             }
         } catch (cancelled: CancellationException) {
@@ -235,6 +238,10 @@ internal class KeyboardControllerActor(
         }
         resetEngineSafely(engine)
         clearSinkComposingSafely(sinkDispatcher)
+        session = session.copy(t9SymbolRailPage = 0)
+        if (postureTracker.applyPendingIfIdle(isComposing = false)) {
+            syncEngineSchemaIfChanged(engine, currentDerived())
+        }
         publishState(engine)
     }
 
@@ -276,8 +283,25 @@ internal class KeyboardControllerActor(
             is ControllerEvent.ConstraintsChanged ->
                 applyConstraintsTransition(engine, event.constraints, event.restarting)
             is ControllerEvent.PrefsChanged -> handlePrefsChanged(engine, event.prefs)
-            is ControllerEvent.HostStateChanged -> handleHostStateChanged(engine, event)
-            is ControllerEvent.HostPolicyChanged -> handleHostPolicyChanged(engine, event)
+            is ControllerEvent.HostStateChanged -> {
+                hostState.applyHostStateChanged(event)
+                publishState(engine)
+            }
+            is ControllerEvent.HostPolicyChanged -> {
+                session = hostState.applyHostPolicyChanged(event, session, editorContext) { effectiveConstraints() }
+                publishState(engine)
+            }
+            is ControllerEvent.PostureChanged -> postureBridge.handlePostureChanged(
+                engine,
+                event.postureKey,
+                event.rememberedScheme
+            )
+            else -> processRuntimeLifecycleEvent(engine, event)
+        }
+    }
+
+    private suspend fun processRuntimeLifecycleEvent(engine: InputEngine, event: ControllerEvent) {
+        when (event) {
             is ControllerEvent.DismissEngineError -> {
                 engineIssue = null
                 publishState(engine)
@@ -286,19 +310,30 @@ internal class KeyboardControllerActor(
                 backspaceHoldBrake.clear()
                 shiftHoldTracker.reset()
                 asciiLatch.clear()
-                session = session.copy(shiftHeld = false)
+                session = session.copy(shiftHeld = false, t9SymbolRailPage = 0)
                 candidateNav.handleReset(engine)
             }
             is ControllerEvent.UpdateSchemaMappings -> handleUpdateSchemaMappings(engine, event)
             is ControllerEvent.ClipboardStateChanged -> {
-                clipboardEntries = event.entries
-                clipboardRecordingEnabled = event.recordingEnabled
+                hostState.applyClipboardStateChanged(event)
                 publishState(engine)
             }
             is ControllerEvent.HandwritingStrokeStarted,
             is ControllerEvent.HandwritingStrokesChanged,
             is ControllerEvent.HandwritingRecognized,
-            is ControllerEvent.ReloadHandwritingModel -> handleHandwritingEvent(engine, event)
+            is ControllerEvent.ReloadHandwritingModel -> if (
+                handwriting.handleEvent(
+                    event,
+                    engine,
+                    sinkDispatcher,
+                    currentDerived(),
+                    prefs.variant,
+                    ::onHandwritingResult,
+                    ::collapseExpanded
+                )
+            ) {
+                publishState(engine)
+            }
             else -> handleVoiceControllerEvent(
                 EngineActionContext(engine, sinkDispatcher, constraints, editorContext),
                 event,
@@ -307,49 +342,13 @@ internal class KeyboardControllerActor(
         }
     }
 
-    private suspend fun handleHandwritingEvent(engine: InputEngine, event: ControllerEvent) {
-        val changed = handwriting.handleEvent(
-            event = event,
-            engine = engine,
-            engineSinkDispatcher = sinkDispatcher,
-            derived = currentDerived(),
-            variant = prefs.variant,
-            onResult = ::onHandwritingResult,
-            collapseExpanded = ::collapseExpanded
-        )
-        if (changed) publishState(engine)
-    }
-
-    private fun handleHostStateChanged(engine: InputEngine, event: ControllerEvent.HostStateChanged) {
-        event.isOverlay?.let { isOverlayMode = it }
-        if (event.memoryKeyUpdate) languageMemoryKey = event.languageMemoryKey
-        if (!hostOwnsHeight) {
-            event.heightFraction?.let {
-                resolveHeightFractionUpdate(
-                    heightFraction,
-                    it
-                )?.let { h -> heightFraction = h }
-            }
-        }
-        publishState(engine)
-    }
-
-    private fun handleHostPolicyChanged(engine: InputEngine, event: ControllerEvent.HostPolicyChanged) {
-        val prevTab = hostInitialSymbolTab
-        hostLangKeyPlacement = event.langKeyPlacement
-        hostInitialSymbolTab = event.initialSymbolTab
-        hostToolbarMode = event.toolbarMode
-        hostOwnsHeight = event.hostOwnsHeight
-        session = resolveHostPolicyUpdatedSession(session, prevTab, editorContext, effectiveConstraints())
-        publishState(engine)
-    }
-
     private suspend fun applyConstraintsTransition(
         engine: InputEngine,
         newConstraints: InputConstraints,
         restarting: Boolean
     ) {
         val before = currentDerived()
+        if (!restarting) postureTracker.applyPendingIfIdle(isComposing = false)
         constraints = newConstraints
         val effective = effectiveConstraints(newConstraints)
         val updated = enterEditorForConstraintsTransition(
@@ -359,7 +358,7 @@ internal class KeyboardControllerActor(
             effective,
             editorContext,
             languageMemory,
-            resolveMemoryKey(editorContext)
+            hostState.resolveMemoryKey(editorContext)
         )
         prefs = updated.prefs
         session = updated.session
@@ -367,8 +366,8 @@ internal class KeyboardControllerActor(
         if (!restarting) asciiLatch.clear() else asciiLatch.onStateTransition(before, after)
         syncActorPostConstraintsTransition(
             engine, sinkDispatcher, prefs, effective, editorContext, before, after, restarting,
-            sketchBoardState, config.sinkDispatcher, ::syncEngineSchemaIfChanged, ::syncSchemaWithComposingCleanup,
-            ::syncHandwritingTransition
+            sketchBoardState, config.sinkDispatcher, ::syncEngineSchemaIfChanged,
+            ::syncSchemaWithComposingCleanup, ::syncHandwritingTransition
         )
         publishState(engine)
     }
@@ -439,6 +438,7 @@ internal class KeyboardControllerActor(
             notifyPrefsChangedIfMutated(previousPrefs)
             return
         }
+        var postureSchemeChange: Pair<String, ChineseScheme>? = null
         when (command) {
             is NavCommand.SetVariant -> {
                 prefs = prefs.copy(variant = command.variant)
@@ -454,26 +454,32 @@ internal class KeyboardControllerActor(
                 KeyboardNavReducer.toggleIncognito(prefs, session, effectiveConstraints())
             )
             is NavCommand.ToggleShift -> session = shiftHoldTracker.onDirectShiftTap(session)
-            else -> applyReducedNavCommand(engine, command)
+            else -> postureSchemeChange = applyReducedNavCommand(engine, command)
         }
         publishState(engine)
         notifyPrefsChangedIfMutated(previousPrefs)
+        postureSchemeChange?.let { (postureKey, scheme) ->
+            withContext(config.sinkDispatcher) { hostCallbacks.onPostureSchemeChanged(postureKey, scheme) }
+        }
     }
 
-    private suspend fun applyReducedNavCommand(engine: InputEngine, command: NavCommand) {
+    private suspend fun applyReducedNavCommand(engine: InputEngine, command: NavCommand): Pair<String, ChineseScheme>? {
         val before = currentDerived()
         val effective = effectiveConstraints()
-        val outcome = reduceNavTransitionCommand(command, prefs, session, effective) ?: return
-        prefs = outcome.update.prefs
-        session = outcome.update.session
+        val reduced = reducePostureAwareNavTransition(
+            command, KeyboardNavUpdate(prefs, session), effective, before.effectiveChineseScheme, postureTracker
+        ) ?: return null
+        prefs = reduced.outcome.update.prefs
+        session = reduced.outcome.update.session
         val after = currentDerived()
         syncSchemaWithComposingCleanup(engine, before, after)
         syncSketchBoardTransition(sketchBoardState, before, after, config.sinkDispatcher)
         syncHandwritingTransition(engine, before, after)
         asciiLatch.onStateTransition(before, after)
-        if (outcome.recordMemory && !prefs.incognito && LanguageMemoryStore.isEligibleForMemory(effective, editorContext)) {
-            languageMemory.put(resolveMemoryKey(editorContext), after.effectiveLanguage)
+        if (reduced.outcome.recordMemory && !prefs.incognito && LanguageMemoryStore.isEligibleForMemory(effective, editorContext)) {
+            languageMemory.put(hostState.resolveMemoryKey(editorContext), after.effectiveLanguage)
         }
+        return reduced.postureSchemeChange
     }
 
     private suspend fun applyIncognitoUpdate(engine: InputEngine, update: KeyboardNavUpdate) {
@@ -557,14 +563,14 @@ internal class KeyboardControllerActor(
             SecondaryActionContext(
                 candidateNav,
                 hostCallbacks,
-                clipboardEntries,
+                hostState.clipboardEntries,
                 config.sinkDispatcher,
-                hostOwnsHeight,
-                heightFraction,
+                hostState.ownsHeight,
+                hostState.heightFraction,
                 ::handleDirectText,
                 { handleNavCommand(engine, NavCommand.OpenPanel(KeyboardPanel.CLIPBOARD, null)) },
                 {
-                    heightFraction = it
+                    hostState.heightFraction = it
                     publishState(engine)
                 }
             )
@@ -603,12 +609,24 @@ internal class KeyboardControllerActor(
         withContext(config.sinkDispatcher) { block(sink) }
     }
 
-    private fun resolveMemoryKey(context: EditorContext): String? =
-        LanguageMemoryStore.normalizeKey(languageMemoryKey ?: context.packageName)
-    private fun effectiveConstraints(base: InputConstraints = constraints): InputConstraints =
-        applyHostPolicyDefaults(base, editorContext, hostLangKeyPlacement, hostInitialSymbolTab, hostToolbarMode)
-    private fun currentDerived(): DerivedKeyboardState =
-        deriveKeyboardState(prefs, session, effectiveConstraints(), activeSchemaIds, activeChineseSchemeSchemaIds)
+    private fun effectiveConstraints(base: InputConstraints = constraints): InputConstraints = applyHostPolicyDefaults(
+        base,
+        editorContext,
+        hostState.langKeyPlacement,
+        hostState.initialSymbolTab,
+        hostState.toolbarMode
+    )
+
+    private fun currentDerived(effective: InputConstraints = effectiveConstraints()): DerivedKeyboardState =
+        deriveKeyboardState(
+            prefs,
+            session,
+            effective,
+            activeSchemaIds,
+            activeChineseSchemeSchemaIds,
+            postureSchemeOverride = postureTracker.activeOverride
+        )
+
     private fun collapseExpanded() {
         session = session.copy(candidatesExpanded = false)
     }
@@ -634,9 +652,7 @@ internal class KeyboardControllerActor(
     private fun publishState(engine: InputEngine) {
         val derived = currentDerived()
         val effectiveSnap = handwriting.effectiveSnapshot(engine.state.value, derived, prefs)
-        if (!effectiveSnap.isComposing && effectiveSnap.candidates.isEmpty() && session.candidatesExpanded) {
-            collapseExpanded()
-        }
+        if (!effectiveSnap.isComposing && effectiveSnap.candidates.isEmpty() && session.candidatesExpanded) collapseExpanded()
         val latest = if (handwriting.isShowingCandidates(derived)) {
             effectiveSnap
         } else {
@@ -649,19 +665,68 @@ internal class KeyboardControllerActor(
 
     private fun buildUiState(isEngineReady: Boolean, snapshot: EngineSnapshot): KeyboardUiState {
         val effective = effectiveConstraints()
-        val derived = deriveKeyboardState(prefs, session, effective, activeSchemaIds, activeChineseSchemeSchemaIds)
+        val derived = currentDerived(effective)
         val (windowItems, hasMoreWindow) = handwriting.effectiveWindowCandidates(
             candidateWindow.items,
             candidateWindow.hasMore,
             derived
         )
         return buildControllerUiState(
-            isEngineReady, engineIssue, isUsingFallbackEngine, snapshot, heightFraction, isOverlayMode,
-            editorContext, prefs, session, effective, derived, windowItems, hasMoreWindow,
-            clipboardEntries, clipboardRecordingEnabled, handwriting.status, hostOwnsHeight, hostModifiers,
-            extensionModifierTracker.state, backspaceHoldBrake.brakedHoldToken, asciiLatch.active
+            isEngineReady, engineIssue, isUsingFallbackEngine, snapshot, hostState.heightFraction,
+            hostState.isOverlayMode, editorContext, prefs, session, effective, derived, windowItems,
+            hasMoreWindow, hostState.clipboardEntries, hostState.clipboardRecordingEnabled,
+            handwriting.status, hostState.ownsHeight, hostModifiers, extensionModifierTracker.state,
+            backspaceHoldBrake.brakedHoldToken, asciiLatch.active, postureTracker.activePostureKey
         )
     }
+}
+
+private class ActorHostPresentationState(
+    initialHeightFraction: Float,
+    initialOverlayMode: Boolean,
+    initialLanguageMemoryKey: String?
+) {
+    var langKeyPlacement: LangKeyPlacement = LangKeyPlacement.TOOLBAR
+    var initialSymbolTab: SymbolTabId = SymbolTabId.COMMON
+    var toolbarMode: ToolbarMode = ToolbarMode.FULL
+    var ownsHeight: Boolean = false
+    var languageMemoryKey: String? = initialLanguageMemoryKey
+    var heightFraction: Float = DisplayPlacementPolicy.clampHeightFraction(initialHeightFraction)
+    var isOverlayMode: Boolean = initialOverlayMode
+    var clipboardEntries: List<ClipboardEntry> = emptyList()
+    var clipboardRecordingEnabled: Boolean = true
+
+    fun applyHostStateChanged(event: ControllerEvent.HostStateChanged) {
+        event.isOverlay?.let { isOverlayMode = it }
+        if (event.memoryKeyUpdate) languageMemoryKey = event.languageMemoryKey
+        if (!ownsHeight) {
+            event.heightFraction?.let {
+                resolveHeightFractionUpdate(heightFraction, it)?.let { h -> heightFraction = h }
+            }
+        }
+    }
+
+    fun applyHostPolicyChanged(
+        event: ControllerEvent.HostPolicyChanged,
+        session: SessionState,
+        editorContext: EditorContext,
+        effectiveConstraints: () -> InputConstraints
+    ): SessionState {
+        val prevTab = initialSymbolTab
+        langKeyPlacement = event.langKeyPlacement
+        initialSymbolTab = event.initialSymbolTab
+        toolbarMode = event.toolbarMode
+        ownsHeight = event.hostOwnsHeight
+        return resolveHostPolicyUpdatedSession(session, prevTab, editorContext, effectiveConstraints())
+    }
+
+    fun applyClipboardStateChanged(event: ControllerEvent.ClipboardStateChanged) {
+        clipboardEntries = event.entries
+        clipboardRecordingEnabled = event.recordingEnabled
+    }
+
+    fun resolveMemoryKey(context: EditorContext): String? =
+        LanguageMemoryStore.normalizeKey(languageMemoryKey ?: context.packageName)
 }
 
 private suspend fun finalizeDirectTextSession(
@@ -1164,3 +1229,101 @@ private fun createActorCandidateNavCoordinator(
         publishState = publishState
     )
 )
+
+private fun createActorHandwriting(
+    scope: CoroutineScope,
+    config: KeyboardControllerConfig
+): HandwritingSessionCoordinator = HandwritingSessionCoordinator(
+    scope = scope,
+    recognitionDispatcher = config.engineDispatcher,
+    sinkDispatcher = config.sinkDispatcher,
+    recognizerFactory = config.handwritingRecognizerFactory,
+    s2tTransform = config.handwritingS2tTransform,
+    debounceMs = config.handwritingDebounceMs
+)
+
+private data class PostureNavTransitionResult(
+    val outcome: NavTransitionOutcome,
+    val postureSchemeChange: Pair<String, ChineseScheme>?
+)
+
+private fun reducePostureAwareNavTransition(
+    command: NavCommand,
+    navState: KeyboardNavUpdate,
+    effective: InputConstraints,
+    currentEffectiveScheme: ChineseScheme,
+    postureSchemeTracker: PostureSchemeTracker
+): PostureNavTransitionResult? {
+    val explicitScheme = resolveExplicitChineseSchemeCommand(command, currentEffectiveScheme)
+    if (explicitScheme == null) {
+        val outcome = reduceNavTransitionCommand(command, navState.prefs, navState.session, effective) ?: return null
+        return PostureNavTransitionResult(outcome, null)
+    }
+    val priorGlobalScheme = navState.prefs.chineseScheme
+    val reduced = reduceNavTransitionCommand(
+        NavCommand.SelectChineseScheme(explicitScheme),
+        navState.prefs,
+        navState.session,
+        effective
+    ) ?: return null
+    val activeKey = postureSchemeTracker.onExplicitUserSchemeSelected(explicitScheme) ?: return PostureNavTransitionResult(
+        reduced,
+        null
+    )
+    return PostureNavTransitionResult(
+        outcome = reduced.copy(
+            update = reduced.update.copy(
+                prefs = reduced.update.prefs.copy(chineseScheme = priorGlobalScheme)
+            )
+        ),
+        postureSchemeChange = activeKey to explicitScheme
+    )
+}
+
+@Suppress("LongParameterList")
+private class ActorPostureBridge(
+    private val tracker: PostureSchemeTracker,
+    private val asciiLatch: AsciiLatchTracker,
+    private val currentGlobalScheme: () -> ChineseScheme,
+    private val currentSession: () -> SessionState,
+    private val updateSession: (SessionState) -> Unit,
+    private val currentDerived: () -> DerivedKeyboardState,
+    private val syncSchema: (InputEngine, DerivedKeyboardState) -> Unit,
+    private val publishState: (InputEngine) -> Unit
+) {
+    fun handlePostureChanged(engine: InputEngine, rawKey: String?, rememberedScheme: ChineseScheme?) {
+        val before = currentDerived()
+        val isComposing = engine.state.value.isComposing
+        if (!tracker.onPostureChanged(rawKey, rememberedScheme, currentGlobalScheme(), isComposing)) {
+            return
+        }
+        val after = currentDerived()
+        if (!isComposing) {
+            syncSchema(engine, after)
+            asciiLatch.onStateTransition(before, after)
+        }
+        publishState(engine)
+    }
+
+    fun reconcilePostEvent(engine: InputEngine, wasComposing: Boolean): Boolean {
+        val isComposingNow = engine.state.value.isComposing
+        var changed = false
+        resetT9PageSessionAfterComposing(currentSession(), wasComposing, isComposingNow)?.let { nextSession ->
+            updateSession(nextSession)
+            changed = true
+        }
+        if (!isComposingNow) {
+            val before = currentDerived()
+            if (tracker.applyPendingIfIdle(isComposing = false)) {
+                val after = currentDerived()
+                syncSchema(engine, after)
+                asciiLatch.onStateTransition(before, after)
+                changed = true
+            }
+        }
+        if (changed) {
+            publishState(engine)
+        }
+        return changed
+    }
+}

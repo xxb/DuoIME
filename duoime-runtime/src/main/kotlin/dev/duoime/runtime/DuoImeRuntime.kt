@@ -77,7 +77,8 @@ public data class KeyboardSessionConfig(
     public val sinkDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     public val initialOverlayMode: Boolean = false,
     public val hostCallbacks: KeyboardHostCallbacks = KeyboardHostCallbacks(),
-    public val autoAttach: Boolean = true
+    public val autoAttach: Boolean = true,
+    public val initialPostureKey: String? = null
 )
 
 internal data class DuoImeRuntimeComponents(
@@ -204,6 +205,8 @@ public class DuoImeRuntime internal constructor(
         sessionConfig: KeyboardSessionConfig
     ): KeyboardController {
         val plan = engineSessionFactory.prepare(sessionConfig.initialSettings)
+        val initialPostureKey = sessionConfig.initialPostureKey?.trim()?.takeIf { it.isNotEmpty() }
+        val initialPostureScheme = initialPostureKey?.let { sessionConfig.initialSettings.postureSchemes[it] }
         val controller = KeyboardController(
             scope = scope,
             config = KeyboardControllerConfig(
@@ -213,7 +216,9 @@ public class DuoImeRuntime internal constructor(
                 initialOverlayMode = sessionConfig.initialOverlayMode,
                 modeSchemaIds = resolveModeSchemaIds(sessionConfig.initialSettings),
                 initialPrefs = sessionConfig.initialSettings.toKeyboardPrefs(),
-                handwritingRecognizerFactory = { createHandwritingRecognizer() }
+                handwritingRecognizerFactory = { createHandwritingRecognizer() },
+                initialPostureKey = initialPostureKey,
+                initialPostureScheme = initialPostureScheme
             ),
             engineFactory = plan.primaryFactory,
             hostCallbacks = sessionConfig.hostCallbacks,

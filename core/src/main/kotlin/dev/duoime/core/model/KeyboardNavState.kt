@@ -165,7 +165,8 @@ public data class SessionState(
     val candidatesExpanded: Boolean = false,
     val sketchMode: SketchMode? = null,
     val sketchExpanded: Boolean = false,
-    val shiftHeld: Boolean = false
+    val shiftHeld: Boolean = false,
+    val t9SymbolRailPage: Int = 0
 )
 
 /**
@@ -212,7 +213,8 @@ public data class DerivedKeyboardState(
     val sketchMode: SketchMode = SketchMode.HANDWRITING,
     val sketchExpanded: Boolean = false,
     val chineseSwipeDownLowercaseAscii: Boolean = false,
-    val einkKeycapStampMs: Long = KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS
+    val einkKeycapStampMs: Long = KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS,
+    val t9SymbolRailPage: Int = 0
 )
 
 /**
@@ -226,44 +228,38 @@ public data class KeyboardNavUpdate(
 /**
  * Pure derivation function computing [DerivedKeyboardState] from the 3 orthogonal state layers.
  */
+@Suppress("LongParameterList")
 public fun deriveKeyboardState(
     prefs: KeyboardPrefs,
     session: SessionState,
     constraints: InputConstraints = InputConstraints(),
     modeSchemaIds: Map<InputMode, String> = EngineSchemas.DEFAULT_MODE_MAP,
-    chineseSchemeSchemaIds: Map<ChineseScheme, String> = DEFAULT_CHINESE_SCHEME_SCHEMA_IDS
+    chineseSchemeSchemaIds: Map<ChineseScheme, String> = DEFAULT_CHINESE_SCHEME_SCHEMA_IDS,
+    postureSchemeOverride: ChineseScheme? = null
 ): DerivedKeyboardState {
-    val effectiveLanguage = if (!constraints.allowChinese) {
-        Language.ENGLISH
-    } else {
-        session.languageOverride ?: constraints.initialLanguage ?: prefs.language
-    }
-    val canToggleLanguage = constraints.allowChinese
+    val effectiveLanguage = resolveDerivedEffectiveLanguage(prefs, session, constraints)
     val panel = resolveDerivedPanel(session.panel, constraints.forcedPanel)
-    val panelLocked = if (panel == KeyboardPanel.PRIMARY) false else session.panelLocked
-    val activeMode = resolveActiveInputMode(effectiveLanguage, prefs.chineseScheme)
-    val activeSchemaId = resolveActiveSchemaId(
-        effectiveLanguage = effectiveLanguage,
-        chineseScheme = prefs.chineseScheme,
-        modeSchemaIds = modeSchemaIds,
-        chineseSchemeSchemaIds = chineseSchemeSchemaIds
-    )
+    val effectiveChineseScheme = postureSchemeOverride ?: prefs.chineseScheme
     val sketchMode = session.sketchMode ?: prefs.preferredSketchMode
-    val sketchExpanded = session.sketchExpanded && panel == KeyboardPanel.SKETCH && !session.drawerOpen
     val canExpandCandidates = allowsCandidateExpansion(panel, sketchMode)
     return DerivedKeyboardState(
         effectiveLanguage = effectiveLanguage,
-        effectiveChineseScheme = prefs.chineseScheme,
-        activeMode = activeMode,
-        activeSchemaId = activeSchemaId,
+        effectiveChineseScheme = effectiveChineseScheme,
+        activeMode = resolveActiveInputMode(effectiveLanguage, effectiveChineseScheme),
+        activeSchemaId = resolveActiveSchemaId(
+            effectiveLanguage = effectiveLanguage,
+            chineseScheme = effectiveChineseScheme,
+            modeSchemaIds = modeSchemaIds,
+            chineseSchemeSchemaIds = chineseSchemeSchemaIds
+        ),
         panel = panel,
-        panelLocked = panelLocked,
+        panelLocked = if (panel == KeyboardPanel.PRIMARY) false else session.panelLocked,
         symbolTab = session.symbolTab,
         includeNumberRow = prefs.includeNumberRow || constraints.forceNumberRow,
         shiftState = session.shiftState,
         shifted = session.shiftState != ShiftState.OFF || session.shiftHeld,
         drawerOpen = session.drawerOpen,
-        canToggleLanguage = canToggleLanguage,
+        canToggleLanguage = constraints.allowChinese,
         langKeyPlacement = constraints.langKeyPlacementOverride,
         candidatePaging = constraints.candidatePagingOverride,
         fieldKind = constraints.kind,
@@ -273,10 +269,21 @@ public fun deriveKeyboardState(
         reverseFlickDirection = prefs.reverseFlickDirection,
         candidatesExpanded = session.candidatesExpanded && canExpandCandidates && !session.drawerOpen,
         sketchMode = sketchMode,
-        sketchExpanded = sketchExpanded,
+        sketchExpanded = session.sketchExpanded && panel == KeyboardPanel.SKETCH && !session.drawerOpen,
         chineseSwipeDownLowercaseAscii = prefs.chineseSwipeDownLowercaseAscii,
-        einkKeycapStampMs = KeyboardPrefs.clampEinkKeycapStampMs(prefs.einkKeycapStampMs)
+        einkKeycapStampMs = KeyboardPrefs.clampEinkKeycapStampMs(prefs.einkKeycapStampMs),
+        t9SymbolRailPage = if (session.t9SymbolRailPage == 1) 1 else 0
     )
+}
+
+private fun resolveDerivedEffectiveLanguage(
+    prefs: KeyboardPrefs,
+    session: SessionState,
+    constraints: InputConstraints
+): Language = if (!constraints.allowChinese) {
+    Language.ENGLISH
+} else {
+    session.languageOverride ?: constraints.initialLanguage ?: prefs.language
 }
 
 private val DEFAULT_CHINESE_SCHEME_SCHEMA_IDS: Map<ChineseScheme, String> = mapOf(
@@ -362,7 +369,8 @@ public object KeyboardNavReducer {
             shiftHeld = false,
             languageOverride = language,
             candidatesExpanded = false,
-            sketchExpanded = false
+            sketchExpanded = false,
+            t9SymbolRailPage = 0
         )
         return KeyboardNavUpdate(nextPrefs, nextSession)
     }
@@ -388,10 +396,11 @@ public object KeyboardNavReducer {
                 shiftHeld = false,
                 languageOverride = Language.CHINESE,
                 candidatesExpanded = false,
-                sketchExpanded = false
+                sketchExpanded = false,
+                t9SymbolRailPage = 0
             )
         } else {
-            session.copy(drawerOpen = false, candidatesExpanded = false)
+            session.copy(drawerOpen = false, candidatesExpanded = false, t9SymbolRailPage = 0)
         }
         return KeyboardNavUpdate(nextPrefs, nextSession)
     }
@@ -399,12 +408,25 @@ public object KeyboardNavReducer {
     public fun cycleChineseScheme(
         prefs: KeyboardPrefs,
         session: SessionState,
-        constraints: InputConstraints
+        constraints: InputConstraints,
+        currentScheme: ChineseScheme = prefs.chineseScheme
     ): KeyboardNavUpdate {
         val entries = ChineseScheme.entries
-        val nextScheme = entries[(prefs.chineseScheme.ordinal + 1) % entries.size]
+        val nextScheme = entries[(currentScheme.ordinal + 1) % entries.size]
         return selectChineseScheme(prefs, session, constraints, nextScheme)
     }
+
+    public fun toggleT9SymbolRailPage(prefs: KeyboardPrefs, session: SessionState): KeyboardNavUpdate {
+        val nextPage = if (session.t9SymbolRailPage == 1) 0 else 1
+        return KeyboardNavUpdate(prefs, session.copy(t9SymbolRailPage = nextPage))
+    }
+
+    public fun resetT9SymbolRailPage(prefs: KeyboardPrefs, session: SessionState): KeyboardNavUpdate =
+        if (session.t9SymbolRailPage != 0) {
+            KeyboardNavUpdate(prefs, session.copy(t9SymbolRailPage = 0))
+        } else {
+            KeyboardNavUpdate(prefs, session)
+        }
 
     public fun openPanel(
         prefs: KeyboardPrefs,

@@ -345,4 +345,51 @@ class DuoImeSettingsStoreTest {
         assertEquals(4, observed.size)
         handle.close()
     }
+
+    @Test
+    fun postureSchemesPersistCappedAtEightEntriesWithoutGlobalMutationOrKeySubstrings() {
+        val backing = InMemorySharedPreferences()
+        val store = SharedPreferencesDuoImeSettingsStore(backing)
+
+        val notifications = mutableListOf<DuoImeSettings>()
+        val handle = store.observe { notifications.add(it) }
+
+        val updated = store.updatePostureScheme("portrait", ChineseScheme.PINYIN_T9)
+        assertEquals(ChineseScheme.PINYIN_26, updated.chineseScheme)
+        assertEquals(mapOf("portrait" to ChineseScheme.PINYIN_T9), updated.postureSchemes)
+        assertTrue(notifications.isNotEmpty())
+
+        // Saving identical MRU posture scheme is a strict no-op
+        val notificationsAfterFirstSave = notifications.size
+        store.updatePostureScheme("portrait", ChineseScheme.PINYIN_T9)
+        assertEquals(notificationsAfterFirstSave, notifications.size)
+
+        // General settings save preserves live postureSchemes map
+        val generalSaved = store.saveGeneralSettingsPreservingKeyboardPrefs(
+            DuoImeSettings(alwaysIncognito = true)
+        )
+        assertEquals(mapOf("portrait" to ChineseScheme.PINYIN_T9), generalSaved.postureSchemes)
+        assertEquals(
+            mapOf("portrait" to ChineseScheme.PINYIN_T9),
+            SharedPreferencesDuoImeSettingsStore(backing).load().postureSchemes
+        )
+
+        // LRU cap at MAX_POSTURE_SCHEMES (8): touching "portrait" keeps it while evicting "p2"
+        for (i in 2..8) {
+            store.updatePostureScheme("p$i", ChineseScheme.XIAOHE_SHUANGPIN)
+        }
+        store.updatePostureScheme("portrait", ChineseScheme.PINYIN_T9)
+        store.updatePostureScheme("p9", ChineseScheme.PINYIN_26)
+
+        val capped = SharedPreferencesDuoImeSettingsStore(backing).load().postureSchemes
+        assertEquals(SharedPreferencesDuoImeSettingsStore.MAX_POSTURE_SCHEMES, capped.size)
+        assertFalse("Oldest untouched entry p2 must be evicted", "p2" in capped)
+        assertEquals(ChineseScheme.PINYIN_T9, capped["portrait"])
+        assertEquals(ChineseScheme.PINYIN_26, capped["p9"])
+        assertTrue(
+            backing.all.keys.none { it.contains("key", ignoreCase = true) || it.contains("secret", ignoreCase = true) }
+        )
+
+        handle.close()
+    }
 }

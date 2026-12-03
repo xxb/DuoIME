@@ -76,7 +76,8 @@ public data class KeyboardUiState(
     public val hostModifiers: HostModifiers = HostModifiers.NONE,
     public val extensionModifiers: ExtensionModifierState = ExtensionModifierState.NONE,
     public val brakedHoldToken: Long? = null,
-    public val asciiLatchActive: Boolean = false
+    public val asciiLatchActive: Boolean = false,
+    public val activePostureKey: String? = null
 )
 
 /**
@@ -114,7 +115,9 @@ public data class KeyboardControllerConfig(
     public val handwritingS2tTransform: ((String) -> String)? = null,
     public val handwritingDebounceMs: Long = DEFAULT_HANDWRITING_DEBOUNCE_MS,
     public val gamepadKeymap: GamepadKeymap = GamepadKeymap.DEFAULT,
-    public val externalWhiteboardBoard: SketchBoardState? = null
+    public val externalWhiteboardBoard: SketchBoardState? = null,
+    public val initialPostureKey: String? = null,
+    public val initialPostureScheme: ChineseScheme? = null
 ) {
     public companion object {
         public const val DEFAULT_HANDWRITING_DEBOUNCE_MS: Long = 500L
@@ -142,5 +145,6 @@ public data class KeyboardHostCallbacks(
     public val onClearClipboard: (Boolean) -> Unit = {},
     public val readDirectPasteText: () -> String? = { null },
     public val onFlickArmed: (FeedbackKey) -> Unit = {},
-    public val shouldStartAsciiLatch: (committedText: String) -> Boolean = { false }
+    public val shouldStartAsciiLatch: (committedText: String) -> Boolean = { false },
+    public val onPostureSchemeChanged: (postureKey: String, scheme: ChineseScheme) -> Unit = { _, _ -> }
 )
