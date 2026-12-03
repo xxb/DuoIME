@@ -2,6 +2,8 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.ui.grid
 
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -163,4 +165,71 @@ internal fun bindKeycapStampLifecycle(lifecycle: Lifecycle, onHide: () -> Unit):
     }
     lifecycle.addObserver(observer)
     return observer
+}
+
+internal suspend fun collectInteractionSourceStamps(
+    interactionSource: InteractionSource,
+    keyId: String,
+    tracker: KeycapStampTracker,
+    minVisibleMsProvider: () -> Long,
+    onVisualChanged: () -> Unit
+) {
+    val pointerIds = HashMap<PressInteraction.Press, Long>(2)
+    var nextPointerId = 1L
+    try {
+        interactionSource.interactions.collect { interaction ->
+            val (changed, nextId) = handleStampInteraction(
+                interaction = interaction,
+                keyId = keyId,
+                tracker = tracker,
+                minVisibleMsProvider = minVisibleMsProvider,
+                pointerIds = pointerIds,
+                nextPointerId = nextPointerId
+            )
+            nextPointerId = nextId
+            if (changed) onVisualChanged()
+        }
+    } finally {
+        if (cancelPendingStampPointers(tracker, pointerIds)) {
+            onVisualChanged()
+        }
+    }
+}
+
+@Suppress("LongParameterList")
+private fun handleStampInteraction(
+    interaction: androidx.compose.foundation.interaction.Interaction,
+    keyId: String,
+    tracker: KeycapStampTracker,
+    minVisibleMsProvider: () -> Long,
+    pointerIds: MutableMap<PressInteraction.Press, Long>,
+    nextPointerId: Long
+): Pair<Boolean, Long> = when (interaction) {
+    is PressInteraction.Press -> {
+        val pid = nextPointerId
+        pointerIds[interaction] = pid
+        tracker.onPointerDown(pid, keyId, minVisibleMsProvider()) to (nextPointerId + 1L)
+    }
+    is PressInteraction.Release -> {
+        val pid = pointerIds.remove(interaction.press)
+        (pid != null && tracker.onPointerUp(pid, minVisibleMsProvider())) to nextPointerId
+    }
+    is PressInteraction.Cancel -> {
+        val pid = pointerIds.remove(interaction.press)
+        (pid != null && tracker.onPointerCancel(pid)) to nextPointerId
+    }
+    else -> false to nextPointerId
+}
+
+private fun cancelPendingStampPointers(
+    tracker: KeycapStampTracker,
+    pointerIds: MutableMap<PressInteraction.Press, Long>
+): Boolean {
+    if (pointerIds.isEmpty()) return false
+    var anyCancelled = false
+    for (pid in pointerIds.values) {
+        if (tracker.onPointerCancel(pid)) anyCancelled = true
+    }
+    pointerIds.clear()
+    return anyCancelled
 }

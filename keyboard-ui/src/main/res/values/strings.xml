@@ -215,4 +215,7 @@
     <string name="duo_symbol_lock_on">Locked</string>
     <string name="duo_symbol_lock_off">Unlocked</string>
     <string name="duo_ascii_latch_clear">Exit temporary ASCII input</string>
+    <string name="duo_t9_rail_page_toggle_to_more">More symbols, page %1$d of %2$d</string>
+    <string name="duo_t9_rail_page_toggle_to_cli">Terminal symbols, page %1$d of %2$d</string>
+    <string name="duo_t9_rail_page_toggle_to_primary">Common punctuation, page %1$d of %2$d</string>
 </resources>

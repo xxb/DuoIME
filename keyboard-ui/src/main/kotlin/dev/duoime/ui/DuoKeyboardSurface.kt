@@ -146,7 +146,8 @@ public data class DuoKeyboardSurfaceState(
     public val extensionModifiers: ExtensionModifierState = ExtensionModifierState.NONE,
     public val brakedHoldToken: Long? = null,
     public val einkKeycapStampMs: Long = KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS,
-    public val asciiLatchActive: Boolean = false
+    public val asciiLatchActive: Boolean = false,
+    public val t9SymbolRailPage: Int = 0
 ) {
     public companion object {
         public val DEFAULT_SURFACE_TOOLBAR_PINS: List<QuickPin> = DEFAULT_TOOLBAR_PINS
@@ -833,7 +834,10 @@ private fun ExpandedCandidatePanelBody(
             isComposing = state.snapshot.isComposing,
             syllables = state.snapshot.syllables,
             selectedSyllableIndex = state.snapshot.selectedSyllableIndex,
-            lockedSyllables = state.snapshot.lockedSyllables
+            lockedSyllables = state.snapshot.lockedSyllables,
+            fieldKind = state.fieldKind,
+            symbolPage = state.t9SymbolRailPage,
+            einkKeycapStampMs = state.einkKeycapStampMs
         )
     } else {
         null
@@ -869,7 +873,10 @@ private fun T9GridWithLeftRail(
         isComposing = state.snapshot.isComposing,
         syllables = state.snapshot.syllables,
         selectedSyllableIndex = state.snapshot.selectedSyllableIndex,
-        lockedSyllables = state.snapshot.lockedSyllables
+        lockedSyllables = state.snapshot.lockedSyllables,
+        fieldKind = state.fieldKind,
+        symbolPage = state.t9SymbolRailPage,
+        einkKeycapStampMs = state.einkKeycapStampMs
     )
 
     Layout(

@@ -52,6 +52,7 @@ import dev.duoime.ui.R
 import dev.duoime.ui.i18n.KeyGridLabels
 import dev.duoime.ui.i18n.rememberKeyGridLabels
 import dev.duoime.ui.theme.DuoColorTokens
+import dev.duoime.ui.theme.DuoThemePreset
 import dev.duoime.ui.theme.LocalDuoColors
 import dev.duoime.ui.theme.LocalDuoDimensions
 import dev.duoime.ui.theme.LocalDuoThemePreset
@@ -256,6 +257,7 @@ internal fun KeyGrid(
 ) {
     val colors = LocalDuoColors.current
     val dimensions = LocalDuoDimensions.current
+    val isEink = LocalDuoThemePreset.current == DuoThemePreset.EINK
     val effectiveStampMs = resolveEffectiveEinkKeycapStampMs(LocalDuoThemePreset.current, einkKeycapStampMs)
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
@@ -341,7 +343,8 @@ internal fun KeyGrid(
         colors = colors,
         cornerRadiusPx = cornerRadiusPx,
         enabled = enabled,
-        cursorPadExpanded = cursorCallbacks.expanded
+        cursorPadExpanded = cursorCallbacks.expanded,
+        isEink = isEink
     )
 
     Layout(
@@ -402,7 +405,8 @@ private fun buildKeyGridContainerModifier(
     colors: DuoColorTokens,
     cornerRadiusPx: Float,
     enabled: Boolean,
-    cursorPadExpanded: Boolean
+    cursorPadExpanded: Boolean,
+    isEink: Boolean
 ): Modifier = modifier
     .fillMaxSize()
     .let { base ->
@@ -451,7 +455,8 @@ private fun buildKeyGridContainerModifier(
             cornerRadiusPx = cornerRadiusPx,
             stampBorderWidthPx = computeKeycapStampBorderWidthPx(metrics.hGapPx, metrics.vGapPx, metrics.density),
             enabled = enabled,
-            cursorPadExpanded = cursorPadExpanded
+            cursorPadExpanded = cursorPadExpanded,
+            isEink = isEink
         )
     }
 
@@ -1156,14 +1161,15 @@ private fun DrawScope.drawKeyGrid(
     cornerRadiusPx: Float,
     stampBorderWidthPx: Float,
     enabled: Boolean,
-    cursorPadExpanded: Boolean
+    cursorPadExpanded: Boolean,
+    isEink: Boolean
 ) {
     val hitMap = renderState.hitMap
     val radius = CornerRadius(cornerRadiusPx, cornerRadiusPx)
     val stroke = Stroke(width = 1f)
 
     for (i in 0 until hitMap.size) {
-        drawKeyGridCell(renderState, i, colors, radius, stroke, enabled, cursorPadExpanded)
+        drawKeyGridCell(renderState, i, colors, radius, stroke, enabled, cursorPadExpanded, isEink)
     }
     if (enabled) {
         if (renderState.stampTracker.hasActiveStamps) {
@@ -1189,7 +1195,8 @@ private fun DrawScope.drawKeyGridCell(
     radius: CornerRadius,
     stroke: Stroke,
     enabled: Boolean,
-    cursorPadExpanded: Boolean
+    cursorPadExpanded: Boolean,
+    isEink: Boolean
 ) {
     val hitMap = renderState.hitMap
     val key = hitMap.keys[index]
@@ -1226,7 +1233,7 @@ private fun DrawScope.drawKeyGridCell(
             activeDirection = activeDir
         )
     } else {
-        drawKeyLabels(renderState, index, textColor, secondaryColor)
+        drawKeyLabels(renderState, index, textColor, secondaryColor, isEink)
     }
 }
 
@@ -1299,10 +1306,17 @@ private fun DrawScope.drawPopupPill(
     )
 }
 
-private fun DrawScope.drawKeyLabels(renderState: GridRenderState, index: Int, textColor: Color, secondaryColor: Color) {
+private fun DrawScope.drawKeyLabels(
+    renderState: GridRenderState,
+    index: Int,
+    textColor: Color,
+    secondaryColor: Color,
+    isEink: Boolean
+) {
     val primary = renderState.cachedPrimaryLayouts.getOrNull(index) ?: return
     val secondary = renderState.cachedSecondaryLayouts.getOrNull(index)
     val hitMap = renderState.hitMap
+    val key = hitMap.keys[index]
     val left = hitMap.left(index)
     val top = hitMap.top(index)
     val width = hitMap.right(index) - left
@@ -1329,6 +1343,26 @@ private fun DrawScope.drawKeyLabels(renderState: GridRenderState, index: Int, te
         color = textColor,
         topLeft = Offset(priX, placement.primaryTop)
     )
+    if (key.enabled) {
+        computeHomingBarRect(
+            keyId = key.id,
+            panel = hitMap.panel,
+            keyLeft = left,
+            keyTop = top,
+            keyWidth = width,
+            keyHeight = height,
+            primaryLabelBottom = placement.primaryTop + primary.size.height.toFloat(),
+            density = density
+        )?.let { rect ->
+            val corner = CornerRadius(rect.height * 0.5f, rect.height * 0.5f)
+            drawRoundRect(
+                color = resolveHomingBarColor(secondaryColor, isEink),
+                topLeft = Offset(rect.left, rect.top),
+                size = Size(rect.width, rect.height),
+                cornerRadius = corner
+            )
+        }
+    }
 }
 
 private fun keyFillColor(key: KeySpec, pressed: Boolean, colors: DuoColorTokens, highlighted: Boolean): Color = when {

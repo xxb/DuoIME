@@ -310,6 +310,14 @@ public class KeyboardController(
         sendEvent(ControllerEvent.HostStateChanged(memoryKeyUpdate = true, languageMemoryKey = key))
     }
 
+    public fun updatePosture(postureKey: String?, rememberedScheme: ChineseScheme? = null) {
+        sendEvent(ControllerEvent.PostureChanged(postureKey, rememberedScheme))
+    }
+
+    public fun toggleT9SymbolRailPage() {
+        sendNav(NavCommand.ToggleT9SymbolRailPage)
+    }
+
     public fun selectCandidate(indexOnPage: Int) {
         sendEvent(ControllerEvent.SelectCandidate(indexOnPage))
     }

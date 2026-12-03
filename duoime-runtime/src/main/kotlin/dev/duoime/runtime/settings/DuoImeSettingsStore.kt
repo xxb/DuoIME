@@ -130,7 +130,8 @@ public data class DuoImeSettings(
     public val voicePolishModel: String = "",
     public val voicePolishCustomPrompt: String = "",
     public val chineseSwipeDownLowercaseAscii: Boolean = false,
-    public val einkKeycapStampMs: Long = KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS
+    public val einkKeycapStampMs: Long = KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS,
+    public val postureSchemes: Map<String, ChineseScheme> = emptyMap()
 ) {
     public val darkTheme: Boolean
         get() = themePreset == DuoThemePreset.DARK
@@ -221,10 +222,25 @@ public interface DuoImeSettingsStore {
             customRimeSchemaId = live.customRimeSchemaId,
             voiceEngineKind = live.voiceEngineKind,
             voiceLanguageHint = live.voiceLanguageHint,
-            voicePolishPreset = live.voicePolishPreset
+            voicePolishPreset = live.voicePolishPreset,
+            postureSchemes = live.postureSchemes
         )
         save(merged)
         return merged
+    }
+
+    /**
+     * Persists a remembered [ChineseScheme] for host [postureKey] (capped at
+     * [SharedPreferencesDuoImeSettingsStore.MAX_POSTURE_SCHEMES] entries) without modifying global
+     * [DuoImeSettings.chineseScheme].
+     */
+    public fun updatePostureScheme(postureKey: String, scheme: ChineseScheme): DuoImeSettings {
+        val current = load()
+        val updatedSchemes = putPostureScheme(current.postureSchemes, postureKey, scheme)
+        if (updatedSchemes.entries.toList() == current.postureSchemes.entries.toList()) return current
+        val updated = current.copy(postureSchemes = updatedSchemes)
+        save(updated)
+        return updated
     }
 
     public fun updateVoiceQuickSelection(
@@ -371,7 +387,8 @@ public class SharedPreferencesDuoImeSettingsStore(
             voicePolishModel = prefs.getString(KEY_VOICE_POLISH_MODEL, null)?.trim().orEmpty(),
             voicePolishCustomPrompt = prefs.getString(KEY_VOICE_POLISH_CUSTOM_PROMPT, null).orEmpty(),
             chineseSwipeDownLowercaseAscii = keyboardPrefs.chineseSwipeDownLowercaseAscii,
-            einkKeycapStampMs = keyboardPrefs.einkKeycapStampMs
+            einkKeycapStampMs = keyboardPrefs.einkKeycapStampMs,
+            postureSchemes = decodePostureSchemes(prefs.getString(KEY_POSTURE_SCHEMES, null))
         )
     }
 
@@ -381,6 +398,7 @@ public class SharedPreferencesDuoImeSettingsStore(
             .filter { it.isNotEmpty() }
             .toSet()
         val sanitizedCustomSchema = settings.customRimeSchemaId?.trim()?.takeIf { it.isNotEmpty() }
+        val encodedPostureSchemes = encodePostureSchemes(settings.postureSchemes)
         val editor = prefs.edit()
             .putString(KEY_ENGINE_BACKEND, settings.engineBackend.name)
             .putString(KEY_THEME_PRESET, settings.themePreset.name)
@@ -425,6 +443,11 @@ public class SharedPreferencesDuoImeSettingsStore(
             editor.remove(KEY_CUSTOM_RIME_SCHEMA_ID)
         } else {
             editor.putString(KEY_CUSTOM_RIME_SCHEMA_ID, sanitizedCustomSchema)
+        }
+        if (encodedPostureSchemes == null) {
+            editor.remove(KEY_POSTURE_SCHEMES)
+        } else {
+            editor.putString(KEY_POSTURE_SCHEMES, encodedPostureSchemes)
         }
         editor.apply()
     }
@@ -495,6 +518,8 @@ public class SharedPreferencesDuoImeSettingsStore(
         public const val KEY_VOICE_POLISH_BASE_URL: String = "voice_polish_base_url"
         public const val KEY_VOICE_POLISH_MODEL: String = "voice_polish_model"
         public const val KEY_VOICE_POLISH_CUSTOM_PROMPT: String = "voice_polish_custom_prompt"
+        public const val KEY_POSTURE_SCHEMES: String = "posture_schemes"
+        public const val MAX_POSTURE_SCHEMES: Int = 8
 
         private const val NO_PAIRED_DISPLAY: Int = -1
 
@@ -561,5 +586,75 @@ internal fun resolveRimeSchemaSelectionUpdate(current: DuoImeSettings, schemaId:
             preferredLanguage = Language.CHINESE,
             chineseScheme = ChineseScheme.PINYIN_26
         )
+    }
+}
+
+internal fun normalizePostureSchemeKey(rawKey: String?): String? {
+    val trimmed = rawKey?.trim() ?: return null
+    if (trimmed.isEmpty()) return null
+    if (trimmed.any { it == '=' || it == '\n' || it == '\r' || it == ';' }) return null
+    return trimmed
+}
+
+internal fun putPostureScheme(
+    existing: Map<String, ChineseScheme>,
+    rawKey: String,
+    scheme: ChineseScheme,
+    maxEntries: Int = SharedPreferencesDuoImeSettingsStore.MAX_POSTURE_SCHEMES
+): Map<String, ChineseScheme> {
+    val normalizedKey = normalizePostureSchemeKey(rawKey) ?: return sanitizePostureSchemes(existing, maxEntries)
+    val safeMax = maxEntries.coerceAtLeast(1)
+    val lru = LinkedHashMap<String, ChineseScheme>(safeMax + 1)
+    for ((k, v) in existing) {
+        val cleanK = normalizePostureSchemeKey(k) ?: continue
+        if (cleanK != normalizedKey) {
+            lru[cleanK] = v
+        }
+    }
+    lru[normalizedKey] = scheme
+    trimOldestEntries(lru, safeMax)
+    return lru
+}
+
+internal fun sanitizePostureSchemes(
+    schemes: Map<String, ChineseScheme>,
+    maxEntries: Int = SharedPreferencesDuoImeSettingsStore.MAX_POSTURE_SCHEMES
+): Map<String, ChineseScheme> {
+    if (schemes.isEmpty()) return emptyMap()
+    val safeMax = maxEntries.coerceAtLeast(1)
+    val clean = LinkedHashMap<String, ChineseScheme>(safeMax + 1)
+    for ((k, v) in schemes) {
+        val cleanK = normalizePostureSchemeKey(k) ?: continue
+        clean[cleanK] = v
+    }
+    trimOldestEntries(clean, safeMax)
+    return clean
+}
+
+internal fun encodePostureSchemes(schemes: Map<String, ChineseScheme>): String? {
+    val clean = sanitizePostureSchemes(schemes)
+    if (clean.isEmpty()) return null
+    return clean.entries.joinToString(separator = "\n") { (k, v) -> "$k=${v.name}" }
+}
+
+internal fun decodePostureSchemes(raw: String?): Map<String, ChineseScheme> {
+    if (raw.isNullOrBlank()) return emptyMap()
+    val parsed = LinkedHashMap<String, ChineseScheme>(SharedPreferencesDuoImeSettingsStore.MAX_POSTURE_SCHEMES + 1)
+    for (line in raw.lineSequence()) {
+        val sep = line.indexOf('=')
+        if (sep <= 0 || sep >= line.lastIndex) continue
+        val key = normalizePostureSchemeKey(line.substring(0, sep)) ?: continue
+        val rawScheme = line.substring(sep + 1).trim()
+        val scheme = ChineseScheme.entries.firstOrNull { it.name.equals(rawScheme, ignoreCase = true) } ?: continue
+        parsed[key] = scheme
+    }
+    trimOldestEntries(parsed, SharedPreferencesDuoImeSettingsStore.MAX_POSTURE_SCHEMES)
+    return parsed
+}
+
+private fun trimOldestEntries(map: LinkedHashMap<String, ChineseScheme>, maxEntries: Int) {
+    while (map.size > maxEntries) {
+        val eldest = map.keys.firstOrNull() ?: break
+        map.remove(eldest)
     }
 }

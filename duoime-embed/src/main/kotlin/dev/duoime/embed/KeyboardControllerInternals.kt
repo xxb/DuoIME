@@ -71,6 +71,8 @@ internal sealed interface NavCommand {
 
     data object ToggleDrawer : NavCommand
 
+    data object ToggleT9SymbolRailPage : NavCommand
+
     data object ToggleCandidateExpand : NavCommand
 
     data object CollapseCandidates : NavCommand
@@ -150,6 +152,8 @@ internal sealed interface ControllerEvent {
         val toolbarMode: ToolbarMode = ToolbarMode.FULL,
         val hostOwnsHeight: Boolean = false
     ) : ControllerEvent
+
+    data class PostureChanged(val postureKey: String?, val rememberedScheme: ChineseScheme?) : ControllerEvent
 
     data object DismissEngineError : ControllerEvent
 
@@ -466,6 +470,7 @@ internal fun mapKeyActionToNavCommand(action: KeyAction, prefs: KeyboardPrefs): 
 private fun mapSecondaryNavKeyAction(action: KeyAction, prefs: KeyboardPrefs): NavCommand? = when (action) {
     is KeyAction.ToggleCandidateExpand -> NavCommand.ToggleCandidateExpand
     is KeyAction.CollapseCandidates -> NavCommand.CollapseCandidates
+    is KeyAction.ToggleT9SymbolRailPage -> NavCommand.ToggleT9SymbolRailPage
     is KeyAction.SelectSymbolTab -> NavCommand.SelectSymbolTab(action.tab)
     is KeyAction.SetSketchMode -> NavCommand.SetSketchMode(action.mode)
     is KeyAction.ToggleSketchExpand -> NavCommand.ToggleSketchExpand(action.expanded)
@@ -595,6 +600,8 @@ private fun reduceSessionNavCommand(
         NavTransitionOutcome(KeyboardNavReducer.togglePanelLock(prefs, session, constraints), recordMemory = false)
     is NavCommand.ToggleDrawer ->
         NavTransitionOutcome(KeyboardNavReducer.toggleDrawer(prefs, session), recordMemory = false)
+    is NavCommand.ToggleT9SymbolRailPage ->
+        NavTransitionOutcome(KeyboardNavReducer.toggleT9SymbolRailPage(prefs, session), recordMemory = false)
     is NavCommand.ToggleCandidateExpand ->
         NavTransitionOutcome(
             KeyboardNavReducer.toggleCandidateExpand(prefs, session, constraints),
@@ -1300,7 +1307,8 @@ internal fun buildControllerUiState(
     hostModifiers: HostModifiers = HostModifiers.NONE,
     extensionModifiers: ExtensionModifierState = ExtensionModifierState.NONE,
     brakedHoldToken: Long? = null,
-    asciiLatchActive: Boolean = false
+    asciiLatchActive: Boolean = false,
+    activePostureKey: String? = null
 ): KeyboardUiState = KeyboardUiState(
     isEngineReady = isEngineReady,
     engineIssue = engineIssue,
@@ -1324,5 +1332,6 @@ internal fun buildControllerUiState(
     hostModifiers = hostModifiers,
     extensionModifiers = extensionModifiers,
     brakedHoldToken = brakedHoldToken,
-    asciiLatchActive = asciiLatchActive
+    asciiLatchActive = asciiLatchActive,
+    activePostureKey = activePostureKey
 )

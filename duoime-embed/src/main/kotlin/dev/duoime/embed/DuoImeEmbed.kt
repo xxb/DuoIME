@@ -338,7 +338,8 @@ internal fun buildSurfaceState(
         extensionModifiers = state.extensionModifiers,
         brakedHoldToken = state.brakedHoldToken,
         einkKeycapStampMs = chromePolicy.resolvedEinkKeycapStampMs(derived.einkKeycapStampMs),
-        asciiLatchActive = state.asciiLatchActive
+        asciiLatchActive = state.asciiLatchActive,
+        t9SymbolRailPage = derived.t9SymbolRailPage
     )
 }
 

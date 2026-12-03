@@ -10,6 +10,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import dev.duoime.core.engine.InputSink
 import dev.duoime.core.model.CandidateNavAction
+import dev.duoime.core.model.ChineseScheme
 import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.GamepadKeymap
 import dev.duoime.core.model.HostModifiers
@@ -62,6 +63,10 @@ public class DuoImeState(public val controller: KeyboardController) {
 
     public fun setHostModifiers(modifiers: HostModifiers) {
         controller.setHostModifiers(modifiers)
+    }
+
+    public fun updatePosture(postureKey: String?, rememberedScheme: ChineseScheme? = null) {
+        controller.updatePosture(postureKey, rememberedScheme)
     }
 
     internal val activeSink: InputSink?
@@ -150,6 +155,9 @@ internal fun createForwardingHostCallbacks(provider: () -> KeyboardHostCallbacks
         onRepeatFeedbackKey = { key -> provider().onRepeatFeedbackKey(key) },
         onFlickArmed = { key -> provider().onFlickArmed(key) },
         shouldStartAsciiLatch = { text -> provider().shouldStartAsciiLatch(text) },
+        onPostureSchemeChanged = { postureKey, scheme ->
+            provider().onPostureSchemeChanged(postureKey, scheme)
+        },
         onToggleClipboardPin = { id -> provider().onToggleClipboardPin(id) },
         onDeleteClipboardEntry = { id -> provider().onDeleteClipboardEntry(id) },
         onClearClipboard = { includePinned -> provider().onClearClipboard(includePinned) },
