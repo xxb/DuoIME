@@ -78,7 +78,8 @@ public enum class DuoImeSettingOwnership {
  *
  * ### Explicit Host-vs-SDK Setting Ownership
  * - **SDK-owned** ([DuoImeSettingOwnership.SDK]): [engineBackend], [includeNumberRow],
- *   [reverseFlickDirection], [chineseSwipeDownLowercaseAscii], [preferredLanguage], [chineseScheme],
+ *   [reverseFlickDirection], [chineseSwipeDownLowercaseAscii], [einkKeycapStampMs],
+ *   [preferredLanguage], [chineseScheme],
  *   [chineseVariant],
  *   [preferredSketchMode], [alwaysIncognito], [hapticEnabled], [hapticStrength], [soundEnabled],
  *   [soundStyle], [soundVolume], [followSystemRingerMode], [customRimeSchemaId],
@@ -128,7 +129,8 @@ public data class DuoImeSettings(
     public val voicePolishBaseUrl: String = "",
     public val voicePolishModel: String = "",
     public val voicePolishCustomPrompt: String = "",
-    public val chineseSwipeDownLowercaseAscii: Boolean = false
+    public val chineseSwipeDownLowercaseAscii: Boolean = false,
+    public val einkKeycapStampMs: Long = KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS
 ) {
     public val darkTheme: Boolean
         get() = themePreset == DuoThemePreset.DARK
@@ -141,7 +143,8 @@ public data class DuoImeSettings(
         incognito = alwaysIncognito,
         reverseFlickDirection = reverseFlickDirection,
         preferredSketchMode = preferredSketchMode,
-        chineseSwipeDownLowercaseAscii = chineseSwipeDownLowercaseAscii
+        chineseSwipeDownLowercaseAscii = chineseSwipeDownLowercaseAscii,
+        einkKeycapStampMs = KeyboardPrefs.clampEinkKeycapStampMs(einkKeycapStampMs)
     )
 
     public fun withKeyboardPrefs(keyboardPrefs: KeyboardPrefs): DuoImeSettings = copy(
@@ -152,7 +155,8 @@ public data class DuoImeSettings(
         alwaysIncognito = keyboardPrefs.incognito,
         reverseFlickDirection = keyboardPrefs.reverseFlickDirection,
         preferredSketchMode = keyboardPrefs.preferredSketchMode,
-        chineseSwipeDownLowercaseAscii = keyboardPrefs.chineseSwipeDownLowercaseAscii
+        chineseSwipeDownLowercaseAscii = keyboardPrefs.chineseSwipeDownLowercaseAscii,
+        einkKeycapStampMs = KeyboardPrefs.clampEinkKeycapStampMs(keyboardPrefs.einkKeycapStampMs)
     )
 
     public fun toFeedbackOptions(): KeyFeedbackOptions = KeyFeedbackOptions(
@@ -295,6 +299,9 @@ public class SharedPreferencesDuoImeSettingsStore(
         val reverseFlickDirection = prefs.getBoolean(KEY_REVERSE_FLICK_DIRECTION, false)
         val chineseSwipeDownLowercaseAscii =
             prefs.getBoolean(KEY_CHINESE_SWIPE_DOWN_LOWERCASE_ASCII, false)
+        val einkKeycapStampMs = KeyboardPrefs.clampEinkKeycapStampMs(
+            prefs.getLong(KEY_EINK_KEYCAP_STAMP_MS, KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS)
+        )
         val keyboardPrefs = resolvePersistedKeyboardPrefs(
             rawLanguage = prefs.getString(KEY_PREFERRED_LANGUAGE, null),
             rawScheme = prefs.getString(KEY_CHINESE_SCHEME, null),
@@ -305,7 +312,8 @@ public class SharedPreferencesDuoImeSettingsStore(
         ).copy(
             incognito = alwaysIncognito,
             reverseFlickDirection = reverseFlickDirection,
-            chineseSwipeDownLowercaseAscii = chineseSwipeDownLowercaseAscii
+            chineseSwipeDownLowercaseAscii = chineseSwipeDownLowercaseAscii,
+            einkKeycapStampMs = einkKeycapStampMs
         )
         val themePreset = resolvePersistedThemePreset(
             rawThemePreset = prefs.getString(KEY_THEME_PRESET, null),
@@ -362,7 +370,8 @@ public class SharedPreferencesDuoImeSettingsStore(
             voicePolishBaseUrl = prefs.getString(KEY_VOICE_POLISH_BASE_URL, null)?.trim().orEmpty(),
             voicePolishModel = prefs.getString(KEY_VOICE_POLISH_MODEL, null)?.trim().orEmpty(),
             voicePolishCustomPrompt = prefs.getString(KEY_VOICE_POLISH_CUSTOM_PROMPT, null).orEmpty(),
-            chineseSwipeDownLowercaseAscii = keyboardPrefs.chineseSwipeDownLowercaseAscii
+            chineseSwipeDownLowercaseAscii = keyboardPrefs.chineseSwipeDownLowercaseAscii,
+            einkKeycapStampMs = keyboardPrefs.einkKeycapStampMs
         )
     }
 
@@ -380,6 +389,7 @@ public class SharedPreferencesDuoImeSettingsStore(
             .putBoolean(KEY_NUMBER_ROW, settings.includeNumberRow)
             .putBoolean(KEY_REVERSE_FLICK_DIRECTION, settings.reverseFlickDirection)
             .putBoolean(KEY_CHINESE_SWIPE_DOWN_LOWERCASE_ASCII, settings.chineseSwipeDownLowercaseAscii)
+            .putLong(KEY_EINK_KEYCAP_STAMP_MS, KeyboardPrefs.clampEinkKeycapStampMs(settings.einkKeycapStampMs))
             .putString(KEY_PREFERRED_LANGUAGE, settings.preferredLanguage.name)
             .putString(KEY_CHINESE_SCHEME, settings.chineseScheme.name)
             .putString(KEY_CHINESE_VARIANT, settings.chineseVariant.name)
@@ -452,6 +462,7 @@ public class SharedPreferencesDuoImeSettingsStore(
         public const val KEY_NUMBER_ROW: String = "include_number_row"
         public const val KEY_REVERSE_FLICK_DIRECTION: String = "reverse_flick_direction"
         public const val KEY_CHINESE_SWIPE_DOWN_LOWERCASE_ASCII: String = "chinese_swipe_down_lowercase_ascii"
+        public const val KEY_EINK_KEYCAP_STAMP_MS: String = "eink_stamp_ms"
         public const val KEY_PREFERRED_LANGUAGE: String = "preferred_language"
         public const val KEY_CHINESE_SCHEME: String = "chinese_scheme"
         public const val KEY_CHINESE_VARIANT: String = "chinese_variant"

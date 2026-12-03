@@ -210,12 +210,14 @@ class DuoImeSettingsStoreTest {
             incognito = true,
             reverseFlickDirection = true,
             preferredSketchMode = SketchMode.WHITEBOARD,
-            chineseSwipeDownLowercaseAscii = true
+            chineseSwipeDownLowercaseAscii = true,
+            einkKeycapStampMs = 0L
         )
         store.updateKeyboardPrefs(next)
         assertTrue(notifications > 0)
         assertEquals(next, SharedPreferencesDuoImeSettingsStore(backing).load().toKeyboardPrefs())
         assertTrue(SharedPreferencesDuoImeSettingsStore(backing).load().chineseSwipeDownLowercaseAscii)
+        assertEquals(0L, SharedPreferencesDuoImeSettingsStore(backing).load().einkKeycapStampMs)
         handle.close()
     }
 

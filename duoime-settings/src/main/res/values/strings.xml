@@ -89,6 +89,7 @@
     <string name="duoime_theme_preset_dark">Dark</string>
     <string name="duoime_theme_preset_light">Light</string>
     <string name="duoime_theme_preset_eink">E-Ink</string>
+    <string name="duoime_pref_eink_keycap_stamp">E-Ink Keycap Stamp (260 ms)</string>
     <string name="duoime_pref_number_row">Show Number Row (QWERTY)</string>
     <string name="duoime_pref_reverse_flick">Reverse Key Flick (Down=Symbol, Up=Case)</string>
     <string name="duoime_pref_chinese_swipe_down_lowercase_ascii">Chinese QWERTY Swipe-Down Inserts Lowercase ASCII</string>

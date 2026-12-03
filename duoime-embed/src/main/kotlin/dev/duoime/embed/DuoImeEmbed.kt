@@ -336,7 +336,8 @@ internal fun buildSurfaceState(
         sketchInputEnabled = if (derived.sketchMode == SketchMode.WHITEBOARD) hostChrome.sketchInputEnabled else true,
         accessoryButtons = state.editorContext.extension?.accessoryButtons.orEmpty(),
         extensionModifiers = state.extensionModifiers,
-        brakedHoldToken = state.brakedHoldToken
+        brakedHoldToken = state.brakedHoldToken,
+        einkKeycapStampMs = chromePolicy.resolvedEinkKeycapStampMs(derived.einkKeycapStampMs)
     )
 }
 

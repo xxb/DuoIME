@@ -4,6 +4,7 @@ package dev.duoime.embed
 
 import androidx.compose.runtime.Immutable
 import dev.duoime.core.model.CandidatePaging
+import dev.duoime.core.model.KeyboardPrefs
 import dev.duoime.core.model.LangKeyPlacement
 import dev.duoime.core.model.QuickPin
 import dev.duoime.core.model.SymbolTabId
@@ -40,7 +41,8 @@ public data class ChromePolicy(
     public val colors: DuoColorTokens? = null,
     public val dimensions: DuoDimensionTokens? = null,
     public val sketchPalette: DuoSketchPalette? = null,
-    public val hostOwnsHeight: Boolean = false
+    public val hostOwnsHeight: Boolean = false,
+    public val einkKeycapStampMs: Long? = null
 ) {
     /**
      * Resolves effective candidate browsing style:
@@ -50,6 +52,18 @@ public data class ChromePolicy(
     public fun resolvedCandidatePaging(derivedOverride: CandidatePaging?): CandidatePaging = candidatePaging
         ?: derivedOverride
         ?: if (themePreset.defaultPagedCandidates) CandidatePaging.PAGED else CandidatePaging.SCROLL
+
+    /**
+     * Resolves effective E-Ink minimum-visible keycap stamp duration in milliseconds: enabled
+     * (`einkKeycapStampMs` override > [prefMs], default `260 ms`) strictly when [themePreset] is
+     * [DuoThemePreset.EINK], and `0L` under `DARK`/`LIGHT`.
+     */
+    public fun resolvedEinkKeycapStampMs(prefMs: Long = KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS): Long =
+        if (themePreset == DuoThemePreset.EINK) {
+            KeyboardPrefs.clampEinkKeycapStampMs(einkKeycapStampMs ?: prefMs)
+        } else {
+            0L
+        }
 
     public fun resolvedColors(): DuoColorTokens = colors ?: themePreset.toColorTokens()
 

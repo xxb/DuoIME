@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.duoime.core.model.KeyboardPrefs
 import dev.duoime.runtime.DuoImeRuntime
 import dev.duoime.runtime.settings.DuoImeSettings
 import dev.duoime.ui.theme.DuoThemePreset
@@ -69,6 +70,17 @@ public fun DuoImeKeyboardPreferencesCard(
                     onSelected = { preset -> onSettingsChanged(settings.copy(themePreset = preset)) }
                 )
             }
+            DuoImeSettingSwitchRow(
+                title = stringResource(R.string.duoime_pref_eink_keycap_stamp),
+                checked = settings.einkKeycapStampMs > 0L,
+                onCheckedChange = { enabled ->
+                    onSettingsChanged(
+                        settings.copy(
+                            einkKeycapStampMs = if (enabled) KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS else 0L
+                        )
+                    )
+                }
+            )
             DuoImeSettingSwitchRow(
                 title = stringResource(R.string.duoime_pref_number_row),
                 checked = settings.includeNumberRow,

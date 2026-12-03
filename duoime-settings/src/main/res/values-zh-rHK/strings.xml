@@ -89,6 +89,7 @@
     <string name="duoime_theme_preset_dark">深色</string>
     <string name="duoime_theme_preset_light">淺色</string>
     <string name="duoime_theme_preset_eink">墨水屏</string>
+    <string name="duoime_pref_eink_keycap_stamp">墨水屏按鍵留痕（260ms）</string>
     <string name="duoime_pref_number_row">顯示頂部數字行（26鍵）</string>
     <string name="duoime_pref_reverse_flick">反轉按鍵上下滑動（下滑符號 / 上滑大小寫）</string>
     <string name="duoime_pref_chinese_swipe_down_lowercase_ascii">中文 26 鍵字母下滑直出小寫英文</string>

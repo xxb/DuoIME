@@ -390,6 +390,10 @@ public class KeyboardController(
         sendNav(NavCommand.SetChineseSwipeDownLowercaseAscii(enabled))
     }
 
+    public fun setEinkKeycapStampMs(durationMs: Long) {
+        sendNav(NavCommand.SetEinkKeycapStampMs(KeyboardPrefs.clampEinkKeycapStampMs(durationMs)))
+    }
+
     public fun setIncognito(enabled: Boolean) {
         sendNav(NavCommand.SetIncognito(enabled))
     }

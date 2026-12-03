@@ -1007,6 +1007,42 @@ class DuoImeEmbedSdkTest {
         assertEquals(FieldKind.TEXT, failedClosed.fieldKind)
     }
 
+    @Test
+    fun chromePolicyResolvesEinkKeycapStampOnlyForEinkPreset() {
+        assertEquals(
+            KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS,
+            ChromePolicy.EMBED_DEFAULT.copy(themePreset = DuoThemePreset.EINK).resolvedEinkKeycapStampMs()
+        )
+        assertEquals(
+            0L,
+            ChromePolicy.EMBED_DEFAULT.copy(themePreset = DuoThemePreset.EINK).resolvedEinkKeycapStampMs(prefMs = 0L)
+        )
+        assertEquals(
+            420L,
+            ChromePolicy.EMBED_DEFAULT
+                .copy(themePreset = DuoThemePreset.EINK, einkKeycapStampMs = 420L)
+                .resolvedEinkKeycapStampMs(prefMs = 0L)
+        )
+        assertEquals(
+            0L,
+            ChromePolicy.EMBED_DEFAULT
+                .copy(themePreset = DuoThemePreset.EINK, einkKeycapStampMs = 0L)
+                .resolvedEinkKeycapStampMs(prefMs = 260L)
+        )
+        assertEquals(
+            0L,
+            ChromePolicy.EMBED_DEFAULT
+                .copy(themePreset = DuoThemePreset.DARK, einkKeycapStampMs = 300L)
+                .resolvedEinkKeycapStampMs(prefMs = 260L)
+        )
+        assertEquals(
+            0L,
+            ChromePolicy.EMBED_DEFAULT
+                .copy(themePreset = DuoThemePreset.LIGHT)
+                .resolvedEinkKeycapStampMs(prefMs = 260L)
+        )
+    }
+
     private fun TestScope.createTestImeState(
         initialPrefs: KeyboardPrefs = KeyboardPrefs(),
         hostCallbacks: KeyboardHostCallbacks = KeyboardHostCallbacks()
