@@ -1299,7 +1299,8 @@ internal fun buildControllerUiState(
     hostOwnsHeight: Boolean = false,
     hostModifiers: HostModifiers = HostModifiers.NONE,
     extensionModifiers: ExtensionModifierState = ExtensionModifierState.NONE,
-    brakedHoldToken: Long? = null
+    brakedHoldToken: Long? = null,
+    asciiLatchActive: Boolean = false
 ): KeyboardUiState = KeyboardUiState(
     isEngineReady = isEngineReady,
     engineIssue = engineIssue,
@@ -1322,5 +1323,6 @@ internal fun buildControllerUiState(
     isSelectionActive = isCandidateSelectionActive(snapshot, windowItems, derived),
     hostModifiers = hostModifiers,
     extensionModifiers = extensionModifiers,
-    brakedHoldToken = brakedHoldToken
+    brakedHoldToken = brakedHoldToken,
+    asciiLatchActive = asciiLatchActive
 )

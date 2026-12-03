@@ -145,7 +145,8 @@ public data class DuoKeyboardSurfaceState(
     public val accessoryButtons: List<ExtensionToolbarButton> = emptyList(),
     public val extensionModifiers: ExtensionModifierState = ExtensionModifierState.NONE,
     public val brakedHoldToken: Long? = null,
-    public val einkKeycapStampMs: Long = KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS
+    public val einkKeycapStampMs: Long = KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS,
+    public val asciiLatchActive: Boolean = false
 ) {
     public companion object {
         public val DEFAULT_SURFACE_TOOLBAR_PINS: List<QuickPin> = DEFAULT_TOOLBAR_PINS
@@ -210,7 +211,7 @@ internal enum class HeaderSlotMode {
 internal fun DuoKeyboardSurfaceState.resolveHeaderSlotMode(): HeaderSlotMode {
     val suppressCandidates = (activePanel == KeyboardPanel.SKETCH && sketchMode == SketchMode.WHITEBOARD) ||
         activePanel == KeyboardPanel.VOICE
-    val hasCandidates = !suppressCandidates && (snapshot.isComposing || snapshot.candidates.isNotEmpty())
+    val hasCandidates = !suppressCandidates && (snapshot.isComposing || snapshot.candidates.isNotEmpty() || asciiLatchActive)
     return when (toolbarMode) {
         ToolbarMode.NONE -> HeaderSlotMode.NONE
         ToolbarMode.CANDIDATE_ONLY -> if (hasCandidates) HeaderSlotMode.CANDIDATES else HeaderSlotMode.NONE
@@ -264,7 +265,8 @@ internal fun DuoKeyboardSurfaceState.toCandidateBarState(): CandidateBarState = 
     windowCandidates = windowCandidates,
     hasMoreWindowCandidates = hasMoreWindowCandidates,
     pagingMode = candidatePaging,
-    candidatesExpanded = showsExpandedCandidates()
+    candidatesExpanded = showsExpandedCandidates(),
+    asciiLatchActive = asciiLatchActive
 )
 
 /**

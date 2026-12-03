@@ -214,4 +214,5 @@
     <string name="duo_symbol_lock">锁定符号面板</string>
     <string name="duo_symbol_lock_on">已锁定</string>
     <string name="duo_symbol_lock_off">未锁定</string>
+    <string name="duo_ascii_latch_clear">退出临时英文输入</string>
 </resources>

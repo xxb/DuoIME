@@ -116,7 +116,8 @@ internal data class CandidateBarState(
     val windowCandidates: List<WindowCandidateItem> = emptyList(),
     val hasMoreWindowCandidates: Boolean = false,
     val pagingMode: CandidatePaging = CandidatePaging.SCROLL,
-    val candidatesExpanded: Boolean = false
+    val candidatesExpanded: Boolean = false,
+    val asciiLatchActive: Boolean = false
 )
 
 /**
@@ -195,6 +196,14 @@ internal fun CandidateBar(state: CandidateBarState, callbacks: CandidateBarCallb
             return@Row
         }
 
+        if (state.asciiLatchActive) {
+            AsciiLatchChip(
+                colors = colors,
+                callbacks = callbacks,
+                modifier = Modifier.fillMaxHeight()
+            )
+        }
+
         if (snapshot.preedit.isNotEmpty()) {
             CandidatePreeditChip(
                 snapshot = snapshot,
@@ -250,6 +259,52 @@ internal fun CandidateBar(state: CandidateBarState, callbacks: CandidateBarCallb
                 callbacks = callbacks
             )
         }
+    }
+}
+
+@Composable
+private fun AsciiLatchChip(colors: DuoColorTokens, callbacks: CandidateBarCallbacks, modifier: Modifier = Modifier) {
+    val dimensions = LocalDuoDimensions.current
+    val clearDesc = stringResource(R.string.duo_ascii_latch_clear)
+    val indication = if (LocalDuoThemePreset.current == DuoThemePreset.EINK) null else LocalIndication.current
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(colors.chipSelectedBackground)
+            .semantics {
+                role = Role.Button
+                contentDescription = clearDesc
+            }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = indication,
+                onClick = {
+                    callbacks.onKeyPressDown(FeedbackKey(KeyAction.ClearPreedit, "ASCII", FeedbackZone.TOOLBAR))
+                    callbacks.onAction(KeyAction.ClearPreedit)
+                }
+            )
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        BasicText(
+            text = "ASCII",
+            maxLines = 1,
+            style = TextStyle(
+                color = colors.chipSelectedText,
+                fontSize = dimensions.preeditFontSp.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        )
+        BasicText(
+            text = "×",
+            maxLines = 1,
+            style = TextStyle(
+                color = colors.chipSelectedText.copy(alpha = 0.8f),
+                fontSize = dimensions.preeditFontSp.sp,
+                fontWeight = FontWeight.Medium
+            )
+        )
     }
 }
 

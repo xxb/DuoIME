@@ -31,7 +31,8 @@ internal class ComposingKeyRouter(
     private val candidateNav: CandidateNavCoordinator,
     private val sinkDispatcher: EngineSinkDispatcher,
     private val extensionModifierTracker: ExtensionModifierTracker,
-    private val hooks: ComposingRouterHooks
+    private val hooks: ComposingRouterHooks,
+    private val asciiLatch: AsciiLatchTracker = AsciiLatchTracker()
 ) {
     suspend fun handleControllerEvent(
         engine: InputEngine,
@@ -61,7 +62,8 @@ internal class ComposingKeyRouter(
             return true
         }
         if (modifiers.anyActive && candidateNav.dispatchHostModifiedKeyIfActive(engine, action, modifiers)) {
-            if (extensionModifierTracker.clearOneShots()) hooks.publishState(engine)
+            val latchCleared = if (modifiers.hasChordModifier) asciiLatch.clear() else false
+            if (extensionModifierTracker.clearOneShots() || latchCleared) hooks.publishState(engine)
             return true
         }
         return false
@@ -116,12 +118,15 @@ internal class ComposingKeyRouter(
                 true
             }
             ExtensionActionType.HOST_COMMAND -> {
-                if (effective.hasChordModifier) {
+                val latchCleared = if (effective.hasChordModifier) {
                     candidateNav.discardCompositionIfActive(engine)
+                    asciiLatch.clear()
                 } else {
                     candidateNav.flushCompositionIfActive(engine)
+                    false
                 }
                 hooks.withSink { it.sendHostCommand(button.id, button.value) }
+                if (latchCleared) hooks.publishState(engine)
                 false
             }
             ExtensionActionType.MODIFIER -> false
@@ -144,7 +149,9 @@ internal class ComposingKeyRouter(
         }
         if (modifiedKey != null) {
             candidateNav.discardCompositionIfActive(engine)
+            val latchCleared = asciiLatch.clear()
             hooks.withSink { it.sendKey(modifiedKey.first, modifiedKey.second) }
+            if (latchCleared) hooks.publishState(engine)
         } else {
             onSendText(text)
         }
@@ -162,16 +169,22 @@ internal class ComposingKeyRouter(
         val hasChord = effectiveModifiers.hasChordModifier || (metaState and CHORD_META_MASK) != 0
         if (hasChord) {
             candidateNav.cancelCompositionOrHandwriting(engine, includeHandwriting = true)
+            if (asciiLatch.clear()) hooks.publishState(engine)
             forwardUnconsumed(combinedMeta)
             return
         }
         if (combinedMeta != 0) {
             candidateNav.flushCompositionIfActive(engine)
+            if (asciiLatch.onKeyCode(keyCode, hasChord = false)) hooks.publishState(engine)
             forwardUnconsumed(combinedMeta)
             return
         }
-        if (handleUnmodifiedComposingKey(engine, keyCode)) return
+        if (handleUnmodifiedComposingKey(engine, keyCode)) {
+            if (keyCode == KeyCodes.KEYCODE_ESCAPE && asciiLatch.clear()) hooks.publishState(engine)
+            return
+        }
         candidateNav.flushCompositionIfActive(engine)
+        if (asciiLatch.onKeyCode(keyCode, hasChord = false)) hooks.publishState(engine)
         forwardUnconsumed(0)
     }
 
@@ -233,7 +246,8 @@ internal fun createActorComposingKeyRouter(
     currentConstraints: () -> InputConstraints,
     currentEditorContext: () -> EditorContext,
     withSink: suspend ((InputSink) -> Unit) -> Unit,
-    publishState: (InputEngine) -> Unit
+    publishState: (InputEngine) -> Unit,
+    asciiLatch: AsciiLatchTracker = AsciiLatchTracker()
 ): ComposingKeyRouter = ComposingKeyRouter(
     candidateNav = candidateNav,
     sinkDispatcher = sinkDispatcher,
@@ -244,5 +258,6 @@ internal fun createActorComposingKeyRouter(
         currentEditorContext = currentEditorContext,
         withSink = withSink,
         publishState = publishState
-    )
+    ),
+    asciiLatch = asciiLatch
 )

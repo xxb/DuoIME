@@ -906,7 +906,8 @@ class DuoImeEmbedSdkTest {
             onToggleClipboardPin = { log += "pin1:$it" },
             onDeleteClipboardEntry = { log += "del1:$it" },
             onClearClipboard = { log += "clear1:$it" },
-            readDirectPasteText = { "paste1" }
+            readDirectPasteText = { "paste1" },
+            shouldStartAsciiLatch = { it == "/" }
         )
         val forwarded = createForwardingHostCallbacks { current }
         val key = FeedbackKey(KeyAction.Space, " ", FeedbackZone.SPACE)
@@ -923,6 +924,8 @@ class DuoImeEmbedSdkTest {
         forwarded.onDeleteClipboardEntry("entry-2")
         forwarded.onClearClipboard(true)
         assertEquals("paste1", forwarded.readDirectPasteText())
+        assertTrue(forwarded.shouldStartAsciiLatch("/"))
+        assertFalse(forwarded.shouldStartAsciiLatch("@"))
 
         assertEquals(
             listOf(
@@ -948,13 +951,16 @@ class DuoImeEmbedSdkTest {
             onToggleClipboardPin = { log += "pin2:$it" },
             onDeleteClipboardEntry = { log += "del2:$it" },
             onClearClipboard = { log += "clear2:$it" },
-            readDirectPasteText = { "paste2" }
+            readDirectPasteText = { "paste2" },
+            shouldStartAsciiLatch = { it == "@" }
         )
         forwarded.onFlickArmed(key)
         forwarded.onToggleClipboardPin("entry-3")
         forwarded.onDeleteClipboardEntry("entry-4")
         forwarded.onClearClipboard(false)
         assertEquals("paste2", forwarded.readDirectPasteText())
+        assertFalse(forwarded.shouldStartAsciiLatch("/"))
+        assertTrue(forwarded.shouldStartAsciiLatch("@"))
         assertEquals(listOf("fa2: ", "pin2:entry-3", "del2:entry-4", "clear2:false"), log)
     }
 

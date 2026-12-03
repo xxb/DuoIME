@@ -224,6 +224,20 @@ class DuoKeyboardUiSmokeTest {
         )
         assertEquals(HeaderSlotMode.NONE, idle.copy(toolbarMode = ToolbarMode.NONE).resolveHeaderSlotMode())
         assertEquals(HeaderSlotMode.NONE, composing.copy(toolbarMode = ToolbarMode.NONE).resolveHeaderSlotMode())
+
+        val latched = idle.copy(asciiLatchActive = true)
+        assertEquals(HeaderSlotMode.CANDIDATES, latched.copy(toolbarMode = ToolbarMode.FULL).resolveHeaderSlotMode())
+        assertEquals(
+            HeaderSlotMode.TOOLBAR,
+            latched.copy(toolbarMode = ToolbarMode.FULL, drawerOpen = true).resolveHeaderSlotMode()
+        )
+        assertEquals(
+            HeaderSlotMode.CANDIDATES,
+            latched.copy(toolbarMode = ToolbarMode.CANDIDATE_ONLY).resolveHeaderSlotMode()
+        )
+        assertEquals(HeaderSlotMode.NONE, latched.copy(toolbarMode = ToolbarMode.NONE).resolveHeaderSlotMode())
+        assertTrue(latched.toCandidateBarState().asciiLatchActive)
+        assertTrue(CandidateBarMeta.visibleActions(latched.toCandidateBarState()).isEmpty())
     }
 
     @Test
