@@ -113,6 +113,121 @@ class OverlayLayoutMetricsTest {
     }
 
     @Test
+    fun displayFrameTopInsetsConvergeWithoutOscillationOnStatusBarDisplay() {
+        val landscapeHeight = 1080
+        val portraitHeight = 1920
+        val statusBarPx = 42
+        val navBarPx = 56
+
+        // Display-frame insets converge identically across repeated sync passes in landscape
+        val landscapeExpected = listOf(
+            0.80f to 886,
+            0.92f to 1011,
+            0.95f to 1038,
+            1.00f to 1038
+        )
+        landscapeExpected.forEach { (fraction, expectedHeight) ->
+            repeat(5) {
+                val (top, bottom) = OverlayLayoutCalculator.resolveEffectiveVerticalInsets(
+                    visibleSystemBarTopPx = statusBarPx,
+                    visibleSystemBarBottomPx = navBarPx,
+                    cutoutTopPx = 0,
+                    cutoutBottomPx = 0
+                )
+                val metrics = OverlayLayoutCalculator.computeOverlayLayoutMetrics(
+                    displayHeightPx = landscapeHeight,
+                    topInsetPx = top,
+                    bottomInsetPx = bottom,
+                    heightFraction = fraction
+                )
+                assertEquals("fraction=$fraction height must stay fixed", expectedHeight, metrics.windowHeightPx)
+                assertTrue(
+                    "fraction=$fraction must never intrude into top status bar",
+                    landscapeHeight - metrics.windowHeightPx >= statusBarPx
+                )
+            }
+        }
+
+        // Portrait orientation converges identically across repeated sync passes
+        listOf(0.80f to 1558, 1.00f to 1878).forEach { (fraction, expectedHeight) ->
+            repeat(5) {
+                val (top, bottom) = OverlayLayoutCalculator.resolveEffectiveVerticalInsets(
+                    visibleSystemBarTopPx = statusBarPx,
+                    visibleSystemBarBottomPx = navBarPx,
+                    cutoutTopPx = 0,
+                    cutoutBottomPx = 0
+                )
+                val metrics = OverlayLayoutCalculator.computeOverlayLayoutMetrics(
+                    displayHeightPx = portraitHeight,
+                    topInsetPx = top,
+                    bottomInsetPx = bottom,
+                    heightFraction = fraction
+                )
+                assertEquals(
+                    "portrait fraction=$fraction height must stay fixed",
+                    expectedHeight,
+                    metrics.windowHeightPx
+                )
+                assertTrue(
+                    "portrait fraction=$fraction must never intrude into top status bar",
+                    portraitHeight - metrics.windowHeightPx >= statusBarPx
+                )
+            }
+        }
+
+        // Transitioning to immersive mode expands cleanly to 100% and restores in a single pass
+        val immersive = OverlayLayoutCalculator.computeOverlayLayoutMetrics(
+            displayHeightPx = landscapeHeight,
+            topInsetPx = 0,
+            bottomInsetPx = 0,
+            heightFraction = 1.00f
+        )
+        assertEquals(landscapeHeight, immersive.windowHeightPx)
+        assertEquals(0, immersive.bottomInsetPx)
+
+        val restored = OverlayLayoutCalculator.computeOverlayLayoutMetrics(
+            displayHeightPx = landscapeHeight,
+            topInsetPx = statusBarPx,
+            bottomInsetPx = navBarPx,
+            heightFraction = 1.00f
+        )
+        assertEquals(1038, restored.windowHeightPx)
+        assertEquals(navBarPx, restored.bottomInsetPx)
+
+        // Regression guard: frame-relative top insets oscillate without converging at 1.00f
+        var frameRelativeHeight = 1038
+        val observedHeights = mutableListOf<Int>()
+        repeat(6) {
+            val frameTop = landscapeHeight - frameRelativeHeight
+            val viewRelativeTop = (statusBarPx - frameTop).coerceAtLeast(0)
+            frameRelativeHeight = OverlayLayoutCalculator.computeOverlayLayoutMetrics(
+                displayHeightPx = landscapeHeight,
+                topInsetPx = viewRelativeTop,
+                bottomInsetPx = navBarPx,
+                heightFraction = 1.00f
+            ).windowHeightPx
+            observedHeights += frameRelativeHeight
+        }
+        assertEquals(listOf(1080, 1038, 1080, 1038, 1080, 1038), observedHeights)
+
+        // And starting from a mid-overlap height (1051, frameTop = 29, overlap = 13) reproduces 1051 <-> 1067
+        var overlapHeight = 1051
+        val overlapObserved = mutableListOf<Int>()
+        repeat(4) {
+            val frameTop = landscapeHeight - overlapHeight
+            val viewRelativeTop = (statusBarPx - frameTop).coerceAtLeast(0)
+            overlapHeight = OverlayLayoutCalculator.computeOverlayLayoutMetrics(
+                displayHeightPx = landscapeHeight,
+                topInsetPx = viewRelativeTop,
+                bottomInsetPx = navBarPx,
+                heightFraction = 1.00f
+            ).windowHeightPx
+            overlapObserved += overlapHeight
+        }
+        assertEquals(listOf(1067, 1051, 1067, 1051), overlapObserved)
+    }
+
+    @Test
     fun visibilityDebouncerIgnoresTransientFlapsAndInactiveSessionsButCatchesSustainedHostHide() = runTest {
         var hiddenCallbacks = 0
         val debouncer = OverlayVisibilityDebouncer(

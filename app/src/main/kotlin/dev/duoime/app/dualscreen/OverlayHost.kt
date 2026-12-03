@@ -212,7 +212,7 @@ class OverlayHost(
         syncLiveMetrics()
     }
 
-    private fun syncLiveMetrics(windowInsetsOverride: WindowInsets? = null) {
+    private fun syncLiveMetrics() {
         val wm = windowManager ?: return
         val root = rootView ?: return
         val lp = layoutParams ?: return
@@ -220,8 +220,7 @@ class OverlayHost(
             wm = wm,
             root = root,
             lp = lp,
-            heightFraction = showTracker.lastHeightFraction,
-            windowInsetsOverride = windowInsetsOverride
+            heightFraction = showTracker.lastHeightFraction
         )
     }
 
@@ -230,10 +229,9 @@ class OverlayHost(
         root: OverlayRootView,
         lp: WindowManager.LayoutParams,
         heightFraction: Float,
-        themePresetOverride: DuoThemePreset? = null,
-        windowInsetsOverride: WindowInsets? = null
+        themePresetOverride: DuoThemePreset? = null
     ) {
-        val metrics = computeMetricsForWindowManager(wm, heightFraction, windowInsetsOverride)
+        val metrics = computeMetricsForWindowManager(wm, heightFraction)
         val physicalDensity = computePhysicalDensityForOverlay(
             display = root.display ?: runCatching { root.context.display }.getOrNull(),
             context = root.context,
@@ -299,7 +297,9 @@ class OverlayHost(
             showTracker.onWindowVisibilityChanged(isVisible = visible)
         }
         root.setOnApplyWindowInsetsListener { _, insets ->
-            syncLiveMetrics(windowInsetsOverride = insets)
+            if (showTracker.isShowing) {
+                syncLiveMetrics()
+            }
             insets
         }
         owner.attachToView(root)
@@ -380,16 +380,16 @@ class OverlayHost(
         )
     }
 
-    private fun computeMetricsForWindowManager(
-        wm: WindowManager,
-        heightFraction: Float,
-        windowInsetsOverride: WindowInsets? = null
-    ): OverlayLayoutMetrics {
+    private fun computeMetricsForWindowManager(wm: WindowManager, heightFraction: Float): OverlayLayoutMetrics {
         val windowMetrics = wm.currentWindowMetrics
         val displayHeight = windowMetrics.bounds.height()
-        val resolvedInsets = windowInsetsOverride ?: rootView?.rootWindowInsets ?: windowMetrics.windowInsets
-        val visibleBars = resolvedInsets.getInsets(WindowInsets.Type.systemBars())
-        val cutout = resolvedInsets.getInsetsIgnoringVisibility(WindowInsets.Type.displayCutout())
+        // Always read display-frame insets from currentWindowMetrics rather than the overlay
+        // root view's frame-relative WindowInsets (onApplyWindowInsets / rootWindowInsets).
+        // A bottom-anchored overlay's view-relative top inset shrinks as its top edge moves below
+        // the status bar or cutout, creating a layout oscillation loop on displays with a top bar.
+        val displayInsets = windowMetrics.windowInsets
+        val visibleBars = displayInsets.getInsets(WindowInsets.Type.systemBars())
+        val cutout = displayInsets.getInsetsIgnoringVisibility(WindowInsets.Type.displayCutout())
         val (topInsetPx, bottomInsetPx) = OverlayLayoutCalculator.resolveEffectiveVerticalInsets(
             visibleSystemBarTopPx = visibleBars.top,
             visibleSystemBarBottomPx = visibleBars.bottom,
