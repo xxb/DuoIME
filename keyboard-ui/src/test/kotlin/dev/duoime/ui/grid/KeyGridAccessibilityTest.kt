@@ -380,7 +380,7 @@ class KeyGridAccessibilityTest {
         val qSpec = resolveKeyAccessibilitySpec(qKey, enLabels, strings)
         qConfig.applyKeyGridKeySemantics(
             spec = qSpec,
-            keyId = qKey.id,
+            slotKey = qKey.id,
             traversalOrder = qIdx,
             enabled = true,
             onPrimaryClick = { liveDispatch.invoke(qIdx, qKey, secondary = false) },
@@ -412,7 +412,7 @@ class KeyGridAccessibilityTest {
         val symConfig = SemanticsConfiguration()
         symConfig.applyKeyGridKeySemantics(
             spec = resolveKeyAccessibilitySpec(symKey, enLabels, strings),
-            keyId = symKey.id,
+            slotKey = symKey.id,
             traversalOrder = symIdx,
             enabled = true,
             onPrimaryClick = { liveDispatch.invoke(symIdx, symKey, secondary = false) },
@@ -427,7 +427,7 @@ class KeyGridAccessibilityTest {
         val bsConfig = SemanticsConfiguration()
         bsConfig.applyKeyGridKeySemantics(
             spec = resolveKeyAccessibilitySpec(hitMap.keys[bsIdx], enLabels, strings),
-            keyId = "backspace",
+            slotKey = "backspace",
             traversalOrder = bsIdx,
             enabled = true,
             onPrimaryClick = { true },
@@ -501,7 +501,7 @@ class KeyGridAccessibilityTest {
         val disabledKeyConfig = SemanticsConfiguration()
         disabledKeyConfig.applyKeyGridKeySemantics(
             spec = resolveKeyAccessibilitySpec(newlineKey, enLabels, strings),
-            keyId = newlineKey.id,
+            slotKey = newlineKey.id,
             traversalOrder = newlineIdx,
             enabled = false,
             onPrimaryClick = { liveDispatch.invoke(newlineIdx, newlineKey, secondary = false) }
@@ -518,13 +518,89 @@ class KeyGridAccessibilityTest {
         assertTrue(actions.isEmpty())
         assertTrue(feedback.isEmpty())
 
-        // Stale key after layout swap returns false and emits nothing
+        // Stale key after layout swap or empty geometry returns false and emits nothing
         gridEnabled.value = true
         currentHitMap.value = KeyGridGeometry.computeHitMap(BuiltInLayouts.numberPad(), 1000f, 400f)
-        assertNull(resolveLiveAccessibleKey(currentHitMap.value, qIdx, qKey.id, qKey))
+        assertNull(resolveLiveAccessibleKey(currentHitMap.value, qIdx, qKey.id))
         assertFalse(qConfig[SemanticsActions.OnClick].action?.invoke() == true)
         assertTrue(actions.isEmpty())
         assertTrue(feedback.isEmpty())
+
+        currentHitMap.value = KeyGridHitMap.EMPTY
+        assertNull(resolveLiveAccessibleKey(currentHitMap.value, qIdx, qKey.id))
+        assertFalse(liveDispatch.invoke(qIdx, qKey, secondary = false))
+        assertTrue(actions.isEmpty())
+        assertTrue(feedback.isEmpty())
+
+        // Deduplicated slotKey propagates to testTag
+        val dupConfig = SemanticsConfiguration()
+        dupConfig.applyKeyGridKeySemantics(
+            spec = qSpec,
+            slotKey = "dup_key#1",
+            traversalOrder = 1,
+            enabled = true,
+            onPrimaryClick = { true }
+        )
+        assertEquals("duo_key_dup_key#1", dupConfig[SemanticsProperties.TestTag])
+    }
+
+    @Test
+    fun explicitChineseVariantAndT9SyllableChipSemanticsSpeakExpectedStates() {
+        val langKeyWithHint = KeySpec(
+            id = "mode_lang",
+            label = "中/英",
+            secondaryLabel = "hint",
+            action = KeyAction.ToggleLanguage,
+            zone = FeedbackZone.ACTION,
+            highlighted = true
+        )
+        assertEquals(
+            "Chinese",
+            resolveKeyAccessibilitySpec(
+                langKeyWithHint,
+                enLabels,
+                strings,
+                chineseVariant = ChineseVariant.SIMPLIFIED
+            ).stateDescription
+        )
+        val langKeyNoSecondary = langKeyWithHint.copy(secondaryLabel = null)
+        assertEquals(
+            "Chinese, Traditional",
+            resolveKeyAccessibilitySpec(
+                langKeyNoSecondary,
+                enLabels,
+                strings,
+                chineseVariant = ChineseVariant.TRADITIONAL
+            ).stateDescription
+        )
+        assertEquals(
+            "Chinese",
+            resolveKeyAccessibilitySpec(
+                langKeyWithHint,
+                enLabels,
+                strings,
+                chineseVariant = null
+            ).stateDescription
+        )
+        assertEquals(
+            "Chinese, Traditional",
+            resolveKeyAccessibilitySpec(
+                langKeyWithHint.copy(secondaryLabel = "繁"),
+                enLabels,
+                strings,
+                chineseVariant = null
+            ).stateDescription
+        )
+
+        val selectedChip = SemanticsConfiguration()
+        selectedChip.applyT9SyllableChipSemantics(syllable = "ma", selected = true)
+        assertEquals(listOf("ma"), selectedChip[SemanticsProperties.ContentDescription])
+        assertTrue(selectedChip[SemanticsProperties.Selected])
+
+        val unselectedChip = SemanticsConfiguration()
+        unselectedChip.applyT9SyllableChipSemantics(syllable = "na", selected = false)
+        assertEquals(listOf("na"), unselectedChip[SemanticsProperties.ContentDescription])
+        assertFalse(unselectedChip[SemanticsProperties.Selected])
     }
 
     @Test
@@ -554,6 +630,7 @@ class KeyGridAccessibilityTest {
         )
         assertEquals(Role.Button, config[SemanticsProperties.Role])
         assertEquals(listOf("Backspace"), config[SemanticsProperties.ContentDescription])
+        assertFalse(SemanticsProperties.Disabled in config)
         val onClick = config[SemanticsActions.OnClick]
         assertEquals("Backspace", onClick.label)
         assertTrue(onClick.action?.invoke() == true)
@@ -569,5 +646,14 @@ class KeyGridAccessibilityTest {
         assertFalse(onClick.action?.invoke() == true)
         assertTrue(actions.isEmpty())
         assertTrue(feedback.isEmpty())
+
+        val disabledConfig = SemanticsConfiguration()
+        disabledConfig.applyRepeatablePanelActionSemantics(
+            contentDesc = "Backspace",
+            keySpecState = keySpecState,
+            dispatch = dispatch
+        )
+        assertTrue(SemanticsProperties.Disabled in disabledConfig)
+        assertFalse(SemanticsActions.OnClick in disabledConfig)
     }
 }

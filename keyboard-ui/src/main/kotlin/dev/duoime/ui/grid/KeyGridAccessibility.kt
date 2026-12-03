@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.unit.Constraints
 import dev.duoime.core.layout.KeySpec
 import dev.duoime.core.layout.LayoutSpec
+import dev.duoime.core.model.ChineseVariant
 import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.EnterBehavior
 import dev.duoime.core.model.FeedbackKey
@@ -308,15 +309,17 @@ internal data class KeyAccessibilitySpec(
     val secondaryActionLabel: String? = null
 )
 
+@Suppress("LongParameterList")
 internal fun resolveKeyAccessibilitySpec(
     key: KeySpec,
     labels: KeyGridLabels,
     strings: KeyGridAccessibilityStrings,
     enterBehavior: EnterBehavior = EnterBehavior.Newline,
-    cursorPadExpanded: Boolean = false
+    cursorPadExpanded: Boolean = false,
+    chineseVariant: ChineseVariant? = null
 ): KeyAccessibilitySpec = KeyAccessibilitySpec(
     contentDescription = resolveKeyContentDescription(key, labels, strings, enterBehavior),
-    stateDescription = resolveKeyStateDescription(key, strings, cursorPadExpanded),
+    stateDescription = resolveKeyStateDescription(key, strings, cursorPadExpanded, chineseVariant),
     primaryActionLabel = resolveKeyPrimaryActionLabel(key, strings, cursorPadExpanded),
     secondaryActionLabel = resolveKeySecondaryActionLabel(key, labels, strings)
 )
@@ -392,12 +395,18 @@ private fun resolveKeyFallbackContentDescription(
 private fun resolveKeyStateDescription(
     key: KeySpec,
     strings: KeyGridAccessibilityStrings,
-    cursorPadExpanded: Boolean
+    cursorPadExpanded: Boolean,
+    chineseVariant: ChineseVariant?
 ): String? = when (key.action) {
     KeyAction.Shift -> if (key.highlighted) strings.shiftOn else strings.shiftOff
     KeyAction.ToggleCursorPad -> if (cursorPadExpanded) strings.cursorPadExpanded else null
     KeyAction.ToggleLanguage -> if (key.highlighted) {
-        if (key.secondaryLabel != null) strings.langChineseTraditional else strings.langChinese
+        val isTraditional = when (chineseVariant) {
+            ChineseVariant.TRADITIONAL -> true
+            ChineseVariant.SIMPLIFIED -> false
+            null -> key.secondaryLabel == "繁"
+        }
+        if (isTraditional) strings.langChineseTraditional else strings.langChinese
     } else {
         strings.langEnglish
     }
@@ -434,7 +443,7 @@ private fun resolveKeySecondaryActionLabel(
 @Suppress("LongParameterList")
 internal fun SemanticsPropertyReceiver.applyKeyGridKeySemantics(
     spec: KeyAccessibilitySpec,
-    keyId: String,
+    slotKey: String,
     traversalOrder: Int,
     enabled: Boolean,
     onPrimaryClick: () -> Boolean,
@@ -444,7 +453,7 @@ internal fun SemanticsPropertyReceiver.applyKeyGridKeySemantics(
     contentDescription = spec.contentDescription
     spec.stateDescription?.let { stateDescription = it }
     traversalIndex = traversalOrder.toFloat()
-    testTag = "duo_key_$keyId"
+    testTag = "duo_key_$slotKey"
     if (enabled) {
         onClick(label = spec.primaryActionLabel, action = onPrimaryClick)
         if (onSecondaryLongClick != null) {
@@ -464,13 +473,8 @@ internal data class KeyAccessibilityDispatchContext(
     val onKeyAction: (KeyAction) -> Unit
 )
 
-internal fun resolveLiveAccessibleKey(
-    hitMap: KeyGridHitMap,
-    expectedIndex: Int,
-    expectedKeyId: String,
-    fallbackKey: KeySpec
-): KeySpec? {
-    if (hitMap.size == 0) return fallbackKey
+internal fun resolveLiveAccessibleKey(hitMap: KeyGridHitMap, expectedIndex: Int, expectedKeyId: String): KeySpec? {
+    if (hitMap.size == 0) return null
     val atExpected = hitMap.keys.getOrNull(expectedIndex)
     if (atExpected != null && atExpected.id == expectedKeyId) {
         return atExpected
@@ -523,8 +527,7 @@ internal class KeyGridAccessibilityLiveDispatch(
         val liveKey = resolveLiveAccessibleKey(
             hitMap = hitMap,
             expectedIndex = expectedIndex,
-            expectedKeyId = expectedKey.id,
-            fallbackKey = expectedKey
+            expectedKeyId = expectedKey.id
         )
         val liveIndex = resolveLiveKeyIndex(hitMap, expectedIndex, expectedKey.id, liveKey != null)
         return dispatchKeyGridAccessibilityAction(
@@ -542,7 +545,7 @@ private fun resolveLiveKeyIndex(
     expectedKeyId: String,
     hasLiveKey: Boolean
 ): Int {
-    if (!hasLiveKey || hitMap.size == 0) return expectedIndex
+    if (!hasLiveKey || hitMap.size == 0) return -1
     val atExpected = hitMap.keys.getOrNull(expectedIndex)
     if (atExpected != null && atExpected.id == expectedKeyId) return expectedIndex
     return hitMap.keys.indexOfFirst { it.id == expectedKeyId }
@@ -585,19 +588,22 @@ internal fun KeyGridSemanticsChildren(
     strings: KeyGridAccessibilityStrings,
     enterBehavior: EnterBehavior,
     cursorPadExpanded: Boolean,
-    liveDispatch: KeyGridAccessibilityLiveDispatch
+    liveDispatch: KeyGridAccessibilityLiveDispatch,
+    chineseVariant: ChineseVariant? = null
 ) {
     val activeKeys = remember(layout) { extractAccessibleKeys(layout) }
     val slotKeys = remember(activeKeys) { computeAccessibleKeySlotKeys(activeKeys) }
     activeKeys.forEachIndexed { index, keySpec ->
-        key(slotKeys[index]) {
-            val spec = remember(keySpec, labels, strings, enterBehavior, cursorPadExpanded) {
+        val slotKey = slotKeys[index]
+        key(slotKey) {
+            val spec = remember(keySpec, labels, strings, enterBehavior, cursorPadExpanded, chineseVariant) {
                 resolveKeyAccessibilitySpec(
                     key = keySpec,
                     labels = labels,
                     strings = strings,
                     enterBehavior = enterBehavior,
-                    cursorPadExpanded = cursorPadExpanded
+                    cursorPadExpanded = cursorPadExpanded,
+                    chineseVariant = chineseVariant
                 )
             }
             val keyEnabled = enabled && keySpec.enabled
@@ -606,7 +612,7 @@ internal fun KeyGridSemanticsChildren(
                 modifier = Modifier.semantics {
                     applyKeyGridKeySemantics(
                         spec = spec,
-                        keyId = keySpec.id,
+                        slotKey = slotKey,
                         traversalOrder = index,
                         enabled = keyEnabled,
                         onPrimaryClick = { liveDispatch.invoke(index, keySpec, secondary = false) },

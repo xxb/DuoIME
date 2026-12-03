@@ -25,6 +25,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -212,11 +213,15 @@ internal fun SemanticsPropertyReceiver.applyRepeatablePanelActionSemantics(
 ) {
     role = Role.Button
     contentDescription = contentDesc
-    onClick(label = contentDesc) {
-        val spec = keySpecState.value
-        if (!spec.enabled) return@onClick false
-        dispatch.onKeyPressDownState.value(FeedbackKey(spec.action, spec.label, spec.zone))
-        dispatch.onActionState.value(spec.action)
-        true
+    if (keySpecState.value.enabled) {
+        onClick(label = contentDesc) {
+            val spec = keySpecState.value
+            if (!spec.enabled) return@onClick false
+            dispatch.onKeyPressDownState.value(FeedbackKey(spec.action, spec.label, spec.zone))
+            dispatch.onActionState.value(spec.action)
+            true
+        }
+    } else {
+        disabled()
     }
 }

@@ -636,6 +636,7 @@ private fun PrimaryGridWithCursorOverlay(
                     reverseFlickDirection = state.reverseFlickDirection,
                     cursorCallbacks = cursorCallbacks,
                     enterBehavior = state.enterBehavior,
+                    chineseVariant = state.snapshot.variant,
                     modifier = childModifier
                 )
             }
@@ -731,6 +732,7 @@ private fun T9GridWithLeftRail(
                 reverseFlickDirection = state.reverseFlickDirection,
                 cursorCallbacks = cursorCallbacks,
                 enterBehavior = state.enterBehavior,
+                chineseVariant = state.snapshot.variant,
                 modifier = Modifier.fillMaxSize()
             )
             T9LeftRail(

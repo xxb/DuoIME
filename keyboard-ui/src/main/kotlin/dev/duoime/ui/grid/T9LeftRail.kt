@@ -29,6 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -300,8 +302,7 @@ private fun ComposingSyllableRail(
             ) {
                 items.forEach { item ->
                     VerticalSyllableChip(
-                        label = item.label,
-                        selected = item.selected,
+                        item = item,
                         height = itemHeight,
                         colors = colors,
                         onClick = {
@@ -335,8 +336,7 @@ private fun ComposingSyllableRail(
                     key = { it.key }
                 ) { item ->
                     VerticalSyllableChip(
-                        label = item.label,
-                        selected = item.selected,
+                        item = item,
                         height = itemHeight,
                         colors = colors,
                         onClick = {
@@ -355,18 +355,12 @@ private fun ComposingSyllableRail(
 }
 
 @Composable
-private fun VerticalSyllableChip(
-    label: String,
-    selected: Boolean,
-    height: Dp,
-    colors: DuoColorTokens,
-    onClick: () -> Unit
-) {
+private fun VerticalSyllableChip(item: T9SyllableRailItem, height: Dp, colors: DuoColorTokens, onClick: () -> Unit) {
     val dimensions = LocalDuoDimensions.current
     val corner = RoundedCornerShape(dimensions.keyCornerRadius)
     val indication = if (LocalDuoThemePreset.current == DuoThemePreset.EINK) null else LocalIndication.current
-    val bg = if (selected) colors.chipSelectedBackground else colors.chipBackground
-    val fg = if (selected) colors.chipSelectedText else colors.chipText
+    val bg = if (item.selected) colors.chipSelectedBackground else colors.chipBackground
+    val fg = if (item.selected) colors.chipSelectedText else colors.chipText
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -380,18 +374,20 @@ private fun VerticalSyllableChip(
                 role = Role.Button,
                 onClick = onClick
             )
-            .semantics { this.selected = selected }
+            .semantics(mergeDescendants = true) {
+                applyT9SyllableChipSemantics(syllable = item.syllable, selected = item.selected)
+            }
             .padding(horizontal = 4.dp),
         contentAlignment = Alignment.Center
     ) {
         BasicText(
-            text = label,
+            text = item.label,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = TextStyle(
                 color = fg,
                 fontSize = dimensions.candidateFontSp.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
+                fontWeight = if (item.selected) FontWeight.Bold else FontWeight.SemiBold
             )
         )
     }
@@ -407,3 +403,8 @@ internal fun unlockSyllablesFeedbackKey(fromIndex: Int): FeedbackKey =
 
 internal fun syllableFeedbackKey(index: Int, syllable: String): FeedbackKey =
     FeedbackKey(KeyAction.SelectSyllable(index), syllable, FeedbackZone.CANDIDATE)
+
+internal fun SemanticsPropertyReceiver.applyT9SyllableChipSemantics(syllable: String, selected: Boolean) {
+    contentDescription = syllable
+    this.selected = selected
+}

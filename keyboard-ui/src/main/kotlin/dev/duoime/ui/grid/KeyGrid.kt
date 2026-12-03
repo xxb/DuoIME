@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.sp
 import dev.duoime.core.layout.KeySpec
 import dev.duoime.core.layout.LayoutSpec
+import dev.duoime.core.model.ChineseVariant
 import dev.duoime.core.model.EnterBehavior
 import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FeedbackKeyBounds
@@ -181,6 +182,7 @@ internal fun KeyGrid(
     labels: KeyGridLabels = rememberKeyGridLabels(),
     cursorCallbacks: KeyGridCursorCallbacks = KeyGridCursorCallbacks(),
     enterBehavior: EnterBehavior = EnterBehavior.Newline,
+    chineseVariant: ChineseVariant? = null,
     accessibilityEnabledOverride: Boolean? = null
 ) {
     val colors = LocalDuoColors.current
@@ -266,7 +268,8 @@ internal fun KeyGrid(
                     strings = a11yStrings,
                     enterBehavior = enterBehavior,
                     cursorPadExpanded = cursorCallbacks.expanded,
-                    liveDispatch = liveA11yDispatch
+                    liveDispatch = liveA11yDispatch,
+                    chineseVariant = chineseVariant
                 )
             }
         }
