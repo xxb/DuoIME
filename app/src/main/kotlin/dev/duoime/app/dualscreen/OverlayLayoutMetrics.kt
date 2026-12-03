@@ -25,9 +25,12 @@ data class OverlayLayoutMetrics(
 
 object OverlayLayoutCalculator {
     /**
-     * Resolves `(topInsetPx, bottomInsetPx)` by honoring only *currently visible* system bars
-     * (so hidden/immersive navigation bars reserve zero dead padding) alongside physical display
-     * cutouts regardless of transient bar visibility.
+     * Resolves display-frame `(topInsetPx, bottomInsetPx)` by honoring only *currently visible*
+     * system bars (so hidden/immersive navigation bars reserve zero dead padding) alongside
+     * physical display cutouts regardless of transient bar visibility.
+     *
+     * Callers MUST supply display-frame insets (e.g. from `WindowManager.currentWindowMetrics`),
+     * never view-frame-relative insets from `View.onApplyWindowInsets` or `View.rootWindowInsets`.
      */
     fun resolveEffectiveVerticalInsets(
         visibleSystemBarTopPx: Int,
@@ -46,6 +49,9 @@ object OverlayLayoutCalculator {
      * capped at `displayHeightPx - topInsetPx` so 100% height fills the entire usable opposite
      * screen without colliding with status bars or display cutouts even when a tall 3-button
      * navigation bar is active.
+     *
+     * Expects display-frame [topInsetPx] and [bottomInsetPx] (invariant to the overlay window's
+     * own height) so repeated metric sync passes converge in one step without oscillating.
      */
     fun computeOverlayLayoutMetrics(
         displayHeightPx: Int,
