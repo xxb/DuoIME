@@ -21,13 +21,15 @@ import kotlinx.coroutines.launch
  *
  * Designed to be owned by the single `pointerInput` key grid (no per-key gesture coroutines).
  */
+@Suppress("LongParameterList")
 internal class KeyHoldController(
     private val scope: CoroutineScope,
     private val onRepeatAction: (KeyAction) -> Unit,
     private val onVisualChanged: () -> Unit,
     private val timings: KeyHoldTimings = KeyHoldTimings(),
     private val onRepeatFeedback: (FeedbackKey) -> Unit = {},
-    private val isHoldBraked: (Long) -> Boolean = { false }
+    private val isHoldBraked: (Long) -> Boolean = { false },
+    private val onLongPressed: (Long) -> Unit = {}
 ) {
     private class ActiveHold(
         val keyIndex: Int,
@@ -88,6 +90,7 @@ internal class KeyHoldController(
                     entry.longPressed = true
                     activePopupKeyIndex = keyIndex
                     activePopupLabel = popupLabel
+                    onLongPressed(pointerId)
                     onVisualChanged()
                 }
             }
