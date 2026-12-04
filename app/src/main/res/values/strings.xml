@@ -29,9 +29,17 @@
     <string name="card_pin_title">3. System \'Pin IME\' Check</string>
     <string name="status_pin_active">Active (ime_fixed=1) — OS is locking the keyboard to one screen</string>
     <string name="status_pin_off">Off (ime_fixed=0) — DuoIME can manage dual-screen placement freely</string>
+    <string name="status_pin_residual_hazard">Off (ime_fixed=0), but residual ime_show_on_second=1 detected — multi-window apps may fail to open any keyboard</string>
     <string name="status_pin_unknown">Not readable on this ROM — use manual toggle below if OS pins keyboard</string>
     <string name="status_pin_summary">Detected status: %1$s</string>
     <string name="pin_instructions">On Retroid Pocket Duo, open Handheld / Dual-Screen Settings → Keyboard and turn OFF \'Pin IME / Show keyboard on second screen\' to unlock smart swap &amp; free height.</string>
+    <string name="pin_residual_warning_title">Residual Retroid flag blocks multi-window keyboards</string>
+    <string name="pin_residual_warning_body">System \'Pin IME\' is off (ime_fixed=0), so opposite-screen overlay stays active for normal apps. However, stale ime_show_on_second=1 prevents any IME from opening in multi-window / two-pane apps (e.g. WeChat landscape split view).</string>
+    <string name="pin_residual_reset_steps">Fix in Retroid Handheld / Dual-Screen Settings → Keyboard:\n1. Turn ON \'Pin IME / Show keyboard on second screen\'.\n2. Switch the keyboard target screen to the primary / top screen.\n3. Turn OFF \'Pin IME\' again (this resets ime_show_on_second to 0).</string>
+    <string name="pin_residual_adb_label">Or clear via ADB:</string>
+    <string name="btn_copy_adb_command">Copy ADB Command</string>
+    <string name="btn_adb_command_copied">ADB Command Copied</string>
+    <string name="clip_label_adb_reset">ADB reset command</string>
     <string name="toggle_manual_pin">System pins keyboard (manual fallback)</string>
     <string name="status_pin_manual_overridden">System detection takes precedence; this manual fallback is currently inactive and shown only so you can turn it off.</string>
     <string name="card_calibration_title">4. Calibrate Dual Displays</string>

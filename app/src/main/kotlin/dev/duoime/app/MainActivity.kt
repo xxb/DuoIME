@@ -10,6 +10,7 @@ import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
@@ -52,6 +53,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.duoime.app.dualscreen.DisplayClassifier
 import dev.duoime.app.dualscreen.RawDisplayInfo
 import dev.duoime.app.dualscreen.SystemImePinDetector
+import dev.duoime.app.dualscreen.SystemImePinStatus
 import dev.duoime.app.settings.AppLanguage
 import dev.duoime.app.settings.DisplayCalibrationCard
 import dev.duoime.app.settings.DuoImePreferences
@@ -60,6 +62,7 @@ import dev.duoime.app.settings.DuoLocaleHelper
 import dev.duoime.app.settings.OverlayPermissionCard
 import dev.duoime.app.settings.PerAppInlineOverridesCard
 import dev.duoime.app.settings.SystemPinImeCard
+import dev.duoime.runtime.DuoImeRuntime
 import dev.duoime.settings.DuoImeBackupSettingsCard
 import dev.duoime.settings.DuoImeEngineSettingsCard
 import dev.duoime.settings.DuoImeFeedbackSettingsCard
@@ -140,7 +143,7 @@ private data class DeviceOnboardingSnapshot(
     val imeSelected: Boolean,
     val apiSupportsOverlay: Boolean,
     val hasOverlayPermission: Boolean,
-    val detectedSystemImePin: Boolean?,
+    val systemImePinStatus: SystemImePinStatus,
     val rawDisplays: List<RawDisplayInfo>
 )
 
@@ -154,7 +157,7 @@ private fun queryOnboardingSnapshot(context: Context): DeviceOnboardingSnapshot 
     val selected = defaultIme.startsWith("$pkg/")
     val supportsOverlay = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
     val overlayPerm = supportsOverlay && Settings.canDrawOverlays(context)
-    val pin = SystemImePinDetector.readSystemImePin(context.contentResolver)
+    val pinStatus = SystemImePinDetector.readSystemImePinStatus(context.contentResolver)
     val dm = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
     val displays = dm?.displays?.map(DisplayClassifier::fromAndroidDisplay).orEmpty()
     return DeviceOnboardingSnapshot(
@@ -162,9 +165,39 @@ private fun queryOnboardingSnapshot(context: Context): DeviceOnboardingSnapshot 
         imeSelected = selected,
         apiSupportsOverlay = supportsOverlay,
         hasOverlayPermission = overlayPerm,
-        detectedSystemImePin = pin,
+        systemImePinStatus = pinStatus,
         rawDisplays = displays
     )
+}
+
+@Composable
+private fun rememberOnboardingSnapshot(context: Context, runtime: DuoImeRuntime): DeviceOnboardingSnapshot {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var snapshot by remember { mutableStateOf(queryOnboardingSnapshot(context)) }
+
+    DisposableEffect(lifecycleOwner, context, runtime) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                snapshot = queryOnboardingSnapshot(context)
+                runtime.rimeWorkspace.refreshSchemas()
+                runtime.handwritingWorkspace.refreshStatus()
+                runtime.voiceWorkspace.refreshStatus()
+            }
+        }
+        val pinObserver = SystemImePinDetector.observe(
+            contentResolver = context.contentResolver,
+            handler = Handler(Looper.getMainLooper())
+        ) {
+            snapshot = queryOnboardingSnapshot(context)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            pinObserver.close()
+        }
+    }
+
+    return snapshot
 }
 
 @Composable
@@ -176,23 +209,9 @@ private fun DuoImeSettingsScreen(
 ) {
     val context = LocalContext.current
     val runtime = remember(context) { DuoImeAppRuntime.get(context) }
-    val lifecycleOwner = LocalLifecycleOwner.current
     val engineStatus by runtime.engineStatus.collectAsState()
-    var snapshot by remember { mutableStateOf(queryOnboardingSnapshot(context)) }
+    val snapshot = rememberOnboardingSnapshot(context, runtime)
     var scratchText by remember { mutableStateOf("") }
-
-    DisposableEffect(lifecycleOwner, context, runtime) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                snapshot = queryOnboardingSnapshot(context)
-                runtime.rimeWorkspace.refreshSchemas()
-                runtime.handwritingWorkspace.refreshStatus()
-                runtime.voiceWorkspace.refreshStatus()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
 
     Column(
         modifier = Modifier
@@ -238,7 +257,7 @@ private fun DuoImeSettingsScreen(
         )
 
         SystemPinImeCard(
-            detectedSystemPin = snapshot.detectedSystemImePin,
+            pinStatus = snapshot.systemImePinStatus,
             manualPinEnabled = settings.manualSystemImePin,
             onManualPinChanged = { onSettingsChanged(settings.copy(manualSystemImePin = it)) }
         )

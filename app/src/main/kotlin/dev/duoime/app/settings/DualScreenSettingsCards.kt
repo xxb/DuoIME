@@ -4,6 +4,9 @@
  */
 package dev.duoime.app.settings
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -11,12 +14,15 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,11 +31,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import dev.duoime.app.R
 import dev.duoime.app.dualscreen.DisplayClassifier
 import dev.duoime.app.dualscreen.RawDisplayInfo
+import dev.duoime.app.dualscreen.SystemImePinDetector
+import dev.duoime.app.dualscreen.SystemImePinStatus
 import dev.duoime.core.policy.DisplayKind
 import dev.duoime.settings.DuoImeSettingSwitchRow
 
@@ -63,31 +73,67 @@ internal fun OverlayPermissionCard(
     }
 }
 
+internal enum class SystemPinCardState {
+    ACTIVE,
+    RESIDUAL_SHOW_ON_SECOND_HAZARD,
+    OFF,
+    UNKNOWN
+}
+
+internal fun resolveSystemPinCardState(pinStatus: SystemImePinStatus): SystemPinCardState = when {
+    pinStatus.hasResidualShowOnSecondHazard -> SystemPinCardState.RESIDUAL_SHOW_ON_SECOND_HAZARD
+    pinStatus.systemImePin == true -> SystemPinCardState.ACTIVE
+    pinStatus.systemImePin == false -> SystemPinCardState.OFF
+    else -> SystemPinCardState.UNKNOWN
+}
+
 @Composable
 internal fun SystemPinImeCard(
-    detectedSystemPin: Boolean?,
+    pinStatus: SystemImePinStatus,
     manualPinEnabled: Boolean,
     onManualPinChanged: (Boolean) -> Unit
 ) {
+    val context = LocalContext.current
+    val detectedSystemPin = pinStatus.systemImePin
+    val cardState = resolveSystemPinCardState(pinStatus)
+    var adbCommandCopied by remember(pinStatus.hasResidualShowOnSecondHazard) { mutableStateOf(false) }
+
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(text = stringResource(R.string.card_pin_title), style = MaterialTheme.typography.titleMedium)
-            val stateText = when (detectedSystemPin) {
-                true -> stringResource(R.string.status_pin_active)
-                false -> stringResource(R.string.status_pin_off)
-                null -> stringResource(R.string.status_pin_unknown)
+            val stateText = when (cardState) {
+                SystemPinCardState.ACTIVE -> stringResource(R.string.status_pin_active)
+                SystemPinCardState.RESIDUAL_SHOW_ON_SECOND_HAZARD ->
+                    stringResource(R.string.status_pin_residual_hazard)
+                SystemPinCardState.OFF -> stringResource(R.string.status_pin_off)
+                SystemPinCardState.UNKNOWN -> stringResource(R.string.status_pin_unknown)
             }
             Text(
                 text = stringResource(R.string.status_pin_summary, stateText),
                 style = MaterialTheme.typography.bodySmall
             )
-            Text(
-                text = stringResource(R.string.pin_instructions),
-                style = MaterialTheme.typography.bodySmall
-            )
+            if (pinStatus.hasResidualShowOnSecondHazard) {
+                val clipLabel = stringResource(R.string.clip_label_adb_reset)
+                ResidualShowOnSecondWarningBanner(
+                    adbCommand = SystemImePinDetector.ADB_CLEAR_SHOW_ON_SECOND_COMMAND,
+                    copied = adbCommandCopied,
+                    onCopyAdbCommand = {
+                        adbCommandCopied = copyPlainTextToClipboard(
+                            context = context,
+                            label = clipLabel,
+                            text = SystemImePinDetector.ADB_CLEAR_SHOW_ON_SECOND_COMMAND
+                        )
+                    }
+                )
+            } else {
+                Text(
+                    text = stringResource(R.string.pin_instructions),
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
             if (detectedSystemPin == null || manualPinEnabled) {
                 if (detectedSystemPin != null) {
                     Text(
@@ -104,6 +150,71 @@ internal fun SystemPinImeCard(
         }
     }
 }
+
+@Composable
+private fun ResidualShowOnSecondWarningBanner(adbCommand: String, copied: Boolean, onCopyAdbCommand: () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.pin_residual_warning_title),
+                style = MaterialTheme.typography.titleSmall
+            )
+            Text(
+                text = stringResource(R.string.pin_residual_warning_body),
+                style = MaterialTheme.typography.bodySmall
+            )
+            Text(
+                text = stringResource(R.string.pin_residual_reset_steps),
+                style = MaterialTheme.typography.bodySmall
+            )
+            Text(
+                text = stringResource(R.string.pin_residual_adb_label),
+                style = MaterialTheme.typography.labelMedium
+            )
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.small,
+                color = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface
+            ) {
+                SelectionContainer {
+                    Text(
+                        text = adbCommand,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                    )
+                }
+            }
+            Button(
+                onClick = onCopyAdbCommand,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError
+                )
+            ) {
+                Text(
+                    text = stringResource(
+                        if (copied) R.string.btn_adb_command_copied else R.string.btn_copy_adb_command
+                    )
+                )
+            }
+        }
+    }
+}
+
+private fun copyPlainTextToClipboard(context: Context, label: String, text: String): Boolean = runCatching {
+    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return false
+    cm.setPrimaryClip(ClipData.newPlainText(label, text))
+    true
+}.getOrDefault(false)
 
 @Composable
 internal fun DisplayCalibrationCard(

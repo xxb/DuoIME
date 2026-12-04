@@ -29,9 +29,17 @@
     <string name="card_pin_title">3. 系統「固定副螢幕輸入法」偵測</string>
     <string name="status_pin_active">已開啟 (ime_fixed=1) — 系統正將鍵盤鎖定在單螢幕</string>
     <string name="status_pin_off">已關閉 (ime_fixed=0) — DuoIME 可自由控制雙螢幕顯示</string>
+    <string name="status_pin_residual_hazard">已關閉 (ime_fixed=0)，但偵測到殘留 ime_show_on_second=1 — 多視窗應用可能無法喚起任何輸入法</string>
     <string name="status_pin_unknown">目前系統無法讀取 — 若系統鎖定副螢幕請手動開啟下方開關</string>
     <string name="status_pin_summary">目前偵測狀態：%1$s</string>
     <string name="pin_instructions">在 Retroid Pocket Duo 上，請前往掌機/雙螢幕設定 → 鍵盤，關閉「固定輸入法到副螢幕」開關，以解鎖一鍵換屏與自由高度調整。</string>
+    <string name="pin_residual_warning_title">偵測到殘留系統標記，可能導致多視窗無法彈出輸入法</string>
+    <string name="pin_residual_warning_body">系統「固定副螢幕輸入法」已關閉 (ime_fixed=0)，一般應用仍可正常使用對螢幕懸浮鍵盤；但殘留的 ime_show_on_second=1 會導致微信橫向分欄等多視窗應用無法喚起任何輸入法。</string>
+    <string name="pin_residual_reset_steps">透過系統設定修復（掌機/雙螢幕設定 → 鍵盤）：\n1. 先重新開啟「固定輸入法到副螢幕」開關。\n2. 將鍵盤固定目標切換為主螢幕 / 上螢幕。\n3. 再次關閉「固定輸入法到副螢幕」開關（可將 ime_show_on_second 歸零）。</string>
+    <string name="pin_residual_adb_label">或透過 ADB 指令清除：</string>
+    <string name="btn_copy_adb_command">複製 ADB 指令</string>
+    <string name="btn_adb_command_copied">已複製 ADB 指令</string>
+    <string name="clip_label_adb_reset">ADB 重設指令</string>
     <string name="toggle_manual_pin">系統鎖定輸入法位置（手動回退）</string>
     <string name="status_pin_manual_overridden">目前以系統偵測結果為準；下方手動開關目前不生效，僅保留以便手動關閉。</string>
     <string name="card_calibration_title">4. 雙螢幕配對校準</string>

@@ -29,9 +29,17 @@
     <string name="card_pin_title">3. 系统“固定副屏输入法”检测</string>
     <string name="status_pin_active">已开启 (ime_fixed=1) — 系统正将键盘锁定在单屏</string>
     <string name="status_pin_off">已关闭 (ime_fixed=0) — DuoIME 可自由控制双屏显示</string>
+    <string name="status_pin_residual_hazard">已关闭 (ime_fixed=0)，但检测到残留 ime_show_on_second=1 — 多窗口应用可能无法唤起任何输入法</string>
     <string name="status_pin_unknown">当前系统无法读取 — 若系统锁定副屏请手动打开下方开关</string>
     <string name="status_pin_summary">当前检测状态：%1$s</string>
     <string name="pin_instructions">在 Retroid Pocket Duo 上，请前往掌机/双屏设置 → 键盘，关闭“固定输入法到副屏”开关，以解锁一键换屏与自由高度调节。</string>
+    <string name="pin_residual_warning_title">检测到残留系统标记，可能导致多窗口无法弹出输入法</string>
+    <string name="pin_residual_warning_body">系统“固定副屏输入法”已关闭 (ime_fixed=0)，普通应用仍可正常使用对屏悬浮键盘；但残留的 ime_show_on_second=1 会导致微信横屏分栏等多窗口应用无法唤起任何输入法。</string>
+    <string name="pin_residual_reset_steps">通过系统设置修复（掌机/双屏设置 → 键盘）：\n1. 先重新开启“固定输入法到副屏”开关。\n2. 将键盘固定目标切换为主屏 / 上屏。\n3. 再次关闭“固定输入法到副屏”开关（可将 ime_show_on_second 清零）。</string>
+    <string name="pin_residual_adb_label">或通过 ADB 命令清除：</string>
+    <string name="btn_copy_adb_command">复制 ADB 命令</string>
+    <string name="btn_adb_command_copied">已复制 ADB 命令</string>
+    <string name="clip_label_adb_reset">ADB 重置命令</string>
     <string name="toggle_manual_pin">系统锁定输入法位置（手动回退）</string>
     <string name="status_pin_manual_overridden">当前以系统检测结果为准；下方手动开关目前不生效，仅保留以便手动关闭。</string>
     <string name="card_calibration_title">4. 双屏配对校准</string>
