@@ -20,6 +20,7 @@ import dev.duoime.core.sketch.SketchPoint
 import dev.duoime.engine.lite.LiteInputEngine
 import dev.duoime.ui.sketch.SketchBoardState
 import dev.duoime.ui.theme.DuoThemePreset
+import java.util.Locale
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -27,6 +28,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
 
@@ -84,6 +86,13 @@ class EmbeddedHostContractTest {
         assertFalse(none.canSwitchIme)
         assertFalse(none.showDismiss)
         assertFalse(none.canUseVoice)
+
+        assertNull(ChromePolicy.EMBED_DEFAULT.uiLocale)
+        assertNull(ChromePolicy.APP_DEFAULT.uiLocale)
+        val enPolicy = ChromePolicy.EMBED_DEFAULT.copy(uiLocale = Locale.ENGLISH)
+        assertEquals("en", enPolicy.uiLocale?.toLanguageTag())
+        val twPolicy = ChromePolicy.APP_DEFAULT.copy(uiLocale = Locale.forLanguageTag("zh-TW"))
+        assertEquals("zh-TW", twPolicy.uiLocale?.toLanguageTag())
     }
 
     @Test

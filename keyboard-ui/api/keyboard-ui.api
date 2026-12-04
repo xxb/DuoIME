@@ -307,6 +307,20 @@ public final class dev/duoime/ui/feedback/KeySoundStyle$Companion {
 	public static synthetic fun fromNameOrDefault$default (Ldev/duoime/ui/feedback/KeySoundStyle$Companion;Ljava/lang/String;Ldev/duoime/ui/feedback/KeySoundStyle;ILjava/lang/Object;)Ldev/duoime/ui/feedback/KeySoundStyle;
 }
 
+public final class dev/duoime/ui/i18n/DuoLocaleContext {
+	public static final field $stable I
+	public static final field INSTANCE Ldev/duoime/ui/i18n/DuoLocaleContext;
+	public final fun applyToConfiguration (Landroid/content/res/Configuration;Ljava/util/Locale;)Landroid/content/res/Configuration;
+	public final fun wrapContext (Landroid/content/Context;Ljava/util/Locale;Landroid/content/res/Configuration;)Landroid/content/Context;
+	public static synthetic fun wrapContext$default (Ldev/duoime/ui/i18n/DuoLocaleContext;Landroid/content/Context;Ljava/util/Locale;Landroid/content/res/Configuration;ILjava/lang/Object;)Landroid/content/Context;
+}
+
+public final class dev/duoime/ui/i18n/DuoLocaleProviderKt {
+	public static final fun ProvideDuoLocale (Ljava/util/Locale;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)V
+	public static final fun currentDuoLocale (Landroidx/compose/runtime/Composer;I)Ljava/util/Locale;
+	public static final fun getLocalDuoLocale ()Landroidx/compose/runtime/ProvidableCompositionLocal;
+}
+
 public final class dev/duoime/ui/sketch/DuoSketchCallbacks {
 	public static final field $stable I
 	public static final field Companion Ldev/duoime/ui/sketch/DuoSketchCallbacks$Companion;

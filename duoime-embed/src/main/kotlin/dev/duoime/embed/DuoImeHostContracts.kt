@@ -21,6 +21,7 @@ import dev.duoime.ui.theme.DuoColorTokens
 import dev.duoime.ui.theme.DuoDefaultDimensions
 import dev.duoime.ui.theme.DuoDimensionTokens
 import dev.duoime.ui.theme.DuoThemePreset
+import java.util.Locale
 
 /**
  * Declarative behavioral, visual, and chrome policy supplied by an IME or embedded Compose host.
@@ -29,6 +30,9 @@ import dev.duoime.ui.theme.DuoThemePreset
  * well as fallback visual tokens when [colors], [dimensions], or [sketchPalette] are `null`.
  * Setting [hostOwnsHeight] to `true` delegates container sizing strictly to the host layout, hiding
  * [QuickPin.HEIGHT] / height controls and ignoring controller `heightFraction` changes.
+ * Supplying a non-null [uiLocale] wraps `DuoImeKeyboard` via `ProvideDuoLocale` so embedded hosts
+ * with in-app language selectors stay 100% locale-consistent regardless of Android system locale;
+ * `null` inherits the ambient host/OS configuration.
  */
 @Immutable
 public data class ChromePolicy(
@@ -42,7 +46,8 @@ public data class ChromePolicy(
     public val dimensions: DuoDimensionTokens? = null,
     public val sketchPalette: DuoSketchPalette? = null,
     public val hostOwnsHeight: Boolean = false,
-    public val einkKeycapStampMs: Long? = null
+    public val einkKeycapStampMs: Long? = null,
+    public val uiLocale: Locale? = null
 ) {
     /**
      * Resolves effective candidate browsing style:

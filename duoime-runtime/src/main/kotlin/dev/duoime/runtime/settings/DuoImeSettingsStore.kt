@@ -20,6 +20,7 @@ import dev.duoime.core.voice.VoicePolishPreset
 import dev.duoime.ui.feedback.KeyFeedbackOptions
 import dev.duoime.ui.feedback.KeySoundStyle
 import dev.duoime.ui.theme.DuoThemePreset
+import java.util.Locale
 
 /**
  * Selectable IME input engine backend.
@@ -48,6 +49,13 @@ public enum class AppLanguage(public val languageTag: String?) {
     ZH_CN("zh-CN"),
     ZH_TW("zh-TW"),
     EN("en");
+
+    /**
+     * Converts this in-app language selection into a [Locale] override for
+     * [dev.duoime.embed.ChromePolicy.uiLocale] / [dev.duoime.ui.i18n.ProvideDuoLocale], or `null`
+     * when [SYSTEM] should inherit ambient host/OS localization.
+     */
+    public fun toLocale(): Locale? = languageTag?.let(Locale::forLanguageTag)
 
     public companion object {
         public fun fromNameOrDefault(raw: String?, fallback: AppLanguage = SYSTEM): AppLanguage {

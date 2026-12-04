@@ -101,8 +101,10 @@ import dev.duoime.embed.KeyboardController
 import dev.duoime.embed.KeyboardHostCallbacks
 import dev.duoime.embed.KeyboardUiState
 import dev.duoime.embed.isJoystickMotionSource
+import dev.duoime.runtime.DuoImePostureKeys
 import dev.duoime.runtime.DuoImeRuntime
 import dev.duoime.runtime.KeyboardSessionConfig
+import dev.duoime.runtime.PostureSchemeCoordinator
 import dev.duoime.runtime.voice.VoiceImeSessionHelper
 import dev.duoime.runtime.voice.VoiceSessionCallbacks
 import dev.duoime.ui.feedback.KeyFeedbackController
@@ -151,9 +153,9 @@ class DuoImeService : InputMethodService() {
     private val canCommitSketchImageFlow = MutableStateFlow(false)
 
     private lateinit var runtime: DuoImeRuntime
-    private lateinit var preferences: DuoImePreferences
     private lateinit var engineSessionFactory: DuoImeEngineSessionFactory
     private lateinit var controller: KeyboardController
+    private lateinit var postureCoordinator: PostureSchemeCoordinator
     private lateinit var sessionController: DualScreenSessionController
     private lateinit var feedbackController: KeyFeedbackController
     private lateinit var clipboardStore: ClipboardHistoryStore
@@ -203,22 +205,27 @@ class DuoImeService : InputMethodService() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             inlineAutofillCoordinator = InlineAutofillCoordinator()
         }
-        preferences = DuoImePreferences(this)
-        val initialSettings = preferences.load()
+        runtime = DuoImeAppRuntime.get(applicationContext)
+        val initialSettings = runtime.settingsStore.load()
         settingsFlow.value = initialSettings
         cachedFeedbackOptions = initialSettings.toFeedbackOptions()
         feedbackController = KeyFeedbackController(this)
-        runtime = DuoImeAppRuntime.get(applicationContext)
         clipboardStore = runtime.clipboardStore
         clipboardMonitor = runtime.createClipboardMonitor { currentClipboardPolicy() }
         engineSessionFactory = runtime.engineSessionFactory
+        val initialPostureKey = resolveCurrentStandalonePostureKey(isOverlay = false)
         controller = runtime.createKeyboardController(
             scope = serviceScope,
             sessionConfig = KeyboardSessionConfig(
                 initialSettings = initialSettings,
                 engineDispatcher = engineDispatcher,
-                hostCallbacks = createHostCallbacks()
+                hostCallbacks = createHostCallbacks(),
+                initialPostureKey = initialPostureKey
             )
+        )
+        postureCoordinator = runtime.createPostureCoordinator(
+            controller = controller,
+            initialPostureKey = initialPostureKey
         )
         sketchHelper = SketchImeSessionHelper(
             applicationContext, serviceScope, controller, { inputSink }, { settingsFlow.value.themePreset },
@@ -241,27 +248,18 @@ class DuoImeService : InputMethodService() {
         pinObserverHandle = SystemImePinDetector.observe(contentResolver, mainHandler) {
             sessionController.onRelevantEnvironmentChanged()
         }
-        prefsObserverHandle = preferences.observe {
-            if (Looper.myLooper() == Looper.getMainLooper()) {
-                applyLiveSettings(preferences.load())
-            } else {
-                mainHandler.post { applyLiveSettings(preferences.load()) }
-            }
+        prefsObserverHandle = runtime.settingsStore.observe {
+            mainHandler.post { applyLiveSettings(runtime.settingsStore.load()) }
         }
     }
 
     private fun createHostCallbacks(): KeyboardHostCallbacks = createDuoImeHostCallbacks(
-        appContext = applicationContext,
-        clipboardStore = clipboardStore,
-        clipboardMonitor = clipboardMonitor,
         feedbackController = feedbackController,
         feedbackOptionsProvider = ::effectiveFeedbackOptions,
         onSwapScreenRequested = ::handleSwapScreenRequested,
         onDismissRequested = ::handleDismissRequested,
         onSwitchImeRequested = ::showImePicker,
-        onHeightFractionChanged = ::handleHeightChanged,
-        onPrefsChanged = ::handleKeyboardPrefsChanged,
-        onSymbolUsed = { sym -> preferences.recordSymbolUsage(sym) }
+        onPrefsChanged = ::syncLocalSettingsFlowPrefs
     )
 
     private fun initDisplayAndPlacement(initialSettings: DuoImeSettings) {
@@ -283,6 +281,7 @@ class DuoImeService : InputMethodService() {
                 }
                 decisionFlow.value = decision
                 controller.updateOverlayMode(true)
+                syncStandalonePosture(isOverlay = true)
                 requestInsetsRefresh()
             },
             onInlineApplied = { inlineDecision ->
@@ -290,6 +289,7 @@ class DuoImeService : InputMethodService() {
                 controller.attachSink(inlineSinkProxy)
                 decisionFlow.value = inlineDecision
                 controller.updateOverlayMode(false)
+                syncStandalonePosture(isOverlay = false)
                 requestInsetsRefresh()
             }
         )
@@ -484,6 +484,10 @@ class DuoImeService : InputMethodService() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             overlayHost?.recomputeMetricsForConfigChange()
         }
+        syncStandalonePosture(
+            isOverlay = decisionFlow.value is PlacementDecision.Overlay,
+            configuration = newConfig
+        )
         sessionController.onRelevantEnvironmentChanged()
     }
 
@@ -568,19 +572,33 @@ class DuoImeService : InputMethodService() {
     }
 
     private fun handleSwapScreenRequested() {
-        preferences.toggleSwapToSameScreen()
+        runtime.settingsStore.toggleSwapToSameScreen()
     }
 
-    private fun handleHeightChanged(fraction: Float) {
-        preferences.updateHeightFraction(fraction)
-    }
-
-    private fun handleKeyboardPrefsChanged(updatedPrefs: KeyboardPrefs) {
+    private fun syncLocalSettingsFlowPrefs(updatedPrefs: KeyboardPrefs) {
         val current = settingsFlow.value
         if (current.toKeyboardPrefs() != updatedPrefs) {
             settingsFlow.value = current.withKeyboardPrefs(updatedPrefs)
         }
-        preferences.updateKeyboardPrefs(updatedPrefs)
+    }
+
+    private fun resolveCurrentStandalonePostureKey(
+        isOverlay: Boolean,
+        configuration: Configuration = resources.configuration
+    ): String {
+        val dm = resources.displayMetrics
+        return resolveStandalonePostureKey(
+            isOverlay = isOverlay,
+            orientation = configuration.orientation,
+            widthPx = dm.widthPixels,
+            heightPx = dm.heightPixels
+        )
+    }
+
+    private fun syncStandalonePosture(isOverlay: Boolean, configuration: Configuration = resources.configuration) {
+        if (!::postureCoordinator.isInitialized) return
+        val postureKey = resolveCurrentStandalonePostureKey(isOverlay = isOverlay, configuration = configuration)
+        postureCoordinator.onPostureChanged(postureKey)
     }
 
     private fun handleDismissRequested() {
@@ -710,7 +728,7 @@ class DuoImeService : InputMethodService() {
         window?.window?.decorView?.let(composeOwner::attachToView)
     }
 
-    private fun refreshSettings() = syncSettingsIntoRuntime(settingsFlow.value, preferences.load())
+    private fun refreshSettings() = syncSettingsIntoRuntime(settingsFlow.value, runtime.settingsStore.load())
 
     private fun applyLiveSettings(updated: DuoImeSettings) {
         if (isServiceDestroyed) return
@@ -777,37 +795,34 @@ class DuoImeService : InputMethodService() {
 
 @Suppress("LongParameterList")
 private fun createDuoImeHostCallbacks(
-    appContext: Context,
-    clipboardStore: ClipboardHistoryStore,
-    clipboardMonitor: SystemClipboardMonitor,
     feedbackController: KeyFeedbackController,
     feedbackOptionsProvider: () -> KeyFeedbackOptions,
     onSwapScreenRequested: () -> Unit,
     onDismissRequested: () -> Unit,
     onSwitchImeRequested: () -> Unit,
-    onHeightFractionChanged: (Float) -> Unit,
-    onPrefsChanged: (KeyboardPrefs) -> Unit,
-    onSymbolUsed: (String) -> Unit = {}
+    onPrefsChanged: (KeyboardPrefs) -> Unit
 ): KeyboardHostCallbacks = KeyboardHostCallbacks(
     onSwapScreenRequested = onSwapScreenRequested,
     onDismissRequested = onDismissRequested,
     onSwitchImeRequested = onSwitchImeRequested,
-    onHeightFractionChanged = onHeightFractionChanged,
     onPrefsChanged = onPrefsChanged,
-    onSymbolUsed = onSymbolUsed,
     onFeedbackKey = { key -> feedbackController.onKeyPress(key, feedbackOptionsProvider()) },
     onRepeatFeedbackKey = { key -> feedbackController.onKeyRepeat(key, feedbackOptionsProvider()) },
-    onFlickArmed = { key -> feedbackController.onFlickArmed(key, feedbackOptionsProvider()) },
-    onToggleClipboardPin = { id -> clipboardStore.togglePin(id) },
-    onDeleteClipboardEntry = { id ->
-        clipboardMonitor.markCurrentClipSeen()
-        clipboardStore.delete(id)
-    },
-    onClearClipboard = { includePinned ->
-        clipboardMonitor.markCurrentClipSeen()
-        clipboardStore.clear(includePinned)
-    },
-    readDirectPasteText = { readDirectPasteFromSystemOrStore(appContext, clipboardStore) }
+    onFlickArmed = { key -> feedbackController.onFlickArmed(key, feedbackOptionsProvider()) }
+)
+
+internal fun resolveStandalonePostureKey(
+    isOverlay: Boolean,
+    orientation: Int,
+    widthPx: Int = 0,
+    heightPx: Int = 0
+): String = DuoImePostureKeys.resolve(
+    isOverlay = isOverlay,
+    isPortrait = when (orientation) {
+        Configuration.ORIENTATION_PORTRAIT -> true
+        Configuration.ORIENTATION_LANDSCAPE -> false
+        else -> heightPx <= 0 || widthPx <= 0 || heightPx >= widthPx
+    }
 )
 
 @Suppress("LongParameterList")
@@ -1055,9 +1070,6 @@ private fun buildDuoImePlacementSnapshot(
 internal fun resolveDirectPasteText(liveCandidate: ClipCandidate?, historyEntries: List<ClipboardEntry>): String? =
     ClipboardHistoryStore.resolveDirectPasteText(liveCandidate, historyEntries)
 
-private fun readDirectPasteFromSystemOrStore(context: Context, store: ClipboardHistoryStore): String? =
-    ClipboardHistoryStore.readDirectPasteText(context, store)
-
 private fun resolveInlineDisplayBoundsPx(
     dialog: Dialog?,
     configuration: Configuration,
@@ -1279,7 +1291,10 @@ private fun InlineImeSurfaceBody(
                     DuoImeKeyboard(
                         controller = controller,
                         sink = sink,
-                        chromePolicy = ChromePolicy.APP_DEFAULT.copy(themePreset = settings.themePreset),
+                        chromePolicy = ChromePolicy.APP_DEFAULT.copy(
+                            themePreset = settings.themePreset,
+                            uiLocale = settings.appLanguage.toLocale()
+                        ),
                         hostChrome = hostChrome,
                         modifier = Modifier.fillMaxSize()
                     )
