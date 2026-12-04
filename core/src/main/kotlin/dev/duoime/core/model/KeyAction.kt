@@ -25,6 +25,7 @@ public sealed interface KeyAction {
 
     public data object Space : KeyAction
 
+    /** Retained for binary compatibility; built-in layouts use horizontal spacebar cursor scrubbing. */
     public data object ToggleCursorPad : KeyAction
 
     public data object Shift : KeyAction

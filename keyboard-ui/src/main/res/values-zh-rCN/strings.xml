@@ -189,12 +189,6 @@
     <string name="duo_voice_cta_open_settings">前往语音设置</string>
     <string name="duo_voice_latency_asr">识别耗时 %1$s</string>
     <string name="duo_voice_latency_asr_polish">识别 %1$s · 润色 %2$s</string>
-    <string name="duo_cursor_pad">方向键（四向滑动移动光标，长按展开方向键）</string>
-    <string name="duo_cursor_close">关闭方向键</string>
-    <string name="duo_cursor_up">上移光标</string>
-    <string name="duo_cursor_down">下移光标</string>
-    <string name="duo_cursor_left">左移光标</string>
-    <string name="duo_cursor_right">右移光标</string>
     <string name="duo_accessory_collapse">收起应用快捷键</string>
     <string name="duo_accessory_expand">展开应用快捷键</string>
     <string name="duo_accessory_ext_chip">快捷</string>
@@ -207,8 +201,6 @@
     <string name="duo_key_a11y_space_with_mode">空格，%1$s</string>
     <string name="duo_key_a11y_t9_digit_letters">%1$s，%2$s</string>
     <string name="duo_key_a11y_lang_chinese_traditional">中文，繁体</string>
-    <string name="duo_key_a11y_cursor_pad_expanded">方向键已展开</string>
-    <string name="duo_key_a11y_cursor_pad_open">展开方向键</string>
     <string name="duo_key_a11y_input_secondary">输入 %1$s</string>
     <string name="duo_key_a11y_action_previous">上一项</string>
     <string name="duo_symbol_lock">锁定符号面板</string>

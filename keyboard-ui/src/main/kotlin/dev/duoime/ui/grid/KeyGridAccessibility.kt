@@ -157,10 +157,6 @@ internal data class KeyGridAccessibilityStrings(
     val langChinese: String = "Chinese",
     val langChineseTraditional: String = "Chinese, Traditional",
     val langEnglish: String = "English",
-    val cursorPad: String = "Cursor pad (slide to move, hold for arrow keys)",
-    val cursorPadExpanded: String = "Arrow keys open",
-    val cursorPadOpen: String = "Open arrow keys",
-    val cursorPadClose: String = "Close arrow keys",
     val inputSecondaryTemplate: String = "Input $TOKEN_1",
     val drawer: String = "Quick settings",
     val swapScreen: String = "Swap keyboard screen",
@@ -217,10 +213,6 @@ internal fun rememberKeyGridAccessibilityStrings(): KeyGridAccessibilityStrings 
     val langChinese = stringResource(R.string.duo_lang_chip_lang_zh)
     val langChineseTraditional = stringResource(R.string.duo_key_a11y_lang_chinese_traditional)
     val langEnglish = stringResource(R.string.duo_lang_chip_lang_en)
-    val cursorPad = stringResource(R.string.duo_cursor_pad)
-    val cursorPadExpanded = stringResource(R.string.duo_key_a11y_cursor_pad_expanded)
-    val cursorPadOpen = stringResource(R.string.duo_key_a11y_cursor_pad_open)
-    val cursorPadClose = stringResource(R.string.duo_cursor_close)
     val inputSecondaryTemplate = stringResource(R.string.duo_key_a11y_input_secondary, TOKEN_1)
     val drawer = stringResource(R.string.duo_toolbar_drawer)
     val swapScreen = stringResource(R.string.duo_toolbar_swap_screen)
@@ -249,10 +241,6 @@ internal fun rememberKeyGridAccessibilityStrings(): KeyGridAccessibilityStrings 
         langChinese,
         langChineseTraditional,
         langEnglish,
-        cursorPad,
-        cursorPadExpanded,
-        cursorPadOpen,
-        cursorPadClose,
         inputSecondaryTemplate,
         drawer,
         swapScreen,
@@ -281,10 +269,6 @@ internal fun rememberKeyGridAccessibilityStrings(): KeyGridAccessibilityStrings 
             langChinese = langChinese,
             langChineseTraditional = langChineseTraditional,
             langEnglish = langEnglish,
-            cursorPad = cursorPad,
-            cursorPadExpanded = cursorPadExpanded,
-            cursorPadOpen = cursorPadOpen,
-            cursorPadClose = cursorPadClose,
             inputSecondaryTemplate = inputSecondaryTemplate,
             drawer = drawer,
             swapScreen = swapScreen,
@@ -309,18 +293,16 @@ internal data class KeyAccessibilitySpec(
     val secondaryActionLabel: String? = null
 )
 
-@Suppress("LongParameterList")
 internal fun resolveKeyAccessibilitySpec(
     key: KeySpec,
     labels: KeyGridLabels,
     strings: KeyGridAccessibilityStrings,
     enterBehavior: EnterBehavior = EnterBehavior.Newline,
-    cursorPadExpanded: Boolean = false,
     chineseVariant: ChineseVariant? = null
 ): KeyAccessibilitySpec = KeyAccessibilitySpec(
     contentDescription = resolveKeyContentDescription(key, labels, strings, enterBehavior),
-    stateDescription = resolveKeyStateDescription(key, strings, cursorPadExpanded, chineseVariant),
-    primaryActionLabel = resolveKeyPrimaryActionLabel(key, strings, cursorPadExpanded),
+    stateDescription = resolveKeyStateDescription(key, strings, chineseVariant),
+    primaryActionLabel = null,
     secondaryActionLabel = resolveKeySecondaryActionLabel(key, labels, strings)
 )
 
@@ -334,10 +316,10 @@ private fun resolveKeyContentDescription(
     KeyAction.Backspace -> strings.backspace
     KeyAction.Enter -> strings.enterLabelFor(enterBehavior)
     KeyAction.Space -> resolveSpaceContentDescription(key, labels, strings)
-    KeyAction.ToggleCursorPad -> strings.cursorPad
     KeyAction.ToggleLanguage -> strings.toggleLanguage
     is KeyAction.OpenPanel -> resolvePanelContentDescription(action.panel, key, labels, strings)
-    KeyAction.Newline, KeyAction.ClosePanel, KeyAction.ClearPreedit -> labels.resolvePrimary(key)
+    KeyAction.Newline -> labels.newline
+    KeyAction.ClosePanel, KeyAction.ClearPreedit -> labels.resolvePrimary(key)
     KeyAction.ToggleDrawer, KeyAction.SwapScreen, KeyAction.Dismiss ->
         resolveToolbarKeyContentDescription(action, key, labels, strings)
     else -> resolveKeyFallbackContentDescription(key, labels, strings)
@@ -395,11 +377,9 @@ private fun resolveKeyFallbackContentDescription(
 private fun resolveKeyStateDescription(
     key: KeySpec,
     strings: KeyGridAccessibilityStrings,
-    cursorPadExpanded: Boolean,
     chineseVariant: ChineseVariant?
 ): String? = when (key.action) {
     KeyAction.Shift -> if (key.highlighted) strings.shiftOn else strings.shiftOff
-    KeyAction.ToggleCursorPad -> if (cursorPadExpanded) strings.cursorPadExpanded else null
     KeyAction.ToggleLanguage -> if (key.highlighted) {
         val isTraditional = when (chineseVariant) {
             ChineseVariant.TRADITIONAL -> true
@@ -411,16 +391,6 @@ private fun resolveKeyStateDescription(
         strings.langEnglish
     }
     else -> null
-}
-
-private fun resolveKeyPrimaryActionLabel(
-    key: KeySpec,
-    strings: KeyGridAccessibilityStrings,
-    cursorPadExpanded: Boolean
-): String? = if (key.action == KeyAction.ToggleCursorPad) {
-    if (cursorPadExpanded) strings.cursorPadClose else strings.cursorPadOpen
-} else {
-    null
 }
 
 private fun resolveKeySecondaryActionLabel(
@@ -466,8 +436,6 @@ internal fun SemanticsPropertyReceiver.applyKeyGridKeySemantics(
 
 internal data class KeyAccessibilityDispatchContext(
     val gridEnabled: Boolean,
-    val cursorCallbacks: KeyGridCursorCallbacks,
-    val cursorPadDesc: String,
     val labels: KeyGridLabels,
     val onKeyPressDown: (FeedbackKey) -> Unit,
     val onKeyAction: (KeyAction) -> Unit
@@ -491,25 +459,10 @@ internal fun dispatchKeyGridAccessibilityAction(
     if (key == null || !ctx.gridEnabled || !key.enabled) return false
     if (secondary) {
         val secondaryAction = key.resolveSecondaryAction() ?: return false
-        if (ctx.cursorCallbacks.expanded) {
-            ctx.cursorCallbacks.onDismissPad()
-        }
         val feedbackLabel = ctx.labels.resolveSecondary(key) ?: key.label
         ctx.onKeyPressDown(FeedbackKey(secondaryAction, feedbackLabel, key.zone, keyBounds))
         ctx.onKeyAction(secondaryAction)
         return true
-    }
-    if (key.action == KeyAction.ToggleCursorPad) {
-        ctx.onKeyPressDown(FeedbackKey(key.action, ctx.cursorPadDesc, key.zone, keyBounds))
-        if (ctx.cursorCallbacks.expanded) {
-            ctx.cursorCallbacks.onDismissPad()
-        } else {
-            ctx.cursorCallbacks.onExpandPad()
-        }
-        return true
-    }
-    if (ctx.cursorCallbacks.expanded) {
-        ctx.cursorCallbacks.onDismissPad()
     }
     val feedbackLabel = ctx.labels.resolvePrimary(key)
     ctx.onKeyPressDown(FeedbackKey(key.action, feedbackLabel, key.zone, keyBounds))
@@ -587,7 +540,6 @@ internal fun KeyGridSemanticsChildren(
     labels: KeyGridLabels,
     strings: KeyGridAccessibilityStrings,
     enterBehavior: EnterBehavior,
-    cursorPadExpanded: Boolean,
     liveDispatch: KeyGridAccessibilityLiveDispatch,
     chineseVariant: ChineseVariant? = null
 ) {
@@ -596,13 +548,12 @@ internal fun KeyGridSemanticsChildren(
     activeKeys.forEachIndexed { index, keySpec ->
         val slotKey = slotKeys[index]
         key(slotKey) {
-            val spec = remember(keySpec, labels, strings, enterBehavior, cursorPadExpanded, chineseVariant) {
+            val spec = remember(keySpec, labels, strings, enterBehavior, chineseVariant) {
                 resolveKeyAccessibilitySpec(
                     key = keySpec,
                     labels = labels,
                     strings = strings,
                     enterBehavior = enterBehavior,
-                    cursorPadExpanded = cursorPadExpanded,
                     chineseVariant = chineseVariant
                 )
             }

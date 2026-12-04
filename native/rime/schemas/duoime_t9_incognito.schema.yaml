@@ -63,6 +63,7 @@ speller:
 translator:
   dictionary: duoime_pinyin
   prism: duoime_t9
+  spelling_hints: 8
   enable_user_dict: false
   enable_sentence: true
   enable_completion: true

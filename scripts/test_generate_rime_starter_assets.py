@@ -187,6 +187,9 @@ class TestGenerateRimeStarterAssets(unittest.TestCase):
                 self.assertIn("option_name: traditionalization", text)
             self.assertIn("enable_user_dict: true", normal_text)
             self.assertIn("enable_user_dict: false", incog_text)
+            if normal_id == "duoime_t9":
+                self.assertIn("spelling_hints: 8", normal_text)
+                self.assertIn("spelling_hints: 8", incog_text)
 
     def test_t9_and_flypy_speller_algebra(self) -> None:
         t9_rules = extract_yaml_algebra_rules(SCHEMAS_DIR / "duoime_t9.schema.yaml")

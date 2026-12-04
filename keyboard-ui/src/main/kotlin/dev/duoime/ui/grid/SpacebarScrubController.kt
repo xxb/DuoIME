@@ -2,9 +2,23 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.ui.grid
 
+import androidx.compose.runtime.Immutable
+import dev.duoime.core.layout.KeyCodes
 import dev.duoime.core.layout.KeySpec
 import dev.duoime.core.model.KeyAction
 import kotlin.math.abs
+
+/**
+ * Cardinal cursor navigation direction emitted by horizontal spacebar cursor scrubbing.
+ */
+@Immutable
+internal enum class CursorDirection(val keyCode: Int, val symbol: String) {
+    NONE(keyCode = 0, symbol = ""),
+    UP(keyCode = KeyCodes.KEYCODE_DPAD_UP, symbol = "↑"),
+    DOWN(keyCode = KeyCodes.KEYCODE_DPAD_DOWN, symbol = "↓"),
+    LEFT(keyCode = KeyCodes.KEYCODE_DPAD_LEFT, symbol = "←"),
+    RIGHT(keyCode = KeyCodes.KEYCODE_DPAD_RIGHT, symbol = "→")
+}
 
 internal const val SPACEBAR_SCRUB_ACTIVATION_SLOP_DP: Float = 14f
 internal const val SPACEBAR_SCRUB_STEP_DP: Float = 12f

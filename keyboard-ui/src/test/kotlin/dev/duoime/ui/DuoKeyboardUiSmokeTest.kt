@@ -24,7 +24,7 @@ import dev.duoime.core.protocol.ExtensionToolbarButton
 import dev.duoime.ui.bar.CandidateBarLayout
 import dev.duoime.ui.bar.CandidateBarMeta
 import dev.duoime.ui.bar.HOST_ACCESSORY_BAR_TOTAL_HEIGHT_DP
-import dev.duoime.ui.bar.resolvePreeditClearAction
+import dev.duoime.ui.bar.resolvePreeditOverlineText
 import dev.duoime.ui.bar.resolveScrollTargetIndex
 import dev.duoime.ui.grid.KeyGridGeometry
 import dev.duoime.ui.grid.T9LeftRailState
@@ -33,7 +33,6 @@ import dev.duoime.ui.grid.clearSyllableFeedbackKey
 import dev.duoime.ui.grid.computeFeedbackKeyBounds
 import dev.duoime.ui.grid.dispatchT9RailItemClick
 import dev.duoime.ui.grid.formatT9SyllableLabel
-import dev.duoime.ui.grid.resolveCursorPadPalette
 import dev.duoime.ui.grid.resolveT9RailScrollTargetIndex
 import dev.duoime.ui.grid.resolveT9SyllableClick
 import dev.duoime.ui.grid.resolveT9SyllableItemHeightDp
@@ -95,11 +94,19 @@ class DuoKeyboardUiSmokeTest {
             hasPagingButtons = false,
             hasExpandButton = true
         )
-        assertTrue("Expected >= 2 paged chips at 320dp, got $capacityPagedAt320", capacityPagedAt320 >= 2)
-        assertTrue("Expected >= 3 scroll chips at 320dp, got $capacityScrollAt320", capacityScrollAt320 >= 3)
+        assertTrue("Expected >= 3 paged chips at 320dp, got $capacityPagedAt320", capacityPagedAt320 >= 3)
+        assertTrue("Expected >= 5 scroll chips at 320dp, got $capacityScrollAt320", capacityScrollAt320 >= 5)
         assertTrue("Expected scroll capacity > paged capacity", capacityScrollAt320 > capacityPagedAt320)
-        assertTrue("Expected >= 3 paged chips at 375dp, got $capacityPagedAt375", capacityPagedAt375 >= 3)
-        assertTrue("Expected >= 4 scroll chips at 375dp, got $capacityScrollAt375", capacityScrollAt375 >= 4)
+        assertTrue("Expected >= 4 paged chips at 375dp, got $capacityPagedAt375", capacityPagedAt375 >= 4)
+        assertTrue("Expected >= 6 scroll chips at 375dp, got $capacityScrollAt375", capacityScrollAt375 >= 6)
+
+        val capacityScrollWithExtraTrailing = CandidateBarLayout.maxVisibleMinWidthCandidates(
+            barWidthDp = 375f,
+            hasPagingButtons = false,
+            hasExpandButton = true,
+            trailingExtraButtons = 1
+        )
+        assertTrue(capacityScrollWithExtraTrailing in 5 until capacityScrollAt375)
     }
 
     @Test
@@ -572,21 +579,6 @@ class DuoKeyboardUiSmokeTest {
         assertFalse(DuoThemePreset.DARK.defaultPagedCandidates)
         assertFalse(DuoThemePreset.LIGHT.disableAnimations)
 
-        // Default cursor pad palettes stay untouched while custom transparent color tokens adapt cleanly
-        val defaultDarkPad = resolveCursorPadPalette(DuoThemePreset.DARK, DuoDarkColors)
-        assertEquals(Color(0xFF151B26), defaultDarkPad.cardBg)
-        assertEquals(10.dp, defaultDarkPad.elevationDp)
-
-        val customTransparentEinkColors = DuoDarkColors.copy(
-            keyboardBackground = Color.Transparent,
-            barBackground = Color.Transparent,
-            keyBackground = Color(0xFF202530)
-        )
-        val customPad = resolveCursorPadPalette(DuoThemePreset.EINK, customTransparentEinkColors)
-        assertEquals(Color(0xFF202530), customPad.cardBg)
-        assertEquals(0.dp, customPad.elevationDp)
-        assertEquals(2.dp, customPad.borderWidthDp)
-
         // KeyGrid feedback bounds compute exact window rect + normalized grid center
         val layout = BuiltInLayouts.qwerty(includeNumberRow = false)
         val hitMap = KeyGridGeometry.computeHitMap(
@@ -679,22 +671,33 @@ class DuoKeyboardUiSmokeTest {
     }
 
     @Test
-    fun candidateBarPreeditClearActionActiveOnlyWhenComposingWithPreedit() {
-        assertEquals(
-            KeyAction.ClearPreedit,
-            resolvePreeditClearAction(EngineSnapshot(preedit = "ni", isComposing = true))
-        )
-        assertEquals(null, resolvePreeditClearAction(EngineSnapshot(preedit = "", isComposing = true)))
-        assertEquals(null, resolvePreeditClearAction(EngineSnapshot(preedit = "ni", isComposing = false)))
-        assertEquals(null, resolvePreeditClearAction(EngineSnapshot.EMPTY))
+    fun candidateBarOverlinePreeditStaysCompactReadOnlyAndLockedToToolbarHeight() {
+        assertEquals("ni'hao", resolvePreeditOverlineText(EngineSnapshot(preedit = "ni'hao", isComposing = true)))
+        assertNull(resolvePreeditOverlineText(EngineSnapshot(preedit = "", isComposing = true)))
+        assertNull(resolvePreeditOverlineText(EngineSnapshot.EMPTY))
+        assertTrue(CandidateBarLayout.PREEDIT_OVERLINE_FONT_SP in 9f..10f)
+        assertTrue(CandidateBarLayout.PREEDIT_OVERLINE_LINE_HEIGHT_SP <= 12f)
 
-        val candidateState = DuoKeyboardSurfaceState(
-            snapshot = EngineSnapshot(preedit = "ni", isComposing = true),
+        val idleSurface = DuoKeyboardSurfaceState(
+            snapshot = EngineSnapshot.EMPTY,
             layout = BuiltInLayouts.qwerty(),
             isReady = true,
             heightFraction = 0.75f,
             isOverlayMode = false
-        ).toCandidateBarState()
-        assertTrue(CandidateBarMeta.visibleActions(candidateState).isEmpty())
+        )
+        val composingSurface = idleSurface.copy(
+            snapshot = EngineSnapshot(
+                preedit = "ni'hao",
+                candidates = listOf(CandidateItem(text = "你好", indexOnPage = 0)),
+                isComposing = true
+            )
+        )
+        for (availableHeightDp in listOf(260f, 360f, 432f)) {
+            val idleDims = idleSurface.resolveSurfaceDimensions(availableHeightDp)
+            val composingDims = composingSurface.resolveSurfaceDimensions(availableHeightDp)
+            assertEquals(idleDims.toolbarHeight, composingDims.candidateBarHeight)
+            assertEquals(idleDims.toolbarHeight, idleDims.candidateBarHeight)
+        }
+        assertTrue(CandidateBarMeta.visibleActions(composingSurface.toCandidateBarState()).isEmpty())
     }
 }

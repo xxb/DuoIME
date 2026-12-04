@@ -365,7 +365,7 @@ class KeyGridFlickTest {
     }
 
     @Test
-    fun flickHysteresisAndArmedFeedbackFireOncePerLogicalTransitionAndSkipNoOpOrCursorPad() {
+    fun flickHysteresisAndArmedFeedbackFireOncePerLogicalTransitionAndSkipNoOpKeys() {
         val hitMap = qwertyHitMap(includeNumberRow = false, shifted = false, englishMode = true)
         val qIdx = hitMap.keys.indexOfFirst { it.id == "key_q" }
         val (qx, qy) = centerOf(hitMap, qIdx)
@@ -425,7 +425,7 @@ class KeyGridFlickTest {
         assertEquals(KeyAction.Text("1"), revArm.armedFeedback?.action)
         assertEquals(KeyFlickUpOutcome.Armed(qIdx, KeyAction.Text("1")), controller.onPointerUp(2L))
 
-        // 7) No-op direction (number row digit DOWN has no tertiary) & CursorPad never emit armedFeedback
+        // 7) No-op directions (number row digit DOWN has no tertiary; newline has no secondary/tertiary)
         val numRowMap = qwertyHitMap(includeNumberRow = true, shifted = false, englishMode = true)
         val digit1Idx = numRowMap.keys.indexOfFirst { it.id == "digit_1" }
         val (d1x, d1y) = centerOf(numRowMap, digit1Idx)
@@ -435,13 +435,12 @@ class KeyGridFlickTest {
         assertFalse(noOpDown.newlyArmed)
         assertEquals(KeyFlickUpOutcome.PrimaryOrHold(digit1Idx), controller.onPointerUp(3L))
 
-        val cursorIdx = hitMap.keys.indexOfFirst { it.action == KeyAction.ToggleCursorPad }
-        val (cx, cy) = centerOf(hitMap, cursorIdx)
-        controller.onPointerDown(4L, cursorIdx, cx, cy)
-        val cursorMove = controller.onPointerMove(4L, cx, cy - 60f, ctx)
-        assertFalse(cursorMove.newlyArmed)
-        assertFalse(cursorMove.cancelHold)
-        assertEquals(KeyFlickUpOutcome.PrimaryOrHold(cursorIdx), controller.onPointerUp(4L))
+        val newlineIdx = hitMap.keys.indexOfFirst { it.action == KeyAction.Newline }
+        val (nx, ny) = centerOf(hitMap, newlineIdx)
+        controller.onPointerDown(4L, newlineIdx, nx, ny)
+        val newlineMove = controller.onPointerMove(4L, nx, ny - 60f, ctx)
+        assertFalse(newlineMove.newlyArmed)
+        assertEquals(KeyFlickUpOutcome.PrimaryOrHold(newlineIdx), controller.onPointerUp(4L))
     }
 
     @Test
@@ -473,19 +472,30 @@ class KeyGridFlickTest {
         controller.onPointerMove(2L, d1x, d1y + 60f, revCtx)
         assertEquals(KeyFlickUpOutcome.Armed(digit1Idx, KeyAction.Text("!")), controller.onPointerUp(2L))
 
-        // Chinese '，' and '。' swipe-down -> ',' and '.' (swipe-up when reversed)
+        // Chinese '，' and '。' support BOTH upward (secondary) and downward (tertiary) flicks to ',' and '.'
         val commaIdx = cnNumMap.keys.indexOfFirst { it.id == "comma" }
         val periodIdx = cnNumMap.keys.indexOfFirst { it.id == "period" }
         val (cmx, cmy) = centerOf(cnNumMap, commaIdx)
         val (px, py) = centerOf(cnNumMap, periodIdx)
         controller.onPointerDown(3L, commaIdx, cmx, cmy)
-        controller.onPointerMove(3L, cmx, cmy + 60f, normalCtx)
-        assertEquals(KeyFlickPopupState(commaIdx, KeyPopupVariant.TERTIARY, ","), controller.activePopup)
+        controller.onPointerMove(3L, cmx, cmy - 60f, normalCtx)
+        assertEquals(KeyFlickPopupState(commaIdx, KeyPopupVariant.SECONDARY, ","), controller.activePopup)
         assertEquals(KeyFlickUpOutcome.Armed(commaIdx, KeyAction.Text(",")), controller.onPointerUp(3L))
+
+        controller.onPointerDown(31L, commaIdx, cmx, cmy)
+        controller.onPointerMove(31L, cmx, cmy + 60f, normalCtx)
+        assertEquals(KeyFlickPopupState(commaIdx, KeyPopupVariant.TERTIARY, ","), controller.activePopup)
+        assertEquals(KeyFlickUpOutcome.Armed(commaIdx, KeyAction.Text(",")), controller.onPointerUp(31L))
+
         controller.onPointerDown(4L, periodIdx, px, py)
-        controller.onPointerMove(4L, px, py - 60f, revCtx)
-        assertEquals(KeyFlickPopupState(periodIdx, KeyPopupVariant.TERTIARY, "."), controller.activePopup)
+        controller.onPointerMove(4L, px, py - 60f, normalCtx)
+        assertEquals(KeyFlickPopupState(periodIdx, KeyPopupVariant.SECONDARY, "."), controller.activePopup)
         assertEquals(KeyFlickUpOutcome.Armed(periodIdx, KeyAction.Text(".")), controller.onPointerUp(4L))
+
+        controller.onPointerDown(41L, periodIdx, px, py)
+        controller.onPointerMove(41L, px, py - 60f, revCtx)
+        assertEquals(KeyFlickPopupState(periodIdx, KeyPopupVariant.TERTIARY, "."), controller.activePopup)
+        assertEquals(KeyFlickUpOutcome.Armed(periodIdx, KeyAction.Text(".")), controller.onPointerUp(41L))
 
         // Opt-in Chinese QWERTY 'q' swipe-down -> lowercase ASCII Text("q") (UP when reversed)
         val qIdx = cnNumMap.keys.indexOfFirst { it.id == "key_q" }

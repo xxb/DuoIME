@@ -226,14 +226,21 @@ class KeyGridHitTest {
             assertEquals(expectedRowH * 3f + vGap * 3f, hitMap.top(symIdx), 0.01f)
             assertEquals(height, hitMap.bottom(symIdx), 0.01f)
 
-            // Row 3 [123] starts pixel-exact at Col 1 left; [cursor_pad] ends pixel-exact at Col 3 right
+            // Row 3 [123] starts pixel-exact at Col 1 left; [t9_space] ends pixel-exact at Col 3 right
             val numIdx = hitMap.keys.indexOfFirst { it.id == "t9_num" }
-            val cursorPadIdx = hitMap.keys.indexOfFirst { it.id == BuiltInLayouts.CURSOR_PAD_KEY_ID }
-            assertTrue(cursorPadIdx >= 0)
+            val spaceIdx = hitMap.keys.indexOfFirst { it.id == "t9_space" }
+            assertTrue(numIdx >= 0 && spaceIdx >= 0)
+            assertTrue(hitMap.keys.none { it.id == BuiltInLayouts.CURSOR_PAD_KEY_ID })
             val col1Left = expectedColW + hGap
+            val col1Right = expectedColW * 2f + hGap
+            val col2Left = expectedColW * 2f + hGap * 2f
             val col3Right = expectedColW * 4f + hGap * 3f
             assertEquals(col1Left, hitMap.left(numIdx), 0.01f)
-            assertEquals(col3Right, hitMap.right(cursorPadIdx), 0.01f)
+            assertEquals(col3Right, hitMap.right(spaceIdx), 0.01f)
+            if (placement != LangKeyPlacement.GRID) {
+                assertEquals(col1Right, hitMap.right(numIdx), 0.01f)
+                assertEquals(col2Left, hitMap.left(spaceIdx), 0.01f)
+            }
 
             // Col 4 Row 2 is dedicated Newline (rowSpan=1) directly above Row 3 Enter (rowSpan=1) with zero drift
             val newlineIdx = hitMap.keys.indexOfFirst { it.id == "newline" }
@@ -446,5 +453,95 @@ class KeyGridHitTest {
         assertEquals(KeyAction.Text("H"), capturedBeforeUp?.action)
         assertNull(tracker.capturedKeyForPointer(2L))
         assertFalse(tracker.isKeyPressed(hIdx))
+    }
+
+    @Test
+    fun topRightPunctuationHintAndCalmLangTogglePaletteBehaveCleanlyAcrossAllThemes() {
+        val cnBottom = BuiltInLayouts.qwerty(englishMode = false, langKeyPlacement = LangKeyPlacement.GRID)
+            .rows.last().keys.associateBy { it.id }
+        val enBottom = BuiltInLayouts.qwerty(englishMode = true, langKeyPlacement = LangKeyPlacement.GRID)
+            .rows.last().keys.associateBy { it.id }
+
+        // Top-right corner hint applies strictly to Chinese 26-key '，' and '。'
+        assertTrue(KeyGridGeometry.isTopRightSecondaryHint(cnBottom.getValue("comma")))
+        assertTrue(KeyGridGeometry.isTopRightSecondaryHint(cnBottom.getValue("period")))
+        assertFalse(KeyGridGeometry.isTopRightSecondaryHint(enBottom.getValue("comma")))
+        assertFalse(KeyGridGeometry.isTopRightSecondaryHint(enBottom.getValue("period")))
+        assertFalse(KeyGridGeometry.isTopRightSecondaryHint(cnBottom.getValue("mode_sym")))
+
+        val cornerPos = KeyGridGeometry.computeTopRightHintPlacement(
+            keyLeft = 100f,
+            keyTop = 200f,
+            keyWidth = 80f,
+            keyHeight = 100f,
+            hintWidth = 10f,
+            hintHeight = 20f,
+            density = 2f
+        )
+        assertNotNull(cornerPos)
+        requireNotNull(cornerPos)
+        assertTrue("Hint X must sit in right half of keycap: ${cornerPos.x}", cornerPos.x > 140f)
+        assertTrue("Hint X + width must stay inside keycap right edge", cornerPos.x + 10f < 180f)
+        assertTrue("Hint Y must sit near top edge of keycap: ${cornerPos.y}", cornerPos.y in 201f..215f)
+        assertNull(
+            KeyGridGeometry.computeTopRightHintPlacement(
+                keyLeft = 0f,
+                keyTop = 0f,
+                keyWidth = 8f,
+                keyHeight = 8f,
+                hintWidth = 12f,
+                hintHeight = 12f,
+                density = 2f
+            )
+        )
+
+        // Calm language toggle key never paints solid chipSelectedBackground plate (Dark / Light / E-Ink)
+        val cnLangKey = cnBottom.getValue("mode_lang")
+        val enLangKey = enBottom.getValue("mode_lang")
+        val shiftedKey = BuiltInLayouts.qwerty(shifted = true).rows[2].keys.first { it.id == "shift" }
+        val themes = listOf(
+            dev.duoime.ui.theme.DuoDarkColors to false,
+            dev.duoime.ui.theme.DuoLightColors to false,
+            dev.duoime.ui.theme.DuoEinkColors to true
+        )
+        for ((colors, isEink) in themes) {
+            assertEquals(colors.actionKeyBackground, resolveKeyFillColor(cnLangKey, pressed = false, colors = colors))
+            assertEquals(colors.actionKeyBackground, resolveKeyFillColor(enLangKey, pressed = false, colors = colors))
+            assertEquals(
+                colors.actionKeyPressedBackground,
+                resolveKeyFillColor(cnLangKey, pressed = true, colors = colors)
+            )
+            assertEquals(colors.keyText, resolveKeyTextColor(cnLangKey, colors))
+            assertEquals(colors.keySecondaryText, resolveKeySecondaryTextColor(cnLangKey, colors))
+            // Transient Shift modifier still uses solid highlight fill
+            assertEquals(
+                colors.chipSelectedBackground,
+                resolveKeyFillColor(shiftedKey, pressed = false, colors = colors)
+            )
+            assertEquals(colors.chipSelectedText, resolveKeyTextColor(shiftedKey, colors))
+
+            val cnStyled = buildLangToggleStyledLabel(
+                label = "中/英",
+                chineseActive = true,
+                enabled = true,
+                colors = colors,
+                isEink = isEink
+            )
+            assertEquals("中/英", cnStyled.text)
+            assertEquals(3, cnStyled.spanStyles.size)
+            val expectedActiveColor = if (isEink) colors.keyText else colors.preeditText
+            assertEquals(expectedActiveColor, cnStyled.spanStyles[0].item.color)
+            assertTrue(cnStyled.spanStyles[0].item.fontWeight != cnStyled.spanStyles[2].item.fontWeight)
+
+            val enStyled = buildLangToggleStyledLabel(
+                label = "中/英",
+                chineseActive = false,
+                enabled = true,
+                colors = colors,
+                isEink = isEink
+            )
+            assertEquals(expectedActiveColor, enStyled.spanStyles[2].item.color)
+            assertTrue(enStyled.spanStyles[2].item.fontWeight != enStyled.spanStyles[0].item.fontWeight)
+        }
     }
 }

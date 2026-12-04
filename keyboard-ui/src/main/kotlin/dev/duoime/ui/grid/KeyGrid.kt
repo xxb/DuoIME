@@ -18,6 +18,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -29,16 +32,20 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.duoime.core.layout.KeySpec
 import dev.duoime.core.layout.LayoutSpec
@@ -49,7 +56,6 @@ import dev.duoime.core.model.FeedbackKeyBounds
 import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyboardPrefs
-import dev.duoime.ui.R
 import dev.duoime.ui.i18n.KeyGridLabels
 import dev.duoime.ui.i18n.rememberKeyGridLabels
 import dev.duoime.ui.theme.DuoColorTokens
@@ -96,7 +102,6 @@ private class GridGeometrySnapshot {
     var lastSize: IntSize = IntSize.Zero
     var windowOriginX: Float = 0f
     var windowOriginY: Float = 0f
-    var cursorPadKeyIndex: Int = -1
     var spacebarScrubKeyIndex: Int = -1
 
     fun keyBounds(index: Int): FeedbackKeyBounds? = computeFeedbackKeyBounds(
@@ -111,7 +116,6 @@ private class GridGeometrySnapshot {
 private class GridRenderState(
     val geometry: GridGeometrySnapshot,
     val holdController: KeyHoldController,
-    val cursorPadController: CursorPadGestureController,
     val spacebarScrubController: SpacebarScrubController,
     val flickSpringAnimator: KeycapFlickSpringAnimator,
     val stampTracker: KeycapStampTracker
@@ -128,9 +132,12 @@ private class GridRenderState(
         }
     var lastLayoutId: String = ""
     var lastLabelsCacheKey: String = ""
+    var lastColors: DuoColorTokens? = null
+    var lastIsEink: Boolean = false
     var lastHGapPx: Float = Float.NaN
     var lastVGapPx: Float = Float.NaN
     var cachedPrimaryLayouts: List<TextLayoutResult> = emptyList()
+    var cachedPrimaryHasSpanColors: BooleanArray = BooleanArray(0)
     var cachedSecondaryLayouts: List<TextLayoutResult?> = emptyList()
     var cachedPopupLayouts: List<TextLayoutResult?> = emptyList()
     var cachedTertiaryPopupLayouts: List<TextLayoutResult?> = emptyList()
@@ -159,6 +166,8 @@ private class GridRenderState(
 
 private data class GridLayoutMetrics(val hGapPx: Float, val vGapPx: Float, val density: Float)
 
+private data class GridVisualTheme(val colors: DuoColorTokens, val isEink: Boolean)
+
 private class GridFlickDispatch(
     val reverseFlickState: State<Boolean>,
     val labelsState: State<KeyGridLabels>,
@@ -166,11 +175,6 @@ private class GridFlickDispatch(
     val onFlickArmedState: State<(FeedbackKey) -> Unit>,
     val einkStampMsState: State<Long>,
     val isEinkState: State<Boolean>
-)
-
-private class GridCursorDispatch(
-    val callbacksState: State<KeyGridCursorCallbacks>,
-    val descState: State<String>
 )
 
 private class GridHoldDispatch(
@@ -203,7 +207,6 @@ private class GridPointerDispatch(
     val actionSink: GridActionSink,
     val onPressDownState: State<(FeedbackKey) -> Unit>,
     val flickDispatch: GridFlickDispatch,
-    val cursorDispatch: GridCursorDispatch,
     val holdDispatch: GridHoldDispatch
 ) {
     val onKeyActionState: State<(KeyAction) -> Unit>
@@ -218,10 +221,6 @@ private class GridPointerDispatch(
         get() = flickDispatch.densityState
     val einkStampMsState: State<Long>
         get() = flickDispatch.einkStampMsState
-    val cursorCallbacksState: State<KeyGridCursorCallbacks>
-        get() = cursorDispatch.callbacksState
-    val cursorPadDescState: State<String>
-        get() = cursorDispatch.descState
 
     fun dispatchAction(pointerId: Long, action: KeyAction?) {
         actionSink.dispatch(pointerId, action)
@@ -247,7 +246,6 @@ internal fun KeyGrid(
     onKeyRepeat: (FeedbackKey) -> Unit = {},
     reverseFlickDirection: Boolean = false,
     labels: KeyGridLabels = rememberKeyGridLabels(),
-    cursorCallbacks: KeyGridCursorCallbacks = KeyGridCursorCallbacks(),
     enterBehavior: EnterBehavior = EnterBehavior.Newline,
     chineseVariant: ChineseVariant? = null,
     accessibilityEnabledOverride: Boolean? = null,
@@ -263,11 +261,11 @@ internal fun KeyGrid(
     val colors = LocalDuoColors.current
     val dimensions = LocalDuoDimensions.current
     val isEink = LocalDuoThemePreset.current == DuoThemePreset.EINK
+    val visualTheme = GridVisualTheme(colors = colors, isEink = isEink)
     val effectiveStampMs = resolveEffectiveEinkKeycapStampMs(LocalDuoThemePreset.current, einkKeycapStampMs)
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
     val coroutineScope = rememberCoroutineScope()
-    val cursorPadDesc = stringResource(R.string.duo_cursor_pad)
 
     val safeDensity = density.density.coerceAtLeast(1f)
     val metrics = GridLayoutMetrics(
@@ -280,6 +278,7 @@ internal fun KeyGrid(
     val pressDrawTrigger = remember { mutableIntStateOf(0) }
     val currentLayout = rememberUpdatedState(layout)
     val currentLabels = rememberUpdatedState(labels)
+    val currentVisualTheme = rememberUpdatedState(visualTheme)
     val currentOnKeyRepeat = rememberUpdatedState(onKeyRepeat)
     val pointerDispatch = rememberPointerDispatch(
         enabled = enabled,
@@ -288,8 +287,6 @@ internal fun KeyGrid(
         reverseFlickDirection = reverseFlickDirection,
         labels = labels,
         safeDensity = safeDensity,
-        cursorCallbacks = cursorCallbacks,
-        cursorPadDesc = cursorPadDesc,
         onBeginKeyHold = onBeginKeyHold,
         onEndKeyHold = onEndKeyHold,
         brakedHoldToken = brakedHoldToken,
@@ -319,7 +316,12 @@ internal fun KeyGrid(
         pointerDispatch = pointerDispatch
     )
 
-    if ((renderState.lastLayoutId != layout.id || renderState.lastLabelsCacheKey != labels.cacheKey) &&
+    if ((
+            renderState.lastLayoutId != layout.id ||
+                renderState.lastLabelsCacheKey != labels.cacheKey ||
+                renderState.lastColors != colors ||
+                renderState.lastIsEink != isEink
+            ) &&
         renderState.lastSize != IntSize.Zero
     ) {
         updateRenderCache(
@@ -328,6 +330,7 @@ internal fun KeyGrid(
             labels = labels,
             size = renderState.lastSize,
             metrics = metrics,
+            visualTheme = visualTheme,
             textMeasurer = textMeasurer,
             onEndKeyHold = { pointerDispatch.holdDispatch.onEndKeyHoldState.value(it) },
             onFlushOrderedKeys = { pointerDispatch.orderedDispatcher?.flushBuffered() },
@@ -344,13 +347,11 @@ internal fun KeyGrid(
         pointerDispatch = pointerDispatch,
         currentLayout = currentLayout,
         currentLabels = currentLabels,
+        currentVisualTheme = currentVisualTheme,
         metrics = metrics,
         textMeasurer = textMeasurer,
-        colors = colors,
         cornerRadiusPx = cornerRadiusPx,
-        enabled = enabled,
-        cursorPadExpanded = cursorCallbacks.expanded,
-        isEink = isEink
+        enabled = enabled
     )
 
     Layout(
@@ -363,7 +364,6 @@ internal fun KeyGrid(
                     labels = labels,
                     strings = a11yStrings,
                     enterBehavior = enterBehavior,
-                    cursorPadExpanded = cursorCallbacks.expanded,
                     liveDispatch = liveA11yDispatch,
                     chineseVariant = chineseVariant
                 )
@@ -385,8 +385,6 @@ private fun rememberLiveA11yDispatch(
         resolveContext = {
             KeyAccessibilityDispatchContext(
                 gridEnabled = pointerDispatch.enabledState.value,
-                cursorCallbacks = pointerDispatch.cursorCallbacksState.value,
-                cursorPadDesc = pointerDispatch.cursorPadDescState.value,
                 labels = pointerDispatch.labelsState.value,
                 onKeyPressDown = pointerDispatch.onPressDownState.value,
                 onKeyAction = pointerDispatch.onKeyActionState.value
@@ -406,13 +404,11 @@ private fun buildKeyGridContainerModifier(
     pointerDispatch: GridPointerDispatch,
     currentLayout: State<LayoutSpec>,
     currentLabels: State<KeyGridLabels>,
+    currentVisualTheme: State<GridVisualTheme>,
     metrics: GridLayoutMetrics,
     textMeasurer: TextMeasurer,
-    colors: DuoColorTokens,
     cornerRadiusPx: Float,
-    enabled: Boolean,
-    cursorPadExpanded: Boolean,
-    isEink: Boolean
+    enabled: Boolean
 ): Modifier = modifier
     .fillMaxSize()
     .let { base ->
@@ -430,9 +426,12 @@ private fun buildKeyGridContainerModifier(
     .onSizeChanged { newSize ->
         val activeLayout = currentLayout.value
         val activeLabels = currentLabels.value
+        val activeTheme = currentVisualTheme.value
         if (newSize != renderState.lastSize ||
             renderState.lastLayoutId != activeLayout.id ||
-            renderState.lastLabelsCacheKey != activeLabels.cacheKey
+            renderState.lastLabelsCacheKey != activeLabels.cacheKey ||
+            renderState.lastColors != activeTheme.colors ||
+            renderState.lastIsEink != activeTheme.isEink
         ) {
             updateRenderCache(
                 state = renderState,
@@ -440,6 +439,7 @@ private fun buildKeyGridContainerModifier(
                 labels = activeLabels,
                 size = newSize,
                 metrics = metrics,
+                visualTheme = activeTheme,
                 textMeasurer = textMeasurer,
                 onEndKeyHold = { pointerDispatch.holdDispatch.onEndKeyHoldState.value(it) },
                 onFlushOrderedKeys = { pointerDispatch.orderedDispatcher?.flushBuffered() },
@@ -455,14 +455,14 @@ private fun buildKeyGridContainerModifier(
         // Read pressDrawTrigger strictly inside the draw phase -> zero recomposition/relayout on key press.
         @Suppress("UNUSED_VARIABLE")
         val drawTick = pressDrawTrigger.intValue
+        val activeTheme = currentVisualTheme.value
         drawKeyGrid(
             renderState = renderState,
-            colors = colors,
+            colors = activeTheme.colors,
             cornerRadiusPx = cornerRadiusPx,
             stampBorderWidthPx = computeKeycapStampBorderWidthPx(metrics.hGapPx, metrics.vGapPx, metrics.density),
             enabled = enabled,
-            cursorPadExpanded = cursorPadExpanded,
-            isEink = isEink
+            isEink = activeTheme.isEink
         )
     }
 
@@ -484,7 +484,6 @@ private fun KeyGridLifecycleEffects(
             renderState.flickController.cancelAll()
             renderState.flickSpringAnimator.cancelAll()
             renderState.holdController.cancelAll()
-            renderState.cursorPadController.cancelAll()
             renderState.spacebarScrubController.cancelAll()
             renderState.stampTracker.clearAll()
             pressDrawTrigger.intValue++
@@ -518,7 +517,6 @@ private fun KeyGridLifecycleEffects(
             renderState.holdController.cancelAll()
             renderState.flickController.cancelAll()
             renderState.flickSpringAnimator.cancelAll()
-            renderState.cursorPadController.cancelAll()
             renderState.spacebarScrubController.cancelAll()
             renderState.stampTracker.clearAll()
         }
@@ -534,8 +532,6 @@ private fun rememberPointerDispatch(
     reverseFlickDirection: Boolean,
     labels: KeyGridLabels,
     safeDensity: Float,
-    cursorCallbacks: KeyGridCursorCallbacks,
-    cursorPadDesc: String,
     onBeginKeyHold: (Long) -> Unit,
     onEndKeyHold: (Long) -> Unit,
     brakedHoldToken: Long?,
@@ -556,8 +552,6 @@ private fun rememberPointerDispatch(
     val currentOnFlickArmed = rememberUpdatedState(onFlickArmed)
     val currentEinkStampMs = rememberUpdatedState(einkStampMs)
     val currentIsEink = rememberUpdatedState(isEink)
-    val currentCursorCallbacks = rememberUpdatedState(cursorCallbacks)
-    val currentCursorPadDesc = rememberUpdatedState(cursorPadDesc)
     val currentOnBeginKeyHold = rememberUpdatedState(onBeginKeyHold)
     val currentOnEndKeyHold = rememberUpdatedState(onEndKeyHold)
     val currentBrakedHoldToken = rememberUpdatedState(brakedHoldToken)
@@ -575,10 +569,6 @@ private fun rememberPointerDispatch(
                 onFlickArmedState = currentOnFlickArmed,
                 einkStampMsState = currentEinkStampMs,
                 isEinkState = currentIsEink
-            ),
-            cursorDispatch = GridCursorDispatch(
-                callbacksState = currentCursorCallbacks,
-                descState = currentCursorPadDesc
             ),
             holdDispatch = GridHoldDispatch(
                 onBeginKeyHoldState = currentOnBeginKeyHold,
@@ -639,37 +629,6 @@ private fun createGridRenderState(
             isHoldBraked = { token -> dispatch.holdDispatch.brakedHoldTokenState.value == token },
             onLongPressed = { pointerId -> dispatch.orderedDispatcher?.markPointerLongPressed(pointerId) }
         ),
-        cursorPadController = CursorPadGestureController(
-            scope = coroutineScope,
-            callbacks = CursorPadCallbacks(
-                onEmitStep = { direction ->
-                    val action = KeyAction.Code(direction.keyCode)
-                    val bounds = geometry.keyBounds(geometry.cursorPadKeyIndex)
-                    onKeyRepeatState.value(FeedbackKey(action, direction.symbol, FeedbackZone.ACTION, bounds))
-                    dispatch.orderedDispatcher?.flushBuffered()
-                    dispatch.onKeyActionState.value(action)
-                },
-                onShortTap = {
-                    if (dispatch.cursorCallbacksState.value.expanded) {
-                        dispatch.cursorCallbacksState.value.onDismissPad()
-                    }
-                },
-                onExpandPad = {
-                    val bounds = geometry.keyBounds(geometry.cursorPadKeyIndex)
-                    onKeyRepeatState.value(
-                        FeedbackKey(
-                            KeyAction.ToggleCursorPad,
-                            dispatch.cursorPadDescState.value,
-                            FeedbackZone.ACTION,
-                            bounds
-                        )
-                    )
-                    dispatch.cursorCallbacksState.value.onExpandPad()
-                },
-                onDismissPad = { dispatch.cursorCallbacksState.value.onDismissPad() },
-                onVisualChanged = { pressDrawTrigger.intValue++ }
-            )
-        ),
         spacebarScrubController = SpacebarScrubController { direction ->
             val action = KeyAction.Code(direction.keyCode)
             val bounds = geometry.keyBounds(geometry.spacebarScrubKeyIndex)
@@ -728,12 +687,11 @@ private fun resetDisabledGridState(
     dispatch.orderedDispatcher?.flushBuffered()
     val stampsCleared = renderState.stampTracker.clearAll()
     val scrubCleared = renderState.spacebarScrubController.cancelAll()
-    val cursorCleared = renderState.cursorPadController.cancelAll()
     val springCleared = renderState.flickSpringAnimator.cancelAll()
     val hasActiveTracking = renderState.pointerTracker.activePointerCount > 0 ||
         renderState.flickController.activePointerCount > 0
     if (endedHolds.isNotEmpty() || shiftCancelled || stampsCleared || scrubCleared ||
-        cursorCleared || springCleared || hasActiveTracking
+        springCleared || hasActiveTracking
     ) {
         renderState.pointerTracker.cancelAll()
         renderState.flickController.cancelAll()
@@ -762,11 +720,10 @@ private fun handlePointerCancel(pid: Long, renderState: GridRenderState, dispatc
     renderState.holdController.cancelPointer(pid)
     dispatch.orderedDispatcher?.onPointerCancelled(pid)
     val stampCleared = renderState.stampTracker.onPointerCancel(pid)
-    val cursorCleared = renderState.cursorPadController.onPointerCancel(pid)
     val scrubCleared = renderState.spacebarScrubController.onPointerCancel(pid)
     val flickCleared = renderState.flickController.onPointerCancel(pid)
     val pressCleared = renderState.pointerTracker.onPointerCancel(pid)
-    return stampCleared || cursorCleared || scrubCleared || flickCleared || pressCleared
+    return stampCleared || scrubCleared || flickCleared || pressCleared
 }
 
 private fun handlePointerDown(
@@ -794,22 +751,9 @@ private fun handlePointerDown(
     if (effectiveKey !== key) {
         renderState.pointerTracker.overrideCapturedKey(pid, effectiveKey)
     }
-    if (effectiveKey.action == KeyAction.ToggleCursorPad) {
-        dispatch.orderedDispatcher?.onBarrierDown()
-        renderState.geometry.cursorPadKeyIndex = idx
-        renderState.stampTracker.onPointerDown(pid, effectiveKey.id, dispatch.einkStampMsState.value)
-        renderState.cursorPadController.onPointerDown(pid, idx, change.position.x, change.position.y)
-        dispatch.onPressDownState.value(
-            FeedbackKey(effectiveKey.action, dispatch.cursorPadDescState.value, effectiveKey.zone, keyBounds)
-        )
-        return true
-    }
     if (isHorizontalSpacebarKey(effectiveKey)) {
         renderState.geometry.spacebarScrubKeyIndex = idx
         renderState.spacebarScrubController.onPointerDown(pid, idx, change.position.x, change.position.y)
-    }
-    if (dispatch.cursorCallbacksState.value.expanded) {
-        dispatch.cursorCallbacksState.value.onDismissPad()
     }
     renderState.stampTracker.onPointerDown(pid, effectiveKey.id, dispatch.einkStampMsState.value)
     val labels = dispatch.labelsState.value
@@ -903,14 +847,6 @@ private fun handlePointerMove(
 ): Boolean {
     val pid = change.id.value
     change.consume()
-    if (renderState.cursorPadController.isTracking(pid)) {
-        return renderState.cursorPadController.onPointerMove(
-            pointerId = pid,
-            x = change.position.x,
-            y = change.position.y,
-            density = dispatch.densityState.value
-        )
-    }
     if (tryHandleSpacebarScrubMove(change, pid, renderState, dispatch)) {
         return renderState.spacebarScrubController.isScrubbing(pid)
     }
@@ -1002,18 +938,6 @@ private fun handlePointerUp(
         renderState.pointerTracker.onPointerUp(pid)
         dispatch.holdDispatch.onEndShiftHoldState.value(chordUsed, false)
         return true
-    }
-    if (renderState.cursorPadController.isTracking(pid)) {
-        change.consume()
-        renderState.stampTracker.onPointerUp(pid, dispatch.einkStampMsState.value)
-        val releasedIdx = renderState.pointerTracker.onPointerUp(pid)
-        val handled = renderState.cursorPadController.onPointerUp(
-            pointerId = pid,
-            x = change.position.x,
-            y = change.position.y,
-            density = dispatch.densityState.value
-        )
-        return handled || releasedIdx >= 0
     }
     if (tryConsumeSpacebarScrubUp(change, pid, renderState, dispatch)) {
         return true
@@ -1143,7 +1067,7 @@ internal fun fitPrimaryFontSp(
 
 private fun measurePrimaryLabelFittingWidth(
     textMeasurer: TextMeasurer,
-    text: String,
+    text: AnnotatedString,
     baseFontSp: Float,
     maxWidthPx: Float
 ): TextLayoutResult {
@@ -1167,6 +1091,45 @@ private fun measurePrimaryLabelFittingWidth(
     return measured
 }
 
+/**
+ * Builds a calm bilingual language toggle key label (e.g. `"中/英"` or `"CN/EN"`) using gentle
+ * typography & ink contrast between active vs inactive sides rather than a heavy solid accent fill.
+ */
+internal fun buildLangToggleStyledLabel(
+    label: String,
+    chineseActive: Boolean,
+    enabled: Boolean,
+    colors: DuoColorTokens,
+    isEink: Boolean
+): AnnotatedString {
+    val slashIdx = label.indexOf('/')
+    if (slashIdx <= 0 || slashIdx >= label.lastIndex) {
+        return AnnotatedString(label)
+    }
+    val zhPart = label.substring(0, slashIdx)
+    val enPart = label.substring(slashIdx + 1)
+    if (!enabled) {
+        val disabledStyle = SpanStyle(color = colors.disabledTextColor(), fontWeight = FontWeight.Medium)
+        return buildAnnotatedString {
+            withStyle(disabledStyle) { append(label) }
+        }
+    }
+    val activeStyle = SpanStyle(
+        color = if (isEink) colors.keyText else colors.preeditText,
+        fontWeight = if (isEink) FontWeight.Bold else FontWeight.SemiBold
+    )
+    val inactiveStyle = SpanStyle(
+        color = if (isEink) colors.keySecondaryText else colors.keySecondaryText.copy(alpha = 0.65f),
+        fontWeight = FontWeight.Normal,
+        fontSize = 0.84.em
+    )
+    return buildAnnotatedString {
+        withStyle(if (chineseActive) activeStyle else inactiveStyle) { append(zhPart) }
+        withStyle(inactiveStyle) { append('/') }
+        withStyle(if (chineseActive) inactiveStyle else activeStyle) { append(enPart) }
+    }
+}
+
 @Suppress("LongParameterList")
 private fun updateRenderCache(
     state: GridRenderState,
@@ -1174,6 +1137,7 @@ private fun updateRenderCache(
     labels: KeyGridLabels,
     size: IntSize,
     metrics: GridLayoutMetrics,
+    visualTheme: GridVisualTheme,
     textMeasurer: TextMeasurer,
     onEndKeyHold: (Long) -> Unit = {},
     onFlushOrderedKeys: () -> Unit = {},
@@ -1185,6 +1149,8 @@ private fun updateRenderCache(
     state.lastSize = size
     state.lastLayoutId = layout.id
     state.lastLabelsCacheKey = labels.cacheKey
+    state.lastColors = visualTheme.colors
+    state.lastIsEink = visualTheme.isEink
     state.lastHGapPx = metrics.hGapPx
     state.lastVGapPx = metrics.vGapPx
     val hitMap = KeyGridGeometry.computeHitMap(
@@ -1213,7 +1179,6 @@ private fun updateRenderCache(
         state.flickController.cancelAll()
         state.flickSpringAnimator.cancelAll()
         state.holdController.cancelAll()
-        state.cursorPadController.cancelAll()
         state.spacebarScrubController.cancelAll()
     }
 
@@ -1225,21 +1190,38 @@ private fun updateRenderCache(
     val horizontalPadPx = (4f * metrics.density).coerceAtLeast(4f)
 
     val secondaryStyle = TextStyle(fontSize = secondaryFontSp, fontWeight = FontWeight.Medium)
+    val cornerSecondaryStyle = TextStyle(fontSize = secondaryFontSp, fontWeight = FontWeight.SemiBold)
     val popupStyle = TextStyle(fontSize = popupFontSp, fontWeight = FontWeight.Bold)
 
+    val hasSpanColors = BooleanArray(hitMap.size)
     state.cachedPrimaryLayouts = hitMap.keys.mapIndexed { idx, key ->
         val keyWidthPx = (hitMap.right(idx) - hitMap.left(idx)).coerceAtLeast(0f)
         val maxTextWidthPx = (keyWidthPx - horizontalPadPx * 2f).coerceAtLeast(1f)
+        val rawPrimary = labels.resolveKeycapPrimary(key)
+        val annotatedPrimary = if (key.action == KeyAction.ToggleLanguage && '/' in rawPrimary) {
+            hasSpanColors[idx] = true
+            buildLangToggleStyledLabel(
+                label = rawPrimary,
+                chineseActive = key.highlighted,
+                enabled = key.enabled,
+                colors = visualTheme.colors,
+                isEink = visualTheme.isEink
+            )
+        } else {
+            AnnotatedString(rawPrimary)
+        }
         measurePrimaryLabelFittingWidth(
             textMeasurer = textMeasurer,
-            text = labels.resolvePrimary(key),
+            text = annotatedPrimary,
             baseFontSp = basePrimaryFontSp,
             maxWidthPx = maxTextWidthPx
         )
     }
+    state.cachedPrimaryHasSpanColors = hasSpanColors
     state.cachedSecondaryLayouts = hitMap.keys.map { key ->
         labels.resolveSecondary(key)?.let { sec ->
-            textMeasurer.measure(text = sec, style = secondaryStyle, softWrap = false, maxLines = 1)
+            val style = if (KeyGridGeometry.isTopRightSecondaryHint(key)) cornerSecondaryStyle else secondaryStyle
+            textMeasurer.measure(text = sec, style = style, softWrap = false, maxLines = 1)
         }
     }
     state.cachedPopupLayouts = hitMap.keys.map { key ->
@@ -1261,7 +1243,6 @@ private fun DrawScope.drawKeyGrid(
     cornerRadiusPx: Float,
     stampBorderWidthPx: Float,
     enabled: Boolean,
-    cursorPadExpanded: Boolean,
     isEink: Boolean
 ) {
     val hitMap = renderState.hitMap
@@ -1269,7 +1250,7 @@ private fun DrawScope.drawKeyGrid(
     val stroke = Stroke(width = 1f)
 
     for (i in 0 until hitMap.size) {
-        drawKeyGridCell(renderState, i, colors, radius, stroke, enabled, cursorPadExpanded, isEink)
+        drawKeyGridCell(renderState, i, colors, radius, stroke, enabled, isEink)
     }
     if (enabled) {
         if (renderState.stampTracker.hasActiveStamps) {
@@ -1320,7 +1301,6 @@ private fun DrawScope.drawKeyGridCell(
     radius: CornerRadius,
     stroke: Stroke,
     enabled: Boolean,
-    cursorPadExpanded: Boolean,
     isEink: Boolean
 ) {
     val hitMap = renderState.hitMap
@@ -1332,11 +1312,10 @@ private fun DrawScope.drawKeyGridCell(
     val pressed = isKeyCellPressed(renderState, key, index, enabled)
     val cellMotion = if (enabled && key.enabled) resolveCellFlickMotion(renderState, index, isEink) else null
     val accentBorder = shouldAccentKeyCellBorder(renderState, key, index, cellMotion, enabled)
-    val highlighted = key.highlighted || (key.action == KeyAction.ToggleCursorPad && cursorPadExpanded)
 
-    val bg = keyFillColor(key, pressed, colors, highlighted)
-    val textColor = keyTextColor(key, colors, highlighted)
-    val secondaryColor = keySecondaryTextColor(key, colors, highlighted)
+    val bg = resolveKeyFillColor(key, pressed, colors)
+    val textColor = resolveKeyTextColor(key, colors)
+    val secondaryColor = resolveKeySecondaryTextColor(key, colors)
     val borderColor = if (accentBorder) colors.chipSelectedBackground else colors.keyBorder
     val borderStroke = if (accentBorder) Stroke(width = 1.75f * density) else stroke
 
@@ -1348,18 +1327,8 @@ private fun DrawScope.drawKeyGridCell(
         cornerRadius = radius,
         style = borderStroke
     )
-    if (key.action == KeyAction.ToggleCursorPad) {
-        val activeDir = if (enabled) renderState.cursorPadController.activeDirection else CursorDirection.NONE
-        val activeTint = if (highlighted) colors.chipSelectedText else colors.accentKeyBackground
-        drawCursorPadCrossGlyph(
-            left = left,
-            top = top,
-            width = width,
-            height = height,
-            tint = textColor,
-            activeTint = activeTint,
-            activeDirection = activeDir
-        )
+    if (key.action == KeyAction.Newline) {
+        drawNewlineGlyph(left = left, top = top, width = width, height = height, tint = textColor)
     } else {
         drawKeyLabels(renderState, index, cellMotion, textColor, secondaryColor, colors, isEink)
     }
@@ -1488,14 +1457,34 @@ private fun DrawScope.drawKeyLabels(
     val top = hitMap.top(index)
     val width = hitMap.right(index) - left
     val height = hitMap.bottom(index) - top
+    val cornerHintPos = if (secondary != null && KeyGridGeometry.isTopRightSecondaryHint(key)) {
+        KeyGridGeometry.computeTopRightHintPlacement(
+            keyLeft = left,
+            keyTop = top,
+            keyWidth = width,
+            keyHeight = height,
+            hintWidth = secondary.size.width.toFloat(),
+            hintHeight = secondary.size.height.toFloat(),
+            density = density
+        )
+    } else {
+        null
+    }
 
-    val placement = KeyGridGeometry.computeLabelVerticalPlacement(
-        keyTop = top,
-        keyHeight = height,
-        primaryHeight = primary.size.height.toFloat(),
-        secondaryHeight = secondary?.size?.height?.toFloat(),
-        density = density
-    )
+    val placement = if (cornerHintPos != null) {
+        KeyLabelVerticalPlacement(
+            primaryTop = top + (height - primary.size.height) * 0.5f,
+            secondaryTop = cornerHintPos.y
+        )
+    } else {
+        KeyGridGeometry.computeLabelVerticalPlacement(
+            keyTop = top,
+            keyHeight = height,
+            primaryHeight = primary.size.height.toFloat(),
+            secondaryHeight = secondary?.size?.height?.toFloat(),
+            density = density
+        )
+    }
 
     if (isHorizontalSpacebarKey(key) && width >= 64f * density) {
         val chevronAlpha = if (renderState.spacebarScrubController.isScrubbingKey(index)) 0.95f else 0.55f
@@ -1514,6 +1503,7 @@ private fun DrawScope.drawKeyLabels(
             index = index,
             cellMotion = cellMotion,
             placement = placement,
+            cornerHintPos = cornerHintPos,
             primary = primary,
             secondary = secondary,
             textColor = textColor,
@@ -1524,20 +1514,62 @@ private fun DrawScope.drawKeyLabels(
         return
     }
 
-    if (secondary != null && placement.secondaryTop != null) {
-        val secX = left + (width - secondary.size.width) * 0.5f
-        drawText(
-            textLayoutResult = secondary,
-            color = secondaryColor,
-            topLeft = Offset(secX, placement.secondaryTop)
-        )
+    drawRestingKeyLabels(
+        renderState = renderState,
+        index = index,
+        left = left,
+        width = width,
+        placement = placement,
+        cornerHintPos = cornerHintPos,
+        primary = primary,
+        secondary = secondary,
+        textColor = textColor,
+        secondaryColor = secondaryColor
+    )
+}
+
+@Suppress("LongParameterList")
+private fun DrawScope.drawRestingKeyLabels(
+    renderState: GridRenderState,
+    index: Int,
+    left: Float,
+    width: Float,
+    placement: KeyLabelVerticalPlacement,
+    cornerHintPos: KeySecondaryHintPlacement?,
+    primary: TextLayoutResult,
+    secondary: TextLayoutResult?,
+    textColor: Color,
+    secondaryColor: Color
+) {
+    if (secondary != null) {
+        if (cornerHintPos != null) {
+            drawText(
+                textLayoutResult = secondary,
+                color = secondaryColor,
+                topLeft = Offset(cornerHintPos.x, cornerHintPos.y)
+            )
+        } else if (placement.secondaryTop != null) {
+            val secX = left + (width - secondary.size.width) * 0.5f
+            drawText(
+                textLayoutResult = secondary,
+                color = secondaryColor,
+                topLeft = Offset(secX, placement.secondaryTop)
+            )
+        }
     }
     val priX = left + (width - primary.size.width) * 0.5f
-    drawText(
-        textLayoutResult = primary,
-        color = textColor,
-        topLeft = Offset(priX, placement.primaryTop)
-    )
+    if (renderState.cachedPrimaryHasSpanColors.getOrElse(index) { false }) {
+        drawText(
+            textLayoutResult = primary,
+            topLeft = Offset(priX, placement.primaryTop)
+        )
+    } else {
+        drawText(
+            textLayoutResult = primary,
+            color = textColor,
+            topLeft = Offset(priX, placement.primaryTop)
+        )
+    }
 }
 
 @Suppress("LongParameterList")
@@ -1546,6 +1578,7 @@ private fun DrawScope.drawFlickTransformedLabels(
     index: Int,
     cellMotion: KeyFlickMotionSample,
     placement: KeyLabelVerticalPlacement,
+    cornerHintPos: KeySecondaryHintPlacement?,
     primary: TextLayoutResult,
     secondary: TextLayoutResult?,
     textColor: Color,
@@ -1584,13 +1617,21 @@ private fun DrawScope.drawFlickTransformedLabels(
                 topLeft = Offset(priX, placement.primaryTop)
             )
         }
-        if (secondary != null && placement.secondaryTop != null && motion.secondaryFadeAlpha > 0.02f) {
-            val secX = left + (width - secondary.size.width) * 0.5f
-            drawText(
-                textLayoutResult = secondary,
-                color = secondaryColor.copy(alpha = secondaryColor.alpha * motion.secondaryFadeAlpha),
-                topLeft = Offset(secX, placement.secondaryTop)
-            )
+        if (secondary != null && motion.secondaryFadeAlpha > 0.02f) {
+            if (cornerHintPos != null) {
+                drawText(
+                    textLayoutResult = secondary,
+                    color = secondaryColor.copy(alpha = secondaryColor.alpha * motion.secondaryFadeAlpha),
+                    topLeft = Offset(cornerHintPos.x, cornerHintPos.y)
+                )
+            } else if (placement.secondaryTop != null) {
+                val secX = left + (width - secondary.size.width) * 0.5f
+                drawText(
+                    textLayoutResult = secondary,
+                    color = secondaryColor.copy(alpha = secondaryColor.alpha * motion.secondaryFadeAlpha),
+                    topLeft = Offset(secX, placement.secondaryTop)
+                )
+            }
         }
     }
 
@@ -1613,6 +1654,43 @@ private fun DrawScope.drawFlickTransformedLabels(
     }
 }
 
+/**
+ * Draws a crisp language-neutral soft-return / line-break vector icon (short top text-line bar +
+ * bent down-then-left return arrow) visually distinct from primary [KeyAction.Enter] (`⏎`).
+ */
+private fun DrawScope.drawNewlineGlyph(left: Float, top: Float, width: Float, height: Float, tint: Color) {
+    val span = (minOf(width, height) * 0.44f).coerceIn(13f * density, 20f * density)
+    val half = span * 0.5f
+    val cx = left + width * 0.5f
+    val cy = top + height * 0.5f
+    val strokeW = (1.65f * density).coerceIn(1.5f, 3.5f)
+    val style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val topY = cy - half * 0.58f
+    val midY = cy + half * 0.24f
+    val leftX = cx - half * 0.72f
+    val rightX = cx + half * 0.72f
+
+    // Short top text line cue distinguishing soft line-break from primary Enter
+    drawLine(
+        color = tint,
+        start = Offset(leftX, topY),
+        end = Offset(cx + half * 0.14f, topY),
+        strokeWidth = strokeW,
+        cap = StrokeCap.Round
+    )
+    // Down-then-left soft-return arrow
+    val arrowHead = half * 0.40f
+    val path = Path().apply {
+        moveTo(rightX, topY)
+        lineTo(rightX, midY)
+        lineTo(leftX, midY)
+        moveTo(leftX + arrowHead, midY - arrowHead)
+        lineTo(leftX, midY)
+        lineTo(leftX + arrowHead, midY + arrowHead)
+    }
+    drawPath(path = path, color = tint, style = style)
+}
+
 private fun DrawScope.drawSpacebarScrubChevrons(left: Float, top: Float, width: Float, height: Float, color: Color) {
     val midY = top + height * 0.5f
     val halfArmH = 3.2f * density
@@ -1627,24 +1705,34 @@ private fun DrawScope.drawSpacebarScrubChevrons(left: Float, top: Float, width: 
     drawLine(color, Offset(rightTipX, midY), Offset(rightTipX - armW, midY + halfArmH), strokeW)
 }
 
-private fun keyFillColor(key: KeySpec, pressed: Boolean, colors: DuoColorTokens, highlighted: Boolean): Color = when {
-    !key.enabled -> if (key.zone == FeedbackZone.ACTION) colors.actionKeyBackground else colors.keyBackground
-    highlighted -> if (pressed) colors.accentKeyPressedBackground else colors.chipSelectedBackground
-    key.zone == FeedbackZone.ENTER -> if (pressed) colors.accentKeyPressedBackground else colors.accentKeyBackground
-    key.zone == FeedbackZone.ACTION || key.zone == FeedbackZone.BACKSPACE || key.zone == FeedbackZone.TOOLBAR ->
-        if (pressed) colors.actionKeyPressedBackground else colors.actionKeyBackground
-    else -> if (pressed) colors.keyPressedBackground else colors.keyBackground
+internal fun resolveKeyFillColor(key: KeySpec, pressed: Boolean, colors: DuoColorTokens): Color {
+    val usesSolidHighlight = key.highlighted && key.action != KeyAction.ToggleLanguage
+    return when {
+        !key.enabled -> if (key.zone == FeedbackZone.ACTION) colors.actionKeyBackground else colors.keyBackground
+        usesSolidHighlight -> if (pressed) colors.accentKeyPressedBackground else colors.chipSelectedBackground
+        key.zone == FeedbackZone.ENTER ->
+            if (pressed) colors.accentKeyPressedBackground else colors.accentKeyBackground
+        key.zone == FeedbackZone.ACTION || key.zone == FeedbackZone.BACKSPACE || key.zone == FeedbackZone.TOOLBAR ->
+            if (pressed) colors.actionKeyPressedBackground else colors.actionKeyBackground
+        else -> if (pressed) colors.keyPressedBackground else colors.keyBackground
+    }
 }
 
-private fun keyTextColor(key: KeySpec, colors: DuoColorTokens, highlighted: Boolean): Color = when {
-    !key.enabled -> colors.disabledTextColor()
-    highlighted -> colors.chipSelectedText
-    key.zone == FeedbackZone.ENTER -> colors.accentKeyText
-    else -> colors.keyText
+internal fun resolveKeyTextColor(key: KeySpec, colors: DuoColorTokens): Color {
+    val usesSolidHighlight = key.highlighted && key.action != KeyAction.ToggleLanguage
+    return when {
+        !key.enabled -> colors.disabledTextColor()
+        usesSolidHighlight -> colors.chipSelectedText
+        key.zone == FeedbackZone.ENTER -> colors.accentKeyText
+        else -> colors.keyText
+    }
 }
 
-private fun keySecondaryTextColor(key: KeySpec, colors: DuoColorTokens, highlighted: Boolean): Color = when {
-    !key.enabled -> colors.disabledTextColor()
-    highlighted -> colors.chipSelectedText.copy(alpha = 0.85f)
-    else -> colors.keySecondaryText
+internal fun resolveKeySecondaryTextColor(key: KeySpec, colors: DuoColorTokens): Color {
+    val usesSolidHighlight = key.highlighted && key.action != KeyAction.ToggleLanguage
+    return when {
+        !key.enabled -> colors.disabledTextColor()
+        usesSolidHighlight -> colors.chipSelectedText.copy(alpha = 0.85f)
+        else -> colors.keySecondaryText
+    }
 }

@@ -285,4 +285,24 @@ class LiteInputEngineContractTest {
         }
         assertEquals(preeditBeforeChords, engine.state.value.preedit)
     }
+
+    @Test
+    fun t9PreeditNeverEmitsRawDigitsAcrossCompletePartialAndSingleDigitInputs() {
+        val engine = LiteInputEngine.createDefault(initialSchemaId = LiteInputEngine.SCHEMA_T9_PINYIN)
+        for (seq in listOf("2", "3", "4", "5", "6", "7", "8", "9", "366", "64426", "6442", "64'26", "64'")) {
+            for (ch in seq) {
+                engine.onKey(EngineKeyEvent.fromChar(ch))
+            }
+            val preedit = engine.state.value.preedit
+            assertTrue("Expected non-empty preedit for '$seq'", preedit.isNotEmpty())
+            assertFalse(
+                "LiteInputEngine T9 preedit must never leak raw digits: '$preedit' for '$seq'",
+                preedit.any { it in '2'..'9' }
+            )
+            if (seq == "64426") {
+                assertEquals("ni'hao", preedit)
+            }
+            engine.reset()
+        }
+    }
 }

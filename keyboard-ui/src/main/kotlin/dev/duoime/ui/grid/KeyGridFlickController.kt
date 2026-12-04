@@ -194,7 +194,7 @@ internal class KeyGridFlickController {
         if (state.aborted || state.originIdx !in ctx.hitMap.keys.indices) return null
         if (!x.isFinite() || !y.isFinite()) return null
         val originKey = state.originKey ?: ctx.hitMap.keys[state.originIdx]
-        return originKey.takeIf { it.enabled && !it.repeatable && it.action != KeyAction.ToggleCursorPad }
+        return originKey.takeIf { it.enabled && !it.repeatable }
     }
 
     @Suppress("LongParameterList")

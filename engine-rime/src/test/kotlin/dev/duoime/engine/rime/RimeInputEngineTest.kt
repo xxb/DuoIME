@@ -71,6 +71,12 @@ class RimeInputEngineTest {
                 listOf("泥嚎", "你号")
             ),
             "nihc" to listOf(listOf("你好")),
+            "64426" to listOf(
+                listOf("你好", "米高"),
+                listOf("你号", "尼浩")
+            ),
+            "6442" to listOf(listOf("你好")),
+            "mi'426" to listOf(listOf("米高")),
             "626262" to listOf(listOf("妈妈妈", "妈", "马")),
             "6264'26" to listOf(listOf("妈你安", "妈")),
             "64'26" to listOf(listOf("你安", "泥岸")),
@@ -82,6 +88,8 @@ class RimeInputEngineTest {
             "62" to listOf(listOf("妈", "马", "那"), listOf("拿", "呐")),
             "ma" to listOf(listOf("妈", "马"))
         )
+
+        var candidateCommentsByText: Map<String, String> = emptyMap()
 
         private val s2tMap: Map<String, String> = mapOf(
             "妈妈" to "媽媽",
@@ -234,7 +242,7 @@ class RimeInputEngineTest {
                 isLastPage = pages.isEmpty() || safePage >= pages.lastIndex,
                 highlightedIndex = 0,
                 candidateTexts = pageCandidates,
-                candidateComments = List(pageCandidates.size) { null },
+                candidateComments = pageCandidates.map { candidateCommentsByText[it] },
                 rawInput = raw,
                 caretPos = raw.length
             )
@@ -467,11 +475,11 @@ class RimeInputEngineTest {
         val firstMaIdx = initialSnap.syllables.indexOf("ma")
         assertTrue("Expected 'ma' in 6262 options: ${initialSnap.syllables}", firstMaIdx >= 0)
 
-        // 1st lock: "ma" -> replays "ma'62", offers second "ma"
+        // 1st lock: "ma" -> replays "ma'62" to Rime, displays decoded "ma'ma", offers second "ma"
         assertTrue(engine.selectSyllable(firstMaIdx))
         val afterLock1 = engine.state.value
         assertEquals(listOf("ma"), afterLock1.lockedSyllables)
-        assertEquals("ma'62", afterLock1.preedit)
+        assertEquals("ma'ma", afterLock1.preedit)
         val secondMaIdx = afterLock1.syllables.indexOf("ma")
         assertTrue("Expected second 'ma' option: ${afterLock1.syllables}", secondMaIdx >= 0)
 
@@ -482,10 +490,10 @@ class RimeInputEngineTest {
         assertEquals("ma'ma", afterLock2.preedit)
         assertTrue("妈妈" in afterLock2.candidates.map { it.text })
 
-        // Backspace trims second "ma" lock while preserving first "ma" lock ("ma'6")
+        // Backspace trims second "ma" lock while preserving first "ma" lock (decoded without raw '6')
         assertEquals(KeyProcessResult.Consumed, engine.onKey(EngineKeyEvent(KeyCodes.KEYSYM_BACKSPACE)))
         assertEquals(listOf("ma"), engine.state.value.lockedSyllables)
-        assertEquals("ma'6", engine.state.value.preedit)
+        assertEquals("ma'o", engine.state.value.preedit)
 
         // Re-append '2' and test partial & full unlock
         typeChars(engine, "2")
@@ -494,11 +502,11 @@ class RimeInputEngineTest {
 
         assertTrue(engine.unlockSyllablesFrom(1))
         assertEquals(listOf("ma"), engine.state.value.lockedSyllables)
-        assertEquals("ma'62", engine.state.value.preedit)
+        assertEquals("ma'ma", engine.state.value.preedit)
 
         assertTrue(engine.unlockSyllablesFrom(0))
         assertTrue(engine.state.value.lockedSyllables.isEmpty())
-        assertEquals("6262", engine.state.value.preedit)
+        assertEquals("ma'ma", engine.state.value.preedit)
 
         // Partial commit mode: select single char "妈" -> commits "妈", re-syncs remaining "62"
         bridge.enableImmediatePartialCommitMode(true)
@@ -518,8 +526,8 @@ class RimeInputEngineTest {
         assertEquals(KeyProcessResult.Consumed, engine.selectCandidate(1))
         val afterConfirm = engine.state.value
         assertTrue(afterConfirm.isComposing)
-        assertEquals("妈62", afterConfirm.preedit)
-        assertEquals("妈62", afterConfirm.composingText)
+        assertEquals("妈ma", afterConfirm.preedit)
+        assertEquals("妈ma", afterConfirm.composingText)
         assertTrue(afterConfirm.lockedSyllables.isEmpty())
         val remainingMaIdx = afterConfirm.syllables.indexOf("ma")
         assertTrue(
@@ -546,18 +554,18 @@ class RimeInputEngineTest {
         // 1) Multi-segment stack: 626262 -> select "妈" -> lock "ma" -> select "马" -> page 1 -> select "拿" => "妈马拿"
         typeChars(engine, "626262")
         assertEquals(KeyProcessResult.Consumed, engine.selectCandidate(1)) // "妈"
-        assertEquals("妈6262", engine.state.value.preedit)
+        assertEquals("妈ma'ma", engine.state.value.preedit)
         assertTrue(engine.selectSyllable(engine.state.value.syllables.indexOf("ma")))
-        assertEquals("妈ma'62", engine.state.value.preedit)
+        assertEquals("妈ma'ma", engine.state.value.preedit)
         assertEquals(listOf("ma"), engine.state.value.lockedSyllables)
 
         assertEquals(KeyProcessResult.Consumed, engine.selectCandidate(2)) // "马" on "ma'62"
-        assertEquals("妈马62", engine.state.value.preedit)
+        assertEquals("妈马ma", engine.state.value.preedit)
         assertTrue(engine.state.value.lockedSyllables.isEmpty())
         assertTrue("Expected 'ma' in remaining tail syllables", "ma" in engine.state.value.syllables)
         assertTrue(engine.page(forward = true))
         assertEquals(1, engine.state.value.pageIndex)
-        assertEquals("妈马62", engine.state.value.preedit)
+        assertEquals("妈马ma", engine.state.value.preedit)
         assertEquals(KeyProcessResult.CommitText("妈马拿"), engine.selectCandidate(0))
         assertFalse(engine.state.value.isComposing)
 
@@ -565,10 +573,10 @@ class RimeInputEngineTest {
         typeChars(engine, "6262")
         assertTrue(engine.selectSyllable(engine.state.value.syllables.indexOf("ma")))
         assertEquals(KeyProcessResult.Consumed, engine.selectCandidate(1)) // "妈", tail "62"
-        assertEquals("妈62", engine.state.value.preedit)
+        assertEquals("妈ma", engine.state.value.preedit)
 
         assertEquals(KeyProcessResult.Consumed, engine.onKey(EngineKeyEvent(KeyCodes.KEYSYM_BACKSPACE)))
-        assertEquals("妈6", engine.state.value.preedit)
+        assertEquals("妈o", engine.state.value.preedit)
         assertEquals(KeyProcessResult.Consumed, engine.onKey(EngineKeyEvent(KeyCodes.KEYSYM_BACKSPACE)))
         val syntheticSnap = engine.state.value
         assertTrue(syntheticSnap.isComposing)
@@ -584,7 +592,7 @@ class RimeInputEngineTest {
 
         // 3rd Backspace pops "妈" segment and restores prior "ma'62" with lock intact
         assertEquals(KeyProcessResult.Consumed, engine.onKey(EngineKeyEvent(KeyCodes.KEYSYM_BACKSPACE)))
-        assertEquals("ma'62", engine.state.value.preedit)
+        assertEquals("ma'ma", engine.state.value.preedit)
         assertEquals(listOf("ma"), engine.state.value.lockedSyllables)
         engine.reset()
 
@@ -627,7 +635,7 @@ class RimeInputEngineTest {
         // Re-typing digits from synthetic empty-tail appends new uncommitted tail cleanly
         enterSyntheticConfirmedMa()
         typeChars(engine, "62")
-        assertEquals("妈62", engine.state.value.preedit)
+        assertEquals("妈ma", engine.state.value.preedit)
         assertEquals(KeyProcessResult.CommitText("妈马"), engine.selectCandidate(1))
         assertFalse(engine.state.value.isComposing)
 
@@ -663,7 +671,7 @@ class RimeInputEngineTest {
         typeChars(engine, "6264'26")
         assertEquals(KeyProcessResult.Consumed, engine.selectCandidate(1)) // "妈"
         val afterDelimitedPartial = engine.state.value
-        assertEquals("妈64'26", afterDelimitedPartial.preedit)
+        assertEquals("妈mi'an", afterDelimitedPartial.preedit)
         assertEquals(listOf("你安", "泥岸"), afterDelimitedPartial.candidates.map { it.text })
         assertFalse(
             "Explicit delimiter must keep 64'26 split (not merged into nian)",
@@ -779,10 +787,10 @@ class RimeInputEngineTest {
         val niIdx = options.indexOf("ni")
         assertTrue("Expected completion 'ni' for 6'62: $options", niIdx >= 0)
 
-        // Selecting "ni" must insert missing '4' before '\'' -> "ni'62", NOT "6'624"
+        // Selecting "ni" must insert missing '4' before '\'' -> replays "ni'62" and displays "ni'ma"
         assertTrue(engine.selectSyllable(niIdx))
         assertEquals(listOf("ni"), engine.state.value.lockedSyllables)
-        assertEquals("ni'62", engine.state.value.preedit)
+        assertEquals("ni'ma", engine.state.value.preedit)
 
         // Following syllable "62" remains intact and lockable as "ma" -> "ni'ma"
         val maIdx = engine.state.value.syllables.indexOf("ma")
@@ -1222,9 +1230,9 @@ class RimeInputEngineTest {
         assertEquals(KeyProcessResult.Consumed, engine.onKey(EngineKeyEvent(KeyCodes.KEYSYM_BACKSPACE)))
         assertEquals(KeyProcessResult.Consumed, engine.onKey(EngineKeyEvent(KeyCodes.KEYSYM_BACKSPACE)))
         assertEquals("妈马", engine.state.value.preedit)
-        // Undo 2nd segment "马" back to "妈ma'62" while preserving 1st segment "妈" in librime
+        // Undo 2nd segment "马" back to "妈ma'62" (displayed as "妈ma'ma") while preserving 1st segment "妈" in librime
         assertEquals(KeyProcessResult.Consumed, engine.onKey(EngineKeyEvent(KeyCodes.KEYSYM_BACKSPACE)))
-        assertEquals("妈ma'62", engine.state.value.preedit)
+        assertEquals("妈ma'ma", engine.state.value.preedit)
         assertEquals(listOf("ma"), engine.state.value.lockedSyllables)
         assertEquals(clearsAfterInit, bridge.clearCompositionCount)
         assertEquals(KeyProcessResult.Consumed, engine.selectCandidate(2)) // "马" again
@@ -1285,6 +1293,74 @@ class RimeInputEngineTest {
             assertFalse(engine.state.value.isComposing)
             // Next Backspace when idle passes through normally
             assertEquals(KeyProcessResult.PassThrough, engine.onKey(EngineKeyEvent(KeyCodes.KEYSYM_BACKSPACE)))
+        } finally {
+            engine.close()
+        }
+    }
+
+    @Test
+    fun t9PreeditDecodesDigitsIntoPinyinSyllablesWithAndWithoutCandidateComments() {
+        val bridge = FakeRimeNativeBridge().apply {
+            candidateCommentsByText = mapOf(
+                "你好" to "ni hao",
+                "米高" to "mi gao",
+                "你号" to "ni hao",
+                "你安" to "ni an",
+                "妈" to "ma",
+                "拿" to "na"
+            )
+        }
+        val engine = createEngine(bridge, initialSchemaId = EngineSchemas.T9_PINYIN)
+        try {
+            // 1) Highlighted candidate spelling_hints comment aligns "64426" -> "ni'hao" (never raw "64426")
+            typeChars(engine, "64426")
+            val snap = engine.state.value
+            assertEquals("ni'hao", snap.preedit)
+            assertEquals("ni'hao", snap.composingText)
+            assertFalse(snap.preedit.any { it in '2'..'9' })
+
+            // Paging preserves page-0 preedit key so CandidateWindowTracker never resets pages
+            assertTrue(engine.page(forward = true))
+            assertEquals(1, engine.state.value.pageIndex)
+            assertEquals("ni'hao", engine.state.value.preedit)
+
+            // Locking "mi" switches highlighted candidate to "米高" -> updates preedit to "mi'gao"
+            val miIdx = engine.state.value.syllables.indexOf("mi")
+            assertTrue(miIdx >= 0)
+            assertTrue(engine.selectSyllable(miIdx))
+            assertEquals("mi'gao", engine.state.value.preedit)
+            engine.reset()
+
+            // 2) Partial completion "6442" aligned against "你好" ("ni hao") -> "ni'ha"
+            typeChars(engine, "6442")
+            assertEquals("ni'ha", engine.state.value.preedit)
+            engine.reset()
+
+            // 3) Confirmed Hanzi prefix + explicit delimiter "6264'26" -> select "妈" -> "妈ni'an"
+            typeChars(engine, "6264'26")
+            assertEquals(KeyProcessResult.Consumed, engine.selectCandidate(1)) // "妈"
+            assertEquals("妈ni'an", engine.state.value.preedit)
+            engine.reset()
+
+            // 4) Comment-free DP fallback never leaks raw '2'..'9' digits for any single/multi/partial input
+            bridge.candidateCommentsByText = emptyMap()
+            for (seq in listOf("2", "3", "4", "5", "6", "7", "8", "9", "366", "64426", "948264", "64'")) {
+                typeChars(engine, seq)
+                val decoded = engine.state.value.preedit
+                assertTrue("Expected non-empty decoded preedit for '$seq'", decoded.isNotEmpty())
+                assertFalse(
+                    "Raw T9 digit leaked in preedit '$decoded' for '$seq'",
+                    decoded.any { it in '2'..'9' }
+                )
+                if (seq.endsWith('\'')) {
+                    assertTrue("Expected trailing delimiter preserved for '$seq': '$decoded'", decoded.endsWith('\''))
+                }
+                engine.reset()
+            }
+
+            // 5) Accented comment comments normalize cleanly (e.g. "nǐ hǎo" / "lǘ")
+            assertEquals(listOf("ni", "hao"), T9PreeditDecoder.parseAlphabeticCommentSyllables("nǐ hǎo"))
+            assertEquals(listOf("lv"), T9PreeditDecoder.parseAlphabeticCommentSyllables("lǘ"))
         } finally {
             engine.close()
         }

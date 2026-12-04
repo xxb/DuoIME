@@ -454,6 +454,38 @@ internal object KeyGridGeometry {
     const val MIN_SECONDARY_KEY_HEIGHT_DP: Float = 36f
 
     /**
+     * Returns `true` for Chinese 26-key full-width comma (`，`) and period (`。`) keys whose
+     * half-width ASCII alternate (`,` / `.`) renders as a crisp top-right corner hint.
+     */
+    fun isTopRightSecondaryHint(key: KeySpec): Boolean =
+        (key.id == "comma" && key.label == "，") || (key.id == "period" && key.label == "。")
+
+    /**
+     * Computes top-right corner draw coordinates `(x, y)` for compact punctuation alternate hints
+     * (such as `,` on `，` and `.` on `。`), or `null` if the key rect is too tiny to contain it.
+     */
+    @Suppress("LongParameterList")
+    fun computeTopRightHintPlacement(
+        keyLeft: Float,
+        keyTop: Float,
+        keyWidth: Float,
+        keyHeight: Float,
+        hintWidth: Float,
+        hintHeight: Float,
+        density: Float = 1f
+    ): KeySecondaryHintPlacement? {
+        val safeDensity = if (density.isFinite()) density.coerceAtLeast(1f) else 1f
+        val padX = (4f * safeDensity).coerceAtMost(keyWidth * 0.18f)
+        val padY = (3f * safeDensity).coerceAtMost(keyHeight * 0.14f)
+        if (keyWidth < hintWidth + padX * 1.5f || keyHeight < hintHeight + padY * 1.5f) {
+            return null
+        }
+        val x = (keyLeft + keyWidth - hintWidth - padX).coerceAtLeast(keyLeft + 1f)
+        val y = keyTop + padY
+        return KeySecondaryHintPlacement(x = x, y = y)
+    }
+
+    /**
      * Returns `true` when [next] preserves the geometry size, panel, and key identity/repeat
      * mode of every currently pressed key in [activeKeyIndices] while remaining enabled, so
      * mid-touch layout refreshes (e.g., Shift case flips on fast rollover or T9 `t9_idle` <->
@@ -487,6 +519,11 @@ internal object KeyGridGeometry {
  * Vertical draw positions computed for a key's primary and optional secondary labels.
  */
 internal data class KeyLabelVerticalPlacement(val primaryTop: Float, val secondaryTop: Float?)
+
+/**
+ * Top-left coordinates for a top-right corner secondary hint on a keycap.
+ */
+internal data class KeySecondaryHintPlacement(val x: Float, val y: Float)
 
 /**
  * Pure-JVM multi-touch pointer tracker keyed by `pointerId` for single-`pointerInput` key grids.

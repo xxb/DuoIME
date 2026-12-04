@@ -9,9 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -29,7 +27,6 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import dev.duoime.core.handwriting.HandwritingStatus
 import dev.duoime.core.layout.BuiltInLayouts
@@ -67,15 +64,11 @@ import dev.duoime.ui.bar.DuoHostAccessoryBarState
 import dev.duoime.ui.bar.DuoToolbar
 import dev.duoime.ui.bar.DuoToolbarState
 import dev.duoime.ui.bar.HOST_ACCESSORY_BAR_TOTAL_HEIGHT_DP
-import dev.duoime.ui.grid.CursorInvertedTPad
 import dev.duoime.ui.grid.KeyGrid
-import dev.duoime.ui.grid.KeyGridCursorCallbacks
 import dev.duoime.ui.grid.KeyGridGeometry
-import dev.duoime.ui.grid.KeySlotRect
 import dev.duoime.ui.grid.OrderedKeyDispatcher
 import dev.duoime.ui.grid.T9LeftRail
 import dev.duoime.ui.grid.T9LeftRailState
-import dev.duoime.ui.grid.computeCursorInvertedTPadRect
 import dev.duoime.ui.panel.DuoCandidatePanel
 import dev.duoime.ui.panel.DuoCandidatePanelCallbacks
 import dev.duoime.ui.panel.DuoCandidatePanelState
@@ -602,37 +595,6 @@ private fun SurfaceBody(
     modifier: Modifier = Modifier
 ) {
     val dimensions = LocalDuoDimensions.current
-    var cursorPadExpanded by remember { mutableStateOf(false) }
-    LaunchedEffect(state.layout.mode) {
-        cursorPadExpanded = false
-    }
-    LaunchedEffect(
-        state.activePanel,
-        state.drawerOpen,
-        state.candidatesExpanded,
-        state.isReady
-    ) {
-        if (state.activePanel != KeyboardPanel.PRIMARY ||
-            state.drawerOpen ||
-            state.candidatesExpanded ||
-            !state.isReady
-        ) {
-            cursorPadExpanded = false
-        }
-    }
-    val cursorCallbacks = remember(cursorPadExpanded, orderedDispatcher) {
-        KeyGridCursorCallbacks(
-            expanded = cursorPadExpanded,
-            onExpandPad = {
-                orderedDispatcher.flushBuffered()
-                cursorPadExpanded = true
-            },
-            onDismissPad = {
-                orderedDispatcher.flushBuffered()
-                cursorPadExpanded = false
-            }
-        )
-    }
 
     when {
         state.drawerOpen -> DuoQuickDrawer(
@@ -697,12 +659,11 @@ private fun SurfaceBody(
             enterBehavior = state.enterBehavior,
             modifier = modifier
         )
-        else -> PrimaryGridWithCursorOverlay(
+        else -> PrimaryGridBody(
             state = state,
             callbacks = callbacks,
             onGridKeyAction = onGridKeyAction,
             orderedDispatcher = orderedDispatcher,
-            cursorCallbacks = cursorCallbacks,
             modifier = modifier.padding(
                 horizontal = dimensions.gridHorizontalPadding,
                 vertical = dimensions.gridVerticalPadding
@@ -713,102 +674,41 @@ private fun SurfaceBody(
 
 @Suppress("LongParameterList")
 @Composable
-private fun PrimaryGridWithCursorOverlay(
+private fun PrimaryGridBody(
     state: DuoKeyboardSurfaceState,
     callbacks: DuoKeyboardCallbacks,
     onGridKeyAction: (KeyAction) -> Unit,
     orderedDispatcher: OrderedKeyDispatcher,
-    cursorCallbacks: KeyGridCursorCallbacks,
     modifier: Modifier = Modifier
 ) {
-    val density = LocalDensity.current
-    val dimensions = LocalDuoDimensions.current
-    val hGapPx = with(density) { dimensions.keyHorizontalGap.toPx() }
-    val vGapPx = with(density) { dimensions.keyVerticalGap.toPx() }
-
-    BoxWithConstraints(modifier = modifier) {
-        val hasBoundedBox = constraints.hasBoundedWidth && constraints.hasBoundedHeight
-        val overlayRect = if (cursorCallbacks.expanded && hasBoundedBox) {
-            remember(state.layout, constraints.maxWidth, constraints.maxHeight, hGapPx, vGapPx, density.density) {
-                val hitMap = KeyGridGeometry.computeHitMap(
-                    layout = state.layout,
-                    widthPx = constraints.maxWidth.toFloat(),
-                    heightPx = constraints.maxHeight.toFloat(),
-                    horizontalGapPx = hGapPx,
-                    verticalGapPx = vGapPx
-                )
-                val cursorIdx = hitMap.keys.indexOfFirst { it.action == KeyAction.ToggleCursorPad }
-                if (cursorIdx < 0) {
-                    null
-                } else {
-                    computeCursorInvertedTPadRect(
-                        surfaceWidthPx = constraints.maxWidth,
-                        surfaceHeightPx = constraints.maxHeight,
-                        anchor = KeySlotRect(
-                            left = hitMap.left(cursorIdx),
-                            top = hitMap.top(cursorIdx),
-                            right = hitMap.right(cursorIdx),
-                            bottom = hitMap.bottom(cursorIdx)
-                        ),
-                        density = density.density
-                    )
-                }
-            }
-        } else {
-            null
-        }
-        val childModifier = if (hasBoundedBox) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
-
-        Box(modifier = childModifier) {
-            if (hasLeftSlot(state.layout)) {
-                T9GridWithLeftRail(
-                    state = state,
-                    callbacks = callbacks,
-                    onGridKeyAction = onGridKeyAction,
-                    orderedDispatcher = orderedDispatcher,
-                    cursorCallbacks = cursorCallbacks,
-                    modifier = childModifier
-                )
-            } else {
-                KeyGrid(
-                    layout = state.layout,
-                    enabled = state.isReady,
-                    onKeyAction = onGridKeyAction,
-                    onKeyPressDown = callbacks.onKeyPressDown,
-                    onKeyRepeat = callbacks.onKeyRepeat,
-                    reverseFlickDirection = state.reverseFlickDirection,
-                    cursorCallbacks = cursorCallbacks,
-                    enterBehavior = state.enterBehavior,
-                    chineseVariant = state.snapshot.variant,
-                    onBeginKeyHold = callbacks.onBeginKeyHold,
-                    onEndKeyHold = callbacks.onEndKeyHold,
-                    brakedHoldToken = state.brakedHoldToken,
-                    orderedDispatcher = orderedDispatcher,
-                    onBeginShiftHold = callbacks.onBeginShiftHold,
-                    onEndShiftHold = callbacks.onEndShiftHold,
-                    onFlickArmed = callbacks.onFlickArmed,
-                    einkKeycapStampMs = state.einkKeycapStampMs,
-                    modifier = childModifier
-                )
-            }
-
-            if (cursorCallbacks.expanded && overlayRect != null) {
-                CursorInvertedTPad(
-                    rect = overlayRect,
-                    enabled = state.isReady,
-                    onKeyAction = callbacks.onKeyAction,
-                    onKeyPressDown = callbacks.onKeyPressDown,
-                    onKeyRepeat = callbacks.onKeyRepeat,
-                    onDismiss = cursorCallbacks.onDismissPad,
-                    modifier = Modifier
-                        .offset { IntOffset(overlayRect.leftPx, overlayRect.topPx) }
-                        .size(
-                            width = with(density) { overlayRect.widthPx.toDp() },
-                            height = with(density) { overlayRect.heightPx.toDp() }
-                        )
-                )
-            }
-        }
+    if (hasLeftSlot(state.layout)) {
+        T9GridWithLeftRail(
+            state = state,
+            callbacks = callbacks,
+            onGridKeyAction = onGridKeyAction,
+            orderedDispatcher = orderedDispatcher,
+            modifier = modifier
+        )
+    } else {
+        KeyGrid(
+            layout = state.layout,
+            enabled = state.isReady,
+            onKeyAction = onGridKeyAction,
+            onKeyPressDown = callbacks.onKeyPressDown,
+            onKeyRepeat = callbacks.onKeyRepeat,
+            reverseFlickDirection = state.reverseFlickDirection,
+            enterBehavior = state.enterBehavior,
+            chineseVariant = state.snapshot.variant,
+            onBeginKeyHold = callbacks.onBeginKeyHold,
+            onEndKeyHold = callbacks.onEndKeyHold,
+            brakedHoldToken = state.brakedHoldToken,
+            orderedDispatcher = orderedDispatcher,
+            onBeginShiftHold = callbacks.onBeginShiftHold,
+            onEndShiftHold = callbacks.onEndShiftHold,
+            onFlickArmed = callbacks.onFlickArmed,
+            einkKeycapStampMs = state.einkKeycapStampMs,
+            modifier = modifier
+        )
     }
 }
 
@@ -869,7 +769,6 @@ private fun T9GridWithLeftRail(
     callbacks: DuoKeyboardCallbacks,
     onGridKeyAction: (KeyAction) -> Unit,
     orderedDispatcher: OrderedKeyDispatcher,
-    cursorCallbacks: KeyGridCursorCallbacks,
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
@@ -904,7 +803,6 @@ private fun T9GridWithLeftRail(
                 onKeyPressDown = callbacks.onKeyPressDown,
                 onKeyRepeat = callbacks.onKeyRepeat,
                 reverseFlickDirection = state.reverseFlickDirection,
-                cursorCallbacks = cursorCallbacks,
                 enterBehavior = state.enterBehavior,
                 chineseVariant = state.snapshot.variant,
                 onBeginKeyHold = callbacks.onBeginKeyHold,

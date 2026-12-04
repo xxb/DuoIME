@@ -60,6 +60,17 @@ internal data class KeyGridLabels(
         else -> key.label
     }
 
+    /**
+     * Resolves the visual text rendered directly on [dev.duoime.ui.grid.KeyGrid] keycaps:
+     * keeps symbol-panel triggers (`!?#`) and newline (`↵`, vector-drawn) language-neutral across
+     * English/Chinese input modes and host locales while [resolvePrimary] preserves localized
+     * semantic labels for accessibility and feedback.
+     */
+    fun resolveKeycapPrimary(key: KeySpec): String = when (key.id) {
+        "mode_sym", "t9_sym", "num_sym", "newline" -> key.label
+        else -> resolvePrimary(key)
+    }
+
     fun resolveSecondary(key: KeySpec): String? {
         val raw = key.secondaryLabel ?: return null
         return when {

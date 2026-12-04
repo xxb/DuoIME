@@ -172,6 +172,23 @@ internal class T9SyllableCoordinator {
         return "${locked.joinToString("'")}'$tail"
     }
 
+    fun displayCacheKey(): String {
+        trimInvalidLockedPrefix()
+        return "${confirmedPrefixText()}|${locked.joinToString("'")}|$rawDigits"
+    }
+
+    fun formatDisplayPreedit(highlightedComment: String? = null): String {
+        trimInvalidLockedPrefix()
+        return T9PreeditDecoder.formatTail(
+            rawDigits = rawDigits.toString(),
+            lockedSyllables = locked,
+            lockedCursorIndex = lockedCursorIndex(),
+            highlightedComment = highlightedComment
+        )
+    }
+
+    fun splitConfirmedAndTrailing(preedit: String): Pair<String, String> = splitConfirmedPreedit(preedit)
+
     /**
      * Re-synchronizes local T9 digit/lock/confirmed-segment state after Rime handles candidate
      * selection or commit:

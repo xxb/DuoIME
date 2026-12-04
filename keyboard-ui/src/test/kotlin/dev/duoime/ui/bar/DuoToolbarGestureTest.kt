@@ -17,6 +17,10 @@ import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyboardPanel
 import dev.duoime.core.model.Language
+import dev.duoime.ui.theme.DuoDarkColors
+import dev.duoime.ui.theme.DuoEinkColors
+import dev.duoime.ui.theme.DuoLightColors
+import dev.duoime.ui.theme.disabledTextColor
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -557,5 +561,55 @@ class DuoToolbarGestureTest {
             listOf<KeyAction>(KeyAction.PasteLatestClipboard, KeyAction.OpenPanel(KeyboardPanel.CLIPBOARD)),
             actions
         )
+    }
+
+    @Test
+    fun unifiedLangChipUsesCalmSurfaceFillWithSubtleInkContrastAcrossDarkLightAndEink() {
+        val themes = listOf(
+            DuoDarkColors to false,
+            DuoLightColors to false,
+            DuoEinkColors to true
+        )
+        for ((colors, isEink) in themes) {
+            val cnState = DuoToolbarState(effectiveLanguage = Language.CHINESE, canToggleLanguage = true)
+            val enState = DuoToolbarState(effectiveLanguage = Language.ENGLISH, canToggleLanguage = true)
+            val disabledState = DuoToolbarState(effectiveLanguage = Language.CHINESE, canToggleLanguage = false)
+
+            val cnRest = resolveUnifiedChipPalette(cnState, pressed = false, isEink = isEink, colors = colors)
+            val enRest = resolveUnifiedChipPalette(enState, pressed = false, isEink = isEink, colors = colors)
+            val cnPressed = resolveUnifiedChipPalette(cnState, pressed = true, isEink = isEink, colors = colors)
+            val disabled = resolveUnifiedChipPalette(disabledState, pressed = false, isEink = isEink, colors = colors)
+
+            // Neither Chinese nor English ever uses heavy chipSelectedBackground plate fill
+            assertEquals(colors.chipBackground, cnRest.background)
+            assertEquals(colors.chipBackground, enRest.background)
+            assertTrue(cnRest.background != colors.chipSelectedBackground)
+            assertEquals(colors.actionKeyPressedBackground, cnPressed.background)
+            assertEquals(colors.chipBackground, disabled.background)
+            assertEquals(colors.disabledTextColor(), disabled.foreground)
+
+            // Chinese & English remain distinguishable via calm ink/typography contrast
+            val expectedCnFg = if (isEink) colors.keyText else colors.preeditText
+            assertEquals(expectedCnFg, cnRest.foreground)
+            assertEquals(colors.keyText, enRest.foreground)
+            assertEquals(colors.keySecondaryText, cnRest.hint)
+
+            val tokens = UnifiedLangShortTokens()
+            val cnStyled = buildUnifiedLangStyledLabel(
+                state = cnState,
+                tokens = tokens,
+                palette = cnRest,
+                isEink = isEink
+            )
+            val enStyled = buildUnifiedLangStyledLabel(
+                state = enState,
+                tokens = tokens,
+                palette = enRest,
+                isEink = isEink
+            )
+            assertEquals("中·26", cnStyled.text)
+            assertEquals("英·26", enStyled.text)
+            assertTrue(cnStyled.spanStyles[0].item.fontWeight != enStyled.spanStyles[0].item.fontWeight)
+        }
     }
 }
