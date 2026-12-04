@@ -261,7 +261,9 @@ internal fun DuoKeyboardSurfaceState.toCandidateBarState(): CandidateBarState = 
     hasMoreWindowCandidates = hasMoreWindowCandidates,
     pagingMode = candidatePaging,
     candidatesExpanded = showsExpandedCandidates(),
-    asciiLatchActive = asciiLatchActive
+    asciiLatchActive = asciiLatchActive,
+    canSwapScreen = canSwapScreen && !drawerOpen,
+    isOverlayMode = isOverlayMode
 )
 
 /**

@@ -302,4 +302,48 @@ class DualScreenSessionControllerTest {
         assertEquals(callsAtLight + 1, h5.surface.showCalls)
         assertEquals(DuoThemePreset.EINK, h5.surface.tracker.lastThemePreset)
     }
+
+    @Test
+    fun trustedPresentationFallbackDegradesToInlineDespiteVisibleWindowAndPreservesSameSessionProbe() =
+        runTest(StandardTestDispatcher()) {
+            val harness = TestHarness(this)
+            harness.surface.windowVisible = true
+
+            // Android 16 setHideOverlayWindows(true): windowVisibility remains VISIBLE while
+            // TrustedPresentationListener never reports presented=true.
+            harness.controller.onStartInputView()
+            harness.surface.tracker.armPresentationProbe()
+            harness.surface.tracker.onFirstFrameCommitted()
+            assertEquals(1, harness.surface.showCalls)
+            assertTrue(harness.controller.currentDecision is PlacementDecision.Overlay)
+
+            // Same-session onStartInput() must keep the armed presentation probe ticking without re-showing
+            advanceTimeBy(300L)
+            runCurrent()
+            harness.controller.onStartInput()
+            assertEquals(1, harness.surface.showCalls)
+            assertFalse(harness.controller.overlayHiddenByHost)
+
+            // Full 650 ms post-frame-commit elapses -> degrades cleanly to Inline
+            advanceTimeBy(350L)
+            runCurrent()
+            assertTrue(harness.controller.overlayHiddenByHost)
+            assertEquals(
+                PlacementDecision.Inline(reason = PlacementReason.OVERLAY_HIDDEN_BY_HOST),
+                harness.controller.currentDecision
+            )
+            assertEquals(1, harness.surface.hideCalls)
+
+            // Next session clears suppression and recovers cleanly when presented=true arrives
+            harness.controller.onStartInputView()
+            harness.surface.tracker.armPresentationProbe()
+            harness.surface.tracker.onFirstFrameCommitted()
+            advanceTimeBy(150L)
+            runCurrent()
+            harness.surface.tracker.onTrustedPresentationChanged(isPresented = true)
+            advanceTimeBy(1000L)
+            runCurrent()
+            assertFalse(harness.controller.overlayHiddenByHost)
+            assertTrue(harness.controller.currentDecision is PlacementDecision.Overlay)
+        }
 }
