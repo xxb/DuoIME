@@ -20,8 +20,9 @@ internal enum class CursorDirection(val keyCode: Int, val symbol: String) {
     RIGHT(keyCode = KeyCodes.KEYCODE_DPAD_RIGHT, symbol = "→")
 }
 
-internal const val SPACEBAR_SCRUB_ACTIVATION_SLOP_DP: Float = 14f
-internal const val SPACEBAR_SCRUB_STEP_DP: Float = 12f
+internal const val SPACEBAR_SCRUB_ACTIVATION_SLOP_DP: Float = 18f
+internal const val SPACEBAR_SCRUB_STEP_DP: Float = 26f
+internal const val SPACEBAR_SCRUB_REVERSAL_RATIO: Float = 1.25f
 internal const val SPACEBAR_SCRUB_DOMINANCE_RATIO: Float = 1.15f
 internal const val SPACEBAR_SCRUB_MAX_STEPS_PER_MOVE: Int = 6
 
@@ -46,7 +47,11 @@ internal fun isHorizontalSpacebarKey(key: KeySpec): Boolean =
  *   [SPACEBAR_SCRUB_ACTIVATION_SLOP_DP] or vertical-dominant.
  * - Once horizontal-dominant drag crosses slop while `allowActivation == true`, locks into
  *   cursor-scrub mode, emits 1 initial `LEFT`/`RIGHT` step, suppresses `KeyAction.Space` on lift,
- *   and steps incrementally every [SPACEBAR_SCRUB_STEP_DP] with instant reversal (zero origin crossing).
+ *   and steps incrementally every [SPACEBAR_SCRUB_STEP_DP].
+ * - Direction reversals require [SPACEBAR_SCRUB_STEP_DP] * [SPACEBAR_SCRUB_REVERSAL_RATIO] from
+ *   the pointer's turning point (`peakX`) to absorb thumb jitter without crossing origin, and
+ *   [onPointerUp] never emits additional steps once scrubbing is already active so lifting/rolling
+ *   the thumb cannot overshoot.
  */
 internal class SpacebarScrubController(
     private val onEmitStep: (CursorDirection) -> Unit
@@ -57,6 +62,8 @@ internal class SpacebarScrubController(
         val downY: Float
     ) {
         var anchorX: Float = downX
+        var peakX: Float = downX
+        var lastDirection: CursorDirection = CursorDirection.NONE
         var scrubbing: Boolean = false
     }
 
@@ -96,14 +103,11 @@ internal class SpacebarScrubController(
 
     fun onPointerUp(pointerId: Long, x: Float, y: Float, density: Float, allowActivation: Boolean = true): Boolean {
         val state = pointers.remove(pointerId) ?: return false
-        if (!x.isFinite() || !y.isFinite()) return state.scrubbing
+        if (state.scrubbing) return true
+        if (!x.isFinite() || !y.isFinite()) return false
         val safeDensity = sanitizeDensity(density)
-        if (!state.scrubbing) {
-            if (!shouldActivateScrub(state, x, y, safeDensity, allowActivation)) return false
-            activateScrub(state, x)
-            return true
-        }
-        emitScrubStepsToX(state, x, stepPxForDensity(safeDensity))
+        if (!shouldActivateScrub(state, x, y, safeDensity, allowActivation)) return false
+        activateScrub(state, x)
         return true
     }
 
@@ -126,19 +130,84 @@ internal class SpacebarScrubController(
     }
 
     private fun activateScrub(state: PointerScrubState, x: Float) {
-        state.scrubbing = true
-        state.anchorX = x
         val dir = if (x - state.downX < 0f) CursorDirection.LEFT else CursorDirection.RIGHT
+        state.scrubbing = true
+        state.lastDirection = dir
+        state.anchorX = x
+        state.peakX = x
         onEmitStep(dir)
     }
 
     private fun emitScrubStepsToX(state: PointerScrubState, x: Float, stepPx: Float) {
+        val reversalStepPx = stepPx * SPACEBAR_SCRUB_REVERSAL_RATIO
+        var caughtUp = false
         for (step in 0 until SPACEBAR_SCRUB_MAX_STEPS_PER_MOVE) {
-            val dx = x - state.anchorX
-            if (abs(dx) < stepPx) break
-            val dir = if (dx < 0f) CursorDirection.LEFT else CursorDirection.RIGHT
-            state.anchorX += if (dir == CursorDirection.RIGHT) stepPx else -stepPx
-            onEmitStep(dir)
+            if (!tryEmitNextStep(state, x, stepPx, reversalStepPx)) {
+                caughtUp = true
+                break
+            }
+        }
+        if (caughtUp) {
+            updatePeakX(state, x)
+        }
+    }
+
+    private fun tryEmitNextStep(state: PointerScrubState, x: Float, stepPx: Float, reversalStepPx: Float): Boolean =
+        when (state.lastDirection) {
+            CursorDirection.RIGHT -> tryStepRightOrReverseLeft(state, x, stepPx, reversalStepPx)
+            CursorDirection.LEFT -> tryStepLeftOrReverseRight(state, x, stepPx, reversalStepPx)
+            else -> false
+        }
+
+    private fun tryStepRightOrReverseLeft(
+        state: PointerScrubState,
+        x: Float,
+        stepPx: Float,
+        reversalStepPx: Float
+    ): Boolean {
+        if (x - state.anchorX >= stepPx) {
+            state.anchorX += stepPx
+            state.peakX = maxOf(state.peakX, state.anchorX)
+            onEmitStep(CursorDirection.RIGHT)
+            return true
+        }
+        if (state.peakX - x >= reversalStepPx) {
+            state.lastDirection = CursorDirection.LEFT
+            state.anchorX = state.peakX - reversalStepPx
+            state.peakX = state.anchorX
+            onEmitStep(CursorDirection.LEFT)
+            return true
+        }
+        return false
+    }
+
+    private fun tryStepLeftOrReverseRight(
+        state: PointerScrubState,
+        x: Float,
+        stepPx: Float,
+        reversalStepPx: Float
+    ): Boolean {
+        if (state.anchorX - x >= stepPx) {
+            state.anchorX -= stepPx
+            state.peakX = minOf(state.peakX, state.anchorX)
+            onEmitStep(CursorDirection.LEFT)
+            return true
+        }
+        if (x - state.peakX >= reversalStepPx) {
+            state.lastDirection = CursorDirection.RIGHT
+            state.anchorX = state.peakX + reversalStepPx
+            state.peakX = state.anchorX
+            onEmitStep(CursorDirection.RIGHT)
+            return true
+        }
+        return false
+    }
+
+    private fun updatePeakX(state: PointerScrubState, x: Float) {
+        when (state.lastDirection) {
+            CursorDirection.RIGHT -> if (x > state.peakX) state.peakX = x
+            CursorDirection.LEFT -> if (x < state.peakX) state.peakX = x
+            else -> Unit
         }
     }
 
