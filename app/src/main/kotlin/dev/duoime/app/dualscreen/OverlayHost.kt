@@ -6,12 +6,14 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.PixelFormat
 import android.os.Build
+import android.os.IBinder
 import android.view.Display
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.window.TrustedPresentationThresholds
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -35,6 +37,8 @@ import dev.duoime.embed.DuoImeKeyboard
 import dev.duoime.embed.HostChrome
 import dev.duoime.embed.KeyboardController
 import dev.duoime.ui.theme.DuoThemePreset
+import java.util.concurrent.Executor
+import java.util.function.Consumer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -49,16 +53,44 @@ private data class OverlayRenderConfig(
 @SuppressLint("ViewConstructor")
 private class OverlayRootView(
     context: Context,
-    private val onWindowVisibilitySignal: (Boolean) -> Unit
+    private val onWindowVisibilitySignal: (Boolean) -> Unit,
+    private val onAttachedToWindowSignal: () -> Unit
 ) : FrameLayout(context) {
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         requestApplyInsets()
+        onAttachedToWindowSignal()
     }
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
         onWindowVisibilitySignal(visibility == View.VISIBLE)
+    }
+}
+
+@RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
+private object TrustedPresentationBridge {
+    @Suppress("LongParameterList")
+    fun register(
+        wm: WindowManager,
+        windowToken: IBinder,
+        minAlpha: Float,
+        minFractionRendered: Float,
+        stabilityRequirementMillis: Int,
+        executor: Executor,
+        listener: Consumer<Boolean>
+    ): Boolean = runCatching {
+        val thresholds = TrustedPresentationThresholds(
+            minAlpha,
+            minFractionRendered,
+            stabilityRequirementMillis
+        )
+        wm.registerTrustedPresentationListener(windowToken, thresholds, executor, listener)
+        true
+    }.getOrDefault(false)
+
+    fun unregister(wm: WindowManager, listener: Consumer<Boolean>) {
+        runCatching { wm.unregisterTrustedPresentationListener(listener) }
     }
 }
 
@@ -71,8 +103,11 @@ private class OverlayRootView(
  *   display changes, swap-detach, or service destroy (zero `WindowLeaked`).
  * - Bleeds keyboard background edge-to-edge (`setFitInsetsTypes(0)`) while padding Compose content
  *   above target-display `navigationBars | displayCutout` insets.
- * - Detects silent overlay hiding (`onWindowVisibilityChanged(!VISIBLE)` debounced by 150 ms) and
- *   reports back via [onOverlayHiddenByHost] so the service degrades to Inline in the same session.
+ * - Detects silent overlay hiding via both `onWindowVisibilityChanged(!VISIBLE)` (debounced by
+ *   150 ms) and API 35+ `WindowManager.registerTrustedPresentationListener` confirmation (needed
+ *   on Android 15/16 where `Window.setHideOverlayWindows(true)` hides overlays server-side via
+ *   `mForceHideNonSystemOverlayWindow=true` while `View.windowVisibility` stays `VISIBLE`),
+ *   reporting back via [onOverlayHiddenByHost] so the service degrades to Inline in the same session.
  */
 @Suppress("LongParameterList")
 @RequiresApi(Build.VERSION_CODES.R)
@@ -97,6 +132,9 @@ class OverlayHost(
     private var rootView: OverlayRootView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
     private var composeOwner: ImeComposeOwner? = null
+    private var trustedPresentationListener: Consumer<Boolean>? = null
+    private var pendingPresentationRegistration: Boolean = false
+    private var presentationProbeGeneration: Long = 0L
 
     val attachedDisplayId: Int
         get() = showTracker.attachedDisplayId
@@ -160,6 +198,7 @@ class OverlayHost(
         }
         if (updated) {
             showTracker.probeWindowVisibility(isWindowVisible = root.windowVisibility == View.VISIBLE)
+            startTrustedPresentationProbe(wm, root)
             root.requestApplyInsets()
             root.post {
                 if (showTracker.isShowing && rootView === root) {
@@ -171,10 +210,12 @@ class OverlayHost(
     }
 
     fun resetVisibilityTracking() {
+        clearTrustedPresentationProbe(windowManager)
         showTracker.resetVisibilityTracking()
     }
 
     fun hide() {
+        clearTrustedPresentationProbe(windowManager)
         showTracker.markHidden()
         composeOwner?.onPauseToCreated()
         val root = rootView ?: return
@@ -256,10 +297,12 @@ class OverlayHost(
     }
 
     fun detach() {
-        showTracker.markDetached()
         val root = rootView
         val wm = windowManager
         val owner = composeOwner
+
+        clearTrustedPresentationProbe(wm)
+        showTracker.markDetached()
 
         rootView = null
         windowManager = null
@@ -293,9 +336,14 @@ class OverlayHost(
         )
 
         val owner = ImeComposeOwner().apply { onCreate() }
-        val root = OverlayRootView(windowContext) { visible ->
-            showTracker.onWindowVisibilityChanged(isVisible = visible)
-        }
+        lateinit var root: OverlayRootView
+        root = OverlayRootView(
+            context = windowContext,
+            onWindowVisibilitySignal = { visible ->
+                showTracker.onWindowVisibilityChanged(isVisible = visible)
+            },
+            onAttachedToWindowSignal = { handleRootAttachedToWindow(root) }
+        )
         root.setOnApplyWindowInsetsListener { _, insets ->
             if (showTracker.isShowing) {
                 syncLiveMetrics()
@@ -404,6 +452,73 @@ class OverlayHost(
         )
     }
 
+    private fun handleRootAttachedToWindow(root: OverlayRootView) {
+        if (!pendingPresentationRegistration || !showTracker.isShowing || rootView !== root) return
+        val activeWm = windowManager ?: return
+        val token = root.windowToken ?: return
+        pendingPresentationRegistration = false
+        registerTrustedPresentationProbe(activeWm, root, token, presentationProbeGeneration)
+    }
+
+    private fun startTrustedPresentationProbe(wm: WindowManager, root: OverlayRootView) {
+        clearTrustedPresentationProbe(wm)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
+        val generation = presentationProbeGeneration
+        val token = root.windowToken
+        if (token == null) {
+            pendingPresentationRegistration = true
+            return
+        }
+        registerTrustedPresentationProbe(wm, root, token, generation)
+    }
+
+    private fun registerTrustedPresentationProbe(
+        wm: WindowManager,
+        root: OverlayRootView,
+        token: IBinder,
+        generation: Long
+    ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
+        val listener = Consumer<Boolean> { isPresented ->
+            if (generation == presentationProbeGeneration && showTracker.isShowing && rootView === root) {
+                showTracker.onTrustedPresentationChanged(isPresented)
+            }
+        }
+        val registered = TrustedPresentationBridge.register(
+            wm = wm,
+            windowToken = token,
+            minAlpha = TRUSTED_PRESENTATION_MIN_ALPHA,
+            minFractionRendered = TRUSTED_PRESENTATION_MIN_FRACTION_RENDERED,
+            stabilityRequirementMillis = TRUSTED_PRESENTATION_STABILITY_MS,
+            executor = serviceContext.mainExecutor,
+            listener = listener
+        )
+        if (!registered) return
+        trustedPresentationListener = listener
+        showTracker.armPresentationProbe()
+        val vto = root.viewTreeObserver
+        if (vto.isAlive) {
+            runCatching {
+                vto.registerFrameCommitCallback {
+                    if (generation == presentationProbeGeneration && showTracker.isShowing && rootView === root) {
+                        showTracker.onFirstFrameCommitted()
+                    }
+                }
+            }
+        }
+        root.invalidate()
+    }
+
+    private fun clearTrustedPresentationProbe(wm: WindowManager?) {
+        presentationProbeGeneration++
+        pendingPresentationRegistration = false
+        val activeListener = trustedPresentationListener
+        trustedPresentationListener = null
+        if (activeListener != null && wm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            TrustedPresentationBridge.unregister(wm, activeListener)
+        }
+    }
+
     companion object {
         private const val ACTIVE_FLAGS: Int =
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -413,5 +528,9 @@ class OverlayHost(
 
         private const val HIDDEN_FLAGS: Int =
             ACTIVE_FLAGS or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+
+        private const val TRUSTED_PRESENTATION_MIN_ALPHA: Float = 0.05f
+        private const val TRUSTED_PRESENTATION_MIN_FRACTION_RENDERED: Float = 0.05f
+        private const val TRUSTED_PRESENTATION_STABILITY_MS: Int = 50
     }
 }

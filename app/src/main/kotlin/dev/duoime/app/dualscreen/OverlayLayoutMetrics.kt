@@ -123,10 +123,22 @@ class OverlayVisibilityDebouncer(
 /**
  * Pure-JVM state tracker for opposite-screen overlay presentation, re-show invalidation, and
  * debounced host-hide probing (`setHideOverlayWindows` / `FLAG_SECURE`).
+ *
+ * Combines two complementary host-hide signals into a single deduplicated [onHiddenConfirmed]
+ * callback per show/reset cycle:
+ * 1. `View.onWindowVisibilityChanged(!VISIBLE)` debounced by [debounceMs] (~150 ms).
+ * 2. On Android 15+ (API 35+), `WindowManager.registerTrustedPresentationListener` confirmation
+ *    armed via [armPresentationProbe]: live verification on Android 16 dual-screen hardware
+ *    confirmed that `Window.setHideOverlayWindows(true)` hides cross-UID opposite-display overlays
+ *    purely via server-side `mForceHideNonSystemOverlayWindow=true` while `mViewVisibility` stays
+ *    `VISIBLE`. Waiting for trusted presentation after [onFirstFrameCommitted] catches this gap
+ *    deterministically without false-triggering during cold Compose inflation.
  */
 class OverlayShowTracker(
-    scope: CoroutineScope,
-    debounceMs: Long = OverlayVisibilityDebouncer.DEFAULT_DEBOUNCE_MS,
+    private val scope: CoroutineScope,
+    private val debounceMs: Long = OverlayVisibilityDebouncer.DEFAULT_DEBOUNCE_MS,
+    private val presentationTimeoutMs: Long = DEFAULT_PRESENTATION_TIMEOUT_MS,
+    private val frameCommitGraceMs: Long = DEFAULT_FRAME_COMMIT_GRACE_MS,
     private val onHiddenConfirmed: () -> Unit
 ) {
     var isShowing: Boolean = false
@@ -140,14 +152,22 @@ class OverlayShowTracker(
     var lastThemePreset: DuoThemePreset = DuoThemePreset.DARK
         private set
 
+    private var hiddenNotified: Boolean = false
+    private var presentationProbeArmed: Boolean = false
+    private var firstFrameCommitted: Boolean = false
+    private var presentationConfirmed: Boolean = false
+    private var presentationWatchdogJob: Job? = null
+
+    val hasPendingPresentationProbe: Boolean
+        get() = presentationWatchdogJob?.isActive == true
+
+    val isPresentationConfirmed: Boolean
+        get() = presentationConfirmed
+
     private val visibilityDebouncer = OverlayVisibilityDebouncer(
         scope = scope,
         debounceMs = debounceMs,
-        onHiddenConfirmed = {
-            if (isShowing) {
-                onHiddenConfirmed()
-            }
-        }
+        onHiddenConfirmed = { notifyHiddenConfirmedOnce() }
     )
 
     fun shouldSkipShow(
@@ -158,26 +178,61 @@ class OverlayShowTracker(
     ): Boolean = isShowing &&
         !forceReshow &&
         (isWindowVisible || visibilityDebouncer.hasPendingHide) &&
+        (!presentationProbeArmed || presentationConfirmed || hasPendingPresentationProbe) &&
         attachedDisplayId == displayId &&
         kotlin.math.abs(lastHeightFraction - heightFraction) < HEIGHT_EPSILON &&
         lastThemePreset == themePreset
 
     fun resetVisibilityTracking() {
+        hiddenNotified = false
         visibilityDebouncer.reset()
+        resetPresentationProbe()
         forceReshow = true
     }
 
     fun beginShow(displayId: Int, heightFraction: Float, themePreset: DuoThemePreset) {
         isShowing = true
         forceReshow = false
+        hiddenNotified = false
         attachedDisplayId = displayId
         lastHeightFraction = heightFraction
         lastThemePreset = themePreset
         visibilityDebouncer.reset()
+        resetPresentationProbe()
     }
 
     fun probeWindowVisibility(isWindowVisible: Boolean) {
         visibilityDebouncer.onVisibilityChanged(isVisible = isWindowVisible, isSessionActive = isShowing)
+    }
+
+    fun armPresentationProbe() {
+        if (!isShowing || hiddenNotified) return
+        presentationProbeArmed = true
+        firstFrameCommitted = false
+        presentationConfirmed = false
+        schedulePresentationWatchdog(frameCommitGraceMs)
+    }
+
+    fun onFirstFrameCommitted() {
+        if (!isShowing || !presentationProbeArmed || firstFrameCommitted || presentationConfirmed || hiddenNotified) {
+            return
+        }
+        firstFrameCommitted = true
+        schedulePresentationWatchdog(presentationTimeoutMs)
+    }
+
+    fun onTrustedPresentationChanged(isPresented: Boolean) {
+        if (!isShowing || !presentationProbeArmed || hiddenNotified) return
+        if (isPresented) {
+            presentationConfirmed = true
+            presentationWatchdogJob?.cancel()
+            presentationWatchdogJob = null
+            return
+        }
+        if (presentationConfirmed) {
+            presentationConfirmed = false
+            schedulePresentationWatchdog(debounceMs)
+        }
     }
 
     fun updatePresentation(heightFraction: Float, themePreset: DuoThemePreset) {
@@ -188,7 +243,9 @@ class OverlayShowTracker(
     fun markHidden() {
         isShowing = false
         forceReshow = false
+        hiddenNotified = false
         visibilityDebouncer.reset()
+        resetPresentationProbe()
     }
 
     fun markDetached() {
@@ -200,8 +257,35 @@ class OverlayShowTracker(
         visibilityDebouncer.onVisibilityChanged(isVisible = isVisible, isSessionActive = isShowing)
     }
 
+    private fun schedulePresentationWatchdog(delayMs: Long) {
+        presentationWatchdogJob?.cancel()
+        presentationWatchdogJob = scope.launch {
+            delay(delayMs)
+            presentationWatchdogJob = null
+            notifyHiddenConfirmedOnce()
+        }
+    }
+
+    private fun resetPresentationProbe() {
+        presentationWatchdogJob?.cancel()
+        presentationWatchdogJob = null
+        presentationProbeArmed = false
+        firstFrameCommitted = false
+        presentationConfirmed = false
+    }
+
+    private fun notifyHiddenConfirmedOnce() {
+        if (!isShowing || hiddenNotified) return
+        hiddenNotified = true
+        presentationWatchdogJob?.cancel()
+        presentationWatchdogJob = null
+        onHiddenConfirmed()
+    }
+
     companion object {
         const val INVALID_DISPLAY_ID: Int = -1
+        const val DEFAULT_PRESENTATION_TIMEOUT_MS: Long = 650L
+        const val DEFAULT_FRAME_COMMIT_GRACE_MS: Long = 1200L
         private const val DEFAULT_HEIGHT_FRACTION: Float = 0.75f
         private const val HEIGHT_EPSILON: Float = 0.001f
     }

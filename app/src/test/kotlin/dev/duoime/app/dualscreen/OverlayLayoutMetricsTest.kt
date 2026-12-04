@@ -365,4 +365,146 @@ class OverlayLayoutMetricsTest {
             tracker.updatePresentation(heightFraction = 0.52f, themePreset = DuoThemePreset.DARK)
             assertTrue(tracker.shouldSkipShow(2, 0.52f, themePreset = DuoThemePreset.DARK, isWindowVisible = true))
         }
+
+    @Test
+    fun trustedPresentationProbeCatchesSilentSetHideOverlayWindowsWhenWindowVisibilityStaysVisible() =
+        runTest(StandardTestDispatcher()) {
+            var hiddenCallbacks = 0
+            val tracker = OverlayShowTracker(
+                scope = this,
+                debounceMs = 150L,
+                presentationTimeoutMs = 650L,
+                frameCommitGraceMs = 1200L,
+                onHiddenConfirmed = { hiddenCallbacks++ }
+            )
+
+            // Android 16 setHideOverlayWindows(true): mViewVisibility stays VISIBLE, FrameCommit fires,
+            // but TrustedPresentationListener never reports presented=true.
+            tracker.beginShow(displayId = 2, heightFraction = 0.75f, themePreset = DuoThemePreset.DARK)
+            tracker.probeWindowVisibility(isWindowVisible = true)
+            tracker.armPresentationProbe()
+            assertTrue(tracker.hasPendingPresentationProbe)
+            assertFalse(tracker.isPresentationConfirmed)
+            assertTrue(tracker.shouldSkipShow(2, 0.75f, DuoThemePreset.DARK, isWindowVisible = true))
+
+            advanceTimeBy(100L)
+            runCurrent()
+            tracker.onFirstFrameCommitted()
+
+            // Must not trigger before full 650 ms post-frame-commit confirmation window
+            advanceTimeBy(649L)
+            runCurrent()
+            assertEquals(0, hiddenCallbacks)
+
+            // At 650 ms post-frame-commit: confirms host-hidden once
+            advanceTimeBy(1L)
+            runCurrent()
+            assertEquals(1, hiddenCallbacks)
+            assertFalse(tracker.hasPendingPresentationProbe)
+            assertFalse(tracker.shouldSkipShow(2, 0.75f, DuoThemePreset.DARK, isWindowVisible = true))
+
+            // Subsequent visibility flap does not double-fire onHiddenConfirmed in the same show cycle
+            tracker.onWindowVisibilityChanged(isVisible = false)
+            advanceTimeBy(300L)
+            runCurrent()
+            assertEquals(1, hiddenCallbacks)
+        }
+
+    @Test
+    fun trustedPresentationProbeHandlesSlowColdComposeInflationAndMidSessionLossCleanly() =
+        runTest(StandardTestDispatcher()) {
+            var hiddenCallbacks = 0
+            val tracker = OverlayShowTracker(
+                scope = this,
+                debounceMs = 150L,
+                presentationTimeoutMs = 650L,
+                frameCommitGraceMs = 1200L,
+                onHiddenConfirmed = { hiddenCallbacks++ }
+            )
+
+            // Slow cold Compose inflation (900 ms before first frame commits) must NOT false-trigger!
+            tracker.beginShow(displayId = 2, heightFraction = 0.75f, themePreset = DuoThemePreset.DARK)
+            tracker.armPresentationProbe()
+            advanceTimeBy(900L)
+            runCurrent()
+            assertEquals(0, hiddenCallbacks)
+
+            tracker.onFirstFrameCommitted()
+            advanceTimeBy(200L)
+            runCurrent()
+            tracker.onTrustedPresentationChanged(isPresented = true)
+            assertTrue(tracker.isPresentationConfirmed)
+            assertFalse(tracker.hasPendingPresentationProbe)
+
+            // Remains healthy indefinitely once confirmed
+            advanceTimeBy(2000L)
+            runCurrent()
+            assertEquals(0, hiddenCallbacks)
+            assertTrue(tracker.shouldSkipShow(2, 0.75f, DuoThemePreset.DARK, isWindowVisible = true))
+
+            // Transient mid-session false -> true (< 150 ms) recovers cleanly without fallback
+            tracker.onTrustedPresentationChanged(isPresented = false)
+            assertTrue(tracker.hasPendingPresentationProbe)
+            advanceTimeBy(100L)
+            runCurrent()
+            tracker.onTrustedPresentationChanged(isPresented = true)
+            advanceTimeBy(300L)
+            runCurrent()
+            assertEquals(0, hiddenCallbacks)
+            assertTrue(tracker.isPresentationConfirmed)
+
+            // Sustained mid-session false (>= 150 ms) confirms hidden once
+            tracker.onTrustedPresentationChanged(isPresented = false)
+            advanceTimeBy(149L)
+            runCurrent()
+            assertEquals(0, hiddenCallbacks)
+            advanceTimeBy(1L)
+            runCurrent()
+            assertEquals(1, hiddenCallbacks)
+        }
+
+    @Test
+    fun trustedPresentationProbeFallsBackAtFrameCommitGraceCapAndDeduplicatesWithVisibilityHide() =
+        runTest(StandardTestDispatcher()) {
+            var hiddenCallbacks = 0
+            val tracker = OverlayShowTracker(
+                scope = this,
+                debounceMs = 150L,
+                presentationTimeoutMs = 650L,
+                frameCommitGraceMs = 1200L,
+                onHiddenConfirmed = { hiddenCallbacks++ }
+            )
+
+            // Safety net: if FrameCommit never arrives, falls back at frameCommitGraceMs (1200 ms)
+            tracker.beginShow(displayId = 2, heightFraction = 0.75f, themePreset = DuoThemePreset.DARK)
+            tracker.armPresentationProbe()
+            advanceTimeBy(1199L)
+            runCurrent()
+            assertEquals(0, hiddenCallbacks)
+            advanceTimeBy(1L)
+            runCurrent()
+            assertEquals(1, hiddenCallbacks)
+
+            // Deduplication: if onWindowVisibilityChanged(!VISIBLE) fires at 150 ms before presentation
+            // probe expires at 1200 ms, onHiddenConfirmed still fires strictly once
+            tracker.beginShow(displayId = 2, heightFraction = 0.75f, themePreset = DuoThemePreset.DARK)
+            tracker.armPresentationProbe()
+            tracker.onWindowVisibilityChanged(isVisible = false)
+            advanceTimeBy(150L)
+            runCurrent()
+            assertEquals(2, hiddenCallbacks)
+            advanceTimeBy(2000L)
+            runCurrent()
+            assertEquals(2, hiddenCallbacks)
+
+            // Hiding cleanly cancels an armed presentation probe
+            tracker.beginShow(displayId = 2, heightFraction = 0.75f, themePreset = DuoThemePreset.DARK)
+            tracker.armPresentationProbe()
+            advanceTimeBy(400L)
+            runCurrent()
+            tracker.markHidden()
+            advanceTimeBy(2000L)
+            runCurrent()
+            assertEquals(2, hiddenCallbacks)
+        }
 }
