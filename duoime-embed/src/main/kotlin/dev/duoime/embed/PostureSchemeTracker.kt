@@ -3,7 +3,6 @@
 package dev.duoime.embed
 
 import dev.duoime.core.model.ChineseScheme
-import dev.duoime.core.model.SessionState
 
 internal sealed interface PendingPostureScheme {
     data object None : PendingPostureScheme
@@ -86,14 +85,4 @@ internal fun resolveExplicitChineseSchemeCommand(
         entries[(currentEffectiveScheme.ordinal + 1) % entries.size]
     }
     else -> null
-}
-
-internal fun resetT9PageSessionAfterComposing(
-    session: SessionState,
-    wasComposing: Boolean,
-    isComposingNow: Boolean
-): SessionState? = if (wasComposing && !isComposingNow && session.t9SymbolRailPage != 0) {
-    session.copy(t9SymbolRailPage = 0)
-} else {
-    null
 }

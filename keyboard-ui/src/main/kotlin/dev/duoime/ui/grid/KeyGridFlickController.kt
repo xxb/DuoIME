@@ -26,7 +26,7 @@ internal enum class KeyPopupVariant {
 }
 
 /**
- * Live preview popup state rendered above [keyIndex] without allocating in `DrawScope`.
+ * Live armed preview popup state rendered above [keyIndex] without allocating in `DrawScope`.
  */
 @Immutable
 internal data class KeyFlickPopupState(
@@ -61,7 +61,8 @@ internal data class KeyFlickMoveResult(
     val cancelHold: Boolean = false,
     val newlyAborted: Boolean = false,
     val visualChanged: Boolean = false,
-    val armedFeedback: KeyFlickArmedFeedback? = null
+    val armedFeedback: KeyFlickArmedFeedback? = null,
+    val motionSample: KeyFlickMotionSample? = null
 ) {
     val newlyArmed: Boolean
         get() = armedFeedback != null
@@ -84,11 +85,13 @@ internal sealed interface KeyFlickUpOutcome {
  * Pure-JVM origin-key-locked bidirectional flick & sideways-abort controller for [KeyGrid]:
  * - Locks every `pointerId` strictly to its `DOWN` key (`originIdx`), preventing neighbor-key
  *   retargeting during vertical flicks or slight thumb drift.
+ * - Continuously tracks signed vertical drag progress in `[-1f, 1f]` past a subtle deadzone so the
+ *   UI renders smooth iPadOS-style in-keycap glide animations only for enabled directions.
  * - Detects vertical-dominant flicks (`abs(dy) >= thresholdPx && abs(dy) > abs(dx) * 1.15f`)
  *   against `thresholdPx = (keyHeight * 0.45f).coerceIn(12.dp, 22.dp)`, mapping logical UP to
  *   [KeySpec.resolveSecondaryAction] and logical DOWN to [KeySpec.resolveTertiaryAction] (swapped
  *   when [KeyFlickContext.reverseFlickDirection] is `true`).
- * - Disarms cleanly when the thumb slides back inside `thresholdPx` so release emits the primary key.
+ * - Disarms cleanly when the thumb slides back inside `thresholdPx * 0.7f` so release emits primary.
  * - Aborts cleanly on far sideways slide (`!repeatable && armed == NONE && abs(dx) > keyWidth * 1.25f`)
  *   so the caller immediately clears the pressed highlight and hold timer without firing any neighbor key.
  */
@@ -103,7 +106,20 @@ internal class KeyGridFlickController {
         var armedVariant: KeyPopupVariant? = null
         var armedAction: KeyAction? = null
         var armedLabel: String? = null
+        var signedProgress: Float = 0f
+        var previewVariant: KeyPopupVariant? = null
+        var previewLabel: String? = null
         var aborted: Boolean = false
+
+        fun toMotionSample(): KeyFlickMotionSample? {
+            val variant = previewVariant ?: return null
+            if (abs(signedProgress) <= MOTION_VISUAL_EPSILON) return null
+            return KeyFlickMotionSample(
+                keyIndex = originIdx,
+                variant = variant,
+                signedProgress = signedProgress
+            )
+        }
     }
 
     private val pointers = LinkedHashMap<Long, PointerFlickState>(4)
@@ -137,19 +153,41 @@ internal class KeyGridFlickController {
         val absDx = abs(x - state.downX)
         val dy = y - state.downY
         val thresholdPx = computeFlickThresholdPx(keyHeight, ctx.density)
-        val rawDir = if (dy < 0f) KeyFlickDirection.UP else KeyFlickDirection.DOWN
-        val requiredDyPx = if (state.armedDirection == rawDir) thresholdPx * DISARM_THRESHOLD_RATIO else thresholdPx
 
-        if (abs(dy) >= requiredDyPx && abs(dy) > absDx * VERTICAL_DOMINANCE_RATIO) {
-            return handleVerticalFlick(
-                state = state,
-                originKey = originKey,
-                rawDir = rawDir,
-                reverseFlickDirection = ctx.reverseFlickDirection,
-                resolvePopupLabel = resolvePopupLabel
+        val (evalArmedDir, evalSignedProgress) = computeContinuousFlickProgress(
+            dy = dy,
+            absDx = absDx,
+            keyHeightPx = keyHeight,
+            density = ctx.density,
+            currentlyArmedDir = state.armedDirection,
+            thresholdPx = thresholdPx
+        )
+        if (abs(evalSignedProgress) <= MOTION_VISUAL_EPSILON) {
+            return disarmOrAbortMove(state, absDx, keyWidth)
+        }
+
+        val rawDir = if (evalSignedProgress > 0f) KeyFlickDirection.UP else KeyFlickDirection.DOWN
+        val logicalDir = resolveLogicalFlickDirection(rawDir, ctx.reverseFlickDirection)
+        val variant = if (logicalDir == KeyFlickDirection.UP) KeyPopupVariant.SECONDARY else KeyPopupVariant.TERTIARY
+        val action = when (variant) {
+            KeyPopupVariant.SECONDARY -> originKey.resolveSecondaryAction()
+            KeyPopupVariant.TERTIARY -> originKey.resolveTertiaryAction()
+        }
+        if (action == null) {
+            val cleared = disarmAndClearMotion(state)
+            if (cleared) refreshActivePopup()
+            return KeyFlickMoveResult(
+                cancelHold = evalArmedDir != KeyFlickDirection.NONE,
+                newlyAborted = false,
+                visualChanged = cleared
             )
         }
-        return disarmOrAbortMove(state, absDx, keyWidth)
+
+        val label = resolvePopupLabel(originKey, variant)
+        if (evalArmedDir != KeyFlickDirection.NONE) {
+            return applyArmedMove(state, originKey, rawDir, variant, action, label, evalSignedProgress)
+        }
+        return applyPreviewGlideMove(state, variant, label, evalSignedProgress)
     }
 
     private fun resolveMovableOriginKey(state: PointerFlickState, ctx: KeyFlickContext, x: Float, y: Float): KeySpec? {
@@ -159,17 +197,87 @@ internal class KeyGridFlickController {
         return originKey.takeIf { it.enabled && !it.repeatable && it.action != KeyAction.ToggleCursorPad }
     }
 
-    private fun disarmOrAbortMove(state: PointerFlickState, absDx: Float, keyWidth: Float): KeyFlickMoveResult {
+    @Suppress("LongParameterList")
+    private fun applyArmedMove(
+        state: PointerFlickState,
+        originKey: KeySpec,
+        rawDir: KeyFlickDirection,
+        variant: KeyPopupVariant,
+        action: KeyAction,
+        label: String?,
+        signedProgress: Float
+    ): KeyFlickMoveResult {
+        val prevVariant = state.armedVariant
+        val motionChanged = abs(state.signedProgress - signedProgress) > MOTION_VISUAL_EPSILON ||
+            state.previewVariant != variant
+        val changed = motionChanged ||
+            state.armedDirection != rawDir ||
+            state.armedVariant != variant ||
+            state.armedAction != action ||
+            state.armedLabel != label
+        state.armedDirection = rawDir
+        state.armedVariant = variant
+        state.armedAction = action
+        state.armedLabel = label
+        state.signedProgress = signedProgress
+        state.previewVariant = variant
+        state.previewLabel = label
+        val prevPopup = activePopup
+        activePopup = label?.let { KeyFlickPopupState(state.originIdx, variant, it) } ?: findLatestPopup()
+        val armedFeedback = if (prevVariant != variant) {
+            KeyFlickArmedFeedback(
+                originIdx = state.originIdx,
+                action = action,
+                label = label ?: originKey.label,
+                zone = originKey.zone
+            )
+        } else {
+            null
+        }
+        return KeyFlickMoveResult(
+            cancelHold = true,
+            newlyAborted = false,
+            visualChanged = changed || prevPopup != activePopup,
+            armedFeedback = armedFeedback,
+            motionSample = state.toMotionSample()
+        )
+    }
+
+    private fun applyPreviewGlideMove(
+        state: PointerFlickState,
+        variant: KeyPopupVariant,
+        label: String?,
+        signedProgress: Float
+    ): KeyFlickMoveResult {
         val disarmed = disarm(state)
+        val motionChanged = abs(state.signedProgress - signedProgress) > MOTION_VISUAL_EPSILON ||
+            state.previewVariant != variant ||
+            state.previewLabel != label
+        state.signedProgress = signedProgress
+        state.previewVariant = variant
+        state.previewLabel = label
+        if (disarmed) {
+            refreshActivePopup()
+        }
+        return KeyFlickMoveResult(
+            cancelHold = false,
+            newlyAborted = false,
+            visualChanged = disarmed || motionChanged,
+            motionSample = state.toMotionSample()
+        )
+    }
+
+    private fun disarmOrAbortMove(state: PointerFlickState, absDx: Float, keyWidth: Float): KeyFlickMoveResult {
+        val cleared = disarmAndClearMotion(state)
         if (state.armedDirection == KeyFlickDirection.NONE && absDx > keyWidth * SIDEWAYS_ABORT_WIDTH_RATIO) {
             state.aborted = true
             refreshActivePopup()
             return KeyFlickMoveResult(cancelHold = true, newlyAborted = true, visualChanged = true)
         }
-        if (disarmed) {
+        if (cleared) {
             refreshActivePopup()
         }
-        return KeyFlickMoveResult(visualChanged = disarmed)
+        return KeyFlickMoveResult(visualChanged = cleared)
     }
 
     /**
@@ -185,8 +293,14 @@ internal class KeyGridFlickController {
         resolvePopupLabel: (KeySpec, KeyPopupVariant) -> String? = ::defaultFlickPopupLabel
     ): Pair<KeyFlickMoveResult, KeyFlickUpOutcome> {
         val moveResult = onPointerMove(pointerId, x, y, ctx, resolvePopupLabel)
+        val lastMotion = pointers[pointerId]?.toMotionSample() ?: moveResult.motionSample
         val outcome = onPointerUp(pointerId)
-        return moveResult to outcome
+        val enrichedMove = if (lastMotion != null && moveResult.motionSample == null) {
+            moveResult.copy(motionSample = lastMotion)
+        } else {
+            moveResult
+        }
+        return enrichedMove to outcome
     }
 
     fun onPointerUp(pointerId: Long): KeyFlickUpOutcome {
@@ -218,53 +332,41 @@ internal class KeyGridFlickController {
 
     fun isPointerAborted(pointerId: Long): Boolean = pointers[pointerId]?.aborted == true
 
-    private fun handleVerticalFlick(
-        state: PointerFlickState,
-        originKey: KeySpec,
-        rawDir: KeyFlickDirection,
-        reverseFlickDirection: Boolean,
-        resolvePopupLabel: (KeySpec, KeyPopupVariant) -> String?
-    ): KeyFlickMoveResult {
-        val prevVariant = state.armedVariant
-        val logicalDir = resolveLogicalFlickDirection(rawDir, reverseFlickDirection)
-        val variant = if (logicalDir == KeyFlickDirection.UP) KeyPopupVariant.SECONDARY else KeyPopupVariant.TERTIARY
-        val action = when (variant) {
-            KeyPopupVariant.SECONDARY -> originKey.resolveSecondaryAction()
-            KeyPopupVariant.TERTIARY -> originKey.resolveTertiaryAction()
+    fun motionForKey(keyIndex: Int): KeyFlickMotionSample? {
+        var latest: KeyFlickMotionSample? = null
+        for (entry in pointers.values) {
+            if (!entry.aborted && entry.originIdx == keyIndex) {
+                entry.toMotionSample()?.let { latest = it }
+            }
         }
-        if (action == null) {
-            val disarmed = disarm(state)
-            if (disarmed) refreshActivePopup()
-            return KeyFlickMoveResult(cancelHold = true, newlyAborted = false, visualChanged = disarmed)
-        }
+        return latest
+    }
 
-        val label = resolvePopupLabel(originKey, variant)
-        val changed = state.armedDirection != rawDir ||
-            state.armedVariant != variant ||
-            state.armedAction != action ||
-            state.armedLabel != label
-        state.armedDirection = rawDir
-        state.armedVariant = variant
-        state.armedAction = action
-        state.armedLabel = label
-        val prevPopup = activePopup
-        activePopup = label?.let { KeyFlickPopupState(state.originIdx, variant, it) } ?: findLatestPopup()
-        val armedFeedback = if (prevVariant != variant) {
-            KeyFlickArmedFeedback(
-                originIdx = state.originIdx,
-                action = action,
-                label = label ?: originKey.label,
-                zone = originKey.zone
+    fun activePreviewPopup(): KeyFlickPreviewSample? {
+        val armed = activePopup
+        if (armed != null) {
+            return KeyFlickPreviewSample(
+                keyIndex = armed.keyIndex,
+                variant = armed.variant,
+                label = armed.label,
+                absProgress = 1f
             )
-        } else {
-            null
         }
-        return KeyFlickMoveResult(
-            cancelHold = true,
-            newlyAborted = false,
-            visualChanged = changed || prevPopup != activePopup,
-            armedFeedback = armedFeedback
-        )
+        var latest: KeyFlickPreviewSample? = null
+        for (entry in pointers.values) {
+            val variant = entry.previewVariant ?: continue
+            val label = entry.previewLabel ?: continue
+            val progress = abs(entry.signedProgress).coerceIn(0f, 1f)
+            if (!entry.aborted && progress >= FLICK_POPUP_MIN_PROGRESS) {
+                latest = KeyFlickPreviewSample(
+                    keyIndex = entry.originIdx,
+                    variant = variant,
+                    label = label,
+                    absProgress = progress
+                )
+            }
+        }
+        return latest
     }
 
     private fun disarm(state: PointerFlickState): Boolean {
@@ -274,6 +376,15 @@ internal class KeyGridFlickController {
         state.armedAction = null
         state.armedLabel = null
         return true
+    }
+
+    private fun disarmAndClearMotion(state: PointerFlickState): Boolean {
+        val hadArmed = disarm(state)
+        val hadMotion = abs(state.signedProgress) > MOTION_VISUAL_EPSILON || state.previewVariant != null
+        state.signedProgress = 0f
+        state.previewVariant = null
+        state.previewLabel = null
+        return hadArmed || hadMotion
     }
 
     private fun refreshActivePopup() {
@@ -299,6 +410,7 @@ internal class KeyGridFlickController {
         const val DISARM_THRESHOLD_RATIO: Float = 0.7f
         const val VERTICAL_DOMINANCE_RATIO: Float = 1.15f
         const val SIDEWAYS_ABORT_WIDTH_RATIO: Float = 1.25f
+        private const val MOTION_VISUAL_EPSILON: Float = 0.005f
 
         fun computeFlickThresholdPx(keyHeightPx: Float, density: Float): Float {
             val safeDensity = density.coerceAtLeast(1f)

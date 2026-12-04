@@ -314,10 +314,6 @@ public class KeyboardController(
         sendEvent(ControllerEvent.PostureChanged(postureKey, rememberedScheme))
     }
 
-    public fun toggleT9SymbolRailPage() {
-        sendNav(NavCommand.ToggleT9SymbolRailPage)
-    }
-
     public fun selectCandidate(indexOnPage: Int) {
         sendEvent(ControllerEvent.SelectCandidate(indexOnPage))
     }

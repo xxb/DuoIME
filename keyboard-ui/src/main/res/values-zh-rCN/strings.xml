@@ -215,7 +215,4 @@
     <string name="duo_symbol_lock_on">已锁定</string>
     <string name="duo_symbol_lock_off">未锁定</string>
     <string name="duo_ascii_latch_clear">退出临时英文输入</string>
-    <string name="duo_t9_rail_page_toggle_to_more">更多符号，第 %1$d 页，共 %2$d 页</string>
-    <string name="duo_t9_rail_page_toggle_to_cli">终端符号，第 %1$d 页，共 %2$d 页</string>
-    <string name="duo_t9_rail_page_toggle_to_primary">常用标点，第 %1$d 页，共 %2$d 页</string>
 </resources>

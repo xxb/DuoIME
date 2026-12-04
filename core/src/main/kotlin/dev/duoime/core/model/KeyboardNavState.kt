@@ -165,8 +165,7 @@ public data class SessionState(
     val candidatesExpanded: Boolean = false,
     val sketchMode: SketchMode? = null,
     val sketchExpanded: Boolean = false,
-    val shiftHeld: Boolean = false,
-    val t9SymbolRailPage: Int = 0
+    val shiftHeld: Boolean = false
 )
 
 /**
@@ -213,8 +212,7 @@ public data class DerivedKeyboardState(
     val sketchMode: SketchMode = SketchMode.HANDWRITING,
     val sketchExpanded: Boolean = false,
     val chineseSwipeDownLowercaseAscii: Boolean = false,
-    val einkKeycapStampMs: Long = KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS,
-    val t9SymbolRailPage: Int = 0
+    val einkKeycapStampMs: Long = KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS
 )
 
 /**
@@ -271,8 +269,7 @@ public fun deriveKeyboardState(
         sketchMode = sketchMode,
         sketchExpanded = session.sketchExpanded && panel == KeyboardPanel.SKETCH && !session.drawerOpen,
         chineseSwipeDownLowercaseAscii = prefs.chineseSwipeDownLowercaseAscii,
-        einkKeycapStampMs = KeyboardPrefs.clampEinkKeycapStampMs(prefs.einkKeycapStampMs),
-        t9SymbolRailPage = if (session.t9SymbolRailPage == 1) 1 else 0
+        einkKeycapStampMs = KeyboardPrefs.clampEinkKeycapStampMs(prefs.einkKeycapStampMs)
     )
 }
 
@@ -369,8 +366,7 @@ public object KeyboardNavReducer {
             shiftHeld = false,
             languageOverride = language,
             candidatesExpanded = false,
-            sketchExpanded = false,
-            t9SymbolRailPage = 0
+            sketchExpanded = false
         )
         return KeyboardNavUpdate(nextPrefs, nextSession)
     }
@@ -396,11 +392,10 @@ public object KeyboardNavReducer {
                 shiftHeld = false,
                 languageOverride = Language.CHINESE,
                 candidatesExpanded = false,
-                sketchExpanded = false,
-                t9SymbolRailPage = 0
+                sketchExpanded = false
             )
         } else {
-            session.copy(drawerOpen = false, candidatesExpanded = false, t9SymbolRailPage = 0)
+            session.copy(drawerOpen = false, candidatesExpanded = false)
         }
         return KeyboardNavUpdate(nextPrefs, nextSession)
     }
@@ -415,18 +410,6 @@ public object KeyboardNavReducer {
         val nextScheme = entries[(currentScheme.ordinal + 1) % entries.size]
         return selectChineseScheme(prefs, session, constraints, nextScheme)
     }
-
-    public fun toggleT9SymbolRailPage(prefs: KeyboardPrefs, session: SessionState): KeyboardNavUpdate {
-        val nextPage = if (session.t9SymbolRailPage == 1) 0 else 1
-        return KeyboardNavUpdate(prefs, session.copy(t9SymbolRailPage = nextPage))
-    }
-
-    public fun resetT9SymbolRailPage(prefs: KeyboardPrefs, session: SessionState): KeyboardNavUpdate =
-        if (session.t9SymbolRailPage != 0) {
-            KeyboardNavUpdate(prefs, session.copy(t9SymbolRailPage = 0))
-        } else {
-            KeyboardNavUpdate(prefs, session)
-        }
 
     public fun openPanel(
         prefs: KeyboardPrefs,

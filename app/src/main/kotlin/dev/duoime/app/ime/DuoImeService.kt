@@ -260,7 +260,8 @@ class DuoImeService : InputMethodService() {
         onDismissRequested = ::handleDismissRequested,
         onSwitchImeRequested = ::showImePicker,
         onHeightFractionChanged = ::handleHeightChanged,
-        onPrefsChanged = ::handleKeyboardPrefsChanged
+        onPrefsChanged = ::handleKeyboardPrefsChanged,
+        onSymbolUsed = { sym -> preferences.recordSymbolUsage(sym) }
     )
 
     private fun initDisplayAndPlacement(initialSettings: DuoImeSettings) {
@@ -785,13 +786,15 @@ private fun createDuoImeHostCallbacks(
     onDismissRequested: () -> Unit,
     onSwitchImeRequested: () -> Unit,
     onHeightFractionChanged: (Float) -> Unit,
-    onPrefsChanged: (KeyboardPrefs) -> Unit
+    onPrefsChanged: (KeyboardPrefs) -> Unit,
+    onSymbolUsed: (String) -> Unit = {}
 ): KeyboardHostCallbacks = KeyboardHostCallbacks(
     onSwapScreenRequested = onSwapScreenRequested,
     onDismissRequested = onDismissRequested,
     onSwitchImeRequested = onSwitchImeRequested,
     onHeightFractionChanged = onHeightFractionChanged,
     onPrefsChanged = onPrefsChanged,
+    onSymbolUsed = onSymbolUsed,
     onFeedbackKey = { key -> feedbackController.onKeyPress(key, feedbackOptionsProvider()) },
     onRepeatFeedbackKey = { key -> feedbackController.onKeyRepeat(key, feedbackOptionsProvider()) },
     onFlickArmed = { key -> feedbackController.onFlickArmed(key, feedbackOptionsProvider()) },

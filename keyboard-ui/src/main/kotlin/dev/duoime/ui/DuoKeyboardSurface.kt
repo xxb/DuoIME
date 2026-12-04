@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import dev.duoime.core.handwriting.HandwritingStatus
 import dev.duoime.core.layout.BuiltInLayouts
 import dev.duoime.core.layout.LayoutSpec
+import dev.duoime.core.layout.resolveT9DynamicRailSymbols
 import dev.duoime.core.model.CandidatePaging
 import dev.duoime.core.model.ChineseScheme
 import dev.duoime.core.model.ClipboardState
@@ -147,7 +148,7 @@ public data class DuoKeyboardSurfaceState(
     public val brakedHoldToken: Long? = null,
     public val einkKeycapStampMs: Long = KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS,
     public val asciiLatchActive: Boolean = false,
-    public val t9SymbolRailPage: Int = 0
+    public val symbolUsageCounts: Map<String, Int> = emptyMap()
 ) {
     public companion object {
         public val DEFAULT_SURFACE_TOOLBAR_PINS: List<QuickPin> = DEFAULT_TOOLBAR_PINS
@@ -830,13 +831,20 @@ private fun ExpandedCandidatePanelBody(
         )
     }
     val railState = if (hasLeftSlot(state.layout)) {
+        val idleSymbols = remember(state.layout, state.fieldKind, state.symbolUsageCounts) {
+            resolveT9DynamicRailSymbols(
+                layout = state.layout,
+                fieldKind = state.fieldKind,
+                usageCounts = state.symbolUsageCounts
+            )
+        }
         T9LeftRailState(
             isComposing = state.snapshot.isComposing,
             syllables = state.snapshot.syllables,
             selectedSyllableIndex = state.snapshot.selectedSyllableIndex,
             lockedSyllables = state.snapshot.lockedSyllables,
             fieldKind = state.fieldKind,
-            symbolPage = state.t9SymbolRailPage,
+            idleSymbols = idleSymbols,
             einkKeycapStampMs = state.einkKeycapStampMs
         )
     } else {
@@ -869,13 +877,20 @@ private fun T9GridWithLeftRail(
     val hGapPx = with(density) { dimensions.keyHorizontalGap.toPx() }
     val vGapPx = with(density) { dimensions.keyVerticalGap.toPx() }
     val layout = state.layout
+    val idleSymbols = remember(layout, state.fieldKind, state.symbolUsageCounts) {
+        resolveT9DynamicRailSymbols(
+            layout = layout,
+            fieldKind = state.fieldKind,
+            usageCounts = state.symbolUsageCounts
+        )
+    }
     val railState = T9LeftRailState(
         isComposing = state.snapshot.isComposing,
         syllables = state.snapshot.syllables,
         selectedSyllableIndex = state.snapshot.selectedSyllableIndex,
         lockedSyllables = state.snapshot.lockedSyllables,
         fieldKind = state.fieldKind,
-        symbolPage = state.t9SymbolRailPage,
+        idleSymbols = idleSymbols,
         einkKeycapStampMs = state.einkKeycapStampMs
     )
 

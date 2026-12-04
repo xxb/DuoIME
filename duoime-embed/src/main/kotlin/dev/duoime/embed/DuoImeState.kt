@@ -158,6 +158,7 @@ internal fun createForwardingHostCallbacks(provider: () -> KeyboardHostCallbacks
         onPostureSchemeChanged = { postureKey, scheme ->
             provider().onPostureSchemeChanged(postureKey, scheme)
         },
+        onSymbolUsed = { symbol -> provider().onSymbolUsed(symbol) },
         onToggleClipboardPin = { id -> provider().onToggleClipboardPin(id) },
         onDeleteClipboardEntry = { id -> provider().onDeleteClipboardEntry(id) },
         onClearClipboard = { includePinned -> provider().onClearClipboard(includePinned) },

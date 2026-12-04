@@ -4,6 +4,9 @@ package dev.duoime.runtime.settings
 
 import android.content.Context
 import android.content.SharedPreferences
+import dev.duoime.core.layout.MAX_TRACKED_SYMBOLS
+import dev.duoime.core.layout.isTrackableSymbol
+import dev.duoime.core.layout.recordSymbolUsageInMap
 import dev.duoime.core.model.ChineseScheme
 import dev.duoime.core.model.ChineseVariant
 import dev.duoime.core.model.KeyboardPrefs
@@ -131,7 +134,8 @@ public data class DuoImeSettings(
     public val voicePolishCustomPrompt: String = "",
     public val chineseSwipeDownLowercaseAscii: Boolean = false,
     public val einkKeycapStampMs: Long = KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS,
-    public val postureSchemes: Map<String, ChineseScheme> = emptyMap()
+    public val postureSchemes: Map<String, ChineseScheme> = emptyMap(),
+    public val symbolUsageCounts: Map<String, Int> = emptyMap()
 ) {
     public val darkTheme: Boolean
         get() = themePreset == DuoThemePreset.DARK
@@ -223,10 +227,24 @@ public interface DuoImeSettingsStore {
             voiceEngineKind = live.voiceEngineKind,
             voiceLanguageHint = live.voiceLanguageHint,
             voicePolishPreset = live.voicePolishPreset,
-            postureSchemes = live.postureSchemes
+            postureSchemes = live.postureSchemes,
+            symbolUsageCounts = live.symbolUsageCounts
         )
         save(merged)
         return merged
+    }
+
+    /**
+     * Records a committed punctuation/symbol into bounded frequency storage without mutating
+     * [KeyboardPrefs] or triggering preference echo loops.
+     */
+    public fun recordSymbolUsage(symbol: String): DuoImeSettings {
+        val current = load()
+        val updatedCounts = recordSymbolUsageInMap(current.symbolUsageCounts, symbol)
+        if (updatedCounts.entries.toList() == current.symbolUsageCounts.entries.toList()) return current
+        val updated = current.copy(symbolUsageCounts = updatedCounts)
+        save(updated)
+        return updated
     }
 
     /**
@@ -388,7 +406,8 @@ public class SharedPreferencesDuoImeSettingsStore(
             voicePolishCustomPrompt = prefs.getString(KEY_VOICE_POLISH_CUSTOM_PROMPT, null).orEmpty(),
             chineseSwipeDownLowercaseAscii = keyboardPrefs.chineseSwipeDownLowercaseAscii,
             einkKeycapStampMs = keyboardPrefs.einkKeycapStampMs,
-            postureSchemes = decodePostureSchemes(prefs.getString(KEY_POSTURE_SCHEMES, null))
+            postureSchemes = decodePostureSchemes(prefs.getString(KEY_POSTURE_SCHEMES, null)),
+            symbolUsageCounts = decodeSymbolUsageCounts(prefs.getString(KEY_SYMBOL_USAGE_COUNTS, null))
         )
     }
 
@@ -399,6 +418,7 @@ public class SharedPreferencesDuoImeSettingsStore(
             .toSet()
         val sanitizedCustomSchema = settings.customRimeSchemaId?.trim()?.takeIf { it.isNotEmpty() }
         val encodedPostureSchemes = encodePostureSchemes(settings.postureSchemes)
+        val encodedSymbolCounts = encodeSymbolUsageCounts(settings.symbolUsageCounts)
         val editor = prefs.edit()
             .putString(KEY_ENGINE_BACKEND, settings.engineBackend.name)
             .putString(KEY_THEME_PRESET, settings.themePreset.name)
@@ -448,6 +468,11 @@ public class SharedPreferencesDuoImeSettingsStore(
             editor.remove(KEY_POSTURE_SCHEMES)
         } else {
             editor.putString(KEY_POSTURE_SCHEMES, encodedPostureSchemes)
+        }
+        if (encodedSymbolCounts == null) {
+            editor.remove(KEY_SYMBOL_USAGE_COUNTS)
+        } else {
+            editor.putString(KEY_SYMBOL_USAGE_COUNTS, encodedSymbolCounts)
         }
         editor.apply()
     }
@@ -520,6 +545,7 @@ public class SharedPreferencesDuoImeSettingsStore(
         public const val KEY_VOICE_POLISH_CUSTOM_PROMPT: String = "voice_polish_custom_prompt"
         public const val KEY_POSTURE_SCHEMES: String = "posture_schemes"
         public const val MAX_POSTURE_SCHEMES: Int = 8
+        public const val KEY_SYMBOL_USAGE_COUNTS: String = "symbol_usage_counts"
 
         private const val NO_PAIRED_DISPLAY: Int = -1
 
@@ -658,3 +684,65 @@ private fun trimOldestEntries(map: LinkedHashMap<String, ChineseScheme>, maxEntr
         map.remove(eldest)
     }
 }
+
+private fun encodeSymbolKeyHex(symbol: String): String =
+    symbol.map { it.code.toString(16).padStart(HEX_UTF16_WIDTH, '0') }.joinToString(separator = "")
+
+private fun decodeSymbolKeyHex(rawHex: String): String? {
+    if (rawHex.isEmpty() || rawHex.length % HEX_UTF16_WIDTH != 0 || rawHex.length > HEX_UTF16_MAX_LEN) {
+        return null
+    }
+    val chars = CharArray(rawHex.length / HEX_UTF16_WIDTH)
+    for (i in chars.indices) {
+        val code = rawHex.substring(i * HEX_UTF16_WIDTH, i * HEX_UTF16_WIDTH + HEX_UTF16_WIDTH).toIntOrNull(16)
+            ?: return null
+        chars[i] = code.toChar()
+    }
+    val sym = String(chars)
+    return sym.takeIf(::isTrackableSymbol)
+}
+
+internal fun sanitizeSymbolUsageCounts(
+    counts: Map<String, Int>,
+    maxEntries: Int = MAX_TRACKED_SYMBOLS
+): Map<String, Int> {
+    if (counts.isEmpty()) return emptyMap()
+    val safeMax = maxEntries.coerceAtLeast(1)
+    val clean = LinkedHashMap<String, Int>(safeMax + 2)
+    for ((sym, count) in counts) {
+        if (count > 0 && isTrackableSymbol(sym)) {
+            clean[sym] = count
+        }
+    }
+    while (clean.size > safeMax) {
+        val evictKey = clean.entries.minByOrNull { it.value }?.key ?: break
+        clean.remove(evictKey)
+    }
+    return clean
+}
+
+internal fun encodeSymbolUsageCounts(counts: Map<String, Int>): String? {
+    val clean = sanitizeSymbolUsageCounts(counts)
+    if (clean.isEmpty()) return null
+    return clean.entries.joinToString(separator = "\n") { (sym, count) ->
+        "${encodeSymbolKeyHex(sym)}:$count"
+    }
+}
+
+internal fun decodeSymbolUsageCounts(raw: String?): Map<String, Int> {
+    if (raw.isNullOrBlank()) return emptyMap()
+    val parsed = LinkedHashMap<String, Int>(MAX_TRACKED_SYMBOLS + 2)
+    for (line in raw.lineSequence()) {
+        val sep = line.indexOf(':')
+        if (sep <= 0 || sep >= line.lastIndex) continue
+        val sym = decodeSymbolKeyHex(line.substring(0, sep).trim()) ?: continue
+        val count = line.substring(sep + 1).trim().toIntOrNull() ?: continue
+        if (count > 0) {
+            parsed[sym] = count
+        }
+    }
+    return sanitizeSymbolUsageCounts(parsed)
+}
+
+private const val HEX_UTF16_WIDTH: Int = 4
+private const val HEX_UTF16_MAX_LEN: Int = 8

@@ -635,24 +635,9 @@ class KeyboardNavStateTest {
     }
 
     @Test
-    fun t9SymbolRailPageTogglesResetsAndPostureOverrideDerivesWithoutMutatingPrefs() {
+    fun postureOverrideDerivesEffectiveSchemeWithoutMutatingPrefs() {
         val prefs = KeyboardPrefs(language = Language.CHINESE, chineseScheme = ChineseScheme.PINYIN_26)
         val constraints = InputConstraints(kind = FieldKind.TEXT)
-
-        val pageOne = KeyboardNavReducer.toggleT9SymbolRailPage(prefs, SessionState())
-        assertEquals(1, pageOne.session.t9SymbolRailPage)
-        assertEquals(1, deriveKeyboardState(prefs, pageOne.session, constraints).t9SymbolRailPage)
-
-        val pageZero = KeyboardNavReducer.toggleT9SymbolRailPage(prefs, pageOne.session)
-        assertEquals(0, pageZero.session.t9SymbolRailPage)
-
-        val reset = KeyboardNavReducer.resetT9SymbolRailPage(prefs, pageOne.session)
-        assertEquals(0, reset.session.t9SymbolRailPage)
-
-        val restarted = KeyboardNavReducer.enterEditor(prefs, pageOne.session, constraints, null, restarting = true)
-        assertEquals(1, restarted.session.t9SymbolRailPage)
-        val freshEnter = KeyboardNavReducer.enterEditor(prefs, pageOne.session, constraints, null, restarting = false)
-        assertEquals(0, freshEnter.session.t9SymbolRailPage)
 
         val overridden = deriveKeyboardState(
             prefs = prefs,
@@ -667,11 +652,10 @@ class KeyboardNavStateTest {
 
         val cycled = KeyboardNavReducer.cycleChineseScheme(
             prefs = prefs,
-            session = pageOne.session,
+            session = SessionState(),
             constraints = constraints,
             currentScheme = ChineseScheme.PINYIN_T9
         )
         assertEquals(ChineseScheme.XIAOHE_SHUANGPIN, cycled.prefs.chineseScheme)
-        assertEquals(0, cycled.session.t9SymbolRailPage)
     }
 }

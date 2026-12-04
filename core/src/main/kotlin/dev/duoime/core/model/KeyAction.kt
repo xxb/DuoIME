@@ -43,8 +43,6 @@ public sealed interface KeyAction {
 
     public data object ClearPreedit : KeyAction
 
-    public data object ToggleT9SymbolRailPage : KeyAction
-
     public data object ToggleCandidateExpand : KeyAction
 
     public data object CollapseCandidates : KeyAction

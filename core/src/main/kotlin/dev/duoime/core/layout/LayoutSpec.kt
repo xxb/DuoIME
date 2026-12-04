@@ -91,6 +91,10 @@ public object BuiltInLayouts {
     private val qwertyRow2Hints = listOf("@", "#", "$", "%", "&", "-", "+", "(", ")")
     private val qwertyRow3 = listOf('z', 'x', 'c', 'v', 'b', 'n', 'm')
     private val qwertyRow3Hints = listOf("*", "\"", "'", ":", ";", "!", "?")
+    private val numberModeRow1Hints = listOf("`", "~", "[", "]", "{", "}", "<", ">", "\\", "|")
+    private val numberModeRow2Hints = listOf("-", "_", "=", "+", "/", ":", ";", "'", "\"")
+    private val numberModeRow3CnHints = listOf("、", "《", "》", "—", "…", "？", "?")
+    private val numberModeRow3EnHints = listOf("°", "±", "×", "÷", "—", "…", "?")
     private val symbolsRow2 = listOf("@", "#", "$", "%", "&", "-", "+", "(", ")", "/")
     private val symbolsRow3 = listOf("*", "\"", "'", ":", ";", "!", "?", "~", "_")
 
@@ -115,10 +119,17 @@ public object BuiltInLayouts {
                 KeyRowSpec(digitsRow.mapIndexed { idx, digit -> numberRowKey(digit, numberRowShiftedSymbols[idx]) })
             )
         }
+        val row1Hints = if (includeNumberRow) numberModeRow1Hints else null
+        val row2Hints = if (includeNumberRow) numberModeRow2Hints else qwertyRow2Hints
+        val row3Hints = when {
+            includeNumberRow && englishMode -> numberModeRow3EnHints
+            includeNumberRow -> numberModeRow3CnHints
+            else -> qwertyRow3Hints
+        }
         rows.add(
             KeyRowSpec(
                 qwertyRow1.mapIndexed { idx, ch ->
-                    val hint = if (includeNumberRow) null else digitsRow[idx].toString()
+                    val hint = row1Hints?.get(idx) ?: digitsRow[idx].toString()
                     letterKey(
                         ch,
                         effectiveShifted,
@@ -136,7 +147,7 @@ public object BuiltInLayouts {
                         ch,
                         effectiveShifted,
                         englishMode,
-                        secondaryLabel = qwertyRow2Hints[idx],
+                        secondaryLabel = row2Hints[idx],
                         chineseSwipeDownLowercaseAscii = chineseSwipeDownLowercaseAscii
                     )
                 }
@@ -152,7 +163,7 @@ public object BuiltInLayouts {
                                 ch,
                                 effectiveShifted,
                                 englishMode,
-                                secondaryLabel = qwertyRow3Hints[idx],
+                                secondaryLabel = row3Hints[idx],
                                 chineseSwipeDownLowercaseAscii = chineseSwipeDownLowercaseAscii
                             )
                         )
