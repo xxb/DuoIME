@@ -7,8 +7,9 @@ import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsProperties
+import dev.duoime.core.layout.BuiltInLayouts
+import dev.duoime.core.layout.resolveT9DynamicRailSymbols
 import dev.duoime.core.model.FieldKind
-import dev.duoime.ui.R
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
@@ -16,7 +17,6 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -24,47 +24,26 @@ import org.junit.Test
 class T9LeftRailTest {
 
     @Test
-    fun idlePagesAlwaysProvideThreeSymbolsAndDistinctTerminalCliPageTwo() {
-        assertEquals(listOf("，", "。", "？"), resolveT9IdleSymbols(page = 0, fieldKind = FieldKind.TEXT))
-        assertEquals(listOf("，", "。", "？"), resolveT9IdleSymbols(page = 0, fieldKind = FieldKind.TERMINAL))
+    fun dynamicIdleSymbolsAdaptToFieldKindAndUsageCountsWhileSizingIdleRowsCleanly() {
+        val t9Idle = BuiltInLayouts.t9(isComposing = false)
+        val textSymbols = resolveT9DynamicRailSymbols(t9Idle, FieldKind.TEXT, emptyMap())
+        val termSymbols = resolveT9DynamicRailSymbols(t9Idle, FieldKind.TERMINAL, emptyMap())
+        assertTrue(textSymbols.size >= 12)
+        assertFalse(textSymbols.contains("、"))
+        assertFalse(textSymbols.contains("！"))
+        assertEquals(listOf("/", "-", "_"), termSymbols.take(3))
 
-        val normalPageTwo = resolveT9IdleSymbols(page = 1, fieldKind = FieldKind.TEXT)
-        val terminalPageTwo = resolveT9IdleSymbols(page = 1, fieldKind = FieldKind.TERMINAL)
-        assertEquals(3, normalPageTwo.size)
-        assertEquals(listOf("：", "；", "…"), normalPageTwo)
-        assertEquals(3, terminalPageTwo.size)
-        assertEquals(listOf("/", "-", "_"), terminalPageTwo)
+        val promoted = resolveT9DynamicRailSymbols(t9Idle, FieldKind.TERMINAL, mapOf("|" to 6))
+        assertEquals("|", promoted.first())
 
-        // Out-of-range page numbers normalize cleanly to page 0
-        assertEquals(0, normalizeT9IdleSymbolPage(-1))
-        assertEquals(0, normalizeT9IdleSymbolPage(2))
-        assertEquals("1/2", formatT9IdlePageToggleLabel(0))
-        assertEquals("2/2", formatT9IdlePageToggleLabel(1))
-    }
-
-    @Test
-    fun talkBackStringResourcesAndSemanticsReflectPageAndFieldKind() {
-        val textP0Res = resolveT9RailPageToggleDescRes(page = 0, fieldKind = FieldKind.TEXT)
-        val termP0Res = resolveT9RailPageToggleDescRes(page = 0, fieldKind = FieldKind.TERMINAL)
-        val textP1Res = resolveT9RailPageToggleDescRes(page = 1, fieldKind = FieldKind.TEXT)
-
-        assertEquals(R.string.duo_t9_rail_page_toggle_to_more, textP0Res)
-        assertEquals(R.string.duo_t9_rail_page_toggle_to_cli, termP0Res)
-        assertEquals(R.string.duo_t9_rail_page_toggle_to_primary, textP1Res)
-        assertNotEquals(textP0Res, termP0Res)
+        assertEquals(MIN_T9_IDLE_ITEM_HEIGHT_DP, resolveT9IdleSymbolItemHeightDp(60f), 0.01f)
+        assertEquals(MAX_T9_IDLE_ITEM_HEIGHT_DP, resolveT9IdleSymbolItemHeightDp(300f), 0.01f)
+        assertEquals(134f / 3.35f, resolveT9IdleSymbolItemHeightDp(134f), 0.05f)
 
         val chipSemantics = SemanticsConfiguration().apply {
             applyT9IdleSymbolChipSemantics("/")
         }
         assertEquals(listOf("/"), chipSemantics[SemanticsProperties.ContentDescription])
-
-        val toggleSemantics = SemanticsConfiguration().apply {
-            applyT9RailPageToggleSemantics("Terminal symbols, page 1 of 2")
-        }
-        assertEquals(
-            listOf("Terminal symbols, page 1 of 2"),
-            toggleSemantics[SemanticsProperties.ContentDescription]
-        )
     }
 
     @Test
@@ -80,7 +59,7 @@ class T9LeftRailTest {
         val collectorJob = launch {
             collectInteractionSourceStamps(
                 interactionSource = interactionSource,
-                keyId = "t9_idle_p0_0",
+                keyId = "t9_idle_dyn_/",
                 tracker = tracker,
                 minVisibleMsProvider = { 260L },
                 onVisualChanged = { visualChanges++ }
@@ -88,35 +67,33 @@ class T9LeftRailTest {
         }
         runCurrent()
 
-        // Short tap retains stamp until max(upTime, downTime + 260 ms)
         val shortPress = PressInteraction.Press(Offset.Zero)
         interactionSource.emit(shortPress)
         runCurrent()
-        assertTrue(tracker.isStamped("t9_idle_p0_0"))
+        assertTrue(tracker.isStamped("t9_idle_dyn_/"))
         assertEquals(1, visualChanges)
 
         nowMs += 40L
         interactionSource.emit(PressInteraction.Release(shortPress))
         runCurrent()
-        assertTrue(tracker.isStamped("t9_idle_p0_0"))
+        assertTrue(tracker.isStamped("t9_idle_dyn_/"))
 
         advanceTimeBy(219L)
         runCurrent()
-        assertTrue(tracker.isStamped("t9_idle_p0_0"))
+        assertTrue(tracker.isStamped("t9_idle_dyn_/"))
 
         advanceTimeBy(1L)
         runCurrent()
-        assertFalse(tracker.isStamped("t9_idle_p0_0"))
+        assertFalse(tracker.isStamped("t9_idle_dyn_/"))
         assertEquals(2, visualChanges)
 
-        // Cancelled press clears immediately
         val cancelledPress = PressInteraction.Press(Offset.Zero)
         interactionSource.emit(cancelledPress)
         runCurrent()
-        assertTrue(tracker.isStamped("t9_idle_p0_0"))
+        assertTrue(tracker.isStamped("t9_idle_dyn_/"))
         interactionSource.emit(PressInteraction.Cancel(cancelledPress))
         runCurrent()
-        assertFalse(tracker.isStamped("t9_idle_p0_0"))
+        assertFalse(tracker.isStamped("t9_idle_dyn_/"))
 
         collectorJob.cancel()
         runCurrent()

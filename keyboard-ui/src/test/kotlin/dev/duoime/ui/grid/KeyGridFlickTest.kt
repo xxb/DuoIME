@@ -101,13 +101,23 @@ class KeyGridFlickTest {
         val controller = KeyGridFlickController()
         val ctx = KeyFlickContext(hitMap = shiftedMap, density = 2f, reverseFlickDirection = false)
 
-        // With number row enabled, 'Q' has no secondaryLabel -> UP flick disarms cleanly & release commits primary
+        // With number row enabled, 'Q' has secondary symbol "`" on UP flick
         controller.onPointerDown(1L, qIdx, qx, qy)
         val upRes = controller.onPointerMove(1L, qx, qy - 50f, ctx)
         assertTrue(upRes.cancelHold)
-        assertEquals(KeyFlickDirection.NONE, controller.armedDirectionFor(1L))
+        assertEquals(KeyFlickDirection.UP, controller.armedDirectionFor(1L))
+        assertEquals(KeyFlickPopupState(qIdx, KeyPopupVariant.SECONDARY, "`"), controller.activePopup)
+        assertEquals(KeyFlickUpOutcome.Armed(qIdx, KeyAction.Text("`")), controller.onPointerUp(1L))
+
+        // Enter has no secondaryLabel -> UP flick disarms cleanly & release commits primary
+        val enterIdx = shiftedMap.keys.indexOfFirst { it.id == "enter" }
+        val (ex, ey) = centerOf(shiftedMap, enterIdx)
+        controller.onPointerDown(10L, enterIdx, ex, ey)
+        val enterUpRes = controller.onPointerMove(10L, ex, ey - 50f, ctx)
+        assertTrue(enterUpRes.cancelHold)
+        assertEquals(KeyFlickDirection.NONE, controller.armedDirectionFor(10L))
         assertNull(controller.activePopup)
-        assertEquals(KeyFlickUpOutcome.PrimaryOrHold(qIdx), controller.onPointerUp(1L))
+        assertEquals(KeyFlickUpOutcome.PrimaryOrHold(enterIdx), controller.onPointerUp(10L))
 
         // Shifted English 'Q' flick DOWN emits lowercase tertiary "q"
         controller.onPointerDown(2L, qIdx, qx, qy)
@@ -415,15 +425,15 @@ class KeyGridFlickTest {
         assertEquals(KeyAction.Text("1"), revArm.armedFeedback?.action)
         assertEquals(KeyFlickUpOutcome.Armed(qIdx, KeyAction.Text("1")), controller.onPointerUp(2L))
 
-        // 7) No-op direction (includeNumberRow = true -> letter UP has no secondary) & CursorPad never emit armedFeedback
+        // 7) No-op direction (number row digit DOWN has no tertiary) & CursorPad never emit armedFeedback
         val numRowMap = qwertyHitMap(includeNumberRow = true, shifted = false, englishMode = true)
-        val numQIdx = numRowMap.keys.indexOfFirst { it.id == "key_q" }
-        val (nqx, nqy) = centerOf(numRowMap, numQIdx)
+        val digit1Idx = numRowMap.keys.indexOfFirst { it.id == "digit_1" }
+        val (d1x, d1y) = centerOf(numRowMap, digit1Idx)
         val numCtx = KeyFlickContext(hitMap = numRowMap, density = 2f, reverseFlickDirection = false)
-        controller.onPointerDown(3L, numQIdx, nqx, nqy)
-        val noOpUp = controller.onPointerMove(3L, nqx, nqy - 60f, numCtx)
-        assertFalse(noOpUp.newlyArmed)
-        assertEquals(KeyFlickUpOutcome.PrimaryOrHold(numQIdx), controller.onPointerUp(3L))
+        controller.onPointerDown(3L, digit1Idx, d1x, d1y)
+        val noOpDown = controller.onPointerMove(3L, d1x, d1y + 60f, numCtx)
+        assertFalse(noOpDown.newlyArmed)
+        assertEquals(KeyFlickUpOutcome.PrimaryOrHold(digit1Idx), controller.onPointerUp(3L))
 
         val cursorIdx = hitMap.keys.indexOfFirst { it.action == KeyAction.ToggleCursorPad }
         val (cx, cy) = centerOf(hitMap, cursorIdx)

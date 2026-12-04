@@ -153,7 +153,7 @@ class KeyGridAccessibilityTest {
 
         val capitalQ = resolveKeyAccessibilitySpec(enKeys.getValue("key_q"), enLabels, strings)
         assertEquals("Capital Q", capitalQ.contentDescription)
-        assertNull(capitalQ.secondaryActionLabel)
+        assertEquals("Input `", capitalQ.secondaryActionLabel)
 
         val shiftShifted = resolveKeyAccessibilitySpec(enKeys.getValue("shift"), enLabels, strings)
         assertEquals("Uppercase", shiftShifted.stateDescription)

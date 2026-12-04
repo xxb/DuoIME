@@ -118,7 +118,8 @@ class LayoutSpecTest {
         assertEquals("1", withNumbersShiftedEn.rows[0].keys[0].label)
         assertEquals("Q", withNumbersShiftedEn.rows[1].keys[0].label)
         assertEquals(KeyAction.Text("Q"), withNumbersShiftedEn.rows[1].keys[0].action)
-        assertNull(withNumbersShiftedEn.rows[1].keys[0].secondaryLabel)
+        assertEquals("`", withNumbersShiftedEn.rows[1].keys[0].secondaryLabel)
+        assertEquals(KeyAction.Text("`"), withNumbersShiftedEn.rows[1].keys[0].resolveSecondaryAction())
         assertEquals("q", withNumbersShiftedEn.rows[1].keys[0].tertiaryLabel)
         assertEquals(KeyAction.Text("q"), withNumbersShiftedEn.rows[1].keys[0].resolveTertiaryAction())
 
@@ -341,5 +342,43 @@ class LayoutSpecTest {
         assertEquals(KeyCodes.KEYSYM_NO_SYMBOL, KeyCodes.keysymForChar('\u0000'))
         assertNull(KeyCodes.charForKeysym(KeyCodes.KEYSYM_NO_SYMBOL))
         assertNull(KeyCodes.charForKeysym(0x0100_0000))
+    }
+
+    @Test
+    fun numberRowQwertyRedistributesQThroughMSecondarySymbolsWithZeroDuplication() {
+        val allAsciiPunctuation = ("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~").map { it.toString() }.toSet()
+        for (englishMode in listOf(false, true)) {
+            for (fieldKind in listOf(FieldKind.TEXT, FieldKind.TERMINAL)) {
+                val layout = BuiltInLayouts.qwerty(
+                    includeNumberRow = true,
+                    englishMode = englishMode,
+                    fieldKind = fieldKind
+                )
+                assertEquals(5, layout.rows.size)
+                val upperSecondaryKeys = layout.rows[0].keys +
+                    layout.rows[1].keys +
+                    layout.rows[2].keys +
+                    layout.rows[3].keys.filter { it.id.startsWith("key_") }
+                assertEquals(36, upperSecondaryKeys.size)
+                val secondaryLabels = upperSecondaryKeys.map { key ->
+                    val label = key.secondaryLabel
+                    assertFalse("Missing secondary label on ${key.id}", label.isNullOrEmpty())
+                    assertEquals(KeyAction.Text(label!!), key.resolveSecondaryAction())
+                    label
+                }
+                val bottomPunctSymbols = layout.rows[4].keys
+                    .filter { it.id == "comma" || it.id == "period" }
+                    .flatMap { key ->
+                        listOfNotNull(
+                            (key.action as? KeyAction.Text)?.text,
+                            (key.resolveSecondaryAction() as? KeyAction.Text)?.text,
+                            (key.resolveTertiaryAction() as? KeyAction.Text)?.text
+                        )
+                    }
+                val combinedPrimaryScreenSymbols = secondaryLabels + bottomPunctSymbols
+                assertEquals(combinedPrimaryScreenSymbols.size, combinedPrimaryScreenSymbols.toSet().size)
+                assertTrue(combinedPrimaryScreenSymbols.toSet().containsAll(allAsciiPunctuation))
+            }
+        }
     }
 }

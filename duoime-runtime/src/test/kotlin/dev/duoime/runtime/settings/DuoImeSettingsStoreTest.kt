@@ -392,4 +392,37 @@ class DuoImeSettingsStoreTest {
 
         handle.close()
     }
+
+    @Test
+    fun symbolUsageCountsHexRoundTripDelimitedCharactersCapAndSurviveGeneralSettingsSave() {
+        val backing = InMemorySharedPreferences()
+        val store = SharedPreferencesDuoImeSettingsStore(backing)
+
+        val notifications = mutableListOf<DuoImeSettings>()
+        val handle = store.observe { notifications.add(it) }
+
+        store.recordSymbolUsage("=")
+        store.recordSymbolUsage(":")
+        store.recordSymbolUsage("()")
+        store.recordSymbolUsage("=")
+        // Non-symbol tokens must be ignored cleanly
+        val countBeforeInvalid = notifications.size
+        store.recordSymbolUsage("abc")
+        assertEquals(countBeforeInvalid, notifications.size)
+
+        val reloaded = SharedPreferencesDuoImeSettingsStore(backing).load()
+        assertEquals(mapOf("=" to 2, ":" to 1, "()" to 1), reloaded.symbolUsageCounts)
+
+        // General settings save preserves live symbolUsageCounts
+        val generalSaved = store.saveGeneralSettingsPreservingKeyboardPrefs(
+            DuoImeSettings(alwaysIncognito = true)
+        )
+        assertEquals(mapOf("=" to 2, ":" to 1, "()" to 1), generalSaved.symbolUsageCounts)
+        assertEquals(
+            mapOf("=" to 2, ":" to 1, "()" to 1),
+            SharedPreferencesDuoImeSettingsStore(backing).load().symbolUsageCounts
+        )
+
+        handle.close()
+    }
 }

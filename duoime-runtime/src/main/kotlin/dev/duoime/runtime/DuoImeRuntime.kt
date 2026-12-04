@@ -218,7 +218,8 @@ public class DuoImeRuntime internal constructor(
                 initialPrefs = sessionConfig.initialSettings.toKeyboardPrefs(),
                 handwritingRecognizerFactory = { createHandwritingRecognizer() },
                 initialPostureKey = initialPostureKey,
-                initialPostureScheme = initialPostureScheme
+                initialPostureScheme = initialPostureScheme,
+                initialSymbolUsageCounts = sessionConfig.initialSettings.symbolUsageCounts
             ),
             engineFactory = plan.primaryFactory,
             hostCallbacks = sessionConfig.hostCallbacks,

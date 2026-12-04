@@ -7,6 +7,8 @@ import dev.duoime.core.engine.InputEngine
 import dev.duoime.core.engine.InputSink
 import dev.duoime.core.engine.TrailingDeleteResult
 import dev.duoime.core.handwriting.HandwritingResult
+import dev.duoime.core.layout.isTrackableSymbol
+import dev.duoime.core.layout.recordSymbolUsageInMap
 import dev.duoime.core.model.ChineseScheme
 import dev.duoime.core.model.ChineseVariant
 import dev.duoime.core.model.ClipboardEntry
@@ -94,13 +96,12 @@ internal class KeyboardControllerActor(
     private val backspaceHoldBrake = BackspaceHoldBrakeTracker()
     private val shiftHoldTracker = ShiftHoldTracker()
     private val asciiLatch = AsciiLatchTracker()
+    private var symbolUsageCounts: Map<String, Int> = config.initialSymbolUsageCounts
     private val postureTracker = PostureSchemeTracker(config.initialPostureKey, config.initialPostureScheme)
     private val postureBridge = ActorPostureBridge(
         postureTracker,
         asciiLatch,
         { prefs.chineseScheme },
-        { session },
-        { session = it },
         ::currentDerived,
         ::syncEngineSchemaIfChanged,
         ::publishState
@@ -148,9 +149,8 @@ internal class KeyboardControllerActor(
                 when (event) {
                     is ControllerEvent.ReloadEngine -> activeEngine = handleReloadEngine(activeEngine, event)
                     is ControllerEvent.RunWithEngine -> {
-                        val wasComposing = activeEngine.state.value.isComposing
                         activeEngine = handleRunWithEngine(activeEngine, event)
-                        postureBridge.reconcilePostEvent(activeEngine, wasComposing)
+                        postureBridge.reconcilePostEvent(activeEngine)
                     }
                     else -> processEventSafely(activeEngine, event)
                 }
@@ -193,7 +193,6 @@ internal class KeyboardControllerActor(
     private suspend fun handleReloadEngine(prev: InputEngine, event: ControllerEvent.ReloadEngine): InputEngine {
         backspaceHoldBrake.clear()
         asciiLatch.clear()
-        session = session.copy(t9SymbolRailPage = 0)
         postureTracker.applyPendingIfIdle(isComposing = false)
         return executeActorReloadEngine(
             prev,
@@ -214,13 +213,12 @@ internal class KeyboardControllerActor(
     @Suppress("TooGenericExceptionCaught")
     private suspend fun processEventSafely(engine: InputEngine, event: ControllerEvent) {
         try {
-            val wasComposing = engine.state.value.isComposing
             processEvent(engine, event)
             val recoveredTransient = engineIssue?.kind == EngineIssueKind.TRANSIENT && isEngineInputEvent(event)
             if (recoveredTransient) {
                 engineIssue = null
             }
-            val reconciled = postureBridge.reconcilePostEvent(engine, wasComposing)
+            val reconciled = postureBridge.reconcilePostEvent(engine)
             if (recoveredTransient && !reconciled) {
                 publishState(engine)
             }
@@ -238,7 +236,6 @@ internal class KeyboardControllerActor(
         }
         resetEngineSafely(engine)
         clearSinkComposingSafely(sinkDispatcher)
-        session = session.copy(t9SymbolRailPage = 0)
         if (postureTracker.applyPendingIfIdle(isComposing = false)) {
             syncEngineSchemaIfChanged(engine, currentDerived())
         }
@@ -310,7 +307,7 @@ internal class KeyboardControllerActor(
                 backspaceHoldBrake.clear()
                 shiftHoldTracker.reset()
                 asciiLatch.clear()
-                session = session.copy(shiftHeld = false, t9SymbolRailPage = 0)
+                session = session.copy(shiftHeld = false)
                 candidateNav.handleReset(engine)
             }
             is ControllerEvent.UpdateSchemaMappings -> handleUpdateSchemaMappings(engine, event)
@@ -519,7 +516,12 @@ internal class KeyboardControllerActor(
         val modifiers = hostModifiers.merge(extensionModifierTracker.state.toHostModifiers())
         if (composingKeyRouter.dispatchModifiedOrCodeAction(engine, action, modifiers)) return
         resolveDirectOrLatchedText(action, currentDerived(), asciiLatch)?.let { (text, keepPanelOpen) ->
-            handleDirectText(engine, text, DirectTextOptions(keepPanelOpen = keepPanelOpen))
+            val committed = handleDirectText(engine, text, DirectTextOptions(keepPanelOpen = keepPanelOpen))
+            if (committed && shouldTrackSymbolUsage(action, text, currentDerived().effectiveIncognito)) {
+                symbolUsageCounts = recordSymbolUsageInMap(symbolUsageCounts, text)
+                publishState(engine)
+                withContext(config.sinkDispatcher) { hostCallbacks.onSymbolUsed(text) }
+            }
             return
         }
         val hwOutcome = handwriting.handleKeyAction(
@@ -676,7 +678,8 @@ internal class KeyboardControllerActor(
             hostState.isOverlayMode, editorContext, prefs, session, effective, derived, windowItems,
             hasMoreWindow, hostState.clipboardEntries, hostState.clipboardRecordingEnabled,
             handwriting.status, hostState.ownsHeight, hostModifiers, extensionModifierTracker.state,
-            backspaceHoldBrake.brakedHoldToken, asciiLatch.active, postureTracker.activePostureKey
+            backspaceHoldBrake.brakedHoldToken, asciiLatch.active, postureTracker.activePostureKey,
+            symbolUsageCounts
         )
     }
 }
@@ -1280,13 +1283,16 @@ private fun reducePostureAwareNavTransition(
     )
 }
 
+private fun shouldTrackSymbolUsage(action: KeyAction, text: String, effectiveIncognito: Boolean): Boolean =
+    !effectiveIncognito &&
+        (action is KeyAction.Text || action is KeyAction.CommitPanelSymbol) &&
+        isTrackableSymbol(text)
+
 @Suppress("LongParameterList")
 private class ActorPostureBridge(
     private val tracker: PostureSchemeTracker,
     private val asciiLatch: AsciiLatchTracker,
     private val currentGlobalScheme: () -> ChineseScheme,
-    private val currentSession: () -> SessionState,
-    private val updateSession: (SessionState) -> Unit,
     private val currentDerived: () -> DerivedKeyboardState,
     private val syncSchema: (InputEngine, DerivedKeyboardState) -> Unit,
     private val publishState: (InputEngine) -> Unit
@@ -1305,25 +1311,14 @@ private class ActorPostureBridge(
         publishState(engine)
     }
 
-    fun reconcilePostEvent(engine: InputEngine, wasComposing: Boolean): Boolean {
-        val isComposingNow = engine.state.value.isComposing
-        var changed = false
-        resetT9PageSessionAfterComposing(currentSession(), wasComposing, isComposingNow)?.let { nextSession ->
-            updateSession(nextSession)
-            changed = true
-        }
-        if (!isComposingNow) {
-            val before = currentDerived()
-            if (tracker.applyPendingIfIdle(isComposing = false)) {
-                val after = currentDerived()
-                syncSchema(engine, after)
-                asciiLatch.onStateTransition(before, after)
-                changed = true
-            }
-        }
-        if (changed) {
-            publishState(engine)
-        }
-        return changed
+    fun reconcilePostEvent(engine: InputEngine): Boolean {
+        if (engine.state.value.isComposing) return false
+        val before = currentDerived()
+        if (!tracker.applyPendingIfIdle(isComposing = false)) return false
+        val after = currentDerived()
+        syncSchema(engine, after)
+        asciiLatch.onStateTransition(before, after)
+        publishState(engine)
+        return true
     }
 }

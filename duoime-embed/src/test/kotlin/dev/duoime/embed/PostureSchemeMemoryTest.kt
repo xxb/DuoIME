@@ -6,11 +6,9 @@ import dev.duoime.core.engine.InputSink
 import dev.duoime.core.layout.KeyCodes
 import dev.duoime.core.model.ChineseScheme
 import dev.duoime.core.model.EditorContext
-import dev.duoime.core.model.FieldKind
 import dev.duoime.core.model.InputMode
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyboardPrefs
-import dev.duoime.core.model.Language
 import dev.duoime.core.model.SinkCapabilities
 import dev.duoime.engine.lite.LiteInputEngine
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -177,46 +175,51 @@ class PostureSchemeMemoryTest {
     }
 
     @Test
-    fun t9SymbolRailPageTogglesAndResetsOnComposingEndAndEditorChange() = runTest {
+    fun symbolUsageTracksCommittedSymbolsWithoutPrefsLoopAndSkipsIncognito() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val sink = RecordingSink()
+        val recordedCallbacks = mutableListOf<String>()
+        var prefsChangedCount = 0
         val controller = KeyboardController(
             scope = this,
             config = KeyboardControllerConfig(
                 engineDispatcher = dispatcher,
                 sinkDispatcher = dispatcher,
-                initialPrefs = KeyboardPrefs(chineseScheme = ChineseScheme.PINYIN_T9)
+                initialPrefs = KeyboardPrefs(chineseScheme = ChineseScheme.PINYIN_T9),
+                initialSymbolUsageCounts = mapOf("：" to 2)
             ),
-            engineFactory = { LiteInputEngine.createDefault() }
+            engineFactory = { LiteInputEngine.createDefault() },
+            hostCallbacks = KeyboardHostCallbacks(
+                onPrefsChanged = { prefsChangedCount++ },
+                onSymbolUsed = { recordedCallbacks += it }
+            )
         )
         controller.attachSink(sink)
         advanceUntilIdle()
 
-        assertEquals(0, controller.uiState.value.derived.t9SymbolRailPage)
-        controller.dispatchKeyAction(KeyAction.ToggleT9SymbolRailPage)
-        advanceUntilIdle()
-        assertEquals(1, controller.uiState.value.derived.t9SymbolRailPage)
+        assertEquals(mapOf("：" to 2), controller.uiState.value.symbolUsageCounts)
 
-        // Tapping a Page 2 idle symbol keeps Page 2 active until editor change or composing end
+        // Normal symbol commits update counts + notify host without triggering onPrefsChanged
         controller.dispatchKeyAction(KeyAction.Text("："))
+        controller.dispatchKeyAction(KeyAction.CommitPanelSymbol("|", keepOpen = false))
+        // Non-symbol text ("abc") must not pollute symbol counts
+        controller.dispatchKeyAction(KeyAction.Text("abc"))
         advanceUntilIdle()
-        assertEquals(1, controller.uiState.value.derived.t9SymbolRailPage)
 
-        // Starting & ending composition resets T9 idle rail page to 0
-        controller.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar('6')))
-        advanceUntilIdle()
-        controller.dispatchKeyAction(KeyAction.ClearPreedit)
-        advanceUntilIdle()
-        assertEquals(0, controller.uiState.value.derived.t9SymbolRailPage)
+        assertEquals(3, controller.uiState.value.symbolUsageCounts["："])
+        assertEquals(1, controller.uiState.value.symbolUsageCounts["|"])
+        assertFalse(controller.uiState.value.symbolUsageCounts.containsKey("abc"))
+        assertEquals(listOf("：", "|"), recordedCallbacks)
+        assertEquals(0, prefsChangedCount)
 
-        // Switching editors also resets T9 idle rail page to 0
-        controller.toggleT9SymbolRailPage()
+        // Incognito suppresses both controller count updates and host callbacks
+        controller.updateEditorContext(EditorContext(packageName = "other.app", incognito = true))
         advanceUntilIdle()
-        assertEquals(1, controller.uiState.value.derived.t9SymbolRailPage)
-        controller.updateEditorContext(EditorContext(packageName = "other.app", fieldKind = FieldKind.TERMINAL))
+        controller.dispatchKeyAction(KeyAction.Text("~"))
         advanceUntilIdle()
-        assertEquals(0, controller.uiState.value.derived.t9SymbolRailPage)
-        assertEquals(Language.ENGLISH, controller.uiState.value.derived.effectiveLanguage)
+
+        assertFalse(controller.uiState.value.symbolUsageCounts.containsKey("~"))
+        assertEquals(listOf("：", "|"), recordedCallbacks)
 
         controller.close()
     }

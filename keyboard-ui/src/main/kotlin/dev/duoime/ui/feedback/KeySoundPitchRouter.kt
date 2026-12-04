@@ -370,7 +370,6 @@ internal object KeySoundPitchRouter {
         is KeyAction.ClosePanel,
         is KeyAction.ToggleDrawer,
         is KeyAction.TogglePanelLock,
-        is KeyAction.ToggleT9SymbolRailPage,
         is KeyAction.ClearPreedit -> true
         else -> false
     }
