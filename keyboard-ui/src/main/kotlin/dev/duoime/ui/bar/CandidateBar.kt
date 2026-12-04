@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -36,8 +36,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,7 +68,9 @@ internal object CandidateBarLayout {
     const val OUTER_HORIZONTAL_PADDING_DP: Float = 4f
     const val OUTER_VERTICAL_PADDING_DP: Float = 2f
     const val ROW_SPACING_DP: Float = 4f
-    const val PREEDIT_MAX_WIDTH_DP: Float = 76f
+    const val PREEDIT_OVERLINE_FONT_SP: Float = 9.5f
+    const val PREEDIT_OVERLINE_LINE_HEIGHT_SP: Float = 11f
+    const val PREEDIT_OVERLINE_BOTTOM_GAP_DP: Float = 1f
     const val LAZY_CONTENT_HORIZONTAL_PADDING_DP: Float = 2f
     const val CANDIDATE_MIN_WIDTH_DP: Float = 48f
     const val CANDIDATE_SPACING_DP: Float = 6f
@@ -76,17 +80,18 @@ internal object CandidateBarLayout {
 
     fun maxVisibleMinWidthCandidates(
         barWidthDp: Float,
-        hasPreedit: Boolean = true,
         hasPagingButtons: Boolean = true,
-        hasExpandButton: Boolean = true
+        hasExpandButton: Boolean = true,
+        trailingExtraButtons: Int = 0
     ): Int {
         val pagingButtons = if (hasPagingButtons) 2 else 0
         val expandButtons = if (hasExpandButton) 1 else 0
-        val itemCount = (if (hasPreedit) 1 else 0) + 1 + pagingButtons + expandButtons
+        val extraButtons = trailingExtraButtons.coerceAtLeast(0)
+        val itemCount = 1 + pagingButtons + expandButtons + extraButtons
         val fixedWidth = OUTER_HORIZONTAL_PADDING_DP * 2f +
-            (if (hasPreedit) PREEDIT_MAX_WIDTH_DP else 0f) +
             pagingButtons * SMALL_BUTTON_MIN_WIDTH_DP +
             expandButtons * EXPAND_BUTTON_MIN_WIDTH_DP +
+            extraButtons * SMALL_BUTTON_MIN_WIDTH_DP +
             (itemCount - 1) * ROW_SPACING_DP +
             LAZY_CONTENT_HORIZONTAL_PADDING_DP * 2f
         val available = barWidthDp - fixedWidth
@@ -130,11 +135,10 @@ internal object CandidateBarMeta {
 }
 
 /**
- * Resolves the clear action for the [CandidateBar] pre-edit chip: returns [KeyAction.ClearPreedit]
- * whenever composition is active with non-empty pre-edit text, or `null` otherwise.
+ * Resolves the compact read-only overline Pinyin text rendered above collapsed candidates in
+ * [CandidateBar], or `null` when no preedit text is active.
  */
-internal fun resolvePreeditClearAction(snapshot: EngineSnapshot): KeyAction? =
-    if (snapshot.isComposing && snapshot.preedit.isNotEmpty()) KeyAction.ClearPreedit else null
+internal fun resolvePreeditOverlineText(snapshot: EngineSnapshot): String? = snapshot.preedit.takeIf { it.isNotEmpty() }
 
 /**
  * Immutable callbacks for [CandidateBar].
@@ -151,9 +155,13 @@ internal data class CandidateBarCallbacks(
 
 /**
  * Distraction-free candidate strip (pure Compose Foundation, zero Material 3):
- * - Swaps cleanly in-place with [DuoToolbar] so `KeyGrid` never shifts vertically mid-word.
- * - Collapsed: preedit + single-row candidates (`SCROLL` or `PAGED`) + right-side expand button.
- * - Expanded: full-width preedit + right-side collapse button (hiding redundant single-row chips).
+ * - Swaps cleanly in-place with [DuoToolbar] at identical `candidateBarHeight` so `KeyGrid` never
+ *   shifts vertically mid-word.
+ * - Collapsed: left `Column` with compact read-only overline Pinyin (zero horizontal space stolen)
+ *   directly above the full-width candidate row (`SCROLL` or `PAGED`) + full-height trailing
+ *   controls (`‹`/`›` paging in `PAGED` mode and expand chevron).
+ * - Expanded: read-only preedit header + trailing collapse chevron (with `[重输]` in
+ *   [dev.duoime.ui.panel.DuoCandidatePanel]'s bottom bar).
  */
 @Composable
 internal fun CandidateBar(state: CandidateBarState, callbacks: CandidateBarCallbacks, modifier: Modifier = Modifier) {
@@ -161,6 +169,7 @@ internal fun CandidateBar(state: CandidateBarState, callbacks: CandidateBarCallb
     val dimensions = LocalDuoDimensions.current
     val snapshot = state.snapshot
     val hasCandidates = state.windowCandidates.isNotEmpty() || snapshot.candidates.isNotEmpty()
+    val overlinePreedit = resolvePreeditOverlineText(snapshot)
 
     Row(
         modifier = modifier
@@ -175,12 +184,10 @@ internal fun CandidateBar(state: CandidateBarState, callbacks: CandidateBarCallb
         horizontalArrangement = Arrangement.spacedBy(CandidateBarLayout.ROW_SPACING_DP.dp)
     ) {
         if (state.candidatesExpanded) {
-            if (snapshot.preedit.isNotEmpty()) {
-                CandidatePreeditChip(
-                    snapshot = snapshot,
+            if (overlinePreedit != null) {
+                ExpandedCandidatePreeditHeader(
+                    preedit = overlinePreedit,
                     colors = colors,
-                    callbacks = callbacks,
-                    horizontalPaddingDp = 6f,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
@@ -196,60 +203,70 @@ internal fun CandidateBar(state: CandidateBarState, callbacks: CandidateBarCallb
             return@Row
         }
 
-        if (state.asciiLatchActive) {
-            AsciiLatchChip(
-                colors = colors,
-                callbacks = callbacks,
-                modifier = Modifier.fillMaxHeight()
-            )
-        }
-
-        if (snapshot.preedit.isNotEmpty()) {
-            CandidatePreeditChip(
-                snapshot = snapshot,
-                colors = colors,
-                callbacks = callbacks,
-                horizontalPaddingDp = 4f,
-                modifier = Modifier
-                    .widthIn(max = CandidateBarLayout.PREEDIT_MAX_WIDTH_DP.dp)
-                    .fillMaxHeight()
-            )
-        }
-
-        if (state.pagingMode == CandidatePaging.SCROLL) {
-            ScrollableCandidateRow(
-                state = state,
-                callbacks = callbacks,
-                colors = colors,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            )
-        } else {
-            PagedCandidateRow(
-                snapshot = snapshot,
-                onSelectCandidate = callbacks.onSelectCandidate,
-                colors = colors,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            )
-            if (snapshot.hasPrevPage || snapshot.hasNextPage) {
-                SmallBarButton(
-                    label = "‹",
-                    enabled = snapshot.hasPrevPage,
-                    fontSizeSp = dimensions.barButtonFontSp,
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+            verticalArrangement = Arrangement.spacedBy(CandidateBarLayout.PREEDIT_OVERLINE_BOTTOM_GAP_DP.dp)
+        ) {
+            if (overlinePreedit != null) {
+                CandidatePreeditOverline(
+                    preedit = overlinePreedit,
                     colors = colors,
-                    onClick = { callbacks.onPage(false) }
-                )
-                SmallBarButton(
-                    label = "›",
-                    enabled = snapshot.hasNextPage,
-                    fontSizeSp = dimensions.barButtonFontSp,
-                    colors = colors,
-                    onClick = { callbacks.onPage(true) }
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(CandidateBarLayout.ROW_SPACING_DP.dp)
+            ) {
+                if (state.asciiLatchActive) {
+                    AsciiLatchChip(
+                        colors = colors,
+                        callbacks = callbacks,
+                        modifier = Modifier.fillMaxHeight()
+                    )
+                }
+                if (state.pagingMode == CandidatePaging.SCROLL) {
+                    ScrollableCandidateRow(
+                        state = state,
+                        callbacks = callbacks,
+                        colors = colors,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
+                } else {
+                    PagedCandidateRow(
+                        snapshot = snapshot,
+                        onSelectCandidate = callbacks.onSelectCandidate,
+                        colors = colors,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
+                }
+            }
+        }
+
+        if (state.pagingMode != CandidatePaging.SCROLL && (snapshot.hasPrevPage || snapshot.hasNextPage)) {
+            SmallBarButton(
+                label = "‹",
+                enabled = snapshot.hasPrevPage,
+                fontSizeSp = dimensions.barButtonFontSp,
+                colors = colors,
+                onClick = { callbacks.onPage(false) }
+            )
+            SmallBarButton(
+                label = "›",
+                enabled = snapshot.hasNextPage,
+                fontSizeSp = dimensions.barButtonFontSp,
+                colors = colors,
+                onClick = { callbacks.onPage(true) }
+            )
         }
 
         if (hasCandidates) {
@@ -309,72 +326,41 @@ private fun AsciiLatchChip(colors: DuoColorTokens, callbacks: CandidateBarCallba
 }
 
 @Composable
-private fun CandidatePreeditChip(
-    snapshot: EngineSnapshot,
-    colors: DuoColorTokens,
-    callbacks: CandidateBarCallbacks,
-    horizontalPaddingDp: Float,
-    modifier: Modifier = Modifier
-) {
+private fun CandidatePreeditOverline(preedit: String, colors: DuoColorTokens, modifier: Modifier = Modifier) {
+    BasicText(
+        text = preedit,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        style = TextStyle(
+            color = colors.preeditText,
+            fontSize = CandidateBarLayout.PREEDIT_OVERLINE_FONT_SP.sp,
+            lineHeight = CandidateBarLayout.PREEDIT_OVERLINE_LINE_HEIGHT_SP.sp,
+            fontWeight = FontWeight.Medium,
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+            lineHeightStyle = LineHeightStyle(
+                alignment = LineHeightStyle.Alignment.Center,
+                trim = LineHeightStyle.Trim.Both
+            )
+        ),
+        modifier = modifier.padding(horizontal = 4.dp)
+    )
+}
+
+@Composable
+private fun ExpandedCandidatePreeditHeader(preedit: String, colors: DuoColorTokens, modifier: Modifier = Modifier) {
     val dimensions = LocalDuoDimensions.current
-    val clearAction = resolvePreeditClearAction(snapshot)
-    if (clearAction == null) {
-        Box(
-            modifier = modifier.padding(horizontal = horizontalPaddingDp.dp),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            BasicText(
-                text = snapshot.preedit,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = TextStyle(
-                    color = colors.preeditText,
-                    fontSize = dimensions.preeditFontSp.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            )
-        }
-        return
-    }
-    val clearLabel = stringResource(R.string.duo_key_t9_clear)
-    val indication = if (LocalDuoThemePreset.current == DuoThemePreset.EINK) null else LocalIndication.current
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .semantics {
-                role = Role.Button
-                contentDescription = "${snapshot.preedit}, $clearLabel"
-            }
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = indication,
-                onClick = {
-                    callbacks.onKeyPressDown(FeedbackKey(clearAction, clearLabel, FeedbackZone.TOOLBAR))
-                    callbacks.onAction(clearAction)
-                }
-            )
-            .padding(horizontal = horizontalPaddingDp.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    Box(
+        modifier = modifier.padding(horizontal = 6.dp),
+        contentAlignment = Alignment.CenterStart
     ) {
         BasicText(
-            text = snapshot.preedit,
+            text = preedit,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = TextStyle(
                 color = colors.preeditText,
                 fontSize = dimensions.preeditFontSp.sp,
                 fontWeight = FontWeight.SemiBold
-            ),
-            modifier = Modifier.weight(1f, fill = false)
-        )
-        BasicText(
-            text = "×",
-            maxLines = 1,
-            style = TextStyle(
-                color = colors.keySecondaryText,
-                fontSize = dimensions.barButtonFontSp.sp,
-                fontWeight = FontWeight.Medium
             )
         )
     }

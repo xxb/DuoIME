@@ -226,6 +226,7 @@ public class RimeInputEngine internal constructor(
     public override fun reset(): Unit = invokeNative {
         if (closed || sessionId == 0L) return@invokeNative
         t9Coordinator.clear()
+        t9Helper.clearDisplayCache()
         bridge.clearComposition(sessionId)
         publishSnapshotLocked()
     }
@@ -376,6 +377,7 @@ public class RimeInputEngine internal constructor(
 
     private fun teardownActiveSessionLocked() {
         t9Coordinator.clear()
+        t9Helper.clearDisplayCache()
         val previousSession = sessionId
         sessionId = 0L
         runCatching { bridge.clearComposition(previousSession) }
@@ -406,6 +408,7 @@ public class RimeInputEngine internal constructor(
         val sid = sessionId
         sessionId = 0L
         t9Coordinator.clear()
+        t9Helper.clearDisplayCache()
         if (sid != 0L) {
             runCatching { bridge.destroySession(sid) }
         }
@@ -466,6 +469,7 @@ public class RimeInputEngine internal constructor(
     private fun applyLogicalSchemaLocked(canonicalId: String): Boolean {
         if (canonicalId == EngineSchemas.ENGLISH) {
             t9Coordinator.clear()
+            t9Helper.clearDisplayCache()
             bridge.clearComposition(sessionId)
             logicalSchemaId = EngineSchemas.ENGLISH
             forcedIncognitoAscii = false
@@ -487,6 +491,7 @@ public class RimeInputEngine internal constructor(
 
     private fun applyResolvedSchemaLocked(canonicalId: String, resolution: NativeSchemaResolution): Boolean {
         t9Coordinator.clear()
+        t9Helper.clearDisplayCache()
         bridge.clearComposition(sessionId)
         return when (resolution) {
             NativeSchemaResolution.NotFound -> false
@@ -538,8 +543,9 @@ public class RimeInputEngine internal constructor(
         }
         val items = buildCandidateItems(nativeSnap)
         val isComposing = nativeSnap?.isComposing == true
-        val preedit = resolveCompositePreedit(isT9, nativeSnap, isComposing)
         val pageIndex = nativeSnap?.pageIndex ?: 0
+        val highlightedIndex = resolveHighlightedIndex(items, nativeSnap?.highlightedIndex ?: 0)
+        val preedit = resolveCompositePreedit(isT9, nativeSnap, isComposing, highlightedIndex, pageIndex)
         val showT9Rail = isT9 && isComposing && t9Coordinator.hasPendingDigits
         return EngineSnapshot(
             mode = if (isT9) InputMode.PINYIN_T9 else InputMode.PINYIN_26,
@@ -548,7 +554,7 @@ public class RimeInputEngine internal constructor(
             preedit = preedit,
             composingText = preedit,
             candidates = items,
-            highlightedIndex = resolveHighlightedIndex(items, nativeSnap?.highlightedIndex ?: 0),
+            highlightedIndex = highlightedIndex,
             pageIndex = pageIndex,
             hasPrevPage = isComposing && pageIndex > 0,
             hasNextPage = isComposing && items.isNotEmpty() && nativeSnap?.isLastPage == false,
@@ -579,9 +585,22 @@ public class RimeInputEngine internal constructor(
         )
     }
 
-    private fun resolveCompositePreedit(isT9: Boolean, nativeSnap: RimeNativeSnapshot?, isComposing: Boolean): String {
+    private fun resolveCompositePreedit(
+        isT9: Boolean,
+        nativeSnap: RimeNativeSnapshot?,
+        isComposing: Boolean,
+        highlightedIndex: Int,
+        pageIndex: Int
+    ): String {
         val nativePreedit = resolvePreeditText(nativeSnap, isComposing)
-        return if (isT9) t9Helper.resolveCompositePreedit(nativePreedit, isComposing) else nativePreedit
+        if (!isT9) return nativePreedit
+        val highlightedComment = nativeSnap?.candidateComments?.getOrNull(highlightedIndex)
+        return t9Helper.resolveCompositePreedit(
+            nativePreedit = nativePreedit,
+            isComposing = isComposing,
+            highlightedComment = highlightedComment,
+            pageIndex = pageIndex
+        )
     }
 
     private fun resolveEffectiveVariant(nativeSnap: RimeNativeSnapshot?): ChineseVariant =

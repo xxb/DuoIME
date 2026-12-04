@@ -56,15 +56,27 @@ class DuoKeyboardStringsTest {
         // QWERTY Chinese + Traditional variant
         val qwerty = BuiltInLayouts.qwerty(variant = ChineseVariant.TRADITIONAL)
         val bottom = qwerty.rows.last().keys
-        assertEquals("Sym", enLabels.resolvePrimary(bottom.first { it.id == "mode_sym" }))
-        assertEquals("符號", zhTwLabels.resolvePrimary(bottom.first { it.id == "mode_sym" }))
+        val modeSym = bottom.first { it.id == "mode_sym" }
+        assertEquals("Sym", enLabels.resolvePrimary(modeSym))
+        assertEquals("符號", zhTwLabels.resolvePrimary(modeSym))
+        assertEquals("!?#", enLabels.resolveKeycapPrimary(modeSym))
+        assertEquals("!?#", zhTwLabels.resolveKeycapPrimary(modeSym))
         val langKey = bottom.first { it.id == "mode_lang" }
         assertEquals("CN/EN", enLabels.resolvePrimary(langKey))
         assertEquals("Trad", enLabels.resolveSecondary(langKey))
         assertEquals("繁", zhTwLabels.resolveSecondary(langKey))
         assertEquals("Pinyin", enLabels.resolvePrimary(bottom.first { it.id == "space" }))
-        assertEquals("Newline", enLabels.resolvePrimary(bottom.first { it.id == "newline" }))
-        assertEquals("換行", zhTwLabels.resolvePrimary(bottom.first { it.id == "newline" }))
+        val newlineKey = bottom.first { it.id == "newline" }
+        assertEquals("Newline", enLabels.resolvePrimary(newlineKey))
+        assertEquals("換行", zhTwLabels.resolvePrimary(newlineKey))
+        assertEquals("↵", enLabels.resolveKeycapPrimary(newlineKey))
+        assertEquals("↵", zhTwLabels.resolveKeycapPrimary(newlineKey))
+
+        // T9 & Numpad symbol keys also stay language-neutral on keycaps
+        val t9Sym = BuiltInLayouts.t9().rows.last().keys.first { it.id == "t9_sym" }
+        val numSym = BuiltInLayouts.numberPad().rows.last().keys.first { it.id == "num_sym" }
+        assertEquals("!?#", zhTwLabels.resolveKeycapPrimary(t9Sym))
+        assertEquals("!?#", zhTwLabels.resolveKeycapPrimary(numSym))
 
         // QWERTY English space preserves English label
         val enSpace = BuiltInLayouts.qwerty(englishMode = true).rows.last().keys.first { it.id == "space" }

@@ -15,7 +15,6 @@ import dev.duoime.core.model.ChineseVariant
 import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.EnterBehavior
 import dev.duoime.core.model.FeedbackKey
-import dev.duoime.core.model.FeedbackKeyBounds
 import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.FieldKind
 import dev.duoime.core.model.InputMode
@@ -112,24 +111,14 @@ class KeyGridAccessibilityTest {
         val spacePinyin = resolveKeyAccessibilitySpec(cnKeys.getValue("space"), enLabels, strings)
         assertEquals("Space, Pinyin", spacePinyin.contentDescription)
 
-        val cursorCollapsed = resolveKeyAccessibilitySpec(
-            cnKeys.getValue(BuiltInLayouts.CURSOR_PAD_KEY_ID),
-            enLabels,
-            strings,
-            cursorPadExpanded = false
-        )
-        assertEquals(strings.cursorPad, cursorCollapsed.contentDescription)
-        assertNull(cursorCollapsed.stateDescription)
-        assertEquals("Open arrow keys", cursorCollapsed.primaryActionLabel)
+        assertFalse(BuiltInLayouts.CURSOR_PAD_KEY_ID in cnKeys)
 
-        val cursorExpanded = resolveKeyAccessibilitySpec(
-            cnKeys.getValue(BuiltInLayouts.CURSOR_PAD_KEY_ID),
-            enLabels,
-            strings,
-            cursorPadExpanded = true
-        )
-        assertEquals("Arrow keys open", cursorExpanded.stateDescription)
-        assertEquals("Close arrow keys", cursorExpanded.primaryActionLabel)
+        val commaSpec = resolveKeyAccessibilitySpec(cnKeys.getValue("comma"), enLabels, strings)
+        assertEquals("，", commaSpec.contentDescription)
+        assertEquals("Input ,", commaSpec.secondaryActionLabel)
+        val periodSpec = resolveKeyAccessibilitySpec(cnKeys.getValue("period"), enLabels, strings)
+        assertEquals("。", periodSpec.contentDescription)
+        assertEquals("Input .", periodSpec.secondaryActionLabel)
 
         assertEquals(
             "Backspace",
@@ -334,36 +323,25 @@ class KeyGridAccessibilityTest {
     }
 
     @Test
-    fun semanticsPropertiesAndLiveDispatchHandleClicksLongPressCursorPadAndDisabledGuards() {
+    fun semanticsPropertiesAndLiveDispatchHandleClicksLongPressAndDisabledGuards() {
         val qwerty = BuiltInLayouts.qwerty(langKeyPlacement = LangKeyPlacement.GRID, allowNewline = false)
         val hitMap = KeyGridGeometry.computeHitMap(qwerty, 1000f, 400f, 6f, 6f)
         val qIdx = hitMap.keys.indexOfFirst { it.id == "key_q" }
         val qKey = hitMap.keys[qIdx]
         val symIdx = hitMap.keys.indexOfFirst { it.id == "mode_sym" }
         val symKey = hitMap.keys[symIdx]
-        val cursorIdx = hitMap.keys.indexOfFirst { it.id == BuiltInLayouts.CURSOR_PAD_KEY_ID }
-        val cursorKey = hitMap.keys[cursorIdx]
         val newlineIdx = hitMap.keys.indexOfFirst { it.id == "newline" }
         val newlineKey = hitMap.keys[newlineIdx]
 
         val actions = mutableListOf<KeyAction>()
         val feedback = mutableListOf<FeedbackKey>()
         val gridEnabled = mutableStateOf(true)
-        val cursorExpanded = mutableStateOf(false)
-        var expandCount = 0
-        var dismissCount = 0
         val currentHitMap = mutableStateOf(hitMap)
 
         val liveDispatch = KeyGridAccessibilityLiveDispatch(
             resolveContext = {
                 KeyAccessibilityDispatchContext(
                     gridEnabled = gridEnabled.value,
-                    cursorCallbacks = KeyGridCursorCallbacks(
-                        expanded = false,
-                        onExpandPad = { expandCount++ },
-                        onDismissPad = { dismissCount++ }
-                    ),
-                    cursorPadDesc = strings.cursorPad,
                     labels = enLabels,
                     onKeyPressDown = { feedback += it },
                     onKeyAction = { actions += it }
@@ -434,68 +412,6 @@ class KeyGridAccessibilityTest {
             onSecondaryLongClick = null
         )
         assertFalse(SemanticsActions.OnLongClick in bsConfig)
-
-        // Cursor pad expand / dismiss + normal key dismissing expanded cursor pad
-        actions.clear()
-        feedback.clear()
-        val cursorDispatch = KeyGridAccessibilityLiveDispatch(
-            resolveContext = {
-                KeyAccessibilityDispatchContext(
-                    gridEnabled = gridEnabled.value,
-                    cursorCallbacks = KeyGridCursorCallbacks(
-                        expanded = cursorExpanded.value,
-                        onExpandPad = {
-                            cursorExpanded.value = true
-                            expandCount++
-                        },
-                        onDismissPad = {
-                            cursorExpanded.value = false
-                            dismissCount++
-                        }
-                    ),
-                    cursorPadDesc = strings.cursorPad,
-                    labels = enLabels,
-                    onKeyPressDown = { feedback += it },
-                    onKeyAction = { actions += it }
-                )
-            },
-            resolveHitMap = { currentHitMap.value },
-            resolveKeyBounds = { idx ->
-                FeedbackKeyBounds(idx.toFloat(), 0f, idx + 10f, 10f)
-            }
-        )
-        assertTrue(cursorDispatch.invoke(cursorIdx, cursorKey, secondary = false))
-        assertEquals(1, expandCount)
-        assertEquals(0, dismissCount)
-        assertTrue(actions.isEmpty())
-        assertEquals(KeyAction.ToggleCursorPad, feedback.single().action)
-
-        // Now expanded: pressing cursor_pad dismisses; pressing a normal key also dismisses
-        val expandedDispatch = KeyGridAccessibilityLiveDispatch(
-            resolveContext = {
-                KeyAccessibilityDispatchContext(
-                    gridEnabled = gridEnabled.value,
-                    cursorCallbacks = KeyGridCursorCallbacks(
-                        expanded = true,
-                        onExpandPad = { expandCount++ },
-                        onDismissPad = { dismissCount++ }
-                    ),
-                    cursorPadDesc = strings.cursorPad,
-                    labels = enLabels,
-                    onKeyPressDown = { feedback += it },
-                    onKeyAction = { actions += it }
-                )
-            },
-            resolveHitMap = { currentHitMap.value },
-            resolveKeyBounds = { null }
-        )
-        assertTrue(expandedDispatch.invoke(cursorIdx, cursorKey, secondary = false))
-        assertEquals(1, dismissCount)
-        assertTrue(actions.isEmpty())
-
-        assertTrue(expandedDispatch.invoke(qIdx, qKey, secondary = false))
-        assertEquals(2, dismissCount)
-        assertEquals(listOf(qKey.action), actions)
 
         // Disabled key & disabled grid guards
         val disabledKeyConfig = SemanticsConfiguration()

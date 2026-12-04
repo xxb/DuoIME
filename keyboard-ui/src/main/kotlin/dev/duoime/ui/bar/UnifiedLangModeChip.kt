@@ -40,8 +40,12 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.duoime.core.model.ChineseScheme
@@ -336,13 +340,15 @@ private fun rememberUnifiedLangAccessibilitySpec(state: DuoToolbarState): Unifie
     }
 }
 
-private data class UnifiedChipPalette(
+@Immutable
+internal data class UnifiedChipPalette(
     val background: Color,
     val foreground: Color,
+    val schemeInk: Color,
     val hint: Color
 )
 
-private fun resolveUnifiedChipPalette(
+internal fun resolveUnifiedChipPalette(
     state: DuoToolbarState,
     pressed: Boolean,
     isEink: Boolean,
@@ -352,30 +358,60 @@ private fun resolveUnifiedChipPalette(
     val isChinese = state.effectiveLanguage == Language.CHINESE
     val bg = when {
         !enabled -> colors.chipBackground
-        pressed -> if (isChinese) colors.accentKeyPressedBackground else colors.actionKeyPressedBackground
-        isChinese -> colors.chipSelectedBackground
+        pressed -> colors.actionKeyPressedBackground
         else -> colors.chipBackground
     }
     val fg = when {
         !enabled -> colors.disabledTextColor()
-        isChinese -> colors.chipSelectedText
-        else -> colors.chipText
+        isChinese -> if (isEink) colors.keyText else colors.preeditText
+        else -> colors.keyText
+    }
+    val schemeInk = when {
+        !enabled -> colors.disabledTextColor()
+        isChinese -> colors.chipText
+        else -> colors.keySecondaryText
     }
     val hint = when {
         !enabled -> colors.disabledTextColor()
-        isChinese && isEink -> colors.chipSelectedText
-        isChinese -> colors.chipSelectedText.copy(alpha = 0.80f)
         else -> colors.keySecondaryText
     }
-    return UnifiedChipPalette(background = bg, foreground = fg, hint = hint)
+    return UnifiedChipPalette(background = bg, foreground = fg, schemeInk = schemeInk, hint = hint)
+}
+
+internal fun buildUnifiedLangStyledLabel(
+    state: DuoToolbarState,
+    tokens: UnifiedLangShortTokens,
+    palette: UnifiedChipPalette,
+    isEink: Boolean
+): AnnotatedString {
+    val langPrefix = if (state.effectiveLanguage == Language.CHINESE) tokens.zh else tokens.en
+    val schemeTag = when (state.activeChineseScheme) {
+        ChineseScheme.PINYIN_26 -> "26"
+        ChineseScheme.PINYIN_T9 -> "9"
+        ChineseScheme.XIAOHE_SHUANGPIN -> tokens.xiaohe
+    }
+    val prefixWeight = when {
+        !state.canToggleLanguage -> FontWeight.Medium
+        state.effectiveLanguage == Language.CHINESE -> if (isEink) FontWeight.Bold else FontWeight.SemiBold
+        else -> FontWeight.Medium
+    }
+    return buildAnnotatedString {
+        withStyle(SpanStyle(color = palette.foreground, fontWeight = prefixWeight)) {
+            append(langPrefix)
+        }
+        withStyle(SpanStyle(color = palette.schemeInk, fontWeight = FontWeight.Normal)) {
+            append("·")
+            append(schemeTag)
+        }
+    }
 }
 
 @Immutable
-private data class UnifiedLangShortTokens(
-    val zh: String,
-    val en: String,
-    val xiaohe: String,
-    val trad: String
+internal data class UnifiedLangShortTokens(
+    val zh: String = "中",
+    val en: String = "英",
+    val xiaohe: String = "双",
+    val trad: String = "繁"
 )
 
 @Composable
@@ -439,11 +475,12 @@ internal fun UnifiedLangModeChip(
     val palette = resolveUnifiedChipPalette(state, pressedState.value, isEink, colors)
     val accessibilitySpec = rememberUnifiedLangAccessibilitySpec(state)
     val shape = RoundedCornerShape(8.dp)
-    val labelWeight = if (state.effectiveLanguage == Language.CHINESE && state.canToggleLanguage) {
-        FontWeight.SemiBold
-    } else {
-        FontWeight.Medium
-    }
+    val styledLabel = buildUnifiedLangStyledLabel(
+        state = state,
+        tokens = shortTokens,
+        palette = palette,
+        isEink = isEink
+    )
 
     Box(
         modifier = Modifier
@@ -504,18 +541,12 @@ internal fun UnifiedLangModeChip(
             modifier = Modifier.align(Alignment.TopEnd)
         )
         BasicText(
-            text = formatUnifiedLangLabel(
-                language = state.effectiveLanguage,
-                scheme = state.activeChineseScheme,
-                zhPrefix = shortTokens.zh,
-                enPrefix = shortTokens.en,
-                xiaoheTag = shortTokens.xiaohe
-            ),
+            text = styledLabel,
             maxLines = 1,
             style = TextStyle(
                 color = palette.foreground,
                 fontSize = dimensions.toolbarFontSp.sp,
-                fontWeight = labelWeight
+                fontWeight = FontWeight.Medium
             ),
             modifier = Modifier.align(Alignment.Center)
         )

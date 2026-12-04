@@ -81,6 +81,8 @@ public data class LayoutSpec(
  */
 public object BuiltInLayouts {
     public const val T9_LEFT_SLOT_ID: String = "t9_left_slot"
+
+    /** Retained for binary compatibility; built-in layouts use horizontal spacebar cursor scrubbing. */
     public const val CURSOR_PAD_KEY_ID: String = "cursor_pad"
 
     private val fiveColumnTracks = listOf(1f, 1f, 1f, 1f, 1f)
@@ -356,7 +358,7 @@ public object BuiltInLayouts {
         add(
             KeySpec(
                 id = "t9_sym",
-                label = "符号",
+                label = UNIVERSAL_SYMBOL_KEY_LABEL,
                 action = KeyAction.OpenPanel(KeyboardPanel.SYMBOL),
                 weight = 1f,
                 zone = FeedbackZone.ACTION,
@@ -369,7 +371,7 @@ public object BuiltInLayouts {
                     id = "t9_num",
                     label = "123",
                     action = KeyAction.OpenPanel(KeyboardPanel.NUMBER),
-                    weight = 0.65f,
+                    weight = 0.75f,
                     zone = FeedbackZone.ACTION,
                     allowLongPress = false
                 )
@@ -377,27 +379,25 @@ public object BuiltInLayouts {
             add(
                 langToggleKey(
                     id = "t9_lang",
-                    weight = 0.65f,
+                    weight = 0.75f,
                     language = language,
                     variant = variant,
                     canToggleLanguage = canToggleLanguage
                 )
             )
-            add(t9SpaceKey(weight = 1.05f, isComposing = isComposing))
-            add(cursorPadKey(weight = 0.65f))
+            add(t9SpaceKey(weight = 1.50f, isComposing = isComposing))
         } else {
             add(
                 KeySpec(
                     id = "t9_num",
                     label = "123",
                     action = KeyAction.OpenPanel(KeyboardPanel.NUMBER),
-                    weight = 0.75f,
+                    weight = 1f,
                     zone = FeedbackZone.ACTION,
                     allowLongPress = false
                 )
             )
-            add(t9SpaceKey(weight = 1.45f, isComposing = isComposing))
-            add(cursorPadKey(weight = 0.80f))
+            add(t9SpaceKey(weight = 2f, isComposing = isComposing))
         }
         add(enterKey(weight = 1f, rowSpan = 1))
     }
@@ -457,7 +457,7 @@ public object BuiltInLayouts {
                     listOf(
                         KeySpec(
                             id = "num_sym",
-                            label = "符号",
+                            label = UNIVERSAL_SYMBOL_KEY_LABEL,
                             action = KeyAction.OpenPanel(KeyboardPanel.SYMBOL),
                             weight = 1f,
                             zone = FeedbackZone.ACTION,
@@ -558,9 +558,9 @@ public object BuiltInLayouts {
         }
         val rightPunct = if (!englishMode && fieldKind != FieldKind.URI && fieldKind != FieldKind.EMAIL) "。" else "."
         val isGridLang = langKeyPlacement == LangKeyPlacement.GRID
-        val symWeight = if (isGridLang) 1.20f else 1.30f
-        val punctWeight = if (isGridLang) 0.75f else 0.85f
-        val spaceWeight = if (isGridLang) 2.65f else 3.35f
+        val symWeight = if (isGridLang) 1.25f else 1.40f
+        val punctWeight = if (isGridLang) 0.85f else 0.95f
+        val spaceWeight = if (isGridLang) 3.55f else 4.20f
         val language = if (englishMode) Language.ENGLISH else Language.CHINESE
 
         return KeyRowSpec(
@@ -568,7 +568,7 @@ public object BuiltInLayouts {
                 add(
                     KeySpec(
                         id = "mode_sym",
-                        label = "符号",
+                        label = UNIVERSAL_SYMBOL_KEY_LABEL,
                         secondaryLabel = "123",
                         action = KeyAction.OpenPanel(KeyboardPanel.SYMBOL),
                         secondaryAction = KeyAction.OpenPanel(KeyboardPanel.NUMBER),
@@ -593,7 +593,7 @@ public object BuiltInLayouts {
                         id = "comma",
                         label = leftPunct,
                         chineseLabel = "，",
-                        asciiTertiary = ",",
+                        asciiAlternate = ",",
                         weight = punctWeight
                     )
                 )
@@ -612,32 +612,39 @@ public object BuiltInLayouts {
                         id = "period",
                         label = rightPunct,
                         chineseLabel = "。",
-                        asciiTertiary = ".",
+                        asciiAlternate = ".",
                         weight = punctWeight
                     )
                 )
-                add(cursorPadKey(weight = 1.00f))
-                add(newlineKey(weight = 1.15f, enabled = allowNewline))
+                add(newlineKey(weight = 1.00f, enabled = allowNewline))
                 add(enterKey(weight = 1.50f))
             }
         )
     }
 }
 
+private const val UNIVERSAL_SYMBOL_KEY_LABEL: String = "!?#"
+
 private fun punctuationSymbolKey(
     id: String,
     label: String,
     chineseLabel: String,
-    asciiTertiary: String,
+    asciiAlternate: String,
     weight: Float
 ): KeySpec {
-    val tertiary = asciiTertiary.takeIf { label == chineseLabel }
-    return symbolKey(
+    val alternate = asciiAlternate.takeIf { label == chineseLabel }
+    val alternateAction = alternate?.let { KeyAction.Text(it) }
+    return KeySpec(
         id = id,
         label = label,
+        secondaryLabel = alternate,
+        action = KeyAction.Text(label),
+        secondaryAction = alternateAction,
+        tertiaryLabel = alternate,
+        tertiaryAction = alternateAction,
         weight = weight,
-        tertiaryLabel = tertiary,
-        tertiaryAction = tertiary?.let { KeyAction.Text(it) }
+        zone = FeedbackZone.SYMBOL,
+        allowLongPress = alternate != null
     )
 }
 
@@ -771,20 +778,11 @@ private fun langPlacementIdSuffix(placement: LangKeyPlacement): String = when (p
 
 private fun newlineKey(weight: Float, enabled: Boolean): KeySpec = KeySpec(
     id = "newline",
-    label = "换行",
+    label = "↵",
     action = KeyAction.Newline,
     weight = weight,
     zone = FeedbackZone.ACTION,
     enabled = enabled,
-    allowLongPress = false
-)
-
-private fun cursorPadKey(weight: Float): KeySpec = KeySpec(
-    id = BuiltInLayouts.CURSOR_PAD_KEY_ID,
-    label = "✥",
-    action = KeyAction.ToggleCursorPad,
-    weight = weight,
-    zone = FeedbackZone.ACTION,
     allowLongPress = false
 )
 

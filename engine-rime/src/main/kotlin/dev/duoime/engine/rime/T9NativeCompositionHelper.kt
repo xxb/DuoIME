@@ -20,6 +20,13 @@ internal class T9NativeCompositionHelper(
     private val bridge: RimeNativeBridge,
     private val coordinator: T9SyllableCoordinator
 ) {
+    private var cachedDisplayKey: String = ""
+    private var cachedDisplayTail: String = ""
+
+    fun clearDisplayCache() {
+        cachedDisplayKey = ""
+        cachedDisplayTail = ""
+    }
     fun isSyntheticConfirmedPrefixOnly(sessionId: Long, nativeSnap: RimeNativeSnapshot? = null): Boolean {
         if (!coordinator.hasConfirmedPrefix || coordinator.hasPendingDigits) return false
         val snap = nativeSnap ?: bridge.getSnapshot(sessionId)
@@ -65,12 +72,45 @@ internal class T9NativeCompositionHelper(
         pushSequence(sessionId, coordinator.buildReplaySequence())
     }
 
-    fun resolveCompositePreedit(nativePreedit: String, isComposing: Boolean): String =
-        if (isComposing && coordinator.hasConfirmedPrefix && !coordinator.hasNativeConfirmedPrefix) {
-            coordinator.confirmedPrefixText() + nativePreedit
-        } else {
-            nativePreedit
+    fun resolveCompositePreedit(
+        nativePreedit: String,
+        isComposing: Boolean,
+        highlightedComment: String? = null,
+        pageIndex: Int = 0
+    ): String {
+        if (!isComposing) {
+            clearDisplayCache()
+            return ""
         }
+        val (nativeConfirmed, nativeTrailingAscii) = coordinator.splitConfirmedAndTrailing(nativePreedit)
+        val confirmedPrefix = when {
+            coordinator.hasConfirmedPrefix && !coordinator.hasNativeConfirmedPrefix ->
+                coordinator.confirmedPrefixText() + nativeConfirmed
+            coordinator.hasConfirmedPrefix ->
+                nativeConfirmed.ifEmpty { coordinator.confirmedPrefixText() }
+            else -> nativeConfirmed
+        }
+        val decodedTail = if (coordinator.hasPendingDigits) {
+            resolveCachedDisplayTail(highlightedComment, pageIndex)
+        } else {
+            clearDisplayCache()
+            T9PreeditDecoder.decodeMixedAsciiTail(nativeTrailingAscii)
+        }
+        return confirmedPrefix + decodedTail
+    }
+
+    private fun resolveCachedDisplayTail(highlightedComment: String?, pageIndex: Int): String {
+        val key = coordinator.displayCacheKey()
+        if (pageIndex > 0 && key == cachedDisplayKey && cachedDisplayTail.isNotEmpty()) {
+            return cachedDisplayTail
+        }
+        val formatted = coordinator.formatDisplayPreedit(highlightedComment)
+        if (pageIndex == 0 || key != cachedDisplayKey) {
+            cachedDisplayKey = key
+            cachedDisplayTail = formatted
+        }
+        return formatted
+    }
 
     fun handleKey(
         sessionId: Long,
@@ -86,6 +126,7 @@ internal class T9NativeCompositionHelper(
     private fun handleEscape(sessionId: Long): KeyProcessResult {
         if (!coordinator.isActive) return KeyProcessResult.PassThrough
         coordinator.clear()
+        clearDisplayCache()
         bridge.clearComposition(sessionId)
         return KeyProcessResult.Consumed
     }

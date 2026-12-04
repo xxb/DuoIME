@@ -230,9 +230,9 @@ internal object LiteCandidateAugmenter {
                 return if (trailingSep) "$formatted'" else formatted
             }
         }
-        val fallback = formatTokensPreEdit(raw, currentTokens)
+        val fallback = formatT9TokensPreEdit(raw, currentTokens)
         return when {
-            fallback.isEmpty() -> raw
+            fallback.isEmpty() -> decodeRawT9DigitsFallback(raw)
             trailingSep -> "$fallback'"
             else -> fallback
         }
@@ -311,6 +311,39 @@ internal object LiteCandidateAugmenter {
             if (token.isPrefixOnly) raw.substring(token.rawStart, token.rawEnd) else token.display
         }
 
+    private fun formatT9TokensPreEdit(raw: String, tokens: List<SyllableToken>): String =
+        tokens.joinToString("'") { token -> formatT9TokenDisplay(raw, token) }
+
+    private fun formatT9TokenDisplay(raw: String, token: SyllableToken): String {
+        if (!token.isPrefixOnly) return token.display
+        val rawSlice = raw.substring(token.rawStart, token.rawEnd)
+        val display = token.display
+        if (display.isNotEmpty() && display.all { it in 'a'..'z' }) {
+            return display.take(rawSlice.length.coerceAtLeast(1))
+        }
+        return decodeRawT9DigitsFallback(rawSlice)
+    }
+
+    private fun decodeRawT9DigitsFallback(raw: String): String {
+        val sb = StringBuilder(raw.length)
+        for (ch in raw) {
+            sb.append(
+                when (ch) {
+                    '2' -> 'a'
+                    '3' -> 'd'
+                    '4' -> 'g'
+                    '5' -> 'j'
+                    '6' -> 'm'
+                    '7' -> 'p'
+                    '8' -> 't'
+                    '9' -> 'w'
+                    else -> ch
+                }
+            )
+        }
+        return sb.toString()
+    }
+
     private fun appendT9TailTokens(
         unconsumedRaw: String,
         matchedSyllables: Int,
@@ -329,7 +362,7 @@ internal object LiteCandidateAugmenter {
             .firstOrNull()
             .orEmpty()
         for (t in tailTokens) {
-            parts.add(if (t.isPrefixOnly) unconsumedRaw.substring(t.rawStart, t.rawEnd) else t.display)
+            parts.add(formatT9TokenDisplay(unconsumedRaw, t))
         }
     }
 
