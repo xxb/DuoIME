@@ -343,6 +343,13 @@ class ZeroDuplicationInvariantTest {
                 counts[NavBucket.TOGGLE_LANGUAGE.ordinal]
             )
         }
+        if (headerMode == HeaderSlotMode.CANDIDATES && surfaceState.canSwapScreen && !surfaceState.drawerOpen) {
+            assertEquals(
+                "CandidateBar must expose mid-word SwapScreen once when canSwapScreen && !drawerOpen in $label",
+                1,
+                counts[NavBucket.SWAP_SCREEN.ordinal]
+            )
+        }
         val toggleExpected = surfaceState.canToggleLanguage &&
             surfaceState.langKeyPlacement != LangKeyPlacement.HOST &&
             !showingExpanded &&
