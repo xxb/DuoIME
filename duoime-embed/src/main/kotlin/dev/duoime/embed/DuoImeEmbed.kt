@@ -23,6 +23,7 @@ import dev.duoime.ui.DuoKeyboardCallbacks
 import dev.duoime.ui.DuoKeyboardPlaceholder
 import dev.duoime.ui.DuoKeyboardSurface
 import dev.duoime.ui.DuoKeyboardSurfaceState
+import dev.duoime.ui.i18n.ProvideDuoLocale
 import dev.duoime.ui.sketch.DuoSketchCallbacks
 import dev.duoime.ui.theme.DuoTheme
 import dev.duoime.ui.theme.DuoThemePreset
@@ -261,20 +262,22 @@ private fun DuoImeKeyboardContent(
         effectiveHostLangPlacement = effectiveHostLangPlacement
     )
 
-    DuoTheme(
-        preset = chromePolicy.themePreset,
-        colors = chromePolicy.resolvedColors(),
-        dimensions = chromePolicy.resolvedDimensions(),
-        sketchPalette = chromePolicy.resolvedSketchPalette()
-    ) {
-        DuoKeyboardSurface(
-            state = surfaceState,
-            callbacks = callbacks,
-            sketchBoardState = controller.activeSketchBoardState(state.derived.sketchMode),
-            sketchCallbacks = sketchCallbacks,
-            modifier = modifier,
-            hostAccessorySlot = hostAccessorySlot
-        )
+    ProvideDuoLocale(locale = chromePolicy.uiLocale) {
+        DuoTheme(
+            preset = chromePolicy.themePreset,
+            colors = chromePolicy.resolvedColors(),
+            dimensions = chromePolicy.resolvedDimensions(),
+            sketchPalette = chromePolicy.resolvedSketchPalette()
+        ) {
+            DuoKeyboardSurface(
+                state = surfaceState,
+                callbacks = callbacks,
+                sketchBoardState = controller.activeSketchBoardState(state.derived.sketchMode),
+                sketchCallbacks = sketchCallbacks,
+                modifier = modifier,
+                hostAccessorySlot = hostAccessorySlot
+            )
+        }
     }
 }
 

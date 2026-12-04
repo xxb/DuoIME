@@ -34,11 +34,12 @@ public final class dev/duoime/embed/ChromePolicy {
 	public static final field $stable I
 	public static final field Companion Ldev/duoime/embed/ChromePolicy$Companion;
 	public fun <init> ()V
-	public fun <init> (Ldev/duoime/core/model/ToolbarMode;Ljava/util/List;Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ldev/duoime/ui/theme/DuoThemePreset;Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/ui/theme/DuoColorTokens;Ldev/duoime/ui/theme/DuoDimensionTokens;Ldev/duoime/ui/sketch/DuoSketchPalette;ZLjava/lang/Long;)V
-	public synthetic fun <init> (Ldev/duoime/core/model/ToolbarMode;Ljava/util/List;Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ldev/duoime/ui/theme/DuoThemePreset;Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/ui/theme/DuoColorTokens;Ldev/duoime/ui/theme/DuoDimensionTokens;Ldev/duoime/ui/sketch/DuoSketchPalette;ZLjava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ldev/duoime/core/model/ToolbarMode;Ljava/util/List;Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ldev/duoime/ui/theme/DuoThemePreset;Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/ui/theme/DuoColorTokens;Ldev/duoime/ui/theme/DuoDimensionTokens;Ldev/duoime/ui/sketch/DuoSketchPalette;ZLjava/lang/Long;Ljava/util/Locale;)V
+	public synthetic fun <init> (Ldev/duoime/core/model/ToolbarMode;Ljava/util/List;Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ldev/duoime/ui/theme/DuoThemePreset;Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/ui/theme/DuoColorTokens;Ldev/duoime/ui/theme/DuoDimensionTokens;Ldev/duoime/ui/sketch/DuoSketchPalette;ZLjava/lang/Long;Ljava/util/Locale;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ldev/duoime/core/model/ToolbarMode;
 	public final fun component10 ()Z
 	public final fun component11 ()Ljava/lang/Long;
+	public final fun component12 ()Ljava/util/Locale;
 	public final fun component2 ()Ljava/util/List;
 	public final fun component3 ()Ldev/duoime/core/model/LangKeyPlacement;
 	public final fun component4 ()Ldev/duoime/core/model/CandidatePaging;
@@ -47,8 +48,8 @@ public final class dev/duoime/embed/ChromePolicy {
 	public final fun component7 ()Ldev/duoime/ui/theme/DuoColorTokens;
 	public final fun component8 ()Ldev/duoime/ui/theme/DuoDimensionTokens;
 	public final fun component9 ()Ldev/duoime/ui/sketch/DuoSketchPalette;
-	public final fun copy (Ldev/duoime/core/model/ToolbarMode;Ljava/util/List;Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ldev/duoime/ui/theme/DuoThemePreset;Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/ui/theme/DuoColorTokens;Ldev/duoime/ui/theme/DuoDimensionTokens;Ldev/duoime/ui/sketch/DuoSketchPalette;ZLjava/lang/Long;)Ldev/duoime/embed/ChromePolicy;
-	public static synthetic fun copy$default (Ldev/duoime/embed/ChromePolicy;Ldev/duoime/core/model/ToolbarMode;Ljava/util/List;Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ldev/duoime/ui/theme/DuoThemePreset;Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/ui/theme/DuoColorTokens;Ldev/duoime/ui/theme/DuoDimensionTokens;Ldev/duoime/ui/sketch/DuoSketchPalette;ZLjava/lang/Long;ILjava/lang/Object;)Ldev/duoime/embed/ChromePolicy;
+	public final fun copy (Ldev/duoime/core/model/ToolbarMode;Ljava/util/List;Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ldev/duoime/ui/theme/DuoThemePreset;Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/ui/theme/DuoColorTokens;Ldev/duoime/ui/theme/DuoDimensionTokens;Ldev/duoime/ui/sketch/DuoSketchPalette;ZLjava/lang/Long;Ljava/util/Locale;)Ldev/duoime/embed/ChromePolicy;
+	public static synthetic fun copy$default (Ldev/duoime/embed/ChromePolicy;Ldev/duoime/core/model/ToolbarMode;Ljava/util/List;Ldev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ldev/duoime/ui/theme/DuoThemePreset;Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/ui/theme/DuoColorTokens;Ldev/duoime/ui/theme/DuoDimensionTokens;Ldev/duoime/ui/sketch/DuoSketchPalette;ZLjava/lang/Long;Ljava/util/Locale;ILjava/lang/Object;)Ldev/duoime/embed/ChromePolicy;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCandidatePaging ()Ldev/duoime/core/model/CandidatePaging;
 	public final fun getColors ()Ldev/duoime/ui/theme/DuoColorTokens;
@@ -61,6 +62,7 @@ public final class dev/duoime/embed/ChromePolicy {
 	public final fun getSketchPalette ()Ldev/duoime/ui/sketch/DuoSketchPalette;
 	public final fun getThemePreset ()Ldev/duoime/ui/theme/DuoThemePreset;
 	public final fun getToolbarMode ()Ldev/duoime/core/model/ToolbarMode;
+	public final fun getUiLocale ()Ljava/util/Locale;
 	public fun hashCode ()I
 	public final fun resolvedCandidatePaging (Ldev/duoime/core/model/CandidatePaging;)Ldev/duoime/core/model/CandidatePaging;
 	public final fun resolvedColors ()Ldev/duoime/ui/theme/DuoColorTokens;

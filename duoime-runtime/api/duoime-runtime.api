@@ -1,3 +1,13 @@
+public final class dev/duoime/runtime/DuoImePostureKeys {
+	public static final field DUAL_SCREEN Ljava/lang/String;
+	public static final field INSTANCE Ldev/duoime/runtime/DuoImePostureKeys;
+	public static final field LANDSCAPE Ljava/lang/String;
+	public static final field OVERLAY Ljava/lang/String;
+	public static final field PORTRAIT Ljava/lang/String;
+	public final fun resolve (ZZZ)Ljava/lang/String;
+	public static synthetic fun resolve$default (Ldev/duoime/runtime/DuoImePostureKeys;ZZZILjava/lang/Object;)Ljava/lang/String;
+}
+
 public final class dev/duoime/runtime/DuoImeRuntime : java/lang/AutoCloseable {
 	public fun <init> (Landroid/content/Context;Ldev/duoime/runtime/DuoImeRuntimeConfig;Ldev/duoime/runtime/settings/DuoImeSettingsStore;Ldev/duoime/runtime/clipboard/ClipSignatureStore;)V
 	public synthetic fun <init> (Landroid/content/Context;Ldev/duoime/runtime/DuoImeRuntimeConfig;Ldev/duoime/runtime/settings/DuoImeSettingsStore;Ldev/duoime/runtime/clipboard/ClipSignatureStore;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -13,12 +23,16 @@ public final class dev/duoime/runtime/DuoImeRuntime : java/lang/AutoCloseable {
 	public final fun createClipboardMonitor (Lkotlin/jvm/functions/Function0;)Ldev/duoime/runtime/clipboard/SystemClipboardMonitor;
 	public final fun createHandwritingRecognizer ()Ldev/duoime/core/handwriting/HandwritingRecognizer;
 	public final fun createKeyboardController (Lkotlinx/coroutines/CoroutineScope;Ldev/duoime/runtime/KeyboardSessionConfig;)Ldev/duoime/embed/KeyboardController;
+	public final fun createPostureCoordinator (Ldev/duoime/embed/KeyboardController;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Ldev/duoime/runtime/PostureSchemeCoordinator;
+	public static synthetic fun createPostureCoordinator$default (Ldev/duoime/runtime/DuoImeRuntime;Ldev/duoime/embed/KeyboardController;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Ldev/duoime/runtime/PostureSchemeCoordinator;
 	public final fun createSketchCacheManager (Ljava/io/File;)Ldev/duoime/runtime/sketch/SketchCacheManager;
 	public static synthetic fun createSketchCacheManager$default (Ldev/duoime/runtime/DuoImeRuntime;Ljava/io/File;ILjava/lang/Object;)Ldev/duoime/runtime/sketch/SketchCacheManager;
 	public final fun createVoiceAudioRecorder ()Ldev/duoime/runtime/voice/AndroidVoiceAudioRecorder;
 	public final fun createVoiceSessionHelper (Lkotlinx/coroutines/CoroutineScope;Ldev/duoime/embed/KeyboardController;Ldev/duoime/runtime/voice/VoiceSessionCallbacks;Z)Ldev/duoime/runtime/voice/VoiceImeSessionHelper;
 	public static synthetic fun createVoiceSessionHelper$default (Ldev/duoime/runtime/DuoImeRuntime;Lkotlinx/coroutines/CoroutineScope;Ldev/duoime/embed/KeyboardController;Ldev/duoime/runtime/voice/VoiceSessionCallbacks;ZILjava/lang/Object;)Ldev/duoime/runtime/voice/VoiceImeSessionHelper;
 	public final fun createVoiceSessionPlatform ()Ldev/duoime/runtime/voice/VoiceSessionPlatform;
+	public final fun deleteClipboardEntry (Ljava/lang/String;)Z
+	public final fun deleteClipboardEntry (Ljava/lang/String;Lkotlin/jvm/functions/Function0;)Z
 	public final fun detachController (Ldev/duoime/embed/KeyboardController;Z)V
 	public static synthetic fun detachController$default (Ldev/duoime/runtime/DuoImeRuntime;Ldev/duoime/embed/KeyboardController;ZILjava/lang/Object;)V
 	public final fun detachVoiceHelper (Ldev/duoime/runtime/voice/VoiceImeSessionHelper;)V
@@ -75,27 +89,48 @@ public final class dev/duoime/runtime/DuoImeRuntimeConfig {
 }
 
 public final class dev/duoime/runtime/KeyboardSessionConfig {
-	public fun <init> (Ldev/duoime/runtime/settings/DuoImeSettings;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlinx/coroutines/CoroutineDispatcher;ZLdev/duoime/embed/KeyboardHostCallbacks;ZLjava/lang/String;)V
-	public synthetic fun <init> (Ldev/duoime/runtime/settings/DuoImeSettings;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlinx/coroutines/CoroutineDispatcher;ZLdev/duoime/embed/KeyboardHostCallbacks;ZLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ldev/duoime/runtime/settings/DuoImeSettings;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlinx/coroutines/CoroutineDispatcher;ZLdev/duoime/embed/KeyboardHostCallbacks;ZLjava/lang/String;Ljava/lang/String;Ldev/duoime/ui/sketch/SketchBoardState;Ldev/duoime/core/model/GamepadKeymap;Lkotlin/jvm/functions/Function1;JZ)V
+	public synthetic fun <init> (Ldev/duoime/runtime/settings/DuoImeSettings;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlinx/coroutines/CoroutineDispatcher;ZLdev/duoime/embed/KeyboardHostCallbacks;ZLjava/lang/String;Ljava/lang/String;Ldev/duoime/ui/sketch/SketchBoardState;Ldev/duoime/core/model/GamepadKeymap;Lkotlin/jvm/functions/Function1;JZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ldev/duoime/runtime/settings/DuoImeSettings;
+	public final fun component10 ()Ldev/duoime/core/model/GamepadKeymap;
+	public final fun component11 ()Lkotlin/jvm/functions/Function1;
+	public final fun component12 ()J
+	public final fun component13 ()Z
 	public final fun component2 ()Lkotlinx/coroutines/CoroutineDispatcher;
 	public final fun component3 ()Lkotlinx/coroutines/CoroutineDispatcher;
 	public final fun component4 ()Z
 	public final fun component5 ()Ldev/duoime/embed/KeyboardHostCallbacks;
 	public final fun component6 ()Z
 	public final fun component7 ()Ljava/lang/String;
-	public final fun copy (Ldev/duoime/runtime/settings/DuoImeSettings;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlinx/coroutines/CoroutineDispatcher;ZLdev/duoime/embed/KeyboardHostCallbacks;ZLjava/lang/String;)Ldev/duoime/runtime/KeyboardSessionConfig;
-	public static synthetic fun copy$default (Ldev/duoime/runtime/KeyboardSessionConfig;Ldev/duoime/runtime/settings/DuoImeSettings;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlinx/coroutines/CoroutineDispatcher;ZLdev/duoime/embed/KeyboardHostCallbacks;ZLjava/lang/String;ILjava/lang/Object;)Ldev/duoime/runtime/KeyboardSessionConfig;
+	public final fun component8 ()Ljava/lang/String;
+	public final fun component9 ()Ldev/duoime/ui/sketch/SketchBoardState;
+	public final fun copy (Ldev/duoime/runtime/settings/DuoImeSettings;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlinx/coroutines/CoroutineDispatcher;ZLdev/duoime/embed/KeyboardHostCallbacks;ZLjava/lang/String;Ljava/lang/String;Ldev/duoime/ui/sketch/SketchBoardState;Ldev/duoime/core/model/GamepadKeymap;Lkotlin/jvm/functions/Function1;JZ)Ldev/duoime/runtime/KeyboardSessionConfig;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/KeyboardSessionConfig;Ldev/duoime/runtime/settings/DuoImeSettings;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlinx/coroutines/CoroutineDispatcher;ZLdev/duoime/embed/KeyboardHostCallbacks;ZLjava/lang/String;Ljava/lang/String;Ldev/duoime/ui/sketch/SketchBoardState;Ldev/duoime/core/model/GamepadKeymap;Lkotlin/jvm/functions/Function1;JZILjava/lang/Object;)Ldev/duoime/runtime/KeyboardSessionConfig;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAutoAttach ()Z
+	public final fun getAutoWirePersistence ()Z
 	public final fun getEngineDispatcher ()Lkotlinx/coroutines/CoroutineDispatcher;
+	public final fun getExternalWhiteboardBoard ()Ldev/duoime/ui/sketch/SketchBoardState;
+	public final fun getGamepadKeymap ()Ldev/duoime/core/model/GamepadKeymap;
+	public final fun getHandwritingDebounceMs ()J
+	public final fun getHandwritingS2tTransform ()Lkotlin/jvm/functions/Function1;
 	public final fun getHostCallbacks ()Ldev/duoime/embed/KeyboardHostCallbacks;
 	public final fun getInitialOverlayMode ()Z
 	public final fun getInitialPostureKey ()Ljava/lang/String;
 	public final fun getInitialSettings ()Ldev/duoime/runtime/settings/DuoImeSettings;
+	public final fun getLanguageMemoryKey ()Ljava/lang/String;
 	public final fun getSinkDispatcher ()Lkotlinx/coroutines/CoroutineDispatcher;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/PostureSchemeCoordinator {
+	public fun <init> (Ldev/duoime/runtime/settings/DuoImeSettingsStore;Lkotlin/jvm/functions/Function2;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
+	public synthetic fun <init> (Ldev/duoime/runtime/settings/DuoImeSettingsStore;Lkotlin/jvm/functions/Function2;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getActivePostureKey ()Ljava/lang/String;
+	public final fun onPostureChanged (Ljava/lang/String;Ljava/util/Map;)Z
+	public static synthetic fun onPostureChanged$default (Ldev/duoime/runtime/PostureSchemeCoordinator;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Z
+	public final fun onPostureSchemeChanged (Ljava/lang/String;Ldev/duoime/core/model/ChineseScheme;)Ldev/duoime/runtime/settings/DuoImeSettings;
 }
 
 public final class dev/duoime/runtime/backup/BackupArchiveCodec {
@@ -1049,6 +1084,7 @@ public final class dev/duoime/runtime/settings/AppLanguage : java/lang/Enum {
 	public static final field ZH_TW Ldev/duoime/runtime/settings/AppLanguage;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public final fun getLanguageTag ()Ljava/lang/String;
+	public final fun toLocale ()Ljava/util/Locale;
 	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/runtime/settings/AppLanguage;
 	public static fun values ()[Ldev/duoime/runtime/settings/AppLanguage;
 }

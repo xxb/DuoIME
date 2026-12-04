@@ -7,10 +7,7 @@ import android.content.res.Configuration
 import android.content.res.Resources
 import android.os.LocaleList
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
+import dev.duoime.ui.i18n.ProvideDuoLocale
 
 typealias AppLanguage = dev.duoime.runtime.settings.AppLanguage
 
@@ -91,24 +88,10 @@ object DuoLocaleHelper {
 }
 
 /**
- * Provides BOTH localized [LocalContext] AND [LocalConfiguration] derived strictly from the
- * current display's context/configuration so Compose `stringResource(...)` both invalidates and
- * resolves live without mutating process globals or losing opposite-screen display metrics.
+ * Delegates standalone `:app` Compose localization to `:keyboard-ui`'s shared [ProvideDuoLocale]
+ * so standalone IME surfaces and embedded hosts share one locale-wrapping implementation.
  */
 @Composable
 internal fun ProvideLocalizedContext(appLanguage: AppLanguage, content: @Composable () -> Unit) {
-    val baseContext = LocalContext.current
-    val baseConfig = LocalConfiguration.current
-    val localizedContext = remember(baseContext, baseConfig, appLanguage) {
-        DuoLocaleHelper.wrapContext(
-            baseContext = baseContext,
-            appLanguage = appLanguage,
-            baseConfig = baseConfig
-        )
-    }
-    CompositionLocalProvider(
-        LocalContext provides localizedContext,
-        LocalConfiguration provides localizedContext.resources.configuration,
-        content = content
-    )
+    ProvideDuoLocale(locale = appLanguage.toLocale(), content = content)
 }

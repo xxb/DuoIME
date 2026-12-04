@@ -5,6 +5,7 @@ package dev.duoime.runtime
 import android.content.ClipboardManager
 import android.content.Context
 import dev.duoime.core.handwriting.HandwritingRecognizer
+import dev.duoime.core.model.GamepadKeymap
 import dev.duoime.embed.KeyboardController
 import dev.duoime.embed.KeyboardControllerConfig
 import dev.duoime.embed.KeyboardHostCallbacks
@@ -35,6 +36,7 @@ import dev.duoime.runtime.rime.RimeWorkspaceCoordinatorConfig
 import dev.duoime.runtime.settings.DuoImeSettings
 import dev.duoime.runtime.settings.DuoImeSettingsStore
 import dev.duoime.runtime.settings.SharedPreferencesDuoImeSettingsStore
+import dev.duoime.runtime.settings.normalizePostureSchemeKey
 import dev.duoime.runtime.sketch.SketchCacheManager
 import dev.duoime.runtime.voice.AndroidVoiceAudioRecorder
 import dev.duoime.runtime.voice.DuoImeVoiceCapabilities
@@ -45,6 +47,7 @@ import dev.duoime.runtime.voice.VoiceSessionCallbacks
 import dev.duoime.runtime.voice.VoiceSessionPlatform
 import dev.duoime.runtime.voice.VoiceWorkspaceCoordinator
 import dev.duoime.runtime.voice.VoiceWorkspaceCoordinatorConfig
+import dev.duoime.ui.sketch.SketchBoardState
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -68,8 +71,22 @@ public data class DuoImeRuntimeConfig(
 )
 
 /**
- * Parameters for creating a [KeyboardController] wired to [DuoImeRuntime]'s engine session
- * factory and handwriting recognizer.
+ * Single-entry parameters for creating a [KeyboardController] wired to [DuoImeRuntime]'s engine
+ * session factory, handwriting recognizer, and default persistence/clipboard stores.
+ *
+ * When [autoWirePersistence] is `true` (default), [DuoImeRuntime.createKeyboardController]
+ * automatically persists `onPrefsChanged`, `onPostureSchemeChanged`, `onSymbolUsed`,
+ * `onHeightFractionChanged`, and clipboard pin/delete/clear/direct-paste callbacks into
+ * [DuoImeRuntime.settingsStore] and [DuoImeRuntime.clipboardStore], and then invokes any matching
+ * observer callbacks supplied on [hostCallbacks]. Callers using [autoWirePersistence] MUST NOT
+ * duplicate non-idempotent writes (such as `recordSymbolUsage` or `clipboardStore.togglePin`)
+ * inside [hostCallbacks].
+ *
+ * **Single-layer handwriting S2T contract:** [handwritingS2tTransform] defaults to `null` because
+ * [DuoImeRuntime.createHandwritingRecognizer] already injects [DuoImeRuntime.s2tTransform] into
+ * `OnnxHandwritingRecognizer`. Only supply a non-null transform when pairing with a custom
+ * recognizer that does not perform internal S2T conversion, otherwise non-idempotent OpenCC
+ * mappings (e.g. `"咸阳"` -> `"咸陽"`) would be double-converted.
  */
 public data class KeyboardSessionConfig(
     public val initialSettings: DuoImeSettings,
@@ -78,7 +95,13 @@ public data class KeyboardSessionConfig(
     public val initialOverlayMode: Boolean = false,
     public val hostCallbacks: KeyboardHostCallbacks = KeyboardHostCallbacks(),
     public val autoAttach: Boolean = true,
-    public val initialPostureKey: String? = null
+    public val initialPostureKey: String? = null,
+    public val languageMemoryKey: String? = null,
+    public val externalWhiteboardBoard: SketchBoardState? = null,
+    public val gamepadKeymap: GamepadKeymap = GamepadKeymap.DEFAULT,
+    public val handwritingS2tTransform: ((String) -> String)? = null,
+    public val handwritingDebounceMs: Long = KeyboardControllerConfig.DEFAULT_HANDWRITING_DEBOUNCE_MS,
+    public val autoWirePersistence: Boolean = true
 )
 
 internal data class DuoImeRuntimeComponents(
@@ -205,8 +228,9 @@ public class DuoImeRuntime internal constructor(
         sessionConfig: KeyboardSessionConfig
     ): KeyboardController {
         val plan = engineSessionFactory.prepare(sessionConfig.initialSettings)
-        val initialPostureKey = sessionConfig.initialPostureKey?.trim()?.takeIf { it.isNotEmpty() }
+        val initialPostureKey = normalizePostureSchemeKey(sessionConfig.initialPostureKey)
         val initialPostureScheme = initialPostureKey?.let { sessionConfig.initialSettings.postureSchemes[it] }
+        val resolvedCallbacks = resolveHostCallbacks(sessionConfig)
         val controller = KeyboardController(
             scope = scope,
             config = KeyboardControllerConfig(
@@ -216,13 +240,18 @@ public class DuoImeRuntime internal constructor(
                 initialOverlayMode = sessionConfig.initialOverlayMode,
                 modeSchemaIds = resolveModeSchemaIds(sessionConfig.initialSettings),
                 initialPrefs = sessionConfig.initialSettings.toKeyboardPrefs(),
+                languageMemoryKey = sessionConfig.languageMemoryKey,
                 handwritingRecognizerFactory = { createHandwritingRecognizer() },
+                handwritingS2tTransform = sessionConfig.handwritingS2tTransform,
+                handwritingDebounceMs = sessionConfig.handwritingDebounceMs,
+                gamepadKeymap = sessionConfig.gamepadKeymap,
+                externalWhiteboardBoard = sessionConfig.externalWhiteboardBoard,
                 initialPostureKey = initialPostureKey,
                 initialPostureScheme = initialPostureScheme,
                 initialSymbolUsageCounts = sessionConfig.initialSettings.symbolUsageCounts
             ),
             engineFactory = plan.primaryFactory,
-            hostCallbacks = sessionConfig.hostCallbacks,
+            hostCallbacks = resolvedCallbacks,
             fallbackEngineFactory = plan.fallbackFactory
         )
         if (sessionConfig.autoAttach && !closed.get()) {
@@ -230,6 +259,21 @@ public class DuoImeRuntime internal constructor(
         }
         return controller
     }
+
+    /**
+     * Creates a reusable [PostureSchemeCoordinator] bound to [settingsStore] and [controller] so
+     * standalone IME and embedded hosts share identical per-posture 9/26-key memory behavior.
+     */
+    public fun createPostureCoordinator(
+        controller: KeyboardController,
+        initialPostureKey: String? = controller.uiState.value.activePostureKey,
+        onPosturePersisted: ((DuoImeSettings) -> Unit)? = null
+    ): PostureSchemeCoordinator = PostureSchemeCoordinator(
+        settingsStore = settingsStore,
+        onApplyPosture = { key, scheme -> controller.updatePosture(key, scheme) },
+        initialPostureKey = initialPostureKey,
+        onPosturePersisted = onPosturePersisted
+    )
 
     public fun reloadEngine(controller: KeyboardController, settings: DuoImeSettings) {
         val plan = engineSessionFactory.prepare(settings)
@@ -316,6 +360,29 @@ public class DuoImeRuntime internal constructor(
             signatureStore = clipSignatureStore,
             policyProvider = policyProvider
         )
+    }
+
+    /**
+     * Suppresses the active system clip in [clipSignatureStore] and deletes [id] from
+     * [clipboardStore] so deleting the currently-copied clip never resurrects it on the next sync.
+     */
+    public fun deleteClipboardEntry(id: String): Boolean {
+        val cm = components.appContext?.let { ctx ->
+            runCatching { ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager }.getOrNull()
+        }
+        return deleteClipboardEntry(
+            id = id,
+            clipReader = { readPrimaryClipCandidate(cm) }
+        )
+    }
+
+    /**
+     * Pure-JVM testable overload of [deleteClipboardEntry] allowing hosts and tests to supply a
+     * custom [clipReader].
+     */
+    public fun deleteClipboardEntry(id: String, clipReader: () -> ClipCandidate?): Boolean {
+        ClipboardSyncEngine(clipSignatureStore).markCurrentClipSeen(clipReader())
+        return clipboardStore.delete(id)
     }
 
     /**
@@ -409,6 +476,65 @@ public class DuoImeRuntime internal constructor(
             components.runtimeScope.cancel()
         }
     }
+
+    private fun resolveHostCallbacks(sessionConfig: KeyboardSessionConfig): KeyboardHostCallbacks {
+        val raw = sessionConfig.hostCallbacks
+        if (!sessionConfig.autoWirePersistence) return raw
+        return raw.copy(
+            onHeightFractionChanged = { fraction ->
+                if (!closed.get()) {
+                    settingsStore.updateHeightFraction(fraction)
+                }
+                raw.onHeightFractionChanged(fraction)
+            },
+            onPrefsChanged = { prefs ->
+                if (!closed.get()) {
+                    settingsStore.updateKeyboardPrefs(prefs)
+                }
+                raw.onPrefsChanged(prefs)
+            },
+            onToggleClipboardPin = { id ->
+                if (!closed.get()) {
+                    clipboardStore.togglePin(id)
+                }
+                raw.onToggleClipboardPin(id)
+            },
+            onDeleteClipboardEntry = { id ->
+                if (!closed.get()) {
+                    deleteClipboardEntry(id)
+                }
+                raw.onDeleteClipboardEntry(id)
+            },
+            onClearClipboard = { includePinned ->
+                if (!closed.get()) {
+                    clearClipboardHistory(includePinned)
+                }
+                raw.onClearClipboard(includePinned)
+            },
+            readDirectPasteText = {
+                raw.readDirectPasteText() ?: readDirectPasteTextFromRuntime()
+            },
+            onPostureSchemeChanged = { postureKey, scheme ->
+                if (!closed.get()) {
+                    settingsStore.updatePostureScheme(postureKey, scheme)
+                }
+                raw.onPostureSchemeChanged(postureKey, scheme)
+            },
+            onSymbolUsed = { symbol ->
+                if (!closed.get()) {
+                    settingsStore.recordSymbolUsage(symbol)
+                }
+                raw.onSymbolUsed(symbol)
+            }
+        )
+    }
+
+    private fun readDirectPasteTextFromRuntime(): String? = components.appContext?.let { ctx ->
+        ClipboardHistoryStore.readDirectPasteText(ctx, clipboardStore)
+    } ?: ClipboardHistoryStore.resolveDirectPasteText(
+        liveCandidate = null,
+        historyEntries = clipboardStore.entries.value
+    )
 
     private companion object {
         fun createAndroidComponents(
