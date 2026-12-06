@@ -11,6 +11,8 @@ import dev.duoime.core.layout.BuiltInLayouts
 import dev.duoime.core.layout.LayoutSpec
 import dev.duoime.core.model.CandidateItem
 import dev.duoime.core.model.EngineSnapshot
+import dev.duoime.core.model.ExtensionModifierLatch
+import dev.duoime.core.model.ExtensionModifierState
 import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
@@ -732,5 +734,32 @@ class DuoKeyboardUiSmokeTest {
         )
         val noSwapComposing = composingSurface.copy(canSwapScreen = false).toCandidateBarState()
         assertTrue(CandidateBarMeta.visibleActions(noSwapComposing).isEmpty())
+    }
+
+    @Test
+    fun chordModifierActiveDefaultsFalseAndReflectsExtensionChordModifiersOnly() {
+        val base = DuoKeyboardSurfaceState(
+            snapshot = EngineSnapshot.EMPTY,
+            layout = BuiltInLayouts.qwerty(),
+            isReady = true,
+            heightFraction = 0.75f,
+            isOverlayMode = false
+        )
+        assertFalse(base.chordModifierActive)
+        assertFalse(base.effectiveChordModifierActive())
+
+        val shiftOnlyExt = base.copy(
+            extensionModifiers = ExtensionModifierState(shift = ExtensionModifierLatch.ONE_SHOT)
+        )
+        assertFalse(shiftOnlyExt.effectiveChordModifierActive())
+
+        val ctrlExt = base.copy(extensionModifiers = ExtensionModifierState(ctrl = ExtensionModifierLatch.ONE_SHOT))
+        assertTrue(ctrlExt.effectiveChordModifierActive())
+
+        val altExt = base.copy(extensionModifiers = ExtensionModifierState(alt = ExtensionModifierLatch.LOCKED))
+        assertTrue(altExt.effectiveChordModifierActive())
+
+        val hostChord = base.copy(chordModifierActive = true)
+        assertTrue(hostChord.effectiveChordModifierActive())
     }
 }

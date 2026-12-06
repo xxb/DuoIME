@@ -510,4 +510,96 @@ class KeyGridFlickTest {
         controller.onPointerMove(6L, qx, qy - 60f, revCtx)
         assertEquals(KeyFlickUpOutcome.Armed(qIdx, KeyAction.Text("q")), controller.onPointerUp(6L))
     }
+
+    @Test
+    fun suppressCharacterFlicksBypassesLetterDigitPunctuationFlicksIncludingReversedWhilePreservingActionFlickAndAbort() {
+        val hitMap = qwertyHitMap(includeNumberRow = false, shifted = false, englishMode = true)
+        val gIdx = hitMap.keys.indexOfFirst { it.id == "key_g" }
+        val (gx, gy) = centerOf(hitMap, gIdx)
+        val gWidth = hitMap.right(gIdx) - hitMap.left(gIdx)
+        val controller = KeyGridFlickController()
+
+        // 1) With suppressCharacterFlicks = true (normal and reversed), vertical drag on 'g' never arms '&' or 'G'
+        for (reversed in listOf(false, true)) {
+            val ctx = KeyFlickContext(
+                hitMap = hitMap,
+                density = 2f,
+                reverseFlickDirection = reversed,
+                suppressCharacterFlicks = true
+            )
+            controller.onPointerDown(1L, gIdx, gx, gy)
+            val downRes = controller.onPointerMove(1L, gx, gy + 55f, ctx)
+            assertFalse(downRes.newlyArmed)
+            assertNull(downRes.armedFeedback)
+            assertNull(downRes.motionSample)
+            assertEquals(KeyFlickDirection.NONE, controller.armedDirectionFor(1L))
+            assertNull(controller.activePopup)
+            assertEquals(KeyFlickUpOutcome.PrimaryOrHold(gIdx), controller.onPointerUp(1L))
+
+            controller.onPointerDown(2L, gIdx, gx, gy)
+            val upRes = controller.onPointerMove(2L, gx, gy - 55f, ctx)
+            assertFalse(upRes.newlyArmed)
+            assertNull(upRes.armedFeedback)
+            assertNull(upRes.motionSample)
+            assertEquals(KeyFlickDirection.NONE, controller.armedDirectionFor(2L))
+            assertNull(controller.activePopup)
+            assertEquals(KeyFlickUpOutcome.PrimaryOrHold(gIdx), controller.onPointerUp(2L))
+        }
+
+        val suppressedCtx = KeyFlickContext(
+            hitMap = hitMap,
+            density = 2f,
+            reverseFlickDirection = false,
+            suppressCharacterFlicks = true
+        )
+
+        // 2) Digit-row and punctuation flicks are also suppressed under suppressCharacterFlicks = true
+        val numRowMap = qwertyHitMap(includeNumberRow = true, shifted = false, englishMode = false)
+        val numSuppressedCtx = KeyFlickContext(
+            hitMap = numRowMap,
+            density = 2f,
+            reverseFlickDirection = false,
+            suppressCharacterFlicks = true
+        )
+        val digit1Idx = numRowMap.keys.indexOfFirst { it.id == "digit_1" }
+        val (d1x, d1y) = centerOf(numRowMap, digit1Idx)
+        controller.onPointerDown(3L, digit1Idx, d1x, d1y)
+        assertFalse(controller.onPointerMove(3L, d1x, d1y - 55f, numSuppressedCtx).newlyArmed)
+        assertEquals(KeyFlickUpOutcome.PrimaryOrHold(digit1Idx), controller.onPointerUp(3L))
+
+        val commaIdx = numRowMap.keys.indexOfFirst { it.id == "comma" }
+        val (cmx, cmy) = centerOf(numRowMap, commaIdx)
+        controller.onPointerDown(4L, commaIdx, cmx, cmy)
+        assertFalse(controller.onPointerMove(4L, cmx, cmy - 55f, numSuppressedCtx).newlyArmed)
+        assertEquals(KeyFlickUpOutcome.PrimaryOrHold(commaIdx), controller.onPointerUp(4L))
+
+        // 3) Far sideways drag still aborts cleanly when suppressCharacterFlicks = true
+        controller.onPointerDown(5L, gIdx, gx, gy)
+        val abortRes = controller.onPointerMove(5L, gx + gWidth * 1.4f, gy, suppressedCtx)
+        assertTrue(abortRes.newlyAborted)
+        assertEquals(KeyFlickUpOutcome.Aborted, controller.onPointerUp(5L))
+
+        // 4) Mid-touch transition from unsuppressed (armed on '&') to suppressed cleanly disarms
+        val normalCtx = KeyFlickContext(hitMap = hitMap, density = 2f, suppressCharacterFlicks = false)
+        controller.onPointerDown(6L, gIdx, gx, gy)
+        val armedRes = controller.onPointerMove(6L, gx, gy - 55f, normalCtx)
+        assertTrue(armedRes.newlyArmed)
+        assertEquals(KeyFlickPopupState(gIdx, KeyPopupVariant.SECONDARY, "&"), controller.activePopup)
+        val disarmedRes = controller.onPointerMove(6L, gx, gy - 55f, suppressedCtx)
+        assertTrue(disarmedRes.visualChanged)
+        assertNull(controller.activePopup)
+        assertEquals(KeyFlickDirection.NONE, controller.armedDirectionFor(6L))
+        assertEquals(KeyFlickUpOutcome.PrimaryOrHold(gIdx), controller.onPointerUp(6L))
+
+        // 5) Non-character action key (mode_sym -> OpenPanel(NUMBER)) keeps flicking
+        val symIdx = hitMap.keys.indexOfFirst { it.id == "mode_sym" }
+        val (sx, sy) = centerOf(hitMap, symIdx)
+        controller.onPointerDown(7L, symIdx, sx, sy)
+        val symMove = controller.onPointerMove(7L, sx, sy - 55f, suppressedCtx)
+        assertTrue(symMove.newlyArmed)
+        assertEquals(
+            KeyFlickUpOutcome.Armed(symIdx, KeyAction.OpenPanel(KeyboardPanel.NUMBER)),
+            controller.onPointerUp(7L)
+        )
+    }
 }

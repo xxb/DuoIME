@@ -334,6 +334,19 @@ internal class CandidateNavCoordinator(
         return false
     }
 
+    suspend fun discardComposingAndHandwritingWithoutPublish(engine: InputEngine): Boolean {
+        var changed = false
+        if (engine.state.value.isComposing) {
+            resetEngineComposition(engine)
+            changed = true
+        }
+        if (isHandwritingShowingCandidates() || res.handwriting.hasCandidates) {
+            clearHandwritingCandidates()
+            changed = true
+        }
+        return changed
+    }
+
     suspend fun discardCompositionIfActive(engine: InputEngine): Boolean =
         cancelCompositionOrHandwriting(engine, includeHandwriting = false)
 

@@ -15,12 +15,15 @@ import dev.duoime.core.protocol.ExtensionToolbarButton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
+@Suppress("LongParameterList")
 internal class ComposingRouterHooks(
     val sinkCoroutineDispatcher: CoroutineDispatcher,
     val currentConstraints: () -> InputConstraints,
     val currentEditorContext: () -> EditorContext,
     val withSink: suspend ((InputSink) -> Unit) -> Unit,
-    val publishState: (InputEngine) -> Unit
+    val publishState: (InputEngine) -> Unit,
+    val onChordShortcutEngaged: suspend (InputEngine) -> Boolean = { false },
+    val onPostModifiedKeyAction: (KeyAction) -> Boolean = { false }
 )
 
 /**
@@ -57,16 +60,42 @@ internal class ComposingKeyRouter(
         modifiers: HostModifiers
     ): Boolean {
         if (action is KeyAction.Code) {
-            dispatchCodeKey(engine, action.keyCode, action.metaState, modifiers)
-            if (modifiers.anyActive && extensionModifierTracker.clearOneShots()) hooks.publishState(engine)
+            dispatchCodeActionWithCleanup(engine, action, modifiers)
             return true
         }
         if (modifiers.anyActive && candidateNav.dispatchHostModifiedKeyIfActive(engine, action, modifiers)) {
-            val latchCleared = if (modifiers.hasChordModifier) asciiLatch.clear() else false
-            if (extensionModifierTracker.clearOneShots() || latchCleared) hooks.publishState(engine)
+            finalizeHostModifiedAction(engine, action, modifiers)
             return true
         }
         return false
+    }
+
+    private suspend fun dispatchCodeActionWithCleanup(
+        engine: InputEngine,
+        action: KeyAction.Code,
+        modifiers: HostModifiers
+    ) {
+        val isChord = modifiers.hasChordModifier || (action.metaState and CHORD_META_MASK) != 0
+        dispatchCodeKey(engine, action.keyCode, action.metaState, modifiers)
+        val oneShotsCleared = if (modifiers.anyActive) extensionModifierTracker.clearOneShots() else false
+        val postChanged = if (modifiers.anyActive || isChord) hooks.onPostModifiedKeyAction(action) else false
+        if (oneShotsCleared || postChanged) hooks.publishState(engine)
+    }
+
+    private suspend fun finalizeHostModifiedAction(engine: InputEngine, action: KeyAction, modifiers: HostModifiers) {
+        val chordChanged = if (modifiers.hasChordModifier) engageChordShortcut(engine) else false
+        val postChanged = hooks.onPostModifiedKeyAction(action)
+        val oneShotsCleared = extensionModifierTracker.clearOneShots()
+        if (chordChanged || postChanged || oneShotsCleared) {
+            hooks.publishState(engine)
+        }
+    }
+
+    private suspend fun engageChordShortcut(engine: InputEngine): Boolean {
+        val discarded = candidateNav.discardComposingAndHandwritingWithoutPublish(engine)
+        val switched = hooks.onChordShortcutEngaged(engine)
+        val latchCleared = asciiLatch.clear()
+        return discarded || switched || latchCleared
     }
 
     suspend fun dispatchCodeKey(engine: InputEngine, keyCode: Int, metaState: Int, effectiveModifiers: HostModifiers) {
@@ -105,7 +134,10 @@ internal class ComposingKeyRouter(
         onSendText: suspend (String) -> Unit
     ) {
         if (button.actionType == ExtensionActionType.MODIFIER) {
-            extensionModifierTracker.onButton(button.value, longPress)
+            val updated = extensionModifierTracker.onButton(button.value, longPress)
+            if (isChordModifierName(button.value) && updated.latchOf(button.value).isActive) {
+                engageChordShortcut(engine)
+            }
             hooks.publishState(engine)
             return
         }
@@ -113,27 +145,32 @@ internal class ComposingKeyRouter(
         val consumedOneShots = when (button.actionType) {
             ExtensionActionType.SEND_TEXT -> dispatchExtensionSendText(engine, button.value, effective, onSendText)
             ExtensionActionType.SEND_KEY -> {
-                val code = button.value.toIntOrNull() ?: return
-                dispatchCodeKey(engine, code, metaState = 0, effectiveModifiers = effective)
+                val (code, keyMeta) = parseExtensionSendKeySpec(button.value) ?: return
+                dispatchCodeKey(engine, code, metaState = keyMeta, effectiveModifiers = effective)
                 true
             }
-            ExtensionActionType.HOST_COMMAND -> {
-                val latchCleared = if (effective.hasChordModifier) {
-                    candidateNav.discardCompositionIfActive(engine)
-                    asciiLatch.clear()
-                } else {
-                    candidateNav.flushCompositionIfActive(engine)
-                    false
-                }
-                hooks.withSink { it.sendHostCommand(button.id, button.value) }
-                if (latchCleared) hooks.publishState(engine)
-                false
-            }
+            ExtensionActionType.HOST_COMMAND -> dispatchExtensionHostCommand(engine, button, effective)
             ExtensionActionType.MODIFIER -> false
         }
         if (consumedOneShots && extensionModifierTracker.clearOneShots()) {
             hooks.publishState(engine)
         }
+    }
+
+    private suspend fun dispatchExtensionHostCommand(
+        engine: InputEngine,
+        button: ExtensionToolbarButton,
+        effective: HostModifiers
+    ): Boolean {
+        val chordChanged = if (effective.hasChordModifier) {
+            engageChordShortcut(engine)
+        } else {
+            candidateNav.flushCompositionIfActive(engine)
+            false
+        }
+        if (chordChanged) hooks.publishState(engine)
+        hooks.withSink { it.sendHostCommand(button.id, button.value) }
+        return false
     }
 
     private suspend fun dispatchExtensionSendText(
@@ -148,10 +185,8 @@ internal class ComposingKeyRouter(
             null
         }
         if (modifiedKey != null) {
-            candidateNav.discardCompositionIfActive(engine)
-            val latchCleared = asciiLatch.clear()
+            if (engageChordShortcut(engine)) hooks.publishState(engine)
             hooks.withSink { it.sendKey(modifiedKey.first, modifiedKey.second) }
-            if (latchCleared) hooks.publishState(engine)
         } else {
             onSendText(text)
         }
@@ -168,8 +203,7 @@ internal class ComposingKeyRouter(
         val combinedMeta = metaState or effectiveModifiers.toAndroidMetaState()
         val hasChord = effectiveModifiers.hasChordModifier || (metaState and CHORD_META_MASK) != 0
         if (hasChord) {
-            candidateNav.cancelCompositionOrHandwriting(engine, includeHandwriting = true)
-            if (asciiLatch.clear()) hooks.publishState(engine)
+            if (engageChordShortcut(engine)) hooks.publishState(engine)
             forwardUnconsumed(combinedMeta)
             return
         }
@@ -247,7 +281,9 @@ internal fun createActorComposingKeyRouter(
     currentEditorContext: () -> EditorContext,
     withSink: suspend ((InputSink) -> Unit) -> Unit,
     publishState: (InputEngine) -> Unit,
-    asciiLatch: AsciiLatchTracker = AsciiLatchTracker()
+    asciiLatch: AsciiLatchTracker = AsciiLatchTracker(),
+    onChordShortcutEngaged: suspend (InputEngine) -> Boolean = { false },
+    onPostModifiedKeyAction: (KeyAction) -> Boolean = { false }
 ): ComposingKeyRouter = ComposingKeyRouter(
     candidateNav = candidateNav,
     sinkDispatcher = sinkDispatcher,
@@ -257,7 +293,85 @@ internal fun createActorComposingKeyRouter(
         currentConstraints = currentConstraints,
         currentEditorContext = currentEditorContext,
         withSink = withSink,
-        publishState = publishState
+        publishState = publishState,
+        onChordShortcutEngaged = onChordShortcutEngaged,
+        onPostModifiedKeyAction = onPostModifiedKeyAction
     ),
     asciiLatch = asciiLatch
+)
+
+internal fun isChordModifierName(modifier: String): Boolean = when (modifier.trim().lowercase()) {
+    "ctrl", "alt", "meta" -> true
+    else -> false
+}
+
+/**
+ * Parses an `ExtensionActionType.SEND_KEY` value into `(keyCode, metaState)`.
+ *
+ * Accepts plain Android integer keycodes (e.g., `"111"`) or `+`-separated chord specs such as
+ * `"ctrl+b"`, `"alt+b"`, `"alt+1"`, `"shift+tab"`, `"ctrl+shift+c"`, `"ctrl+["`, `"ctrl++"`, or
+ * raw chord keycodes (`"ctrl+111"`).
+ */
+internal fun parseExtensionSendKeySpec(raw: String): Pair<Int, Int>? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return null
+    if ('+' !in trimmed) {
+        return trimmed.toIntOrNull()?.takeIf { it > 0 }?.let { it to 0 }
+    }
+    val (prefix, keyToken) = if (trimmed.endsWith("++")) {
+        trimmed.dropLast(2) to "+"
+    } else {
+        val splitIdx = trimmed.lastIndexOf('+')
+        trimmed.substring(0, splitIdx) to trimmed.substring(splitIdx + 1)
+    }
+    if (prefix.isBlank() || keyToken.isBlank()) return null
+    val modMask = parseModifierPrefixMask(prefix) ?: return null
+    val (keyCode, charMeta) = resolveChordKeyToken(keyToken.trim()) ?: return null
+    return keyCode to (charMeta or modMask)
+}
+
+private fun parseModifierPrefixMask(prefix: String): Int? {
+    var mask = 0
+    for (part in prefix.split('+')) {
+        val bit = when (part.trim().lowercase()) {
+            "ctrl", "control" -> KeyCodes.META_CTRL_ON
+            "alt" -> KeyCodes.META_ALT_ON
+            "shift" -> KeyCodes.META_SHIFT_ON
+            "meta", "super" -> KeyCodes.META_META_ON
+            else -> return null
+        }
+        mask = mask or bit
+    }
+    return mask.takeIf { it != 0 }
+}
+
+private fun resolveChordKeyToken(token: String): Pair<Int, Int>? {
+    NAMED_CHORD_KEY_CODES[token.lowercase()]?.let { return it to 0 }
+    if (token.length == 1) {
+        val ch = token[0]
+        val normalized = if (ch in 'A'..'Z') ch.lowercaseChar() else ch
+        return KeyCodes.androidKeyCodeForChar(normalized)
+    }
+    return token.toIntOrNull()?.takeIf { it > 0 }?.let { it to 0 }
+}
+
+private val NAMED_CHORD_KEY_CODES: Map<String, Int> = mapOf(
+    "esc" to KeyCodes.KEYCODE_ESCAPE,
+    "escape" to KeyCodes.KEYCODE_ESCAPE,
+    "tab" to KeyCodes.KEYCODE_TAB,
+    "enter" to KeyCodes.KEYCODE_ENTER,
+    "return" to KeyCodes.KEYCODE_ENTER,
+    "space" to KeyCodes.KEYCODE_SPACE,
+    "backspace" to KeyCodes.KEYCODE_DEL,
+    "del" to KeyCodes.KEYCODE_DEL,
+    "up" to KeyCodes.KEYCODE_DPAD_UP,
+    "down" to KeyCodes.KEYCODE_DPAD_DOWN,
+    "left" to KeyCodes.KEYCODE_DPAD_LEFT,
+    "right" to KeyCodes.KEYCODE_DPAD_RIGHT,
+    "home" to KeyCodes.KEYCODE_MOVE_HOME,
+    "end" to KeyCodes.KEYCODE_MOVE_END,
+    "pgup" to KeyCodes.KEYCODE_PAGE_UP,
+    "page_up" to KeyCodes.KEYCODE_PAGE_UP,
+    "pgdn" to KeyCodes.KEYCODE_PAGE_DOWN,
+    "page_down" to KeyCodes.KEYCODE_PAGE_DOWN
 )

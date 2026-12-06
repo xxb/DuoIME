@@ -141,7 +141,8 @@ public data class DuoKeyboardSurfaceState(
     public val brakedHoldToken: Long? = null,
     public val einkKeycapStampMs: Long = KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS,
     public val asciiLatchActive: Boolean = false,
-    public val symbolUsageCounts: Map<String, Int> = emptyMap()
+    public val symbolUsageCounts: Map<String, Int> = emptyMap(),
+    public val chordModifierActive: Boolean = false
 ) {
     public companion object {
         public val DEFAULT_SURFACE_TOOLBAR_PINS: List<QuickPin> = DEFAULT_TOOLBAR_PINS
@@ -709,10 +710,14 @@ private fun PrimaryGridBody(
             onEndShiftHold = callbacks.onEndShiftHold,
             onFlickArmed = callbacks.onFlickArmed,
             einkKeycapStampMs = state.einkKeycapStampMs,
+            chordModifierActive = state.effectiveChordModifierActive(),
             modifier = modifier
         )
     }
 }
+
+internal fun DuoKeyboardSurfaceState.effectiveChordModifierActive(): Boolean =
+    chordModifierActive || extensionModifiers.toHostModifiers().hasChordModifier
 
 @Composable
 private fun ExpandedCandidatePanelBody(
@@ -815,6 +820,7 @@ private fun T9GridWithLeftRail(
                 onEndShiftHold = callbacks.onEndShiftHold,
                 onFlickArmed = callbacks.onFlickArmed,
                 einkKeycapStampMs = state.einkKeycapStampMs,
+                chordModifierActive = state.effectiveChordModifierActive(),
                 modifier = Modifier.fillMaxSize()
             )
             T9LeftRail(

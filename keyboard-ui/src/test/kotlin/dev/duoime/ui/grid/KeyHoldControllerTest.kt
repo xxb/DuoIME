@@ -308,4 +308,27 @@ class KeyHoldControllerTest {
         assertEquals(2, repeatFeedback.size)
         assertNull(controller.onKeyUp(pointerId = 1L, releasedKey = backspace))
     }
+
+    @Test
+    fun suppressSecondaryReturnsPrimaryActionEvenAfterLongPressDelayElapses() = runTest {
+        val controller = KeyHoldController(
+            scope = this,
+            onRepeatAction = {},
+            onVisualChanged = {}
+        )
+        val gKey = BuiltInLayouts.qwerty(includeNumberRow = false).rows[1].keys[4]
+        assertEquals("g", gKey.label)
+        assertEquals("&", gKey.secondaryLabel)
+
+        controller.onKeyDown(pointerId = 1L, keyIndex = 14, key = gKey)
+        advanceTimeBy(390L)
+        runCurrent()
+        assertEquals(14, controller.activePopupKeyIndex)
+
+        assertEquals(
+            KeyAction.Engine(KeyCodes.keysymForChar('g')),
+            controller.onKeyUp(pointerId = 1L, releasedKey = gKey, suppressSecondary = true)
+        )
+        assertEquals(-1, controller.activePopupKeyIndex)
+    }
 }

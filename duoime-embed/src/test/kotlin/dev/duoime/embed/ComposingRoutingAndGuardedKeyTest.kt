@@ -14,21 +14,28 @@ import dev.duoime.core.handwriting.HandwritingResult
 import dev.duoime.core.handwriting.HandwritingStatus
 import dev.duoime.core.layout.KeyCodes
 import dev.duoime.core.model.CandidateItem
+import dev.duoime.core.model.ChineseScheme
 import dev.duoime.core.model.ClipboardPauseReason
 import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.EngineSnapshot
 import dev.duoime.core.model.ExtensionModifierLatch
 import dev.duoime.core.model.FieldKind
+import dev.duoime.core.model.HostModifiers
+import dev.duoime.core.model.InputConstraints
 import dev.duoime.core.model.InputMode
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyProcessResult
 import dev.duoime.core.model.KeyboardPanel
+import dev.duoime.core.model.KeyboardPrefs
 import dev.duoime.core.model.Language
+import dev.duoime.core.model.SessionState
 import dev.duoime.core.model.SinkCapabilities
+import dev.duoime.core.model.deriveKeyboardState
 import dev.duoime.core.protocol.ExtensionActionType
 import dev.duoime.core.protocol.ExtensionToolbarButton
 import dev.duoime.core.sketch.SketchMode
 import dev.duoime.core.sketch.SketchPoint
+import dev.duoime.ui.sketch.SketchBoardState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -616,5 +623,283 @@ class ComposingRoutingAndGuardedKeyTest {
 
         controller.close()
         advanceUntilIdle()
+    }
+
+    @Test
+    fun parseExtensionSendKeySpecSupportsNumericAndNamedOrCharChordsCleanly() {
+        assertEquals(KeyCodes.KEYCODE_ESCAPE to 0, parseExtensionSendKeySpec("111"))
+        assertEquals(KeyCodes.KEYCODE_B to KeyCodes.META_CTRL_ON, parseExtensionSendKeySpec("ctrl+b"))
+        assertEquals(KeyCodes.KEYCODE_B to KeyCodes.META_CTRL_ON, parseExtensionSendKeySpec("CTRL+B"))
+        assertEquals(KeyCodes.KEYCODE_B to KeyCodes.META_ALT_ON, parseExtensionSendKeySpec("alt+b"))
+        assertEquals(KeyCodes.KEYCODE_1 to KeyCodes.META_CTRL_ON, parseExtensionSendKeySpec("ctrl+1"))
+        assertEquals(KeyCodes.KEYCODE_7 to KeyCodes.META_ALT_ON, parseExtensionSendKeySpec("alt+7"))
+        assertEquals(KeyCodes.KEYCODE_0 to KeyCodes.META_CTRL_ON, parseExtensionSendKeySpec("ctrl+0"))
+        assertEquals(KeyCodes.KEYCODE_ESCAPE to KeyCodes.META_CTRL_ON, parseExtensionSendKeySpec("ctrl+111"))
+        assertEquals(KeyCodes.KEYCODE_TAB to KeyCodes.META_SHIFT_ON, parseExtensionSendKeySpec("shift+tab"))
+        assertEquals(
+            KeyCodes.KEYCODE_C to (KeyCodes.META_CTRL_ON or KeyCodes.META_SHIFT_ON),
+            parseExtensionSendKeySpec("ctrl+shift+c")
+        )
+        assertEquals(KeyCodes.KEYCODE_LEFT_BRACKET to KeyCodes.META_CTRL_ON, parseExtensionSendKeySpec("ctrl+["))
+        assertEquals(
+            KeyCodes.KEYCODE_EQUALS to (KeyCodes.META_CTRL_ON or KeyCodes.META_SHIFT_ON),
+            parseExtensionSendKeySpec("ctrl++")
+        )
+
+        assertNull(parseExtensionSendKeySpec(""))
+        assertNull(parseExtensionSendKeySpec("0"))
+        assertNull(parseExtensionSendKeySpec("-1"))
+        assertNull(parseExtensionSendKeySpec("foo"))
+        assertNull(parseExtensionSendKeySpec("ctrl+"))
+        assertNull(parseExtensionSendKeySpec("+b"))
+        assertNull(parseExtensionSendKeySpec("foo+b"))
+        assertNull(parseExtensionSendKeySpec("ctrl+unknown"))
+    }
+
+    @Test
+    fun chordModifierActivationAndSendKeyChordsDiscardComposingAndSwitchChineseAndT9ToEnglish() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val sink = RecordingSink()
+        val engine = MultiPageFakeEngine()
+        val controller = KeyboardController(
+            scope = this,
+            config = KeyboardControllerConfig(engineDispatcher = dispatcher, sinkDispatcher = dispatcher),
+            engineFactory = { engine },
+            hostCallbacks = KeyboardHostCallbacks(shouldStartAsciiLatch = { it == "/" })
+        )
+        controller.attachSink(sink)
+        advanceUntilIdle()
+
+        val ctrlMod = ExtensionToolbarButton("ctrl", "CTRL", ExtensionActionType.MODIFIER, "ctrl")
+        val altMod = ExtensionToolbarButton("alt", "ALT", ExtensionActionType.MODIFIER, "alt")
+        val shiftMod = ExtensionToolbarButton("shift", "SHIFT", ExtensionActionType.MODIFIER, "shift")
+        val ctrlBBtn = ExtensionToolbarButton("ctrl_b", "^B", ExtensionActionType.SEND_KEY, "ctrl+b")
+
+        // 1a) Tapping CTRL while composing in Chinese 26-key discards pre-edit (zero commit leak),
+        //     switches session to ENGLISH without mutating prefs.language, and fires Ctrl+G directly
+        //     without triggering '&'/'G' flick/long-press artifacts.
+        startComposing(controller, "ni")
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.isComposing)
+        sink.events.clear()
+
+        controller.dispatchExtensionButton(ctrlMod)
+        advanceUntilIdle()
+        assertFalse(controller.uiState.value.snapshot.isComposing)
+        assertEquals(Language.ENGLISH, controller.uiState.value.derived.effectiveLanguage)
+        assertEquals(InputMode.ENGLISH, controller.uiState.value.derived.activeMode)
+        assertEquals(Language.CHINESE, controller.uiState.value.prefs.language)
+        assertEquals(listOf("compose:<clear>"), sink.events)
+
+        sink.events.clear()
+        controller.dispatchKeyAction(KeyAction.Text("g"))
+        advanceUntilIdle()
+        assertEquals(listOf("key:${KeyCodes.KEYCODE_G}:${KeyCodes.META_CTRL_ON}"), sink.events)
+        assertEquals(ExtensionModifierLatch.OFF, controller.uiState.value.extensionModifiers.ctrl)
+
+        // 1b) Tapping CTRL while asciiLatch is active clears asciiLatch, switches to ENGLISH, and
+        //     cycling CTRL back OFF (ONE_SHOT -> LOCKED -> OFF) keeps English session.
+        controller.setLanguage(Language.CHINESE)
+        controller.dispatchKeyAction(KeyAction.Text("/"))
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.asciiLatchActive)
+        controller.dispatchExtensionButton(ctrlMod)
+        advanceUntilIdle()
+        assertFalse(controller.uiState.value.asciiLatchActive)
+        assertEquals(Language.ENGLISH, controller.uiState.value.derived.effectiveLanguage)
+        controller.dispatchExtensionButton(ctrlMod)
+        controller.dispatchExtensionButton(ctrlMod)
+        advanceUntilIdle()
+        assertEquals(ExtensionModifierLatch.OFF, controller.uiState.value.extensionModifiers.ctrl)
+        assertEquals(Language.ENGLISH, controller.uiState.value.derived.effectiveLanguage)
+
+        // 2) Tapping ALT in T9 Chinese switches immediately to English QWERTY while preserving prefs.chineseScheme
+        controller.setChineseScheme(ChineseScheme.PINYIN_T9)
+        startComposing(controller, "64")
+        advanceUntilIdle()
+        assertEquals(InputMode.PINYIN_T9, controller.uiState.value.derived.activeMode)
+        sink.events.clear()
+
+        controller.dispatchExtensionButton(altMod)
+        advanceUntilIdle()
+        assertFalse(controller.uiState.value.snapshot.isComposing)
+        assertEquals(Language.ENGLISH, controller.uiState.value.derived.effectiveLanguage)
+        assertEquals(InputMode.ENGLISH, controller.uiState.value.derived.activeMode)
+        assertEquals(ChineseScheme.PINYIN_T9, controller.uiState.value.prefs.chineseScheme)
+        assertEquals(listOf("compose:<clear>"), sink.events)
+
+        // Clear ALT one-shot via a key, then toggle language back -> restores PINYIN_T9 cleanly
+        sink.events.clear()
+        controller.dispatchKeyAction(KeyAction.Text("b"))
+        advanceUntilIdle()
+        assertEquals(listOf("key:${KeyCodes.KEYCODE_B}:${KeyCodes.META_ALT_ON}"), sink.events)
+        controller.toggleLanguage()
+        advanceUntilIdle()
+        assertEquals(Language.CHINESE, controller.uiState.value.derived.effectiveLanguage)
+        assertEquals(InputMode.PINYIN_T9, controller.uiState.value.derived.activeMode)
+
+        // 3) Shift-only extension modifier does NOT switch Chinese to English
+        controller.dispatchExtensionButton(shiftMod)
+        advanceUntilIdle()
+        assertEquals(Language.CHINESE, controller.uiState.value.derived.effectiveLanguage)
+        controller.dispatchExtensionButton(shiftMod)
+        controller.dispatchExtensionButton(shiftMod)
+        advanceUntilIdle()
+        assertEquals(ExtensionModifierLatch.OFF, controller.uiState.value.extensionModifiers.shift)
+
+        // 4) Tapping SEND_KEY "ctrl+b" (^B) while composing in Chinese discards pre-edit,
+        //    switches to English QWERTY, emits KEYCODE_B + META_CTRL_ON, and keeps follow-up key in English
+        controller.setChineseScheme(ChineseScheme.PINYIN_26)
+        startComposing(controller, "ni")
+        advanceUntilIdle()
+        sink.events.clear()
+        controller.dispatchExtensionButton(ctrlBBtn)
+        advanceUntilIdle()
+        assertFalse(controller.uiState.value.snapshot.isComposing)
+        assertEquals(Language.ENGLISH, controller.uiState.value.derived.effectiveLanguage)
+        assertEquals(
+            listOf("compose:<clear>", "key:${KeyCodes.KEYCODE_B}:${KeyCodes.META_CTRL_ON}"),
+            sink.events
+        )
+        sink.events.clear()
+        controller.dispatchKeyAction(KeyAction.Text("c"))
+        advanceUntilIdle()
+        assertFalse(controller.uiState.value.snapshot.isComposing)
+        assertEquals(listOf("commit:c"), sink.events)
+
+        // 5) CTRL + Shift + c consumes one-shot Shift regardless of tap order
+        controller.dispatchExtensionButton(ctrlMod)
+        controller.dispatchKeyAction(KeyAction.Shift)
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.derived.shifted)
+        sink.events.clear()
+        controller.dispatchKeyAction(KeyAction.Text("C"))
+        advanceUntilIdle()
+        assertEquals(
+            listOf("key:${KeyCodes.KEYCODE_C}:${KeyCodes.META_CTRL_ON or KeyCodes.META_SHIFT_ON}"),
+            sink.events
+        )
+        assertFalse(controller.uiState.value.derived.shifted)
+
+        controller.dispatchKeyAction(KeyAction.Shift)
+        controller.dispatchExtensionButton(ctrlMod)
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.derived.shifted)
+        sink.events.clear()
+        controller.dispatchKeyAction(KeyAction.Text("C"))
+        advanceUntilIdle()
+        assertEquals(
+            listOf("key:${KeyCodes.KEYCODE_C}:${KeyCodes.META_CTRL_ON or KeyCodes.META_SHIFT_ON}"),
+            sink.events
+        )
+        assertFalse(controller.uiState.value.derived.shifted)
+
+        // 6) SYMBOL panel stays open on CTRL tap and auto-closes after modified CommitPanelSymbol(!keepOpen)
+        controller.openPanel(KeyboardPanel.SYMBOL)
+        advanceUntilIdle()
+        assertEquals(KeyboardPanel.SYMBOL, controller.uiState.value.derived.panel)
+        controller.dispatchExtensionButton(ctrlMod)
+        advanceUntilIdle()
+        assertEquals(KeyboardPanel.SYMBOL, controller.uiState.value.derived.panel)
+        sink.events.clear()
+        controller.dispatchKeyAction(KeyAction.CommitPanelSymbol("]", keepOpen = false))
+        advanceUntilIdle()
+        assertEquals(listOf("key:${KeyCodes.KEYCODE_RIGHT_BRACKET}:${KeyCodes.META_CTRL_ON}"), sink.events)
+        assertEquals(KeyboardPanel.PRIMARY, controller.uiState.value.derived.panel)
+
+        // 7) Handwriting SKETCH panel discards strokes/candidates and returns to English PRIMARY on CTRL
+        controller.setLanguage(Language.CHINESE)
+        controller.openPanel(KeyboardPanel.SKETCH)
+        controller.dispatchKeyAction(KeyAction.SetSketchMode(SketchMode.HANDWRITING))
+        advanceUntilIdle()
+        controller.sketchBoardState.beginStroke(SketchPoint(0.1f, 0.1f))
+        controller.sketchBoardState.finishStroke()
+        advanceUntilIdle()
+        assertTrue(controller.sketchBoardState.hasHandwritingStrokes)
+
+        controller.dispatchExtensionButton(ctrlMod)
+        advanceUntilIdle()
+        assertFalse(controller.sketchBoardState.hasHandwritingStrokes)
+        assertEquals(KeyboardPanel.PRIMARY, controller.uiState.value.derived.panel)
+        assertEquals(Language.ENGLISH, controller.uiState.value.derived.effectiveLanguage)
+
+        controller.close()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun standaloneComposingKeyRouterDiscardsCompositionWithDefaultHooks() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val sink = RecordingSink()
+        val engine = MultiPageFakeEngine()
+        val sinkDispatcher = EngineSinkDispatcher { block -> block(sink) }
+        val handwriting = HandwritingSessionCoordinator(this, dispatcher, dispatcher, null, null, 0L)
+        val sketchBoardState = SketchBoardState()
+        val prefs = KeyboardPrefs()
+        val constraints = InputConstraints()
+        val router = createActorComposingKeyRouter(
+            candidateNav = createActorCandidateNav(
+                candidateWindow = CandidateWindowTracker(),
+                handwriting = handwriting,
+                sinkDispatcher = sinkDispatcher,
+                sketchBoardState = sketchBoardState,
+                sinkCoroutineDispatcher = dispatcher,
+                hooks = CandidateNavHooks(
+                    currentDerived = { deriveKeyboardState(prefs, SessionState(), constraints) },
+                    currentPrefs = { prefs },
+                    withSink = { block -> block(sink) },
+                    toggleExpanded = {},
+                    collapseExpanded = {},
+                    publishState = {}
+                )
+            ),
+            sinkDispatcher = sinkDispatcher,
+            extensionModifierTracker = ExtensionModifierTracker(),
+            sinkCoroutineDispatcher = dispatcher,
+            currentConstraints = { constraints },
+            currentEditorContext = { EditorContext() },
+            withSink = { block -> block(sink) },
+            publishState = {}
+        )
+
+        // 1) SEND_KEY chord ("ctrl+b") discards active pre-edit even when onChordShortcutEngaged is omitted
+        engine.onKey(EngineKeyEvent(KeyCodes.keysymForChar('n')))
+        assertTrue(engine.state.value.isComposing)
+        sink.events.clear()
+        router.dispatchExtensionButton(
+            engine,
+            ExtensionToolbarButton("ctrl_b", "^B", ExtensionActionType.SEND_KEY, "ctrl+b"),
+            longPress = false,
+            hostModifiers = HostModifiers.NONE,
+            onSendText = {}
+        )
+        assertFalse(engine.state.value.isComposing)
+        assertEquals(listOf("compose:<clear>", "key:${KeyCodes.KEYCODE_B}:${KeyCodes.META_CTRL_ON}"), sink.events)
+
+        // 2) GuardedKey with META_CTRL_ON discards active pre-edit
+        engine.onKey(EngineKeyEvent(KeyCodes.keysymForChar('n')))
+        assertTrue(engine.state.value.isComposing)
+        sink.events.clear()
+        var passed = false
+        router.dispatchGuardedKey(engine, KeyCodes.KEYCODE_G, KeyCodes.META_CTRL_ON, HostModifiers.NONE) {
+            passed = true
+        }
+        assertFalse(engine.state.value.isComposing)
+        assertTrue(passed)
+        assertEquals(listOf("compose:<clear>"), sink.events)
+
+        // 3) MODIFIER ("ctrl") tap discards active pre-edit cleanly
+        engine.onKey(EngineKeyEvent(KeyCodes.keysymForChar('n')))
+        assertTrue(engine.state.value.isComposing)
+        sink.events.clear()
+        router.dispatchExtensionButton(
+            engine,
+            ExtensionToolbarButton("ctrl", "CTRL", ExtensionActionType.MODIFIER, "ctrl"),
+            longPress = false,
+            hostModifiers = HostModifiers.NONE,
+            onSendText = {}
+        )
+        assertFalse(engine.state.value.isComposing)
+        assertEquals(listOf("compose:<clear>"), sink.events)
     }
 }

@@ -342,7 +342,9 @@ internal fun buildSurfaceState(
         brakedHoldToken = state.brakedHoldToken,
         einkKeycapStampMs = chromePolicy.resolvedEinkKeycapStampMs(derived.einkKeycapStampMs),
         asciiLatchActive = state.asciiLatchActive,
-        symbolUsageCounts = state.symbolUsageCounts
+        symbolUsageCounts = state.symbolUsageCounts,
+        chordModifierActive = state.hostModifiers.hasChordModifier ||
+            state.extensionModifiers.toHostModifiers().hasChordModifier
     )
 }
 
