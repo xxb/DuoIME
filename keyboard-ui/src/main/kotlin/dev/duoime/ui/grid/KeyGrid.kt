@@ -773,23 +773,18 @@ private fun handlePointerDown(
         dispatch = dispatch
     )
     renderState.flickController.onPointerDown(pid, idx, change.position.x, change.position.y, originKey = effectiveKey)
-    if (shouldTrackKeyHold(effectiveKey, chordActive)) {
-        renderState.holdController.onKeyDown(
-            pointerId = pid,
-            keyIndex = idx,
-            key = effectiveKey,
-            popupLabel = labels.resolveSecondary(effectiveKey),
-            feedbackBounds = keyBounds,
-            holdToken = holdToken
-        )
-    }
+    renderState.holdController.onKeyDown(
+        pointerId = pid,
+        keyIndex = idx,
+        key = effectiveKey,
+        popupLabel = labels.resolveSecondary(effectiveKey),
+        feedbackBounds = keyBounds,
+        holdToken = holdToken
+    )
     val feedbackLabel = labels.resolvePrimary(effectiveKey)
     dispatch.onPressDownState.value(FeedbackKey(effectiveKey.action, feedbackLabel, effectiveKey.zone, keyBounds))
     return true
 }
-
-private fun shouldTrackKeyHold(effectiveKey: KeySpec, chordActive: Boolean): Boolean =
-    effectiveKey.repeatable || !(chordActive && isCharacterFlickKey(effectiveKey))
 
 private fun registerDownHoldAndRollover(
     pid: Long,
@@ -842,8 +837,7 @@ private fun buildFlickContext(renderState: GridRenderState, dispatch: GridPointe
     KeyFlickContext(
         hitMap = renderState.hitMap,
         density = dispatch.densityState.value,
-        reverseFlickDirection = dispatch.reverseFlickState.value,
-        suppressCharacterFlicks = dispatch.flickDispatch.chordModifierActiveState.value
+        reverseFlickDirection = dispatch.reverseFlickState.value
     )
 
 private fun resolveLocalizedFlickPopupLabel(labels: KeyGridLabels, key: KeySpec, variant: KeyPopupVariant): String? =
@@ -1060,9 +1054,8 @@ private fun completePrimaryOrHoldPointerUp(
         dispatch.orderedDispatcher?.onPointerCancelled(pid)
         return false
     }
-    val suppressSecondary = dispatch.flickDispatch.chordModifierActiveState.value && isCharacterFlickKey(releasedKey)
     val action = if (releasedKey.enabled) {
-        renderState.holdController.onKeyUp(pid, releasedKey, suppressSecondary = suppressSecondary)
+        renderState.holdController.onKeyUp(pid, releasedKey)
     } else {
         null
     }

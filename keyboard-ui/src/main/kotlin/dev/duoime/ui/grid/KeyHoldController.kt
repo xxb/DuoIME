@@ -107,11 +107,10 @@ internal class KeyHoldController(
     /**
      * Resolves the action to emit on pointer release for [pointerId], using the [KeySpec] captured
      * at touch-down when present so mid-touch layout refreshes never mutate held press/long-press
-     * intent, returning `null` when a repeatable hold already emitted repeat ticks (preventing an
-     * extra duplicate action on lift), or falling back to primary [KeySpec.action] when
-     * [suppressSecondary] is `true`.
+     * intent, or returning `null` when a repeatable hold already emitted repeat ticks (preventing an
+     * extra duplicate action on lift).
      */
-    fun onKeyUp(pointerId: Long, releasedKey: KeySpec, suppressSecondary: Boolean = false): KeyAction? {
+    fun onKeyUp(pointerId: Long, releasedKey: KeySpec): KeyAction? {
         val entry = holds.remove(pointerId)
         entry?.job?.cancel()
         if (entry != null && activePopupKeyIndex == entry.keyIndex) {
@@ -122,7 +121,7 @@ internal class KeyHoldController(
         return when {
             entry == null -> effectiveKey.action
             entry.repeated -> null
-            entry.longPressed && !suppressSecondary -> effectiveKey.resolveSecondaryAction() ?: effectiveKey.action
+            entry.longPressed -> effectiveKey.resolveSecondaryAction() ?: effectiveKey.action
             else -> effectiveKey.action
         }
     }
