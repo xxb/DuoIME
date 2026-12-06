@@ -16,12 +16,16 @@ import dev.duoime.core.model.CandidateNavAction
 import dev.duoime.core.model.ChineseScheme
 import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.EngineSnapshot
+import dev.duoime.core.model.ExtensionModifierLatch
+import dev.duoime.core.model.ExtensionModifierState
 import dev.duoime.core.model.GamepadKeymap
 import dev.duoime.core.model.HostModifiers
 import dev.duoime.core.model.InputMode
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyProcessResult
 import dev.duoime.core.model.KeyboardPanel
+import dev.duoime.core.model.LangKeyPlacement
+import dev.duoime.core.model.Language
 import dev.duoime.core.model.SinkCapabilities
 import dev.duoime.core.protocol.ExtensionConfig
 import dev.duoime.core.sketch.SketchMode
@@ -411,8 +415,9 @@ class CandidateNavAndGamepadTest {
         controller.attachSink(sink)
         advanceUntilIdle()
 
-        // 1) Active Chinese composition ("ni") + Ctrl locked -> tapping 'c' cancels composition (does NOT commit "你")
-        //    and emits sendKey(KEYCODE_C, META_CTRL_ON).
+        // 1) Active Chinese composition ("ni") + Ctrl host modifier -> discards composition immediately,
+        //    switches session to ENGLISH (preserving prefs.language = CHINESE), and tapping 'c' emits
+        //    sendKey(KEYCODE_C, META_CTRL_ON) without committing "你".
         controller.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar('n')))
         controller.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar('i')))
         advanceUntilIdle()
@@ -420,6 +425,11 @@ class CandidateNavAndGamepadTest {
 
         sink.events.clear()
         controller.setHostModifiers(ctrl = true)
+        advanceUntilIdle()
+        assertEquals(Language.ENGLISH, controller.uiState.value.derived.effectiveLanguage)
+        assertEquals(Language.CHINESE, controller.uiState.value.prefs.language)
+        assertFalse(controller.isSelectionActive.value)
+
         controller.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar('c')))
         advanceUntilIdle()
 
@@ -468,14 +478,50 @@ class CandidateNavAndGamepadTest {
         advanceUntilIdle()
         assertFalse(controller.uiState.value.derived.drawerOpen)
 
-        // 4) Clearing host modifiers restores normal Chinese Pinyin composition
+        // 4) Clearing host modifiers keeps English session until user switches back to Chinese
         controller.setHostModifiers()
+        advanceUntilIdle()
+        assertEquals(HostModifiers.NONE, controller.uiState.value.hostModifiers)
+        assertEquals(Language.ENGLISH, controller.uiState.value.derived.effectiveLanguage)
+
+        // Shift-only host modifier does NOT force Chinese to English
+        controller.setLanguage(Language.CHINESE)
+        controller.setHostModifiers(shift = true)
+        advanceUntilIdle()
+        assertEquals(Language.CHINESE, controller.uiState.value.derived.effectiveLanguage)
+        controller.setHostModifiers()
+
+        // Restores normal Chinese Pinyin composition
         controller.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar('n')))
         controller.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar('i')))
         advanceUntilIdle()
         assertEquals(HostModifiers.NONE, controller.uiState.value.hostModifiers)
         assertTrue(controller.isSelectionActive.value)
         assertEquals("你", controller.uiState.value.snapshot.candidates.first().text)
+
+        // 5) buildSurfaceState sets chordModifierActive for host/extension chord modifiers, never Shift-only
+        val shiftOnlySurface = buildSurfaceState(
+            state = KeyboardUiState(hostModifiers = HostModifiers(shift = true)),
+            chromePolicy = ChromePolicy.EMBED_DEFAULT,
+            hostChrome = HostChrome.NONE,
+            effectiveHostLangPlacement = LangKeyPlacement.GRID
+        )
+        assertFalse(shiftOnlySurface.chordModifierActive)
+        val hostCtrlSurface = buildSurfaceState(
+            state = KeyboardUiState(hostModifiers = HostModifiers(ctrl = true)),
+            chromePolicy = ChromePolicy.EMBED_DEFAULT,
+            hostChrome = HostChrome.NONE,
+            effectiveHostLangPlacement = LangKeyPlacement.GRID
+        )
+        assertTrue(hostCtrlSurface.chordModifierActive)
+        val extAltSurface = buildSurfaceState(
+            state = KeyboardUiState(extensionModifiers = ExtensionModifierState(alt = ExtensionModifierLatch.ONE_SHOT)),
+            chromePolicy = ChromePolicy.EMBED_DEFAULT,
+            hostChrome = HostChrome.NONE,
+            effectiveHostLangPlacement = LangKeyPlacement.GRID
+        )
+        assertTrue(extAltSurface.chordModifierActive)
+
         controller.close()
     }
 

@@ -11,6 +11,7 @@ import dev.duoime.core.model.EngineSnapshot
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyProcessResult
 import dev.duoime.core.model.KeyboardPanel
+import dev.duoime.core.model.Language
 import dev.duoime.core.model.SinkCapabilities
 import dev.duoime.engine.lite.LiteInputEngine
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -266,6 +267,7 @@ class BackspaceHoldBrakeTest {
         controller.dispatchKeyAction(KeyAction.ClosePanel)
 
         // Reset and fresh EditorChanged clear active brakedHoldToken
+        controller.setLanguage(Language.CHINESE)
         typeChars(controller, "ni")
         controller.beginKeyHold(holdToken = 8L)
         repeat(3) {

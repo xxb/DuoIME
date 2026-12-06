@@ -168,8 +168,10 @@ private data class GridLayoutMetrics(val hGapPx: Float, val vGapPx: Float, val d
 
 private data class GridVisualTheme(val colors: DuoColorTokens, val isEink: Boolean)
 
+@Suppress("LongParameterList")
 private class GridFlickDispatch(
     val reverseFlickState: State<Boolean>,
+    val chordModifierActiveState: State<Boolean>,
     val labelsState: State<KeyGridLabels>,
     val densityState: State<Float>,
     val onFlickArmedState: State<(FeedbackKey) -> Unit>,
@@ -256,7 +258,8 @@ internal fun KeyGrid(
     onBeginShiftHold: () -> Unit = {},
     onEndShiftHold: (chordUsed: Boolean, cancelled: Boolean) -> Unit = { _, _ -> },
     onFlickArmed: (FeedbackKey) -> Unit = {},
-    einkKeycapStampMs: Long = KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS
+    einkKeycapStampMs: Long = KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS,
+    chordModifierActive: Boolean = false
 ) {
     val colors = LocalDuoColors.current
     val dimensions = LocalDuoDimensions.current
@@ -285,6 +288,7 @@ internal fun KeyGrid(
         onKeyAction = onKeyAction,
         onKeyPressDown = onKeyPressDown,
         reverseFlickDirection = reverseFlickDirection,
+        chordModifierActive = chordModifierActive,
         labels = labels,
         safeDensity = safeDensity,
         onBeginKeyHold = onBeginKeyHold,
@@ -530,6 +534,7 @@ private fun rememberPointerDispatch(
     onKeyAction: (KeyAction) -> Unit,
     onKeyPressDown: (FeedbackKey) -> Unit,
     reverseFlickDirection: Boolean,
+    chordModifierActive: Boolean,
     labels: KeyGridLabels,
     safeDensity: Float,
     onBeginKeyHold: (Long) -> Unit,
@@ -547,6 +552,7 @@ private fun rememberPointerDispatch(
     val currentOrderedDispatcher = rememberUpdatedState(orderedDispatcher)
     val currentOnKeyPressDown = rememberUpdatedState(onKeyPressDown)
     val currentReverseFlick = rememberUpdatedState(reverseFlickDirection)
+    val currentChordModifierActive = rememberUpdatedState(chordModifierActive)
     val currentLabels = rememberUpdatedState(labels)
     val currentDensity = rememberUpdatedState(safeDensity)
     val currentOnFlickArmed = rememberUpdatedState(onFlickArmed)
@@ -564,6 +570,7 @@ private fun rememberPointerDispatch(
             onPressDownState = currentOnKeyPressDown,
             flickDispatch = GridFlickDispatch(
                 reverseFlickState = currentReverseFlick,
+                chordModifierActiveState = currentChordModifierActive,
                 labelsState = currentLabels,
                 densityState = currentDensity,
                 onFlickArmedState = currentOnFlickArmed,
@@ -751,13 +758,47 @@ private fun handlePointerDown(
     if (effectiveKey !== key) {
         renderState.pointerTracker.overrideCapturedKey(pid, effectiveKey)
     }
-    if (isHorizontalSpacebarKey(effectiveKey)) {
+    val chordActive = dispatch.flickDispatch.chordModifierActiveState.value
+    if (!chordActive && isHorizontalSpacebarKey(effectiveKey)) {
         renderState.geometry.spacebarScrubKeyIndex = idx
         renderState.spacebarScrubController.onPointerDown(pid, idx, change.position.x, change.position.y)
     }
     renderState.stampTracker.onPointerDown(pid, effectiveKey.id, dispatch.einkStampMsState.value)
     val labels = dispatch.labelsState.value
-    val holdToken = if (effectiveKey.action == KeyAction.Backspace && effectiveKey.repeatable) {
+    val holdToken = registerDownHoldAndRollover(
+        pid = pid,
+        effectiveKey = effectiveKey,
+        chordActive = chordActive,
+        renderState = renderState,
+        dispatch = dispatch
+    )
+    renderState.flickController.onPointerDown(pid, idx, change.position.x, change.position.y, originKey = effectiveKey)
+    if (shouldTrackKeyHold(effectiveKey, chordActive)) {
+        renderState.holdController.onKeyDown(
+            pointerId = pid,
+            keyIndex = idx,
+            key = effectiveKey,
+            popupLabel = labels.resolveSecondary(effectiveKey),
+            feedbackBounds = keyBounds,
+            holdToken = holdToken
+        )
+    }
+    val feedbackLabel = labels.resolvePrimary(effectiveKey)
+    dispatch.onPressDownState.value(FeedbackKey(effectiveKey.action, feedbackLabel, effectiveKey.zone, keyBounds))
+    return true
+}
+
+private fun shouldTrackKeyHold(effectiveKey: KeySpec, chordActive: Boolean): Boolean =
+    effectiveKey.repeatable || !(chordActive && isCharacterFlickKey(effectiveKey))
+
+private fun registerDownHoldAndRollover(
+    pid: Long,
+    effectiveKey: KeySpec,
+    chordActive: Boolean,
+    renderState: GridRenderState,
+    dispatch: GridPointerDispatch
+): Long {
+    if (effectiveKey.action == KeyAction.Backspace && effectiveKey.repeatable) {
         // Barrier flush precedes Backspace beginKeyHold so buffered letters update engine.isComposing first.
         dispatch.orderedDispatcher?.onBarrierDown()
         val (replacedToken, newToken) = renderState.startBackspaceHold(pid)
@@ -765,27 +806,14 @@ private fun handlePointerDown(
             dispatch.holdDispatch.onEndKeyHoldState.value(replacedToken)
         }
         dispatch.holdDispatch.onBeginKeyHoldState.value(newToken)
-        newToken
-    } else {
-        if (OrderedKeyDispatcher.isTypingKey(effectiveKey)) {
-            dispatch.orderedDispatcher?.onPointerDown(pid)
-        } else {
-            dispatch.orderedDispatcher?.onBarrierDown()
-        }
-        0L
+        return newToken
     }
-    renderState.flickController.onPointerDown(pid, idx, change.position.x, change.position.y, originKey = effectiveKey)
-    renderState.holdController.onKeyDown(
-        pointerId = pid,
-        keyIndex = idx,
-        key = effectiveKey,
-        popupLabel = labels.resolveSecondary(effectiveKey),
-        feedbackBounds = keyBounds,
-        holdToken = holdToken
-    )
-    val feedbackLabel = labels.resolvePrimary(effectiveKey)
-    dispatch.onPressDownState.value(FeedbackKey(effectiveKey.action, feedbackLabel, effectiveKey.zone, keyBounds))
-    return true
+    if (!chordActive && OrderedKeyDispatcher.isTypingKey(effectiveKey)) {
+        dispatch.orderedDispatcher?.onPointerDown(pid)
+    } else {
+        dispatch.orderedDispatcher?.onBarrierDown()
+    }
+    return 0L
 }
 
 private fun handleShiftPointerDown(
@@ -814,7 +842,8 @@ private fun buildFlickContext(renderState: GridRenderState, dispatch: GridPointe
     KeyFlickContext(
         hitMap = renderState.hitMap,
         density = dispatch.densityState.value,
-        reverseFlickDirection = dispatch.reverseFlickState.value
+        reverseFlickDirection = dispatch.reverseFlickState.value,
+        suppressCharacterFlicks = dispatch.flickDispatch.chordModifierActiveState.value
     )
 
 private fun resolveLocalizedFlickPopupLabel(labels: KeyGridLabels, key: KeySpec, variant: KeyPopupVariant): String? =
@@ -882,7 +911,8 @@ private fun tryHandleSpacebarScrubMove(
     dispatch: GridPointerDispatch
 ): Boolean {
     if (!renderState.spacebarScrubController.isTracking(pid)) return false
-    val allowActivation = renderState.flickController.armedDirectionFor(pid) == KeyFlickDirection.NONE
+    val allowActivation = !dispatch.flickDispatch.chordModifierActiveState.value &&
+        renderState.flickController.armedDirectionFor(pid) == KeyFlickDirection.NONE
     val scrubResult = renderState.spacebarScrubController.onPointerMove(
         pointerId = pid,
         x = change.position.x,
@@ -907,7 +937,8 @@ private fun tryConsumeSpacebarScrubUp(
     dispatch: GridPointerDispatch
 ): Boolean {
     if (!renderState.spacebarScrubController.isTracking(pid)) return false
-    val allowActivation = renderState.flickController.armedDirectionFor(pid) == KeyFlickDirection.NONE
+    val allowActivation = !dispatch.flickDispatch.chordModifierActiveState.value &&
+        renderState.flickController.armedDirectionFor(pid) == KeyFlickDirection.NONE
     val didScrub = renderState.spacebarScrubController.onPointerUp(
         pointerId = pid,
         x = change.position.x,
@@ -1029,8 +1060,9 @@ private fun completePrimaryOrHoldPointerUp(
         dispatch.orderedDispatcher?.onPointerCancelled(pid)
         return false
     }
+    val suppressSecondary = dispatch.flickDispatch.chordModifierActiveState.value && isCharacterFlickKey(releasedKey)
     val action = if (releasedKey.enabled) {
-        renderState.holdController.onKeyUp(pid, releasedKey)
+        renderState.holdController.onKeyUp(pid, releasedKey, suppressSecondary = suppressSecondary)
     } else {
         null
     }

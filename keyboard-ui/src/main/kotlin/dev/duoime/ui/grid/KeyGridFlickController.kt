@@ -41,8 +41,20 @@ internal data class KeyFlickPopupState(
 internal data class KeyFlickContext(
     val hitMap: KeyGridHitMap,
     val density: Float,
-    val reverseFlickDirection: Boolean = false
+    val reverseFlickDirection: Boolean = false,
+    val suppressCharacterFlicks: Boolean = false
 )
+
+/**
+ * Returns `true` when [key] is a character/digit/symbol key whose vertical flick and long-press
+ * secondary popups should be bypassed while a chord modifier (`Ctrl`/`Alt`/`Meta`) is active.
+ */
+internal fun isCharacterFlickKey(key: KeySpec): Boolean = when (key.zone) {
+    FeedbackZone.LETTER,
+    FeedbackZone.DIGIT,
+    FeedbackZone.SYMBOL -> true
+    else -> false
+}
 
 /**
  * Newly armed vertical-flick transition metadata emitted once per logical direction transition.
@@ -91,7 +103,9 @@ internal sealed interface KeyFlickUpOutcome {
  *   against `thresholdPx = (keyHeight * 0.45f).coerceIn(12.dp, 22.dp)`, mapping logical UP to
  *   [KeySpec.resolveSecondaryAction] and logical DOWN to [KeySpec.resolveTertiaryAction] (swapped
  *   when [KeyFlickContext.reverseFlickDirection] is `true`).
- * - Disarms cleanly when the thumb slides back inside `thresholdPx * 0.7f` so release emits primary.
+ * - Disarms cleanly when the thumb slides back inside `thresholdPx * 0.7f` so release emits primary,
+ *   and suppresses vertical flicks on character/digit/symbol keys while
+ *   [KeyFlickContext.suppressCharacterFlicks] is `true` so chord shortcuts pass straight through.
  * - Aborts cleanly on far sideways slide (`!repeatable && armed == NONE && abs(dx) > keyWidth * 1.25f`)
  *   so the caller immediately clears the pressed highlight and hold timer without firing any neighbor key.
  */
@@ -152,6 +166,9 @@ internal class KeyGridFlickController {
         val keyHeight = (ctx.hitMap.bottom(state.originIdx) - ctx.hitMap.top(state.originIdx)).coerceAtLeast(1f)
         val absDx = abs(x - state.downX)
         val dy = y - state.downY
+        if (ctx.suppressCharacterFlicks && isCharacterFlickKey(originKey)) {
+            return disarmOrAbortMove(state, absDx, keyWidth)
+        }
         val thresholdPx = computeFlickThresholdPx(keyHeight, ctx.density)
 
         val (evalArmedDir, evalSignedProgress) = computeContinuousFlickProgress(
