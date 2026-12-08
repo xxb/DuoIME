@@ -668,6 +668,7 @@ public class VoiceImeSessionHelper(
         fallbackError: VoiceErrorCode,
         elapsedMs: Long? = null
     ) {
+        flushQueuedTypingKeysIfSessionValid(turn.startSession)
         val next = submitCoordinator.resolveEmptyCaptureState(
             currentState = _state.value,
             fallbackError = fallbackError,
@@ -683,7 +684,6 @@ public class VoiceImeSessionHelper(
         if (next.phase == VoicePhase.ERROR && next.errorCode?.isTransientNotice() == true) {
             scheduleBannerDismiss(TRANSIENT_NOTICE_TIMEOUT_MS)
         }
-        flushQueuedTypingKeysIfSessionValid(turn.startSession)
     }
 
     private fun handlePostCommitSubmit(action: GuardedEditorAction) {

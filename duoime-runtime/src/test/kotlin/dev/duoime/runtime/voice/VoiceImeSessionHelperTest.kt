@@ -400,6 +400,19 @@ class VoiceImeSessionHelperTest {
             h.sink.events
         )
 
+        // Empty/too-short capture with buffered keys + pending Send flushes keys BEFORE SEND
+        h.sink.events.clear()
+        h.helper.onUiAction(VoiceUiAction.StartRecording)
+        runCurrent()
+        h.helper.onUiAction(VoiceUiAction.BufferKeyWhileBusy(KeyAction.Text("ok")))
+        h.helper.onUiAction(VoiceUiAction.SubmitEnter)
+        h.audio.complete(durationMs = 80L)
+        runCurrent()
+        assertEquals(
+            listOf("commit:ok", "editorAction:${EditorContext.IME_ACTION_SEND}"),
+            h.sink.events
+        )
+
         // Mutation gate releases depth cleanly even when abort callback throws non-cancellation error
         val gate = VoiceOfflineMutationGate(h.platform, StandardTestDispatcher(testScheduler))
         var threw = false
