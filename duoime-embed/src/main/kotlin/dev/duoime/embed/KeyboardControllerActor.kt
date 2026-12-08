@@ -52,6 +52,20 @@ import kotlinx.coroutines.withContext
  *
  * Serializes every engine, navigation, sketch, and handwriting event through [eventChannel] on
  * `config.engineDispatcher` while keeping [KeyboardController] as a thin `@Stable` public facade.
+ *
+ * Transient state cleanup contract:
+ * - `EditorChanged(restarting = false)`: clears `backspaceHoldBrake`, `shiftHoldTracker`,
+ *   `extensionModifierTracker`, `asciiLatch`, and resets engine composing.
+ * - `Reset` (including selection/cursor updates): clears `backspaceHoldBrake`, `shiftHoldTracker`,
+ *   `asciiLatch`, `session.shiftHeld`, and engine/handwriting composing; intentionally preserves
+ *   `extensionModifierTracker` so cursor taps do not unlock a latched/locked Ctrl/Alt/Meta.
+ * - `ReloadEngine`: clears `backspaceHoldBrake`, `asciiLatch`, candidate window, and engine state.
+ * - `ChordModifierEngaged` (extension Ctrl/Alt/Meta latch or host modifier rising edge): discards
+ *   composing/handwriting, clears `asciiLatch`, and closes non-grid panels (Sketch/Clipboard/Voice)
+ *   to `PRIMARY` without mutating logical language or engine schema; `resolveKeyboardLayout`
+ *   temporarily projects US-QWERTY while the chord modifier stays active.
+ * - `ChordShortcutFired` (direct `SEND_KEY`/`SEND_TEXT`/`HOST_COMMAND` or guarded hardware chord):
+ *   discards composing/handwriting and clears `asciiLatch` without changing language, schema, or panel.
  */
 @Suppress("LongParameterList")
 internal class KeyboardControllerActor(
@@ -117,7 +131,7 @@ internal class KeyboardControllerActor(
     private val chordBridge = createActorChordBridge(
         { prefs }, ::currentDerived, { effectiveConstraints() }, candidateNav, handwriting, sketchBoardState,
         config.sinkDispatcher, asciiLatch, shiftHoldTracker, { session }, { session = it },
-        ::syncEngineSchemaIfChanged, { lastSelectedSchemaId }, ::syncHandwritingTransition
+        ::syncHandwritingTransition
     )
     private val directActionBridge = createActorDirectActionBridge(
         sinkDispatcher, config.sinkDispatcher, activeSinkRef::get, handwriting, sketchBoardState,
@@ -127,7 +141,8 @@ internal class KeyboardControllerActor(
     private val composingKeyRouter = createActorComposingKeyRouter(
         candidateNav, sinkDispatcher, extensionModifierTracker, config.sinkDispatcher,
         { constraints }, { editorContext }, ::withSink, ::publishState, asciiLatch,
-        onChordShortcutEngaged = chordBridge::engagePassthrough,
+        onChordModifierEngaged = chordBridge::onChordModifierEngaged,
+        onChordShortcutFired = chordBridge::onChordShortcutFired,
         onPostModifiedKeyAction = chordBridge::applyPostModifiedKeyAction
     )
 
@@ -263,7 +278,7 @@ internal class KeyboardControllerActor(
                 val wasChordActive = hostModifiers.hasChordModifier
                 hostModifiers = event.modifiers
                 if (!wasChordActive && event.modifiers.hasChordModifier) {
-                    chordBridge.engagePassthrough(engine)
+                    chordBridge.onChordModifierEngaged(engine)
                 }
                 publishState(engine)
             }
@@ -529,7 +544,7 @@ internal class KeyboardControllerActor(
 
     private suspend fun handleKeyAction(engine: InputEngine, action: KeyAction) {
         mapKeyActionToNavCommand(action, prefs)?.let { return handleNavCommand(engine, it) }
-        val modifiers = hostModifiers.merge(extensionModifierTracker.state.toHostModifiers())
+        val modifiers = mergeEffectiveModifiers(hostModifiers, extensionModifierTracker.state)
         if (composingKeyRouter.dispatchModifiedOrCodeAction(engine, action, modifiers)) return
         resolveDirectOrLatchedText(action, currentDerived(), asciiLatch)?.let { (text, keepPanelOpen) ->
             val committed = handleDirectText(engine, text, DirectTextOptions(keepPanelOpen = keepPanelOpen))
@@ -1350,13 +1365,10 @@ private fun createActorChordBridge(
     shiftHoldTracker: ShiftHoldTracker,
     sessionProvider: () -> SessionState,
     updateSession: (SessionState) -> Unit,
-    syncEngineSchemaIfChanged: (InputEngine, DerivedKeyboardState) -> Unit,
-    lastSelectedSchemaIdProvider: () -> String?,
     syncHandwritingTransition: suspend (InputEngine, DerivedKeyboardState, DerivedKeyboardState) -> Unit
 ): ActorChordBridge = ActorChordBridge(
     currentPrefs, currentDerived, effectiveConstraints, candidateNav, handwriting, sketchBoardState, sinkDispatcher,
-    asciiLatch, shiftHoldTracker, sessionProvider, updateSession, syncEngineSchemaIfChanged,
-    lastSelectedSchemaIdProvider, syncHandwritingTransition
+    asciiLatch, shiftHoldTracker, sessionProvider, updateSession, syncHandwritingTransition
 )
 
 @Suppress("LongParameterList")
@@ -1372,28 +1384,35 @@ private class ActorChordBridge(
     private val shiftHoldTracker: ShiftHoldTracker,
     private val sessionProvider: () -> SessionState,
     private val updateSession: (SessionState) -> Unit,
-    private val syncEngineSchemaIfChanged: (InputEngine, DerivedKeyboardState) -> Unit,
-    private val lastSelectedSchemaIdProvider: () -> String?,
     private val syncHandwritingTransition: suspend (InputEngine, DerivedKeyboardState, DerivedKeyboardState) -> Unit
 ) {
-    suspend fun engagePassthrough(engine: InputEngine): Boolean {
+    suspend fun onChordModifierEngaged(engine: InputEngine): Boolean {
         val effective = effectiveConstraints()
         val before = currentDerived(effective)
-        val discarded = candidateNav.discardComposingAndHandwritingWithoutPublish(engine)
-        if (handwriting.isActiveInHandwriting(before)) {
-            withContext(sinkDispatcher) { sketchBoardState.clearHandwritingStrokesSilent() }
-        }
-        val latchCleared = asciiLatch.clear()
+        val cleared = discardTransientComposing(engine, before)
         val prevSession = sessionProvider()
-        val nextSession = buildChordEnglishSession(prevSession, before.panel, effective, shiftHoldTracker)
+        val nextSession = buildChordSurfaceSession(prevSession, before.panel, effective, shiftHoldTracker)
         val sessionChanged = nextSession != prevSession
         if (sessionChanged) updateSession(nextSession)
         val after = currentDerived(effective)
-        val prevSchema = lastSelectedSchemaIdProvider()
-        syncEngineSchemaIfChanged(engine, after)
         syncSketchBoardTransition(sketchBoardState, before, after, sinkDispatcher)
         syncHandwritingTransition(engine, before, after)
-        return discarded || latchCleared || sessionChanged || lastSelectedSchemaIdProvider() != prevSchema
+        return cleared || sessionChanged
+    }
+
+    suspend fun onChordShortcutFired(engine: InputEngine): Boolean {
+        val before = currentDerived(effectiveConstraints())
+        return discardTransientComposing(engine, before)
+    }
+
+    private suspend fun discardTransientComposing(engine: InputEngine, before: DerivedKeyboardState): Boolean {
+        val discarded = candidateNav.discardComposingAndHandwritingWithoutPublish(engine)
+        if (handwriting.isActiveInHandwriting(before)) {
+            handwriting.clearCandidates(bumpRevision = true)
+            withContext(sinkDispatcher) { sketchBoardState.clearHandwritingStrokesSilent() }
+        }
+        val latchCleared = asciiLatch.clear()
+        return discarded || latchCleared
     }
 
     fun applyPostModifiedKeyAction(action: KeyAction): Boolean {
@@ -1414,7 +1433,7 @@ private class ActorChordBridge(
     }
 }
 
-private fun buildChordEnglishSession(
+private fun buildChordSurfaceSession(
     session: SessionState,
     currentPanel: KeyboardPanel,
     effectiveConstraints: InputConstraints,
@@ -1433,8 +1452,7 @@ private fun buildChordEnglishSession(
         candidatesExpanded = false,
         sketchExpanded = false,
         shiftState = if (keepShift) session.shiftState else ShiftState.OFF,
-        shiftHeld = if (keepShift) session.shiftHeld else false,
-        languageOverride = Language.ENGLISH
+        shiftHeld = if (keepShift) session.shiftHeld else false
     )
 }
 

@@ -918,28 +918,22 @@ internal fun applySimplePrefNavCommand(prefs: KeyboardPrefs, command: NavCommand
     else -> null
 }
 
+internal fun mergeEffectiveModifiers(
+    hostModifiers: HostModifiers,
+    extensionModifiers: ExtensionModifierState
+): HostModifiers = hostModifiers.merge(extensionModifiers.toHostModifiers())
+
 internal fun resolveKeyboardLayout(
     derived: DerivedKeyboardState,
     prefs: KeyboardPrefs,
-    isComposing: Boolean = false
+    isComposing: Boolean = false,
+    chordActive: Boolean = false
 ): LayoutSpec = when (derived.panel) {
     KeyboardPanel.SYMBOL, KeyboardPanel.CLIPBOARD, KeyboardPanel.SKETCH, KeyboardPanel.VOICE ->
         BuiltInLayouts.symbolsV0(mode = derived.activeMode)
     KeyboardPanel.NUMBER -> BuiltInLayouts.numberPad(fieldKind = derived.fieldKind, mode = derived.activeMode)
-    KeyboardPanel.PRIMARY -> when (derived.activeMode) {
-        InputMode.PINYIN_26 -> BuiltInLayouts.qwerty(
-            includeNumberRow = derived.includeNumberRow,
-            shifted = derived.shifted,
-            englishMode = false,
-            variant = prefs.variant,
-            fieldKind = derived.fieldKind,
-            canToggleLanguage = derived.canToggleLanguage,
-            langKeyPlacement = derived.langKeyPlacement ?: LangKeyPlacement.GRID,
-            allowNewline = derived.fieldKind.allowsNewline(),
-            shiftLocked = derived.shiftState == ShiftState.LOCKED,
-            chineseSwipeDownLowercaseAscii = derived.chineseSwipeDownLowercaseAscii
-        )
-        InputMode.ENGLISH -> BuiltInLayouts.qwerty(
+    KeyboardPanel.PRIMARY -> when {
+        chordActive || derived.activeMode == InputMode.ENGLISH -> BuiltInLayouts.qwerty(
             includeNumberRow = derived.includeNumberRow,
             shifted = derived.shifted,
             englishMode = true,
@@ -951,7 +945,19 @@ internal fun resolveKeyboardLayout(
             shiftLocked = derived.shiftState == ShiftState.LOCKED,
             chineseSwipeDownLowercaseAscii = derived.chineseSwipeDownLowercaseAscii
         )
-        InputMode.PINYIN_T9 -> BuiltInLayouts.t9(
+        derived.activeMode == InputMode.PINYIN_26 -> BuiltInLayouts.qwerty(
+            includeNumberRow = derived.includeNumberRow,
+            shifted = derived.shifted,
+            englishMode = false,
+            variant = prefs.variant,
+            fieldKind = derived.fieldKind,
+            canToggleLanguage = derived.canToggleLanguage,
+            langKeyPlacement = derived.langKeyPlacement ?: LangKeyPlacement.GRID,
+            allowNewline = derived.fieldKind.allowsNewline(),
+            shiftLocked = derived.shiftState == ShiftState.LOCKED,
+            chineseSwipeDownLowercaseAscii = derived.chineseSwipeDownLowercaseAscii
+        )
+        else -> BuiltInLayouts.t9(
             isComposing = isComposing,
             variant = prefs.variant,
             canToggleLanguage = derived.canToggleLanguage,
@@ -1314,7 +1320,12 @@ internal fun buildControllerUiState(
     engineIssue = engineIssue,
     isUsingFallbackEngine = isUsingFallbackEngine,
     snapshot = snapshot,
-    activeLayout = resolveKeyboardLayout(derived, prefs, isComposing = snapshot.isComposing),
+    activeLayout = resolveKeyboardLayout(
+        derived = derived,
+        prefs = prefs,
+        isComposing = snapshot.isComposing,
+        chordActive = mergeEffectiveModifiers(hostModifiers, extensionModifiers).hasChordModifier
+    ),
     shifted = derived.shifted,
     includeNumberRow = derived.includeNumberRow,
     heightFraction = resolveEffectiveHeightFraction(heightFraction, derived, hostOwnsHeight),

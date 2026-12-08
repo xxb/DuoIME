@@ -213,7 +213,9 @@ public class KeyboardController(
 
     /**
      * Updates held/locked host modifier state. While any modifier is active, mapped key presses
-     * bypass IME composition and emit `InputSink.sendKey(keyCode, metaState)` directly.
+     * bypass IME composition and emit `InputSink.sendKey(keyCode, metaState)` directly; active
+     * chord modifiers (`Ctrl`/`Alt`/`Meta`) temporarily project an ASCII QWERTY layout on
+     * [KeyboardPanel.PRIMARY] without changing logical language or engine schema.
      */
     public fun setHostModifiers(
         ctrl: Boolean = false,
@@ -240,12 +242,16 @@ public class KeyboardController(
     /**
      * Routes an unmodified or chord-modified Android hardware/host [keyCode] and [metaState]
      * through the single FIFO actor queue under the unified composing policy:
-     * - While composing (or showing handwriting candidates), consumes composing navigation (`DPAD_*`,
-     *   `PAGE_UP`/`PAGE_DOWN`), cancellation (`KEYCODE_ESCAPE`), `ENTER`, and `DEL` without invoking
-     *   [onPassThrough].
-     * - Other unmodified keys flush active composition before invoking [onPassThrough] on
-     *   `sinkDispatcher`; chord-modified keys (`Ctrl`/`Alt`/`Meta`) discard active composition before
-     *   invoking [onPassThrough].
+     * - Standalone physical modifier keys pass straight through without consuming latched
+     *   on-screen extension modifiers.
+     * - When on-screen extension modifiers are active, merges them into [metaState], applies the
+     *   same composing policy (chord discards composing; non-chord flushes composing), dispatches
+     *   via `InputSink.sendKey(keyCode, combinedMeta)`, and clears one-shot extension modifiers.
+     * - Otherwise, while composing (or showing handwriting candidates), consumes composing
+     *   navigation (`DPAD_*`, `PAGE_UP`/`PAGE_DOWN`), cancellation (`KEYCODE_ESCAPE`), `ENTER`,
+     *   and `DEL` without invoking [onPassThrough]; other unmodified keys flush composition before
+     *   invoking [onPassThrough], and chord-modified keys (`Ctrl`/`Alt`/`Meta`) discard active
+     *   composition without altering logical language or panels before invoking [onPassThrough].
      * - When idle (or after the controller is closed), invokes [onPassThrough] directly.
      */
     public fun dispatchGuardedKey(keyCode: Int, metaState: Int = 0, onPassThrough: () -> Unit = {}) {
