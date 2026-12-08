@@ -344,8 +344,7 @@ internal fun buildSurfaceState(
         einkKeycapStampMs = chromePolicy.resolvedEinkKeycapStampMs(derived.einkKeycapStampMs),
         asciiLatchActive = state.asciiLatchActive,
         symbolUsageCounts = state.symbolUsageCounts,
-        chordModifierActive = state.hostModifiers.hasChordModifier ||
-            state.extensionModifiers.toHostModifiers().hasChordModifier
+        chordModifierActive = mergeEffectiveModifiers(state.hostModifiers, state.extensionModifiers).hasChordModifier
     )
 }
 

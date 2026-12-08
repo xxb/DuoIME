@@ -22,7 +22,8 @@ internal class ComposingRouterHooks(
     val currentEditorContext: () -> EditorContext,
     val withSink: suspend ((InputSink) -> Unit) -> Unit,
     val publishState: (InputEngine) -> Unit,
-    val onChordShortcutEngaged: suspend (InputEngine) -> Boolean = { false },
+    val onChordModifierEngaged: (suspend (InputEngine) -> Boolean)? = null,
+    val onChordShortcutFired: (suspend (InputEngine) -> Boolean)? = null,
     val onPostModifiedKeyAction: (KeyAction) -> Boolean = { false }
 )
 
@@ -83,7 +84,7 @@ internal class ComposingKeyRouter(
     }
 
     private suspend fun finalizeHostModifiedAction(engine: InputEngine, action: KeyAction, modifiers: HostModifiers) {
-        val chordChanged = if (modifiers.hasChordModifier) engageChordShortcut(engine) else false
+        val chordChanged = if (modifiers.hasChordModifier) fireChordShortcut(engine) else false
         val postChanged = hooks.onPostModifiedKeyAction(action)
         val oneShotsCleared = extensionModifierTracker.clearOneShots()
         if (chordChanged || postChanged || oneShotsCleared) {
@@ -91,11 +92,16 @@ internal class ComposingKeyRouter(
         }
     }
 
-    private suspend fun engageChordShortcut(engine: InputEngine): Boolean {
+    private suspend fun engageChordModifier(engine: InputEngine): Boolean =
+        hooks.onChordModifierEngaged?.invoke(engine) ?: discardChordFallback(engine)
+
+    private suspend fun fireChordShortcut(engine: InputEngine): Boolean =
+        hooks.onChordShortcutFired?.invoke(engine) ?: discardChordFallback(engine)
+
+    private suspend fun discardChordFallback(engine: InputEngine): Boolean {
         val discarded = candidateNav.discardComposingAndHandwritingWithoutPublish(engine)
-        val switched = hooks.onChordShortcutEngaged(engine)
         val latchCleared = asciiLatch.clear()
-        return discarded || switched || latchCleared
+        return discarded || latchCleared
     }
 
     suspend fun dispatchCodeKey(engine: InputEngine, keyCode: Int, metaState: Int, effectiveModifiers: HostModifiers) {
@@ -116,13 +122,27 @@ internal class ComposingKeyRouter(
         hostModifiers: HostModifiers,
         onPassThrough: () -> Unit
     ) {
+        if (isStandaloneModifierKeyCode(keyCode)) {
+            withContext(hooks.sinkCoroutineDispatcher) { onPassThrough() }
+            return
+        }
+        val extModifiers = extensionModifierTracker.state.toHostModifiers()
+        val effectiveModifiers = hostModifiers.merge(extModifiers)
+        val applyExtensionModifiers = extModifiers.anyActive
         routeKeyWithPolicy(
             engine = engine,
             keyCode = keyCode,
             metaState = metaState,
-            effectiveModifiers = hostModifiers
-        ) {
-            withContext(hooks.sinkCoroutineDispatcher) { onPassThrough() }
+            effectiveModifiers = effectiveModifiers
+        ) { combinedMeta ->
+            if (applyExtensionModifiers) {
+                hooks.withSink { it.sendKey(keyCode, combinedMeta) }
+            } else {
+                withContext(hooks.sinkCoroutineDispatcher) { onPassThrough() }
+            }
+        }
+        if (applyExtensionModifiers && extensionModifierTracker.clearOneShots()) {
+            hooks.publishState(engine)
         }
     }
 
@@ -136,12 +156,12 @@ internal class ComposingKeyRouter(
         if (button.actionType == ExtensionActionType.MODIFIER) {
             val updated = extensionModifierTracker.onButton(button.value, longPress)
             if (isChordModifierName(button.value) && updated.latchOf(button.value).isActive) {
-                engageChordShortcut(engine)
+                engageChordModifier(engine)
             }
             hooks.publishState(engine)
             return
         }
-        val effective = hostModifiers.merge(extensionModifierTracker.state.toHostModifiers())
+        val effective = mergeEffectiveModifiers(hostModifiers, extensionModifierTracker.state)
         val consumedOneShots = if (longPress) {
             dispatchExtensionLongPress(engine, button, effective, onSendText)
         } else {
@@ -198,7 +218,7 @@ internal class ComposingKeyRouter(
         effective: HostModifiers
     ): Boolean {
         val chordChanged = if (effective.hasChordModifier) {
-            engageChordShortcut(engine)
+            fireChordShortcut(engine)
         } else {
             candidateNav.flushCompositionIfActive(engine)
             false
@@ -220,7 +240,7 @@ internal class ComposingKeyRouter(
             null
         }
         return if (modifiedKey != null) {
-            if (engageChordShortcut(engine)) hooks.publishState(engine)
+            if (fireChordShortcut(engine)) hooks.publishState(engine)
             hooks.withSink { it.sendKey(modifiedKey.first, modifiedKey.second) }
             true
         } else {
@@ -238,7 +258,7 @@ internal class ComposingKeyRouter(
         val combinedMeta = metaState or effectiveModifiers.toAndroidMetaState()
         val hasChord = effectiveModifiers.hasChordModifier || (metaState and CHORD_META_MASK) != 0
         if (hasChord) {
-            if (engageChordShortcut(engine)) hooks.publishState(engine)
+            if (fireChordShortcut(engine)) hooks.publishState(engine)
             forwardUnconsumed(combinedMeta)
             return
         }
@@ -317,7 +337,8 @@ internal fun createActorComposingKeyRouter(
     withSink: suspend ((InputSink) -> Unit) -> Unit,
     publishState: (InputEngine) -> Unit,
     asciiLatch: AsciiLatchTracker = AsciiLatchTracker(),
-    onChordShortcutEngaged: suspend (InputEngine) -> Boolean = { false },
+    onChordModifierEngaged: (suspend (InputEngine) -> Boolean)? = null,
+    onChordShortcutFired: (suspend (InputEngine) -> Boolean)? = null,
     onPostModifiedKeyAction: (KeyAction) -> Boolean = { false }
 ): ComposingKeyRouter = ComposingKeyRouter(
     candidateNav = candidateNav,
@@ -329,10 +350,43 @@ internal fun createActorComposingKeyRouter(
         currentEditorContext = currentEditorContext,
         withSink = withSink,
         publishState = publishState,
-        onChordShortcutEngaged = onChordShortcutEngaged,
+        onChordModifierEngaged = onChordModifierEngaged,
+        onChordShortcutFired = onChordShortcutFired,
         onPostModifiedKeyAction = onPostModifiedKeyAction
     ),
     asciiLatch = asciiLatch
+)
+
+private fun isStandaloneModifierKeyCode(keyCode: Int): Boolean = keyCode in STANDALONE_MODIFIER_KEY_CODES
+
+private const val KEYCODE_ALT_LEFT: Int = 57
+private const val KEYCODE_ALT_RIGHT: Int = 58
+private const val KEYCODE_SHIFT_LEFT: Int = 59
+private const val KEYCODE_SHIFT_RIGHT: Int = 60
+private const val KEYCODE_SYM: Int = 63
+private const val KEYCODE_CTRL_LEFT: Int = 113
+private const val KEYCODE_CTRL_RIGHT: Int = 114
+private const val KEYCODE_CAPS_LOCK: Int = 115
+private const val KEYCODE_SCROLL_LOCK: Int = 116
+private const val KEYCODE_META_LEFT: Int = 117
+private const val KEYCODE_META_RIGHT: Int = 118
+private const val KEYCODE_FUNCTION: Int = 119
+private const val KEYCODE_NUM_LOCK: Int = 143
+
+private val STANDALONE_MODIFIER_KEY_CODES: Set<Int> = setOf(
+    KEYCODE_ALT_LEFT,
+    KEYCODE_ALT_RIGHT,
+    KEYCODE_SHIFT_LEFT,
+    KEYCODE_SHIFT_RIGHT,
+    KEYCODE_SYM,
+    KEYCODE_CTRL_LEFT,
+    KEYCODE_CTRL_RIGHT,
+    KEYCODE_CAPS_LOCK,
+    KEYCODE_SCROLL_LOCK,
+    KEYCODE_META_LEFT,
+    KEYCODE_META_RIGHT,
+    KEYCODE_FUNCTION,
+    KEYCODE_NUM_LOCK
 )
 
 internal fun isChordModifierName(modifier: String): Boolean = when (modifier.trim().lowercase()) {

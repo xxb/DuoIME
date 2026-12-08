@@ -416,8 +416,8 @@ class CandidateNavAndGamepadTest {
         advanceUntilIdle()
 
         // 1) Active Chinese composition ("ni") + Ctrl host modifier -> discards composition immediately,
-        //    switches session to ENGLISH (preserving prefs.language = CHINESE), and tapping 'c' emits
-        //    sendKey(KEYCODE_C, META_CTRL_ON) without committing "你".
+        //    preserves CHINESE logical session while transiently projecting ASCII QWERTY, and tapping 'c'
+        //    emits sendKey(KEYCODE_C, META_CTRL_ON) without committing "你".
         controller.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar('n')))
         controller.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar('i')))
         advanceUntilIdle()
@@ -426,7 +426,9 @@ class CandidateNavAndGamepadTest {
         sink.events.clear()
         controller.setHostModifiers(ctrl = true)
         advanceUntilIdle()
-        assertEquals(Language.ENGLISH, controller.uiState.value.derived.effectiveLanguage)
+        assertEquals(Language.CHINESE, controller.uiState.value.derived.effectiveLanguage)
+        assertEquals(InputMode.PINYIN_26, controller.uiState.value.derived.activeMode)
+        assertEquals(InputMode.ENGLISH, controller.uiState.value.activeLayout.mode)
         assertEquals(Language.CHINESE, controller.uiState.value.prefs.language)
         assertFalse(controller.isSelectionActive.value)
 
@@ -478,17 +480,31 @@ class CandidateNavAndGamepadTest {
         advanceUntilIdle()
         assertFalse(controller.uiState.value.derived.drawerOpen)
 
-        // 4) Clearing host modifiers keeps English session until user switches back to Chinese
+        // 4) Clearing host modifiers immediately restores Chinese layout (both QWERTY and T9)
         controller.setHostModifiers()
         advanceUntilIdle()
         assertEquals(HostModifiers.NONE, controller.uiState.value.hostModifiers)
-        assertEquals(Language.ENGLISH, controller.uiState.value.derived.effectiveLanguage)
+        assertEquals(Language.CHINESE, controller.uiState.value.derived.effectiveLanguage)
+        assertEquals(InputMode.PINYIN_26, controller.uiState.value.activeLayout.mode)
 
-        // Shift-only host modifier does NOT force Chinese to English
-        controller.setLanguage(Language.CHINESE)
+        // T9 Chinese toggles cleanly between projected QWERTY and T9 on host Ctrl on/off
+        controller.setChineseScheme(ChineseScheme.PINYIN_T9)
+        advanceUntilIdle()
+        assertEquals(InputMode.PINYIN_T9, controller.uiState.value.activeLayout.mode)
+        controller.setHostModifiers(ctrl = true)
+        advanceUntilIdle()
+        assertEquals(Language.CHINESE, controller.uiState.value.derived.effectiveLanguage)
+        assertEquals(InputMode.ENGLISH, controller.uiState.value.activeLayout.mode)
+        controller.setHostModifiers()
+        advanceUntilIdle()
+        assertEquals(InputMode.PINYIN_T9, controller.uiState.value.activeLayout.mode)
+        controller.setChineseScheme(ChineseScheme.PINYIN_26)
+
+        // Shift-only host modifier does NOT project English QWERTY
         controller.setHostModifiers(shift = true)
         advanceUntilIdle()
         assertEquals(Language.CHINESE, controller.uiState.value.derived.effectiveLanguage)
+        assertEquals(InputMode.PINYIN_26, controller.uiState.value.activeLayout.mode)
         controller.setHostModifiers()
 
         // Restores normal Chinese Pinyin composition
