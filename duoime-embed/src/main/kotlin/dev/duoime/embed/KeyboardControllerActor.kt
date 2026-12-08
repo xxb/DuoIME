@@ -129,15 +129,23 @@ internal class KeyboardControllerActor(
         { session = KeyboardNavReducer.toggleCandidateExpand(prefs, session, effectiveConstraints()).session },
         ::collapseExpanded, ::publishState
     )
+    private val predictionBridge = createActorPredictionBridge(
+        candidateWindow, { prefs }, { prefs = it }, { session }, { session = it },
+        { effectiveConstraints() }, ::currentDerived, { editorContext },
+        { mergeEffectiveModifiers(hostModifiers, extensionModifierTracker.state).hasChordModifier },
+        handwriting::isShowingCandidates, { block -> withSink(block) }, ::collapseExpanded,
+        ::syncSchemaWithComposingCleanup, ::publishState
+    )
     private val chordBridge = createActorChordBridge(
         { prefs }, ::currentDerived, { effectiveConstraints() }, candidateNav, handwriting, sketchBoardState,
         config.sinkDispatcher, asciiLatch, shiftHoldTracker, { session }, { session = it },
-        ::syncHandwritingTransition
+        ::syncHandwritingTransition, predictionBridge::clearOverlays
     )
     private val directActionBridge = createActorDirectActionBridge(
         sinkDispatcher, config.sinkDispatcher, activeSinkRef::get, handwriting, sketchBoardState,
         asciiLatch, hostCallbacks, hostState, candidateNav, shiftHoldTracker, { prefs }, ::currentDerived,
-        { effectiveConstraints() }, { session }, { session = it }, ::collapseExpanded, ::publishState
+        { effectiveConstraints() }, { session }, { session = it }, ::collapseExpanded, ::publishState,
+        predictionBridge::onDirectTextCommitted
     ) { engine -> handleNavCommand(engine, NavCommand.OpenPanel(KeyboardPanel.CLIPBOARD, null)) }
     private val composingKeyRouter = createActorComposingKeyRouter(
         candidateNav, sinkDispatcher, extensionModifierTracker, config.sinkDispatcher,
@@ -221,6 +229,7 @@ internal class KeyboardControllerActor(
     private suspend fun handleReloadEngine(prev: InputEngine, event: ControllerEvent.ReloadEngine): InputEngine {
         backspaceHoldBrake.clear()
         asciiLatch.clear()
+        predictionBridge.clearAllAndResetOneShot()
         postureTracker.applyPendingIfIdle(isComposing = false)
         return executeActorReloadEngine(
             prev,
@@ -284,16 +293,23 @@ internal class KeyboardControllerActor(
                 publishState(engine)
             }
             else -> {
+                val routedEvent = predictionBridge.tryHandleCandidateSelection(engine, event) ?: return
+                val clearedForGuardedOrExt =
+                    predictionBridge.shouldClearPassiveOnEvent(routedEvent) && predictionBridge.clearOverlays()
                 val handled = handleActorHoldOrShiftEvent(
-                    event, backspaceHoldBrake, shiftHoldTracker, engine,
+                    routedEvent, backspaceHoldBrake, shiftHoldTracker, engine,
                     currentDerived().panel == KeyboardPanel.PRIMARY, session,
                     { session = it }, { publishState(engine) }
                 ) || composingKeyRouter.handleControllerEvent(
-                    engine, event, hostModifiers
+                    engine, routedEvent, hostModifiers
                 ) { handleDirectText(engine, it) } || candidateNav.processCandidateEvent(
-                    engine, event, activeGamepadKeymap, editorContext.extension?.gamepadPassthrough == true
+                    engine, routedEvent, activeGamepadKeymap, editorContext.extension?.gamepadPassthrough == true
                 )
-                if (!handled) processLifecycleEvent(engine, event)
+                if (!handled) {
+                    processLifecycleEvent(engine, routedEvent)
+                } else if (clearedForGuardedOrExt) {
+                    publishState(engine)
+                }
             }
         }
     }
@@ -339,6 +355,7 @@ internal class KeyboardControllerActor(
                 backspaceHoldBrake.clear()
                 shiftHoldTracker.reset()
                 asciiLatch.clear()
+                predictionBridge.clearOverlays()
                 session = session.copy(shiftHeld = false)
                 candidateNav.handleReset(engine)
             }
@@ -393,6 +410,7 @@ internal class KeyboardControllerActor(
         session = updated.session
         val after = currentDerived()
         if (!restarting) asciiLatch.clear() else asciiLatch.onStateTransition(before, after)
+        predictionBridge.onConstraintsTransition(before, after, restarting)
         syncActorPostConstraintsTransition(
             engine, sinkDispatcher, prefs, effective, editorContext, before, after, restarting,
             sketchBoardState, config.sinkDispatcher, ::syncEngineSchemaIfChanged,
@@ -421,6 +439,7 @@ internal class KeyboardControllerActor(
         syncSketchBoardTransition(sketchBoardState, before, after, config.sinkDispatcher)
         syncHandwritingTransition(engine, before, after)
         asciiLatch.onStateTransition(before, after)
+        predictionBridge.onPrefsChanged(before, after, prefs.incognito != previousPrefs.incognito)
         if (updatedPrefs.variant != previousPrefs.variant) retriggerHandwritingForVariant(after)
         if (privacyChanged) sinkDispatcher.syncComposingOnly(engine.state.value)
         publishState(engine)
@@ -505,6 +524,7 @@ internal class KeyboardControllerActor(
         syncSketchBoardTransition(sketchBoardState, before, after, config.sinkDispatcher)
         syncHandwritingTransition(engine, before, after)
         asciiLatch.onStateTransition(before, after)
+        predictionBridge.onNavTransitionComplete()
         if (reduced.outcome.recordMemory && !prefs.incognito && LanguageMemoryStore.isEligibleForMemory(effective, editorContext)) {
             languageMemory.put(hostState.resolveMemoryKey(editorContext), after.effectiveLanguage)
         }
@@ -516,6 +536,7 @@ internal class KeyboardControllerActor(
         val prevSnap = engine.state.value
         prefs = update.prefs
         session = update.session
+        if (prefs.incognito) predictionBridge.onIncognitoEnabled()
         applyActorIncognitoPrivacy(
             engine,
             sinkDispatcher,
@@ -546,7 +567,10 @@ internal class KeyboardControllerActor(
     private suspend fun handleKeyAction(engine: InputEngine, action: KeyAction) {
         mapKeyActionToNavCommand(action, prefs)?.let { return handleNavCommand(engine, it) }
         val modifiers = mergeEffectiveModifiers(hostModifiers, extensionModifierTracker.state)
-        if (composingKeyRouter.dispatchModifiedOrCodeAction(engine, action, modifiers)) return
+        if (composingKeyRouter.dispatchModifiedOrCodeAction(engine, action, modifiers)) {
+            predictionBridge.onPostModifiedOrCodeAction(engine, action)
+            return
+        }
         resolveDirectOrLatchedText(action, currentDerived(), asciiLatch)?.let { (text, keepPanelOpen) ->
             val committed = handleDirectText(engine, text, DirectTextOptions(keepPanelOpen = keepPanelOpen))
             if (committed && shouldTrackSymbolUsage(action, text, currentDerived().effectiveIncognito)) {
@@ -567,27 +591,12 @@ internal class KeyboardControllerActor(
             if (hwOutcome == HandwritingKeyOutcome.HANDLED_PUBLISH) publishState(engine)
             return
         }
-        if (shouldClearAsciiLatchOnEngineAction(action)) asciiLatch.clear()
-        if (action is KeyAction.Space && candidateWindow.hasLocalHighlight) {
-            return candidateNav.commitHighlightedAndPublish(engine)
-        }
-        if (action is KeyAction.Engine) candidateWindow.clearLocalHighlight()
-        if (action is KeyAction.Backspace) {
-            return dispatchActorBackspaceWithLatch(
-                engine,
-                sinkDispatcher,
-                backspaceHoldBrake,
-                asciiLatch,
-                currentDerived().panel == KeyboardPanel.PRIMARY
-            ) { publishState(engine) }
-        }
-        val handledByEngine = dispatchEngineKeyAction(
-            ctx = EngineActionContext(engine, sinkDispatcher, constraints, editorContext),
-            action = action,
-            withSink = { block -> withSink(block) },
-            publishState = { publishState(engine) }
+        val ctx = EngineActionContext(engine, sinkDispatcher, constraints, editorContext)
+        dispatchActorPrimaryEngineKeyAction(
+            engine, action, ctx, candidateWindow, candidateNav, predictionBridge,
+            backspaceHoldBrake, asciiLatch, currentDerived().panel == KeyboardPanel.PRIMARY,
+            { block -> withSink(block) }, { publishState(engine) }, { handleSecondaryKeyAction(engine, action) }
         )
-        if (!handledByEngine) handleSecondaryKeyAction(engine, action)
     }
 
     private suspend fun handleSecondaryKeyAction(engine: InputEngine, action: KeyAction) =
@@ -597,7 +606,11 @@ internal class KeyboardControllerActor(
         engine: InputEngine,
         text: String,
         options: DirectTextOptions = DirectTextOptions()
-    ): Boolean = directActionBridge.commitDirectText(engine, text, options)
+    ): Boolean {
+        val committed = directActionBridge.commitDirectText(engine, text, options)
+        if (committed) predictionBridge.maybeExitOneShotAfterDirectText(engine, text)
+        return committed
+    }
 
     private fun syncEngineSchemaIfChanged(engine: InputEngine, derived: DerivedKeyboardState) {
         if (derived.activeSchemaId == lastSelectedSchemaId) return
@@ -651,27 +664,26 @@ internal class KeyboardControllerActor(
         handwriting.retriggerOnVariantChange(derived, prefs.variant, ::onHandwritingResult)
 
     private fun publishState(engine: InputEngine) {
-        val derived = currentDerived()
-        val effectiveSnap = handwriting.effectiveSnapshot(engine.state.value, derived, prefs)
-        if (!effectiveSnap.isComposing && effectiveSnap.candidates.isEmpty() && session.candidatesExpanded) collapseExpanded()
-        val latest = if (handwriting.isShowingCandidates(derived)) {
-            effectiveSnap
-        } else {
-            syncCandidateWindowForPublish(candidateWindow, engine, currentDerived().candidatesExpanded)
-        }
-        val nextState = buildUiState(isEngineReady = true, snapshot = latest)
+        val rawEngineSnap = engine.state.value
+        val finalSnapshot = predictionBridge.resolvePublishedSnapshot(
+            engine,
+            handwriting,
+            session.candidatesExpanded
+        ) { currentDerived().candidatesExpanded }
+        val nextState = buildUiState(isEngineReady = true, snapshot = finalSnapshot, rawEngineSnap = rawEngineSnap)
         _uiState.value = nextState
         _isSelectionActive.value = nextState.isSelectionActive
     }
 
-    private fun buildUiState(isEngineReady: Boolean, snapshot: EngineSnapshot): KeyboardUiState {
+    private fun buildUiState(
+        isEngineReady: Boolean,
+        snapshot: EngineSnapshot,
+        rawEngineSnap: EngineSnapshot = snapshot
+    ): KeyboardUiState {
         val effective = effectiveConstraints()
         val derived = currentDerived(effective)
-        val (windowItems, hasMoreWindow) = handwriting.effectiveWindowCandidates(
-            candidateWindow.items,
-            candidateWindow.hasMore,
-            derived
-        )
+        val (windowItems, hasMoreWindow) =
+            predictionBridge.resolvePublishedWindowCandidates(handwriting, rawEngineSnap, derived)
         return buildControllerUiState(
             isEngineReady, engineIssue, isUsingFallbackEngine, snapshot, hostState.heightFraction,
             hostState.isOverlayMode, editorContext, prefs, session, effective, derived, windowItems,
@@ -680,6 +692,48 @@ internal class KeyboardControllerActor(
             backspaceHoldBrake.brakedHoldToken, asciiLatch.active, postureTracker.activePostureKey,
             symbolUsageCounts
         )
+    }
+}
+
+@Suppress("LongParameterList")
+private suspend fun dispatchActorPrimaryEngineKeyAction(
+    engine: InputEngine,
+    action: KeyAction,
+    ctx: EngineActionContext,
+    candidateWindow: CandidateWindowTracker,
+    candidateNav: CandidateNavCoordinator,
+    predictionBridge: ActorPredictionBridge,
+    backspaceHoldBrake: BackspaceHoldBrakeTracker,
+    asciiLatch: AsciiLatchTracker,
+    isPrimaryPanel: Boolean,
+    withSink: suspend ((InputSink) -> Unit) -> Unit,
+    publishState: () -> Unit,
+    handleSecondary: suspend () -> Unit
+) {
+    if (shouldClearAsciiLatchOnEngineAction(action)) asciiLatch.clear()
+    if (action is KeyAction.Space && candidateWindow.hasLocalHighlight) {
+        predictionBridge.onSpaceWithLocalHighlight()
+        return candidateNav.commitHighlightedAndPublish(engine)
+    }
+    predictionBridge.prepareForKeyAction(action)
+    if (action is KeyAction.Backspace) {
+        val wasComposing = engine.state.value.isComposing
+        return dispatchActorBackspaceWithLatch(
+            engine,
+            ctx.sinkDispatcher,
+            backspaceHoldBrake,
+            asciiLatch,
+            isPrimaryPanel
+        ) {
+            predictionBridge.onBackspaceFinished(wasComposing)
+            publishState()
+        }
+    }
+    val handledByEngine = dispatchEngineKeyAction(ctx, action, withSink, publishState)
+    if (handledByEngine) {
+        predictionBridge.maybeExitOneShotAfterEngineAction(engine, action)
+    } else {
+        handleSecondary()
     }
 }
 
@@ -808,11 +862,12 @@ private fun createActorDirectActionBridge(
     updateSession: (SessionState) -> Unit,
     collapseExpanded: () -> Unit,
     publishState: (InputEngine) -> Unit,
+    onDirectTextCommitted: (String) -> Unit,
     openClipboardPanel: suspend (InputEngine) -> Unit
 ): ActorDirectActionBridge = ActorDirectActionBridge(
     sinkDispatcher, sinkCoroutineDispatcher, activeSinkProvider, handwriting, sketchBoardState, asciiLatch,
     hostCallbacks, hostState, candidateNav, shiftHoldTracker, currentPrefs, currentDerived, effectiveConstraints,
-    sessionProvider, updateSession, collapseExpanded, publishState, openClipboardPanel
+    sessionProvider, updateSession, collapseExpanded, publishState, onDirectTextCommitted, openClipboardPanel
 )
 
 @Suppress("LongParameterList")
@@ -834,6 +889,7 @@ private class ActorDirectActionBridge(
     private val updateSession: (SessionState) -> Unit,
     private val collapseExpanded: () -> Unit,
     private val publishState: (InputEngine) -> Unit,
+    private val onDirectTextCommitted: (String) -> Unit,
     private val openClipboardPanel: suspend (InputEngine) -> Unit
 ) {
     suspend fun dispatchSecondaryAction(engine: InputEngine, action: KeyAction) {
@@ -921,6 +977,7 @@ private class ActorDirectActionBridge(
             hostCallbacks.shouldStartAsciiLatch
         )
         syncSketchBoardTransition(sketchBoardState, beforeDerived, afterDerived, sinkCoroutineDispatcher)
+        onDirectTextCommitted(effectiveText)
         publishState(engine)
         return true
     }
@@ -1377,10 +1434,11 @@ private fun createActorChordBridge(
     shiftHoldTracker: ShiftHoldTracker,
     sessionProvider: () -> SessionState,
     updateSession: (SessionState) -> Unit,
-    syncHandwritingTransition: suspend (InputEngine, DerivedKeyboardState, DerivedKeyboardState) -> Unit
+    syncHandwritingTransition: suspend (InputEngine, DerivedKeyboardState, DerivedKeyboardState) -> Unit,
+    clearPredictionOverlays: () -> Boolean
 ): ActorChordBridge = ActorChordBridge(
     currentPrefs, currentDerived, effectiveConstraints, candidateNav, handwriting, sketchBoardState, sinkDispatcher,
-    asciiLatch, shiftHoldTracker, sessionProvider, updateSession, syncHandwritingTransition
+    asciiLatch, shiftHoldTracker, sessionProvider, updateSession, syncHandwritingTransition, clearPredictionOverlays
 )
 
 @Suppress("LongParameterList")
@@ -1396,7 +1454,8 @@ private class ActorChordBridge(
     private val shiftHoldTracker: ShiftHoldTracker,
     private val sessionProvider: () -> SessionState,
     private val updateSession: (SessionState) -> Unit,
-    private val syncHandwritingTransition: suspend (InputEngine, DerivedKeyboardState, DerivedKeyboardState) -> Unit
+    private val syncHandwritingTransition: suspend (InputEngine, DerivedKeyboardState, DerivedKeyboardState) -> Unit,
+    private val clearPredictionOverlays: () -> Boolean
 ) {
     suspend fun onChordModifierEngaged(engine: InputEngine): Boolean {
         val effective = effectiveConstraints()
@@ -1424,7 +1483,8 @@ private class ActorChordBridge(
             withContext(sinkDispatcher) { sketchBoardState.clearHandwritingStrokesSilent() }
         }
         val latchCleared = asciiLatch.clear()
-        return discarded || latchCleared
+        val predictionCleared = clearPredictionOverlays()
+        return discarded || latchCleared || predictionCleared
     }
 
     fun applyPostModifiedKeyAction(action: KeyAction): Boolean {

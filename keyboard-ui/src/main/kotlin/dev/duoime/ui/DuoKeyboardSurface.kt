@@ -43,6 +43,7 @@ import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FeedbackKeyBounds
 import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.FieldKind
+import dev.duoime.core.model.InputMode
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyboardPanel
 import dev.duoime.core.model.KeyboardPrefs
@@ -282,6 +283,7 @@ internal fun DuoKeyboardSurfaceState.showsExpandedCandidates(): Boolean = !drawe
             (activePanel == KeyboardPanel.SKETCH && sketchMode == SketchMode.HANDWRITING)
         ) &&
     candidatesExpanded &&
+    !(snapshot.mode == InputMode.ENGLISH && !snapshot.isComposing) &&
     (snapshot.isComposing || snapshot.candidates.isNotEmpty())
 
 /**

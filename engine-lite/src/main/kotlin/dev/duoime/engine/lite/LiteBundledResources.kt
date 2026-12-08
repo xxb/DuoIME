@@ -23,6 +23,7 @@ public object LiteBundledResources {
     public const val S2T_RESOURCE: String = "duoime/dict/s2t.tsv"
 
     private val sharedDefaultBundle: LiteDictionaryBundle by lazy { loadFromClasspath() }
+    private val sharedEnglishLexicon: EnglishLexicon by lazy { loadEnglishLexiconFromClasspath() }
 
     /**
      * Returns the lazily cached immutable dictionary bundle loaded from classpath resources.
@@ -32,6 +33,20 @@ public object LiteBundledResources {
      * on the Android main thread** — prewarm on a background dispatcher (such as `Dispatchers.Default`).
      */
     public fun defaultBundle(): LiteDictionaryBundle = sharedDefaultBundle
+
+    /**
+     * Returns the lazily cached offline [EnglishLexicon] without loading the Chinese Pinyin
+     * dictionary, suitable for passive English prediction and T9 English lookup under any engine.
+     *
+     * **Threading:** Never call on the Android main thread — invoke on a background/actor dispatcher.
+     */
+    public fun defaultEnglishLexicon(): EnglishLexicon = sharedEnglishLexicon
+
+    /**
+     * Loads a fresh [EnglishLexicon] from the bundled classpath resource.
+     */
+    public fun loadEnglishLexiconFromClasspath(classLoader: ClassLoader = defaultClassLoader()): EnglishLexicon =
+        openResource(ENGLISH_WORDS_RESOURCE, classLoader).use { EnglishLexicon.fromStream(it) }
 
     /**
      * Loads a fresh [LiteDictionaryBundle] from the bundled classpath resources.

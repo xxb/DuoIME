@@ -55,6 +55,8 @@ import kotlinx.coroutines.withContext
 internal sealed interface NavCommand {
     data object ToggleLanguage : NavCommand
 
+    data object EnterOneShotEnglish : NavCommand
+
     data class SetLanguage(val language: Language) : NavCommand
 
     data class SelectChineseScheme(val scheme: ChineseScheme) : NavCommand
@@ -465,6 +467,7 @@ internal fun mapKeyActionToNavCommand(action: KeyAction, prefs: KeyboardPrefs): 
     is KeyAction.Shift -> NavCommand.ToggleShift
     is KeyAction.SwitchMode -> legacySwitchModeToNavCommand(action.targetMode)
     is KeyAction.ToggleLanguage -> NavCommand.ToggleLanguage
+    is KeyAction.EnterOneShotEnglish -> NavCommand.EnterOneShotEnglish
     is KeyAction.SelectChineseScheme -> NavCommand.SelectChineseScheme(action.scheme)
     is KeyAction.OpenPanel -> NavCommand.OpenPanel(action.panel, action.tab)
     is KeyAction.ClosePanel -> NavCommand.ClosePanel
@@ -574,6 +577,8 @@ internal fun reduceNavTransitionCommand(
 ): NavTransitionOutcome? = when (command) {
     is NavCommand.ToggleLanguage ->
         NavTransitionOutcome(KeyboardNavReducer.toggleLanguage(prefs, session, constraints), recordMemory = true)
+    is NavCommand.EnterOneShotEnglish ->
+        NavTransitionOutcome(KeyboardNavReducer.enterOneShotEnglish(prefs, session, constraints), recordMemory = false)
     is NavCommand.SetLanguage ->
         NavTransitionOutcome(
             KeyboardNavReducer.setLanguage(prefs, session, constraints, command.language),

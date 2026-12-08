@@ -165,7 +165,8 @@ public data class SessionState(
     val candidatesExpanded: Boolean = false,
     val sketchMode: SketchMode? = null,
     val sketchExpanded: Boolean = false,
-    val shiftHeld: Boolean = false
+    val shiftHeld: Boolean = false,
+    val oneShotEnglishFromT9: Boolean = false
 )
 
 /**
@@ -213,7 +214,8 @@ public data class DerivedKeyboardState(
     val sketchExpanded: Boolean = false,
     val chineseSwipeDownLowercaseAscii: Boolean = false,
     val einkKeycapStampMs: Long = KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS,
-    val showHostAccessoryBar: Boolean = true
+    val showHostAccessoryBar: Boolean = true,
+    val oneShotEnglishFromT9: Boolean = false
 )
 
 /**
@@ -271,7 +273,8 @@ public fun deriveKeyboardState(
         sketchExpanded = session.sketchExpanded && panel == KeyboardPanel.SKETCH && !session.drawerOpen,
         chineseSwipeDownLowercaseAscii = prefs.chineseSwipeDownLowercaseAscii,
         einkKeycapStampMs = KeyboardPrefs.clampEinkKeycapStampMs(prefs.einkKeycapStampMs),
-        showHostAccessoryBar = prefs.showHostAccessoryBar
+        showHostAccessoryBar = prefs.showHostAccessoryBar,
+        oneShotEnglishFromT9 = constraints.allowChinese && session.oneShotEnglishFromT9
     )
 }
 
@@ -279,7 +282,7 @@ private fun resolveDerivedEffectiveLanguage(
     prefs: KeyboardPrefs,
     session: SessionState,
     constraints: InputConstraints
-): Language = if (!constraints.allowChinese) {
+): Language = if (!constraints.allowChinese || session.oneShotEnglishFromT9) {
     Language.ENGLISH
 } else {
     session.languageOverride ?: constraints.initialLanguage ?: prefs.language
@@ -366,10 +369,53 @@ public object KeyboardNavReducer {
             shiftState = ShiftState.OFF,
             shiftHeld = false,
             languageOverride = language,
+            oneShotEnglishFromT9 = false,
             candidatesExpanded = false,
             sketchExpanded = false
         )
         return KeyboardNavUpdate(nextPrefs, nextSession)
+    }
+
+    public fun enterOneShotEnglish(
+        prefs: KeyboardPrefs,
+        session: SessionState,
+        constraints: InputConstraints
+    ): KeyboardNavUpdate {
+        if (!constraints.allowChinese) {
+            return KeyboardNavUpdate(prefs, session)
+        }
+        val basePanel = constraints.forcedPanel ?: KeyboardPanel.PRIMARY
+        val nextSession = session.copy(
+            panel = basePanel,
+            panelLocked = false,
+            drawerOpen = false,
+            shiftState = ShiftState.OFF,
+            shiftHeld = false,
+            languageOverride = Language.ENGLISH,
+            oneShotEnglishFromT9 = true,
+            candidatesExpanded = false,
+            sketchExpanded = false
+        )
+        return KeyboardNavUpdate(prefs, nextSession)
+    }
+
+    public fun exitOneShotEnglish(
+        prefs: KeyboardPrefs,
+        session: SessionState,
+        constraints: InputConstraints
+    ): KeyboardNavUpdate {
+        if (!session.oneShotEnglishFromT9) {
+            return KeyboardNavUpdate(prefs, session)
+        }
+        val nextLanguage = if (constraints.allowChinese) Language.CHINESE else Language.ENGLISH
+        val nextSession = session.copy(
+            shiftState = ShiftState.OFF,
+            shiftHeld = false,
+            languageOverride = nextLanguage,
+            oneShotEnglishFromT9 = false,
+            candidatesExpanded = false
+        )
+        return KeyboardNavUpdate(prefs, nextSession)
     }
 
     public fun selectChineseScheme(
@@ -392,6 +438,7 @@ public object KeyboardNavReducer {
                 shiftState = ShiftState.OFF,
                 shiftHeld = false,
                 languageOverride = Language.CHINESE,
+                oneShotEnglishFromT9 = false,
                 candidatesExpanded = false,
                 sketchExpanded = false
             )
@@ -585,6 +632,7 @@ public object KeyboardNavReducer {
                 panel = clampedPanel,
                 panelLocked = if (clampedPanel == KeyboardPanel.PRIMARY) false else session.panelLocked,
                 languageOverride = if (!constraints.allowChinese) Language.ENGLISH else session.languageOverride,
+                oneShotEnglishFromT9 = if (!constraints.allowChinese) false else session.oneShotEnglishFromT9,
                 candidatesExpanded = session.candidatesExpanded &&
                     allowsCandidateExpansion(clampedPanel, effectiveSketchMode) &&
                     !session.drawerOpen,

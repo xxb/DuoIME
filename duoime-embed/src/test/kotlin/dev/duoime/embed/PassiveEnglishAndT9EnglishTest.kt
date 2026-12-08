@@ -1,0 +1,442 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 DuoIME Contributors
+package dev.duoime.embed
+
+import dev.duoime.core.engine.EngineKeyEvent
+import dev.duoime.core.engine.EngineSchemas
+import dev.duoime.core.engine.InputEngine
+import dev.duoime.core.engine.InputSink
+import dev.duoime.core.engine.PassThroughEngine
+import dev.duoime.core.layout.KeyCodes
+import dev.duoime.core.model.CandidateItem
+import dev.duoime.core.model.CandidateNavAction
+import dev.duoime.core.model.ChineseScheme
+import dev.duoime.core.model.ChineseVariant
+import dev.duoime.core.model.EditorContext
+import dev.duoime.core.model.EngineSnapshot
+import dev.duoime.core.model.FieldKind
+import dev.duoime.core.model.HostModifiers
+import dev.duoime.core.model.InputConstraints
+import dev.duoime.core.model.InputMode
+import dev.duoime.core.model.KeyAction
+import dev.duoime.core.model.KeyProcessResult
+import dev.duoime.core.model.KeyboardPrefs
+import dev.duoime.core.model.Language
+import dev.duoime.core.model.SinkCapabilities
+import dev.duoime.core.protocol.ExtensionActionType
+import dev.duoime.core.protocol.ExtensionToolbarButton
+import dev.duoime.engine.lite.LiteInputEngine
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PassiveEnglishAndT9EnglishTest {
+
+    private class RecordingSink : InputSink {
+        override val capabilities: SinkCapabilities = SinkCapabilities.STANDARD_IME
+        val committed = mutableListOf<String>()
+        val composingUpdates = mutableListOf<String?>()
+        val keys = mutableListOf<Pair<Int, Int>>()
+        var backspaces: Int = 0
+
+        override fun setComposing(text: CharSequence?) {
+            composingUpdates += text?.toString()
+        }
+
+        override fun commitText(text: CharSequence) {
+            committed += text.toString()
+        }
+
+        override fun deleteBackward(count: Int) {
+            backspaces += count
+        }
+
+        override fun sendKey(keyCode: Int, metaState: Int) {
+            keys += keyCode to metaState
+        }
+
+        override fun performEditorAction(action: Int) = Unit
+
+        override fun sendHostCommand(id: String, payload: String): Boolean = true
+
+        fun joinedText(): String = committed.joinToString("")
+    }
+
+    /**
+     * Simulates a non-Lite T9 engine (such as Rime T9) that returns Chinese-only T9 candidates
+     * so tests verify [T9EnglishOverlay] injects & resolves English T9 words cleanly.
+     */
+    private class FakeRimeT9Engine : InputEngine {
+        private val _state = MutableStateFlow(EngineSnapshot.EMPTY)
+        override val state: StateFlow<EngineSnapshot> = _state
+        private var schemaId: String = EngineSchemas.T9_PINYIN
+        private val digits = StringBuilder()
+        val selectedIndices = mutableListOf<Int>()
+
+        override fun onKey(event: EngineKeyEvent): KeyProcessResult {
+            if (schemaId == EngineSchemas.ENGLISH) return KeyProcessResult.PassThrough
+            val ch = KeyCodes.charForKeysym(event.keysym)
+            if (ch != null && ch in '2'..'9') {
+                digits.append(ch)
+                publish()
+                return KeyProcessResult.Consumed
+            }
+            if (event.keysym == KeyCodes.KEYSYM_BACKSPACE && digits.isNotEmpty()) {
+                digits.deleteCharAt(digits.length - 1)
+                publish()
+                return KeyProcessResult.Consumed
+            }
+            return KeyProcessResult.PassThrough
+        }
+
+        override fun selectCandidate(indexOnPage: Int): KeyProcessResult {
+            selectedIndices += indexOnPage
+            val text = _state.value.candidates.getOrNull(indexOnPage)?.text ?: return KeyProcessResult.PassThrough
+            digits.clear()
+            publish()
+            return KeyProcessResult.CommitText(text)
+        }
+
+        override fun page(forward: Boolean): Boolean = false
+
+        override fun setOption(name: String, on: Boolean) = Unit
+
+        override fun selectSchema(id: String): Boolean {
+            schemaId = id
+            digits.clear()
+            publish()
+            return true
+        }
+
+        override fun reset() {
+            digits.clear()
+            publish()
+        }
+
+        override fun close() = Unit
+
+        private fun publish() {
+            if (digits.isEmpty()) {
+                _state.value = EngineSnapshot(
+                    mode = if (schemaId == EngineSchemas.ENGLISH) InputMode.ENGLISH else InputMode.PINYIN_T9,
+                    schemaId = schemaId,
+                    variant = ChineseVariant.SIMPLIFIED,
+                    isComposing = false
+                )
+            } else {
+                _state.value = EngineSnapshot(
+                    mode = InputMode.PINYIN_T9,
+                    schemaId = schemaId,
+                    variant = ChineseVariant.SIMPLIFIED,
+                    isComposing = true,
+                    preedit = digits.toString(),
+                    composingText = digits.toString(),
+                    candidates = listOf(
+                        CandidateItem(text = "中一", indexOnPage = 0),
+                        CandidateItem(text = "中二", indexOnPage = 1),
+                        CandidateItem(text = "中三", indexOnPage = 2),
+                        CandidateItem(text = "中四", indexOnPage = 3)
+                    ),
+                    highlightedIndex = 0,
+                    pageIndex = 0
+                )
+            }
+        }
+    }
+
+    private fun TestScope.createController(
+        initialPrefs: KeyboardPrefs = KeyboardPrefs(language = Language.ENGLISH),
+        engineFactory: suspend () -> InputEngine = { PassThroughEngine() }
+    ): Pair<KeyboardController, RecordingSink> {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val controller = KeyboardController(
+            scope = this,
+            engineFactory = engineFactory,
+            config = KeyboardControllerConfig(
+                engineDispatcher = dispatcher,
+                sinkDispatcher = dispatcher,
+                initialPrefs = initialPrefs
+            )
+        )
+        val sink = RecordingSink()
+        controller.attachSink(sink)
+        advanceUntilIdle()
+        return controller to sink
+    }
+
+    @Test
+    fun passiveEnglishCommitsImmediatelyOffersSuffixOnlyAndNeverInterceptsTerminalKeys() = runTest {
+        val (controller, sink) = createController(
+            initialPrefs = KeyboardPrefs(language = Language.ENGLISH)
+        )
+        controller.updateEditorContext(
+            EditorContext(fieldKind = FieldKind.TERMINAL),
+            restarting = false
+        )
+        advanceUntilIdle()
+
+        // Every keystroke commits immediately with zero pre-edit buffering
+        listOf("d", "o", "c").forEach { controller.dispatchKeyAction(KeyAction.Text(it)) }
+        advanceUntilIdle()
+
+        assertEquals("doc", sink.joinedText())
+        assertTrue("Passive English must never emit composing text", sink.composingUpdates.all { it == null })
+        assertFalse(controller.uiState.value.snapshot.isComposing)
+        assertFalse(
+            "Passive English suggestions must never hijack DPAD/gamepad/Space/Enter selection",
+            controller.isSelectionActive.value
+        )
+
+        val suggestions = controller.uiState.value.snapshot.candidates.map { it.text }
+        val dockerIdx = suggestions.indexOf("docker")
+        assertTrue("Expected 'docker' in passive completions: $suggestions", dockerIdx >= 0)
+
+        // CandidateNav passes straight through untouched (Vim / terminal safety)
+        var navPassedThrough = false
+        controller.dispatchNav(CandidateNavAction.MoveRight) { navPassedThrough = true }
+        advanceUntilIdle()
+        assertTrue(navPassedThrough)
+
+        // Tapping 'docker' appends ONLY suffix 'ker' with ZERO backspaces and clears strip
+        controller.selectWindowCandidate(dockerIdx)
+        advanceUntilIdle()
+        assertEquals("docker", sink.joinedText())
+        assertEquals(0, sink.backspaces)
+        assertTrue(controller.uiState.value.snapshot.candidates.isEmpty())
+
+        // Space in terminal passes straight through without auto-correct
+        listOf("t", "e", "h").forEach { controller.dispatchKeyAction(KeyAction.Text(it)) }
+        controller.dispatchKeyAction(KeyAction.Space)
+        advanceUntilIdle()
+        assertEquals("dockerteh ", sink.joinedText())
+        assertEquals(0, sink.backspaces)
+        assertTrue(controller.uiState.value.snapshot.candidates.isEmpty())
+
+        controller.close()
+    }
+
+    @Test
+    fun passiveEnglishPreservesPrefixCaseAndInvalidatesOnBackspaceModifiersAndEsc() = runTest {
+        val (controller, sink) = createController(
+            initialPrefs = KeyboardPrefs(language = Language.ENGLISH)
+        )
+
+        // TitleCase: "Doc" -> tap "Docker" commits "ker"
+        listOf("D", "o", "c").forEach { controller.dispatchKeyAction(KeyAction.Text(it)) }
+        advanceUntilIdle()
+        val titleSuggestions = controller.uiState.value.snapshot.candidates.map { it.text }
+        val titleDockerIdx = titleSuggestions.indexOf("Docker")
+        assertTrue("Expected 'Docker' in $titleSuggestions", titleDockerIdx >= 0)
+        controller.selectCandidate(titleDockerIdx)
+        advanceUntilIdle()
+        assertEquals("Docker", sink.joinedText())
+        assertEquals(0, sink.backspaces)
+
+        // ALL CAPS: "DOC" -> tap "DOCKER" commits "KER"
+        controller.dispatchKeyAction(KeyAction.Space)
+        listOf("D", "O", "C").forEach { controller.dispatchKeyAction(KeyAction.Text(it)) }
+        advanceUntilIdle()
+        val capsIdx = controller.uiState.value.snapshot.candidates.indexOfFirst { it.text == "DOCKER" }
+        assertTrue(capsIdx >= 0)
+        controller.selectCandidate(capsIdx)
+        advanceUntilIdle()
+        assertEquals("Docker DOCKER", sink.joinedText())
+
+        // Backspace shrinks tracked prefix while passing Backspace through to sink
+        controller.dispatchKeyAction(KeyAction.Space)
+        listOf("d", "o", "c").forEach { controller.dispatchKeyAction(KeyAction.Text(it)) }
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.candidates.isNotEmpty())
+        controller.dispatchKeyAction(KeyAction.Backspace)
+        advanceUntilIdle()
+        assertEquals(1, sink.backspaces)
+        assertTrue(controller.uiState.value.snapshot.candidates.any { it.text.startsWith("do") })
+        controller.dispatchKeyAction(KeyAction.Backspace)
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.candidates.isEmpty())
+
+        // Chord modifier and Esc immediately clear passive suggestions
+        controller.dispatchKeyAction(KeyAction.Space)
+        listOf("d", "o", "c").forEach { controller.dispatchKeyAction(KeyAction.Text(it)) }
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.candidates.isNotEmpty())
+        controller.setHostModifiers(HostModifiers(ctrl = true))
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.candidates.isEmpty())
+        controller.setHostModifiers(HostModifiers.NONE)
+
+        listOf("d", "o", "c").forEach { controller.dispatchKeyAction(KeyAction.Text(it)) }
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.candidates.isNotEmpty())
+        controller.dispatchKeyAction(KeyAction.Code(KeyCodes.KEYCODE_ESCAPE))
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.candidates.isEmpty())
+
+        // Extension button (e.g. terminal Esc/Tab) immediately clears passive suggestions
+        listOf("d", "o", "c").forEach { controller.dispatchKeyAction(KeyAction.Text(it)) }
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.candidates.isNotEmpty())
+        controller.dispatchExtensionButton(
+            ExtensionToolbarButton(
+                id = "esc",
+                label = "Esc",
+                actionType = ExtensionActionType.SEND_KEY,
+                value = "ESC"
+            )
+        )
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.candidates.isEmpty())
+
+        // Exempt non-alpha identifier ("foo_bar") suppresses suggestions until delimiter
+        listOf("f", "o", "o", "_", "b", "a", "r").forEach { controller.dispatchKeyAction(KeyAction.Text(it)) }
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.candidates.isEmpty())
+
+        controller.close()
+    }
+
+    @Test
+    fun passiveEnglishIsSuppressedInPasswordFieldsAndUserIncognito() = runTest {
+        val (controller, _) = createController(
+            initialPrefs = KeyboardPrefs(language = Language.ENGLISH)
+        )
+
+        controller.updateEditorContext(
+            EditorContext(fieldKind = FieldKind.PASSWORD, isPassword = true),
+            restarting = false
+        )
+        advanceUntilIdle()
+        listOf("d", "o", "c").forEach { controller.dispatchKeyAction(KeyAction.Text(it)) }
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.candidates.isEmpty())
+
+        controller.updateEditorContext(EditorContext(fieldKind = FieldKind.TEXT), restarting = false)
+        controller.updateConstraints(InputConstraints(kind = FieldKind.TEXT), restarting = false)
+        controller.dispatchKeyAction(KeyAction.ToggleIncognito)
+        advanceUntilIdle()
+        listOf("d", "o", "c").forEach { controller.dispatchKeyAction(KeyAction.Text(it)) }
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.candidates.isEmpty())
+
+        controller.close()
+    }
+
+    @Test
+    fun t9OverlayInjectsEnglishWordsForNonLiteEngineAndMapsShiftedSelectionsCorrectly() = runTest {
+        val fakeRime = FakeRimeT9Engine()
+        val (controller, sink) = createController(
+            initialPrefs = KeyboardPrefs(language = Language.CHINESE, chineseScheme = ChineseScheme.PINYIN_T9),
+            engineFactory = { fakeRime }
+        )
+
+        // Type 9434 ("wifi") on FakeRimeT9Engine
+        listOf('9', '4', '3', '4').forEach { ch ->
+            controller.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar(ch)))
+        }
+        advanceUntilIdle()
+
+        val cands = controller.uiState.value.snapshot.candidates.map { it.text }
+        assertEquals("中一", cands[0])
+        assertEquals("中二", cands[1])
+        val wifiIdx = cands.indexOf("wifi")
+        assertTrue("Expected 'wifi' injected at index 2..3: $cands", wifiIdx in 2..3)
+
+        // Selecting a Chinese candidate AFTER 'wifi' maps back to the real engine index (2 -> "中三")
+        val zhongSanDisplayedIdx = cands.indexOf("中三")
+        assertTrue(zhongSanDisplayedIdx > wifiIdx)
+        controller.selectWindowCandidate(zhongSanDisplayedIdx)
+        advanceUntilIdle()
+        assertEquals(listOf(2), fakeRime.selectedIndices)
+        assertEquals("中三", sink.joinedText())
+
+        // Type 9434 again and tap 'wifi' directly -> commits 'wifi' and clears Rime composition
+        listOf('9', '4', '3', '4').forEach { ch ->
+            controller.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar(ch)))
+        }
+        advanceUntilIdle()
+        val wifiIdx2 = controller.uiState.value.windowCandidates.indexOfFirst { it.text == "wifi" }
+        assertTrue(wifiIdx2 in 2..3)
+        controller.selectWindowCandidate(wifiIdx2)
+        advanceUntilIdle()
+        assertEquals("中三wifi", sink.joinedText())
+        assertFalse(controller.uiState.value.snapshot.isComposing)
+
+        controller.close()
+    }
+
+    @Test
+    fun liteT9DoesNotDuplicateMixedEnglishCandidatesInOverlay() = runTest {
+        val (controller, _) = createController(
+            initialPrefs = KeyboardPrefs(language = Language.CHINESE, chineseScheme = ChineseScheme.PINYIN_T9),
+            engineFactory = { LiteInputEngine.createDefault() }
+        )
+
+        listOf('9', '4', '3', '4').forEach { ch ->
+            controller.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar(ch)))
+        }
+        advanceUntilIdle()
+
+        val wifiCount = controller.uiState.value.snapshot.candidates.count { it.text == "wifi" }
+        assertEquals("Lite T9 + overlay must show 'wifi' exactly once", 1, wifiCount)
+
+        controller.close()
+    }
+
+    @Test
+    fun oneShotTemporaryEnglishFromT9ReturnsToT9OnWordBoundaryWithoutMutatingPrefs() = runTest {
+        val (controller, sink) = createController(
+            initialPrefs = KeyboardPrefs(language = Language.CHINESE, chineseScheme = ChineseScheme.PINYIN_T9),
+            engineFactory = { LiteInputEngine.createDefault() }
+        )
+
+        assertEquals(InputMode.PINYIN_T9, controller.uiState.value.derived.activeMode)
+
+        // Enter one-shot temporary English 26-key from T9
+        controller.dispatchKeyAction(KeyAction.EnterOneShotEnglish)
+        advanceUntilIdle()
+        assertEquals(InputMode.ENGLISH, controller.uiState.value.derived.activeMode)
+        assertTrue(controller.uiState.value.derived.oneShotEnglishFromT9)
+        assertEquals(
+            "One-shot English must not overwrite persisted prefs.language",
+            Language.CHINESE,
+            controller.uiState.value.prefs.language
+        )
+
+        // Typing "doc" + passive tap + Space commits "docker " and returns to T9
+        listOf("d", "o", "c").forEach { controller.dispatchKeyAction(KeyAction.Text(it)) }
+        advanceUntilIdle()
+        val dockerIdx = controller.uiState.value.snapshot.candidates.indexOfFirst { it.text == "docker" }
+        assertTrue(dockerIdx >= 0)
+        controller.selectCandidate(dockerIdx)
+        advanceUntilIdle()
+        assertEquals("docker", sink.joinedText())
+        assertEquals(InputMode.ENGLISH, controller.uiState.value.derived.activeMode)
+
+        controller.dispatchKeyAction(KeyAction.Space)
+        advanceUntilIdle()
+        assertEquals("docker ", sink.joinedText())
+        assertEquals(InputMode.PINYIN_T9, controller.uiState.value.derived.activeMode)
+        assertFalse(controller.uiState.value.derived.oneShotEnglishFromT9)
+
+        // Enter also exits one-shot English cleanly
+        controller.dispatchKeyAction(KeyAction.EnterOneShotEnglish)
+        advanceUntilIdle()
+        assertEquals(InputMode.ENGLISH, controller.uiState.value.derived.activeMode)
+        controller.dispatchKeyAction(KeyAction.Text("x"))
+        controller.dispatchKeyAction(KeyAction.Enter)
+        advanceUntilIdle()
+        assertEquals(InputMode.PINYIN_T9, controller.uiState.value.derived.activeMode)
+        assertFalse(controller.uiState.value.derived.oneShotEnglishFromT9)
+
+        controller.close()
+    }
+}

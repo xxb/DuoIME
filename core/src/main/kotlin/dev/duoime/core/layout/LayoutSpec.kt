@@ -370,10 +370,12 @@ public object BuiltInLayouts {
                 KeySpec(
                     id = "t9_num",
                     label = "123",
+                    secondaryLabel = if (canToggleLanguage) "En" else null,
                     action = KeyAction.OpenPanel(KeyboardPanel.NUMBER),
+                    secondaryAction = if (canToggleLanguage) KeyAction.EnterOneShotEnglish else null,
                     weight = 0.75f,
                     zone = FeedbackZone.ACTION,
-                    allowLongPress = false
+                    allowLongPress = canToggleLanguage
                 )
             )
             add(
@@ -391,10 +393,12 @@ public object BuiltInLayouts {
                 KeySpec(
                     id = "t9_num",
                     label = "123",
+                    secondaryLabel = if (canToggleLanguage) "En" else null,
                     action = KeyAction.OpenPanel(KeyboardPanel.NUMBER),
+                    secondaryAction = if (canToggleLanguage) KeyAction.EnterOneShotEnglish else null,
                     weight = 1f,
                     zone = FeedbackZone.ACTION,
-                    allowLongPress = false
+                    allowLongPress = canToggleLanguage
                 )
             )
             add(t9SpaceKey(weight = 2f, isComposing = isComposing))

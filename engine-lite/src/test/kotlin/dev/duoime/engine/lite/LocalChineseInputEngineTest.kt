@@ -880,4 +880,35 @@ class LocalChineseInputEngineTest {
         assertEquals("你好", engine.snapshot.candidates.first().text)
         assertTrue(engine.snapshot.candidates.take(5).none { it.text.all { ch -> ch in 'a'..'z' } })
     }
+
+    @Test
+    fun `t9 engine injects mixed english candidates without displacing top chinese candidate`() {
+        val engine = LocalChineseInputEngine(
+            dictionary = dictionary,
+            converter = converter,
+            initialMode = LiteSchemaMode.T9_PINYIN,
+            englishLexicon = englishLexicon
+        )
+
+        typeString(engine, "9434")
+        val cands = engine.snapshot.candidates.map { it.text }
+        val wifiIdx = cands.indexOf("wifi")
+        assertTrue("Expected 'wifi' in top T9 candidates: ${cands.take(6)}", wifiIdx in 0..3)
+        if (cands.size > 2) {
+            assertFalse("Primary Chinese candidate must not be displaced by T9 English", cands[0] == "wifi")
+        }
+        assertEquals(LiteKeyResult.CommitText("wifi"), engine.selectCandidate(wifiIdx))
+        assertFalse(engine.snapshot.hasPreEdit)
+
+        // Locking a Chinese syllable suppresses T9 mixed English candidates
+        typeString(engine, "9434")
+        val firstSyl = engine.snapshot.t9SyllableOptions.firstOrNull()
+        if (firstSyl != null) {
+            assertTrue(engine.selectSyllableFilter(firstSyl))
+            assertTrue(
+                "Locked T9 syllable should suppress mixed English",
+                engine.snapshot.candidates.none { it.text == "wifi" }
+            )
+        }
+    }
 }

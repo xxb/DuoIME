@@ -1,0 +1,352 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 DuoIME Contributors
+package dev.duoime.embed
+
+import dev.duoime.core.engine.InputEngine
+import dev.duoime.core.engine.InputSink
+import dev.duoime.core.layout.KeyCodes
+import dev.duoime.core.model.DerivedKeyboardState
+import dev.duoime.core.model.EditorContext
+import dev.duoime.core.model.EngineSnapshot
+import dev.duoime.core.model.InputConstraints
+import dev.duoime.core.model.InputMode
+import dev.duoime.core.model.KeyAction
+import dev.duoime.core.model.KeyboardNavReducer
+import dev.duoime.core.model.KeyboardPrefs
+import dev.duoime.core.model.SessionState
+import dev.duoime.core.model.WindowCandidateItem
+
+@Suppress("LongParameterList")
+internal fun createActorPredictionBridge(
+    candidateWindow: CandidateWindowTracker,
+    currentPrefs: () -> KeyboardPrefs,
+    updatePrefs: (KeyboardPrefs) -> Unit,
+    sessionProvider: () -> SessionState,
+    updateSession: (SessionState) -> Unit,
+    effectiveConstraints: () -> InputConstraints,
+    currentDerived: () -> DerivedKeyboardState,
+    currentEditorContext: () -> EditorContext,
+    isChordActive: () -> Boolean,
+    isHandwritingShowing: (DerivedKeyboardState) -> Boolean,
+    withSink: suspend ((InputSink) -> Unit) -> Unit,
+    collapseExpanded: () -> Unit,
+    syncSchemaWithComposingCleanup: suspend (InputEngine, DerivedKeyboardState, DerivedKeyboardState) -> Unit,
+    publishState: (InputEngine) -> Unit
+): ActorPredictionBridge = ActorPredictionBridge(
+    candidateWindow = candidateWindow,
+    currentPrefs = currentPrefs,
+    updatePrefs = updatePrefs,
+    sessionProvider = sessionProvider,
+    updateSession = updateSession,
+    effectiveConstraints = effectiveConstraints,
+    currentDerived = currentDerived,
+    currentEditorContext = currentEditorContext,
+    isChordActive = isChordActive,
+    isHandwritingShowing = isHandwritingShowing,
+    withSink = withSink,
+    collapseExpanded = collapseExpanded,
+    syncSchemaWithComposingCleanup = syncSchemaWithComposingCleanup,
+    publishState = publishState
+)
+
+/**
+ * Actor-thread bridge coordinating [PassiveEnglishPredictor], [T9EnglishOverlay], and
+ * one-shot temporary English return-to-T9 lifecycle without bloating [KeyboardControllerActor].
+ */
+@Suppress("LongParameterList")
+internal class ActorPredictionBridge(
+    private val passiveEnglish: PassiveEnglishPredictor = PassiveEnglishPredictor(),
+    private val t9Overlay: T9EnglishOverlay = T9EnglishOverlay(),
+    private val candidateWindow: CandidateWindowTracker,
+    private val currentPrefs: () -> KeyboardPrefs,
+    private val updatePrefs: (KeyboardPrefs) -> Unit,
+    private val sessionProvider: () -> SessionState,
+    private val updateSession: (SessionState) -> Unit,
+    private val effectiveConstraints: () -> InputConstraints,
+    private val currentDerived: () -> DerivedKeyboardState,
+    private val currentEditorContext: () -> EditorContext,
+    private val isChordActive: () -> Boolean,
+    private val isHandwritingShowing: (DerivedKeyboardState) -> Boolean,
+    private val withSink: suspend ((InputSink) -> Unit) -> Unit,
+    private val collapseExpanded: () -> Unit,
+    private val syncSchemaWithComposingCleanup: suspend (
+        InputEngine,
+        DerivedKeyboardState,
+        DerivedKeyboardState
+    ) -> Unit,
+    private val publishState: (InputEngine) -> Unit
+) {
+    fun clearOverlays(): Boolean {
+        val hadPassive = passiveEnglish.trackedPrefix.isNotEmpty()
+        passiveEnglish.clear()
+        t9Overlay.clearDigits()
+        return hadPassive
+    }
+
+    fun clearAllAndResetOneShot() {
+        clearOverlays()
+        t9Overlay.resetOneShotBurst()
+    }
+
+    fun onIncognitoEnabled() {
+        passiveEnglish.clear()
+    }
+
+    fun onConstraintsTransition(before: DerivedKeyboardState, after: DerivedKeyboardState, restarting: Boolean) {
+        if (!restarting) {
+            clearAllAndResetOneShot()
+        } else if (before.activeMode != after.activeMode || before.panel != after.panel) {
+            clearOverlays()
+        }
+    }
+
+    fun onPrefsChanged(before: DerivedKeyboardState, after: DerivedKeyboardState, incognitoChanged: Boolean) {
+        if (before.activeMode != after.activeMode || before.panel != after.panel || incognitoChanged) {
+            clearOverlays()
+        }
+    }
+
+    fun onNavTransitionComplete() {
+        clearOverlays()
+        if (!sessionProvider().oneShotEnglishFromT9) t9Overlay.resetOneShotBurst()
+    }
+
+    fun shouldClearPassiveOnEvent(event: ControllerEvent): Boolean = when (event) {
+        is ControllerEvent.GuardedKey,
+        is ControllerEvent.GuardedAction,
+        is ControllerEvent.ExtensionButton,
+        is ControllerEvent.CommitVoiceText,
+        is ControllerEvent.UndoVoiceText -> true
+        else -> false
+    }
+
+    fun prepareForKeyAction(action: KeyAction) {
+        when (action) {
+            is KeyAction.Engine -> {
+                candidateWindow.clearLocalHighlight()
+                passiveEnglish.clear()
+                if (currentDerived().activeMode == InputMode.PINYIN_T9) {
+                    t9Overlay.onT9EngineKey(action.keysym)
+                }
+            }
+            is KeyAction.Space, is KeyAction.Enter, is KeyAction.Newline -> passiveEnglish.clear()
+            is KeyAction.ClearPreedit -> clearOverlays()
+            else -> Unit
+        }
+    }
+
+    fun onSpaceWithLocalHighlight() {
+        t9Overlay.clearDigits()
+    }
+
+    fun onBackspaceFinished(wasComposing: Boolean) {
+        if (!wasComposing) {
+            passiveEnglish.onBackspace()
+        } else if (currentDerived().activeMode == InputMode.PINYIN_T9) {
+            t9Overlay.onT9Backspace()
+        }
+    }
+
+    suspend fun onPostModifiedOrCodeAction(engine: InputEngine, action: KeyAction) {
+        val hadPrefix = clearOverlays()
+        if (action is KeyAction.Code &&
+            action.keyCode == KeyCodes.KEYCODE_ESCAPE &&
+            sessionProvider().oneShotEnglishFromT9
+        ) {
+            exitOneShotEnglishIfActive(engine)
+        } else if (hadPrefix) {
+            publishState(engine)
+        }
+    }
+
+    fun onDirectTextCommitted(effectiveText: String) {
+        val derived = currentDerived()
+        val eligible = passiveEnglish.isEligible(buildContext(derived, hwShowing = false))
+        passiveEnglish.onCommittedText(effectiveText, eligible)
+        if (sessionProvider().oneShotEnglishFromT9) {
+            t9Overlay.recordOneShotCommittedText(effectiveText)
+        }
+    }
+
+    suspend fun maybeExitOneShotAfterEngineAction(engine: InputEngine, action: KeyAction) {
+        if (!sessionProvider().oneShotEnglishFromT9) return
+        val shouldExit = when (action) {
+            is KeyAction.Space -> t9Overlay.oneShotHasTypedText
+            is KeyAction.Enter, is KeyAction.Newline -> true
+            else -> false
+        }
+        if (shouldExit) exitOneShotEnglishIfActive(engine)
+    }
+
+    suspend fun maybeExitOneShotAfterDirectText(engine: InputEngine, text: String) {
+        if (!sessionProvider().oneShotEnglishFromT9) return
+        val shouldExit = when (text) {
+            " " -> t9Overlay.oneShotHasTypedText
+            "\n", "\r" -> true
+            else -> false
+        }
+        if (shouldExit) exitOneShotEnglishIfActive(engine)
+    }
+
+    suspend fun tryHandleCandidateSelection(engine: InputEngine, event: ControllerEvent): ControllerEvent? {
+        if (event !is ControllerEvent.SelectCandidate && event !is ControllerEvent.SelectWindowCandidate) {
+            return event
+        }
+        val derived = currentDerived()
+        val engineSnap = engine.state.value
+        val hwShowing = isHandwritingShowing(derived)
+        val ctx = buildContext(derived, hwShowing)
+        if (passiveEnglish.hasActiveSuggestions(engineSnap, ctx)) {
+            commitPassiveEnglishSelection(engine, event, ctx)
+            return null
+        }
+        if (hwShowing || derived.activeMode != InputMode.PINYIN_T9 || !engineSnap.isComposing) {
+            return event
+        }
+        return routeT9OverlaySelection(engine, event, engineSnap, derived)
+    }
+
+    fun resolvePublishedSnapshot(
+        engine: InputEngine,
+        handwriting: HandwritingSessionCoordinator,
+        candidatesExpanded: Boolean,
+        currentCandidatesExpanded: () -> Boolean
+    ): EngineSnapshot {
+        val derived = currentDerived()
+        val rawEngineSnap = engine.state.value
+        val hwShowing = handwriting.isShowingCandidates(derived)
+        val effectiveSnap = handwriting.effectiveSnapshot(rawEngineSnap, derived, currentPrefs())
+        if (!effectiveSnap.isComposing && effectiveSnap.candidates.isEmpty() && candidatesExpanded) {
+            collapseExpanded()
+        }
+        val baseSnapshot = if (hwShowing) {
+            effectiveSnap
+        } else {
+            syncCandidateWindowForPublish(candidateWindow, engine, currentCandidatesExpanded())
+        }
+        return syncAndProjectSnapshot(baseSnapshot, rawEngineSnap, derived, hwShowing)
+    }
+
+    fun resolvePublishedWindowCandidates(
+        handwriting: HandwritingSessionCoordinator,
+        rawEngineSnap: EngineSnapshot,
+        derived: DerivedKeyboardState
+    ): Pair<List<WindowCandidateItem>, Boolean> {
+        val hwShowing = handwriting.isShowingCandidates(derived)
+        val (baseWindowItems, baseHasMore) =
+            handwriting.effectiveWindowCandidates(candidateWindow.items, candidateWindow.hasMore, derived)
+        return projectWindowCandidates(baseWindowItems, baseHasMore, rawEngineSnap, derived, hwShowing)
+    }
+
+    fun syncAndProjectSnapshot(
+        baseSnapshot: EngineSnapshot,
+        rawEngineSnap: EngineSnapshot,
+        derived: DerivedKeyboardState,
+        hwShowing: Boolean
+    ): EngineSnapshot {
+        t9Overlay.syncWithEngineSnapshot(rawEngineSnap, derived)
+        if (!sessionProvider().oneShotEnglishFromT9) t9Overlay.resetOneShotBurst()
+        val t9Snap = if (hwShowing) baseSnapshot else t9Overlay.augmentSnapshot(baseSnapshot, derived)
+        return passiveEnglish.effectiveSnapshot(t9Snap, buildContext(derived, hwShowing))
+    }
+
+    fun projectWindowCandidates(
+        baseWindowItems: List<WindowCandidateItem>,
+        baseHasMore: Boolean,
+        rawEngineSnap: EngineSnapshot,
+        derived: DerivedKeyboardState,
+        hwShowing: Boolean
+    ): Pair<List<WindowCandidateItem>, Boolean> {
+        val t9Items = if (hwShowing) {
+            baseWindowItems
+        } else {
+            t9Overlay.augmentWindowCandidates(baseWindowItems, rawEngineSnap, derived)
+        }
+        return passiveEnglish.effectiveWindowCandidates(
+            t9Items,
+            baseHasMore,
+            rawEngineSnap,
+            buildContext(derived, hwShowing)
+        )
+    }
+
+    private fun buildContext(derived: DerivedKeyboardState, hwShowing: Boolean): PassiveEnglishContext =
+        PassiveEnglishContext(
+            derived = derived,
+            prefs = currentPrefs(),
+            editorContext = currentEditorContext(),
+            chordActive = isChordActive(),
+            handwritingShowing = hwShowing
+        )
+
+    private suspend fun exitOneShotEnglishIfActive(engine: InputEngine) {
+        val currentSession = sessionProvider()
+        if (!currentSession.oneShotEnglishFromT9) return
+        val before = currentDerived()
+        val updated = KeyboardNavReducer.exitOneShotEnglish(currentPrefs(), currentSession, effectiveConstraints())
+        updatePrefs(updated.prefs)
+        updateSession(updated.session)
+        val after = currentDerived()
+        clearAllAndResetOneShot()
+        syncSchemaWithComposingCleanup(engine, before, after)
+        publishState(engine)
+    }
+
+    private suspend fun commitPassiveEnglishSelection(
+        engine: InputEngine,
+        event: ControllerEvent,
+        ctx: PassiveEnglishContext
+    ) {
+        val tappedIndex = when (event) {
+            is ControllerEvent.SelectCandidate -> event.indexOnPage
+            is ControllerEvent.SelectWindowCandidate -> event.globalIndex
+            else -> return
+        }
+        val suffix = passiveEnglish.consumeSuggestionSuffix(tappedIndex, ctx)
+        if (!suffix.isNullOrEmpty()) {
+            withSink { it.commitText(suffix) }
+            if (sessionProvider().oneShotEnglishFromT9) {
+                t9Overlay.recordOneShotCommittedText(suffix)
+            }
+        }
+        publishState(engine)
+    }
+
+    private suspend fun routeT9OverlaySelection(
+        engine: InputEngine,
+        event: ControllerEvent,
+        engineSnap: EngineSnapshot,
+        derived: DerivedKeyboardState
+    ): ControllerEvent? {
+        val selection = when (event) {
+            is ControllerEvent.SelectCandidate ->
+                t9Overlay.resolvePageSelection(event.indexOnPage, engineSnap, derived)
+            is ControllerEvent.SelectWindowCandidate ->
+                t9Overlay.resolveWindowSelection(event.globalIndex, candidateWindow.items, engineSnap, derived)
+            else -> return event
+        }
+        return when (selection) {
+            is T9OverlaySelection.CommitInjectedWord -> {
+                engine.reset()
+                candidateWindow.reset()
+                t9Overlay.clearDigits()
+                collapseExpanded()
+                withSink { sink ->
+                    sink.commitText(selection.word)
+                    if (sink.capabilities.composing) sink.setComposing(null)
+                }
+                publishState(engine)
+                null
+            }
+            is T9OverlaySelection.ForwardToEngine -> {
+                t9Overlay.clearDigits()
+                when (event) {
+                    is ControllerEvent.SelectCandidate -> ControllerEvent.SelectCandidate(selection.engineIndex)
+                    is ControllerEvent.SelectWindowCandidate ->
+                        ControllerEvent.SelectWindowCandidate(selection.engineIndex)
+                    else -> event
+                }
+            }
+        }
+    }
+}
