@@ -245,4 +245,22 @@
     <string name="duoime_hw_online_dl_desc">通过 HTTPS 断点续传下载 Apache-2.0 PP-OCRv5 轻量手写模型（约 16 MiB），经 SHA-256 与 ONNX Runtime 校验后安装。</string>
     <string name="duoime_hw_online_dl_btn_download">下载 PP-OCRv5（约 16 MiB）</string>
     <string name="duoime_hw_online_dl_btn_redownload">重新下载 PP-OCRv5（约 16 MiB）</string>
+    <string name="duoime_rime_sync_card_title">个人词库同步（标准 Rime 目录）</string>
+    <string name="duoime_rime_sync_card_desc">选择一个共享文件夹（例如 Documents/RimeSync），即可按标准 Rime 同步格式自动合并独立输入法、内嵌宿主应用及电脑端 Rime 的个人词频与自造词，且不会互相覆盖输入方案。</string>
+    <string name="duoime_rime_sync_folder_summary">同步文件夹：%1$s</string>
+    <string name="duoime_rime_sync_folder_unset">未设置</string>
+    <string name="duoime_rime_sync_instance_summary">实例标识：%1$s</string>
+    <string name="duoime_rime_sync_last_time_summary">上次同步：%1$s</string>
+    <string name="duoime_rime_sync_btn_choose_folder">选择文件夹</string>
+    <string name="duoime_rime_sync_btn_change_folder">更换文件夹</string>
+    <string name="duoime_rime_sync_btn_clear_folder">取消关联</string>
+    <string name="duoime_rime_sync_btn_sync_now">立即同步</string>
+    <string name="duoime_rime_sync_auto_title">空闲时自动同步</string>
+    <string name="duoime_rime_sync_auto_desc">收起键盘且本地词库有新增或检测到其他应用更新时，在后台静默合并词库。</string>
+    <string name="duoime_rime_sync_busy">正在同步个人词库…</string>
+    <string name="duoime_rime_sync_feedback_synced">同步完成：已导出 %1$d 份词库快照，合并 %2$d 个对端目录。</string>
+    <string name="duoime_rime_sync_feedback_folder_selected">已选定同步文件夹：%1$s</string>
+    <string name="duoime_rime_sync_feedback_permission_expired">同步文件夹权限已失效，请重新选择该文件夹。</string>
+    <string name="duoime_rime_sync_feedback_not_rime">请先将输入引擎切换为 Rime 再同步个人词库。</string>
+    <string name="duoime_rime_sync_feedback_failed">同步失败：%1$s</string>
 </resources>

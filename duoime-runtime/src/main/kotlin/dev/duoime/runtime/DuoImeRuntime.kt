@@ -31,6 +31,10 @@ import dev.duoime.runtime.handwriting.HandwritingWorkspaceCoordinator
 import dev.duoime.runtime.handwriting.HandwritingWorkspaceCoordinatorConfig
 import dev.duoime.runtime.host.DuoImeHostBridges
 import dev.duoime.runtime.host.DuoImeSafPickKind
+import dev.duoime.runtime.rime.AndroidRimeSyncSafMirror
+import dev.duoime.runtime.rime.NoOpRimeSyncSafMirror
+import dev.duoime.runtime.rime.RimeSyncCoordinator
+import dev.duoime.runtime.rime.RimeSyncCoordinatorConfig
 import dev.duoime.runtime.rime.RimeWorkspaceCoordinator
 import dev.duoime.runtime.rime.RimeWorkspaceCoordinatorConfig
 import dev.duoime.runtime.settings.DuoImeSettings
@@ -116,7 +120,18 @@ internal data class DuoImeRuntimeComponents(
     val voicePermissionChannel: VoicePermissionChannel,
     val voiceWorkspace: VoiceWorkspaceCoordinator,
     val runtimeScope: CoroutineScope,
-    val ownsScope: Boolean
+    val ownsScope: Boolean,
+    val rimeSync: RimeSyncCoordinator = RimeSyncCoordinator(
+        RimeSyncCoordinatorConfig(
+            settingsStore = settingsStore,
+            safMirror = NoOpRimeSyncSafMirror,
+            workspaceRoot = rimeWorkspace.workspaceRoot,
+            rimeWorkspace = rimeWorkspace,
+            packageName = appContext?.packageName,
+            coordinatorScope = runtimeScope,
+            ownsScope = false
+        )
+    )
 )
 
 /**
@@ -198,6 +213,9 @@ public class DuoImeRuntime internal constructor(
 
     public val rimeWorkspace: RimeWorkspaceCoordinator
         get() = components.rimeWorkspace
+
+    public val rimeSync: RimeSyncCoordinator
+        get() = components.rimeSync
 
     public val handwritingWorkspace: HandwritingWorkspaceCoordinator
         get() = components.handwritingWorkspace
@@ -447,6 +465,16 @@ public class DuoImeRuntime internal constructor(
         return true
     }
 
+    /**
+     * Notifies the runtime that an active input session has gone idle (e.g., IME view hidden or
+     * embedded host panel collapsed/paused), allowing background idle tasks such as standard Rime
+     * sync folder synchronization to run with cooldown gating.
+     */
+    public fun onInputSessionIdle() {
+        if (closed.get()) return
+        rimeSync.maybeAutoSyncIfIdle()
+    }
+
     public suspend fun importRimeUserDictFile(
         textFile: File,
         dictName: String = RimeEngineMetadata.DEFAULT_USER_DICT_NAME
@@ -465,6 +493,7 @@ public class DuoImeRuntime internal constructor(
     public override fun close() {
         if (!closed.compareAndSet(false, true)) return
         activeControllerRef.set(null)
+        rimeSync.close()
         rimeWorkspace.close()
         handwritingWorkspace.close()
         voiceWorkspace.close()
@@ -567,6 +596,17 @@ public class DuoImeRuntime internal constructor(
                     engineSessionFactory = engineSessionFactory
                 )
             )
+            val rimeSync = RimeSyncCoordinator(
+                RimeSyncCoordinatorConfig(
+                    settingsStore = settingsStore,
+                    safMirror = AndroidRimeSyncSafMirror(appContext),
+                    workspaceRoot = rimeWorkspaceRoot,
+                    rimeWorkspace = rimeWorkspace,
+                    packageName = appContext.packageName,
+                    coordinatorScope = runtimeScope,
+                    ownsScope = false
+                )
+            )
             val handwritingWorkspace = HandwritingWorkspaceCoordinator(
                 HandwritingWorkspaceCoordinatorConfig(
                     appContext = appContext,
@@ -594,7 +634,8 @@ public class DuoImeRuntime internal constructor(
                 voicePermissionChannel = voicePermissionChannel,
                 voiceWorkspace = voiceWorkspace,
                 runtimeScope = runtimeScope,
-                ownsScope = ownsScope
+                ownsScope = ownsScope,
+                rimeSync = rimeSync
             )
         }
     }

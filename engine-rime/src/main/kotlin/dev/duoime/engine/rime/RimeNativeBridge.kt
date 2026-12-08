@@ -53,6 +53,8 @@ internal interface RimeNativeBridge {
 
     fun importUserDict(dictName: String, textFilePath: String): Int
 
+    fun syncUserData(): Int = RimeUserDictSyncCodes.ERR_API_UNAVAILABLE
+
     fun createSession(): Long
 
     fun destroySession(sessionId: Long): Boolean
@@ -104,6 +106,8 @@ internal interface RawRimeCalls {
     fun nativeDeployWorkspace(): Boolean
 
     fun nativeImportUserDict(dictName: String, textFilePath: String): Int
+
+    fun nativeSyncUserData(): Int = RimeUserDictSyncCodes.ERR_API_UNAVAILABLE
 
     fun nativeCreateSession(): Long
 
@@ -216,6 +220,12 @@ internal class RefCountedRimeBridge(
         if (activeInstances == 0) return RimeUserDictImportCodes.ERR_NOT_INITIALIZED
         if (activeInstances != 1) return RimeUserDictImportCodes.ERR_ACTIVE_SESSIONS
         raw.nativeImportUserDict(dictName, textFilePath)
+    }
+
+    override fun syncUserData(): Int = synchronized(lock) {
+        if (activeInstances == 0) return RimeUserDictSyncCodes.ERR_NOT_INITIALIZED
+        if (activeInstances != 1) return RimeUserDictSyncCodes.ERR_ACTIVE_SESSIONS
+        raw.nativeSyncUserData()
     }
 
     override fun createSession(): Long = synchronized(lock) { raw.nativeCreateSession() }
@@ -473,6 +483,69 @@ public object RimeNativeExecutor {
         )
     }
 
+    /**
+     * Runs `librime`'s native `sync_user_data()` offline against [syncDir] using [installationId]
+     * in `<userDir>/installation.yaml`.
+     */
+    public fun syncUserData(
+        context: Context,
+        installationId: String,
+        syncDir: File,
+        distributionVersion: String = "0.1.0",
+        workspaceRoot: File = RimeWorkspaceInstaller.defaultWorkspaceRoot(context)
+    ): RimeUserDictSyncResult {
+        val paths = RimeWorkspaceInstaller.installStarterAssets(context, workspaceRoot)
+        return syncUserData(
+            bridge = JniRimeNativeBridge.sharedBridge,
+            paths = paths,
+            installationId = installationId,
+            syncDir = syncDir,
+            distributionVersion = distributionVersion
+        )
+    }
+
+    internal fun syncUserData(
+        bridge: RimeNativeBridge,
+        paths: RimeWorkspacePaths,
+        installationId: String,
+        syncDir: File,
+        distributionVersion: String = "0.1.0"
+    ): RimeUserDictSyncResult {
+        val idErr = RimeInstallationConfig.validateInstallationId(installationId)
+        if (idErr != null) {
+            return RimeUserDictSyncResult.Failure(RimeUserDictSyncFailureReason.INVALID_INSTALLATION_ID, idErr)
+        }
+        return runBlocking {
+            if (!bridge.acquireExclusiveRuntime(paths, distributionVersion)) {
+                val reason = if (bridge is RefCountedRimeBridge && bridge.activeInstanceCount == 0) {
+                    RimeUserDictSyncFailureReason.NOT_INITIALIZED
+                } else {
+                    RimeUserDictSyncFailureReason.WORKSPACE_BUSY
+                }
+                return@runBlocking RimeUserDictSyncResult.Failure(
+                    reason,
+                    "Cannot acquire exclusive Rime runtime for offline user dictionary sync"
+                )
+            }
+            try {
+                RimeInstallationConfig.writeInstallationYaml(
+                    userDir = paths.userDir,
+                    installationId = installationId,
+                    syncDir = syncDir,
+                    distributionVersion = distributionVersion
+                )
+                mapNativeSyncCode(installationId, syncDir, bridge.syncUserData())
+            } catch (err: IOException) {
+                RimeUserDictSyncResult.Failure(
+                    RimeUserDictSyncFailureReason.IO_ERROR,
+                    err.message ?: "Failed writing installation.yaml for offline Rime sync"
+                )
+            } finally {
+                runCatching { bridge.releaseRuntime() }
+            }
+        }
+    }
+
     internal fun importUserDictFile(
         bridge: RimeNativeBridge,
         paths: RimeWorkspacePaths,
@@ -597,6 +670,12 @@ internal object JniRimeNativeBridge {
             override fun nativeImportUserDict(dictName: String, textFilePath: String): Int =
                 JniRimeNativeBridge.nativeImportUserDict(dictName, textFilePath)
 
+            override fun nativeSyncUserData(): Int = try {
+                JniRimeNativeBridge.nativeSyncUserData()
+            } catch (_: UnsatisfiedLinkError) {
+                RimeUserDictSyncCodes.ERR_API_UNAVAILABLE
+            }
+
             override fun nativeCreateSession(): Long = JniRimeNativeBridge.nativeCreateSession()
 
             override fun nativeDestroySession(sessionId: Long): Boolean =
@@ -666,6 +745,9 @@ internal object JniRimeNativeBridge {
 
     @JvmStatic
     external fun nativeImportUserDict(dictName: String, textFilePath: String): Int
+
+    @JvmStatic
+    external fun nativeSyncUserData(): Int
 
     @JvmStatic
     external fun nativeCreateSession(): Long

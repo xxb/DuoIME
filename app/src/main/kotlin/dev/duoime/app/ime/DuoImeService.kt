@@ -511,6 +511,7 @@ class DuoImeService : InputMethodService() {
         flushComposingOn()
         controller.reset()
         composeOwner.onPauseToCreated()
+        runtime.onInputSessionIdle()
     }
 
     override fun onFinishInput() {

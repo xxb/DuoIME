@@ -428,4 +428,41 @@ class DuoImeSettingsStoreTest {
 
         handle.close()
     }
+
+    @Test
+    fun rimeSyncSettingsRoundTripAndSurviveGeneralSettingsSave() {
+        val backing = InMemorySharedPreferences()
+        val store = SharedPreferencesDuoImeSettingsStore(backing)
+
+        store.updateRimeSyncConfig(
+            treeUri = "content://com.android.externalstorage.documents/tree/primary%3ARimeSync",
+            folderLabel = "RimeSync",
+            installationId = "duoime-aabbccdd",
+            autoEnabled = false
+        )
+        store.recordRimeSyncTimestamp(1_700_000_000_000L)
+
+        val reloaded = SharedPreferencesDuoImeSettingsStore(backing).load()
+        assertEquals(
+            "content://com.android.externalstorage.documents/tree/primary%3ARimeSync",
+            reloaded.rimeSyncTreeUri
+        )
+        assertEquals("RimeSync", reloaded.rimeSyncFolderLabel)
+        assertEquals("duoime-aabbccdd", reloaded.rimeSyncInstallationId)
+        assertFalse(reloaded.rimeSyncAutoEnabled)
+        assertEquals(1_700_000_000_000L, reloaded.rimeLastSyncEpochMs)
+
+        // General settings save must preserve Rime sync config and timestamp
+        val generalSaved = store.saveGeneralSettingsPreservingKeyboardPrefs(
+            DuoImeSettings(alwaysIncognito = true)
+        )
+        assertEquals(reloaded.rimeSyncTreeUri, generalSaved.rimeSyncTreeUri)
+        assertEquals("RimeSync", generalSaved.rimeSyncFolderLabel)
+        assertEquals("duoime-aabbccdd", generalSaved.rimeSyncInstallationId)
+        assertFalse(generalSaved.rimeSyncAutoEnabled)
+        assertEquals(1_700_000_000_000L, generalSaved.rimeLastSyncEpochMs)
+
+        store.updateRimeSyncAutoEnabled(true)
+        assertTrue(SharedPreferencesDuoImeSettingsStore(backing).load().rimeSyncAutoEnabled)
+    }
 }

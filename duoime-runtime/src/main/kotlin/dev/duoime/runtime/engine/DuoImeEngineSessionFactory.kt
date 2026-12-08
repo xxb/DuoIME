@@ -19,6 +19,8 @@ import dev.duoime.engine.rime.RimeNativeExecutor
 import dev.duoime.engine.rime.RimeUserDictEntry
 import dev.duoime.engine.rime.RimeUserDictImportFailureReason
 import dev.duoime.engine.rime.RimeUserDictImportResult
+import dev.duoime.engine.rime.RimeUserDictSyncFailureReason
+import dev.duoime.engine.rime.RimeUserDictSyncResult
 import dev.duoime.engine.rime.RimeWorkspaceInstaller
 import dev.duoime.runtime.settings.DuoImeSettings
 import dev.duoime.runtime.settings.EngineBackend
@@ -86,6 +88,15 @@ public interface RimeUserDictImporter {
     public fun importText(dictName: String, text: String): RimeUserDictImportResult
 
     public fun importEntries(dictName: String, entries: Iterable<RimeUserDictEntry>): RimeUserDictImportResult
+}
+
+/**
+ * Abstraction for running `librime`'s standard `sync_user_data` against a staged sync directory
+ * so [DuoImeEngineSessionFactory] can delegate cleanly to `:engine-rime` in production and be
+ * pure-JVM unit-tested without native `.so` loading.
+ */
+public interface RimeUserDictSyncer {
+    public fun syncUserData(installationId: String, syncDir: File): RimeUserDictSyncResult
 }
 
 public const val TAG_FALLBACK_LITE: String = "Fallback: RimeUnavailable"
@@ -156,13 +167,15 @@ public fun resolveStatusFromUiState(
  * [EngineBootstrapPlan]s, publishing generation-ordered [status] updates, and coordinating
  * live-or-offline Rime user-dictionary text import via `:engine-rime`'s `import_user_dict` API.
  */
+@Suppress("LongParameterList")
 public class DuoImeEngineSessionFactory public constructor(
     private val rimeEngineCreator: (DuoImeSettings) -> InputEngine,
     private val liteEngineFactory: suspend () -> InputEngine = KeyboardController.DEFAULT_ENGINE_FACTORY,
     private val statusSink: ((ActiveEngineStatus) -> Unit)? = null,
     private val onRimeFailure: (Throwable) -> Unit = {},
     private val offlineUserDictImporter: RimeUserDictImporter? = null,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val offlineUserDictSyncer: RimeUserDictSyncer? = null
 ) {
     /**
      * Android production constructor wiring [RimeInputEngine.create] (primary),
@@ -195,7 +208,12 @@ public class DuoImeEngineSessionFactory public constructor(
             distributionVersion = distributionVersion,
             workspaceRoot = workspaceRoot
         ),
-        ioDispatcher = Dispatchers.IO
+        ioDispatcher = Dispatchers.IO,
+        offlineUserDictSyncer = AndroidOfflineRimeUserDictSyncer(
+            appContext = context.applicationContext ?: context,
+            distributionVersion = distributionVersion,
+            workspaceRoot = workspaceRoot
+        )
     )
 
     private val generation = AtomicLong(0L)
@@ -354,6 +372,54 @@ public class DuoImeEngineSessionFactory public constructor(
         offlineAction = { importer -> importer.importEntries(dictName, entries) }
     )
 
+    /**
+     * Runs `librime`'s standard `sync_user_data()` against [syncDir] using [installationId].
+     * Routes through [controller]'s live [RimeInputEngine] when active so merged user-dictionary
+     * updates take effect immediately, falling back to offline [RimeNativeExecutor.syncUserData]
+     * (retrying once on [RimeUserDictSyncFailureReason.WORKSPACE_BUSY]).
+     */
+    public suspend fun syncUserData(
+        installationId: String,
+        syncDir: File,
+        controller: KeyboardController? = null
+    ): RimeUserDictSyncResult {
+        val liveFirst = tryRunUserDictSyncOnLiveController(controller, installationId, syncDir)
+        if (liveFirst != null) return liveFirst
+
+        val offline = offlineUserDictSyncer ?: return RimeUserDictSyncResult.Failure(
+            RimeUserDictSyncFailureReason.NOT_INITIALIZED,
+            "Offline Rime user dictionary syncer is not configured"
+        )
+        val offlineResult = withContext(ioDispatcher) { offline.syncUserData(installationId, syncDir) }
+        if (offlineResult is RimeUserDictSyncResult.Failure &&
+            offlineResult.reason == RimeUserDictSyncFailureReason.WORKSPACE_BUSY
+        ) {
+            val liveRetry = tryRunUserDictSyncOnLiveController(controller, installationId, syncDir)
+            if (liveRetry != null) return liveRetry
+        }
+        return offlineResult
+    }
+
+    private suspend fun tryRunUserDictSyncOnLiveController(
+        controller: KeyboardController?,
+        installationId: String,
+        syncDir: File
+    ): RimeUserDictSyncResult? {
+        if (controller == null) return null
+        return try {
+            controller.withActiveEngine { activeEngine ->
+                when (activeEngine) {
+                    is RimeInputEngine -> activeEngine.syncUserData(installationId, syncDir)
+                    is RimeUserDictSyncer -> activeEngine.syncUserData(installationId, syncDir)
+                    else -> null
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            if (!currentCoroutineContext().isActive) throw cancelled
+            null
+        }
+    }
+
     private suspend fun runUserDictImport(
         controller: KeyboardController?,
         liveEngineAction: (RimeInputEngine) -> RimeUserDictImportResult,
@@ -450,6 +516,21 @@ public class DuoImeEngineSessionFactory public constructor(
                 context = appContext,
                 dictName = dictName,
                 entries = entries,
+                distributionVersion = distributionVersion,
+                workspaceRoot = workspaceRoot
+            )
+    }
+
+    private class AndroidOfflineRimeUserDictSyncer(
+        private val appContext: Context,
+        private val distributionVersion: String,
+        private val workspaceRoot: File
+    ) : RimeUserDictSyncer {
+        override fun syncUserData(installationId: String, syncDir: File): RimeUserDictSyncResult =
+            RimeNativeExecutor.syncUserData(
+                context = appContext,
+                installationId = installationId,
+                syncDir = syncDir,
                 distributionVersion = distributionVersion,
                 workspaceRoot = workspaceRoot
             )
