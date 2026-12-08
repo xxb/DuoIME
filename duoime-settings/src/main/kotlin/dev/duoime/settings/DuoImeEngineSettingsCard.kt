@@ -8,9 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -72,13 +70,16 @@ public fun formatDuoImeEngineStatusLabel(configuredBackend: EngineBackend, statu
  * Material 3 Settings card for DuoIME's input engine (Rime vs Lite), live engine status & fallback
  * notices, and Rime schema/SAF import/deploy/reset management.
  */
+@Suppress("LongParameterList")
 @Composable
 public fun DuoImeEngineSettingsCard(
     runtime: DuoImeRuntime,
     settings: DuoImeSettings,
     onBackendSelected: (EngineBackend) -> Unit,
     modifier: Modifier = Modifier,
-    title: String? = null
+    title: String? = null,
+    collapsible: Boolean = false,
+    initiallyExpanded: Boolean = !collapsible
 ) {
     val engineStatus by runtime.engineStatus.collectAsState()
     val rimeWorkspace = runtime.rimeWorkspace
@@ -128,45 +129,43 @@ public fun DuoImeEngineSettingsCard(
     }
 
     val activeLabel = formatDuoImeEngineStatusLabel(settings.engineBackend, engineStatus)
-    Card(modifier = modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+    DuoImeCollapsibleCard(
+        title = title ?: stringResource(R.string.duoime_card_engine_title),
+        summary = activeLabel,
+        modifier = modifier,
+        collapsible = collapsible,
+        initiallyExpanded = initiallyExpanded,
+        summaryIsWarning = engineStatus.isFallback
+    ) {
+        Text(
+            text = stringResource(R.string.duoime_engine_active_summary, activeLabel),
+            style = MaterialTheme.typography.bodySmall
+        )
+        EngineBackendSelectorRow(
+            selected = settings.engineBackend,
+            onSelected = onBackendSelected
+        )
+        if (engineStatus.isFallback) {
             Text(
-                text = title ?: stringResource(R.string.duoime_card_engine_title),
-                style = MaterialTheme.typography.titleMedium
+                text = stringResource(R.string.duoime_engine_fallback_warning),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
             )
-            Text(
-                text = stringResource(R.string.duoime_engine_active_summary, activeLabel),
-                style = MaterialTheme.typography.bodySmall
+        }
+        Text(
+            text = stringResource(R.string.duoime_engine_description),
+            style = MaterialTheme.typography.bodySmall
+        )
+        if (settings.engineBackend == EngineBackend.RIME) {
+            HorizontalDivider()
+            RimeWorkspaceSection(
+                selectedSchemaId = resolveSelectedRimeSchemaId(settings),
+                workspaceState = workspaceState,
+                onSelectSchema = { schemaId -> rimeWorkspace.selectSchema(schemaId) },
+                onRequestImport = { target -> pendingPicker = target },
+                onRedeploy = { rimeWorkspace.redeployWorkspace() },
+                onRequestReset = { showResetConfirm = true }
             )
-            EngineBackendSelectorRow(
-                selected = settings.engineBackend,
-                onSelected = onBackendSelected
-            )
-            if (engineStatus.isFallback) {
-                Text(
-                    text = stringResource(R.string.duoime_engine_fallback_warning),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
-            Text(
-                text = stringResource(R.string.duoime_engine_description),
-                style = MaterialTheme.typography.bodySmall
-            )
-            if (settings.engineBackend == EngineBackend.RIME) {
-                HorizontalDivider()
-                RimeWorkspaceSection(
-                    selectedSchemaId = resolveSelectedRimeSchemaId(settings),
-                    workspaceState = workspaceState,
-                    onSelectSchema = { schemaId -> rimeWorkspace.selectSchema(schemaId) },
-                    onRequestImport = { target -> pendingPicker = target },
-                    onRedeploy = { rimeWorkspace.redeployWorkspace() },
-                    onRequestReset = { showResetConfirm = true }
-                )
-            }
         }
     }
 }

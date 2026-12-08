@@ -26,7 +26,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -63,13 +62,10 @@ import dev.duoime.app.settings.OverlayPermissionCard
 import dev.duoime.app.settings.PerAppInlineOverridesCard
 import dev.duoime.app.settings.SystemPinImeCard
 import dev.duoime.runtime.DuoImeRuntime
-import dev.duoime.settings.DuoImeBackupSettingsCard
-import dev.duoime.settings.DuoImeEngineSettingsCard
-import dev.duoime.settings.DuoImeFeedbackSettingsCard
-import dev.duoime.settings.DuoImeHandwritingSettingsCard
-import dev.duoime.settings.DuoImeKeyboardPreferencesCard
+import dev.duoime.settings.DuoImeCollapsibleCard
 import dev.duoime.settings.DuoImeKeyboardPrefsCardOptions
-import dev.duoime.settings.DuoImeVoiceSettingsCard
+import dev.duoime.settings.DuoImeSettingsSections
+import dev.duoime.settings.DuoImeSettingsSectionsConfig
 import dev.duoime.settings.formatDuoImeEngineStatusLabel
 
 /**
@@ -180,6 +176,7 @@ private fun rememberOnboardingSnapshot(context: Context, runtime: DuoImeRuntime)
             if (event == Lifecycle.Event.ON_RESUME) {
                 snapshot = queryOnboardingSnapshot(context)
                 runtime.rimeWorkspace.refreshSchemas()
+                runtime.rimeSync.refreshState()
                 runtime.handwritingWorkspace.refreshStatus()
                 runtime.voiceWorkspace.refreshStatus()
             }
@@ -213,23 +210,34 @@ private fun DuoImeSettingsScreen(
     val snapshot = rememberOnboardingSnapshot(context, runtime)
     var scratchText by remember { mutableStateOf("") }
 
+    val sectionsConfig = remember {
+        DuoImeSettingsSectionsConfig(
+            showEngineCard = true,
+            showKeyboardPreferencesCard = true,
+            showHandwritingCard = true,
+            showVoiceCard = true,
+            showFeedbackCard = true,
+            showBackupCard = true,
+            keyboardPrefsOptions = DuoImeKeyboardPrefsCardOptions(
+                showSameScreenToggle = true,
+                showDualScreenHeightRanges = true
+            ),
+            collapsibleCards = true
+        )
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         AppHeaderSection(
             engineSubtitle = stringResource(
                 R.string.app_subtitle,
                 formatDuoImeEngineStatusLabel(settings.engineBackend, engineStatus)
             )
-        )
-
-        AppLanguageCard(
-            selected = settings.appLanguage,
-            onSelected = onAppLanguageSelected
         )
 
         SetupStatusCard(
@@ -244,28 +252,26 @@ private fun DuoImeSettingsScreen(
             }
         )
 
-        OverlayPermissionCard(
-            apiSupportsOverlay = snapshot.apiSupportsOverlay,
-            hasOverlayPermission = snapshot.hasOverlayPermission,
+        DuoImeSettingsSections(
+            runtime = runtime,
+            settings = settings,
+            onSettingsChanged = onSettingsChanged,
+            modifier = Modifier.fillMaxWidth(),
+            config = sectionsConfig,
+            onBackupRestored = onBackupRestored
+        )
+
+        DualScreenSettingsGroupCard(
+            snapshot = snapshot,
+            settings = settings,
             onRequestOverlayPermission = {
                 val intent = Intent(
                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                     Uri.parse("package:${context.packageName}")
                 )
                 context.startActivity(intent)
-            }
-        )
-
-        SystemPinImeCard(
-            pinStatus = snapshot.systemImePinStatus,
-            manualPinEnabled = settings.manualSystemImePin,
-            onManualPinChanged = { onSettingsChanged(settings.copy(manualSystemImePin = it)) }
-        )
-
-        DisplayCalibrationCard(
-            rawDisplays = snapshot.rawDisplays,
-            pairedPeerDisplayId = settings.pairedPeerDisplayId,
-            onPairPeerDisplay = { peerId -> onSettingsChanged(settings.copy(pairedPeerDisplayId = peerId)) }
+            },
+            onSettingsChanged = onSettingsChanged
         )
 
         TypingTestCard(
@@ -273,38 +279,53 @@ private fun DuoImeSettingsScreen(
             onTextChanged = { scratchText = it }
         )
 
-        DuoImeEngineSettingsCard(
-            runtime = runtime,
-            settings = settings,
-            onBackendSelected = { backend -> onSettingsChanged(settings.copy(engineBackend = backend)) },
-            title = stringResource(R.string.card_engine_title)
+        AppLanguageCard(
+            selected = settings.appLanguage,
+            onSelected = onAppLanguageSelected
         )
 
-        DuoImeHandwritingSettingsCard(runtime = runtime)
+        PrivacyLicenseCard(isOnlineFlavor = runtime.isOnlineVoiceSupported)
+    }
+}
 
-        DuoImeVoiceSettingsCard(
-            runtime = runtime,
-            settings = settings,
-            onSettingsChanged = onSettingsChanged
+@Composable
+private fun DualScreenSettingsGroupCard(
+    snapshot: DeviceOnboardingSnapshot,
+    settings: DuoImeSettings,
+    onRequestOverlayPermission: () -> Unit,
+    onSettingsChanged: (DuoImeSettings) -> Unit
+) {
+    val hasHazard = snapshot.systemImePinStatus.hasResidualShowOnSecondHazard
+    val needsOverlay = snapshot.apiSupportsOverlay && !snapshot.hasOverlayPermission
+    val summary = when {
+        hasHazard -> stringResource(R.string.status_pin_residual_hazard)
+        !snapshot.apiSupportsOverlay -> stringResource(R.string.status_overlay_api_unsupported)
+        snapshot.hasOverlayPermission -> stringResource(R.string.status_overlay_granted)
+        else -> stringResource(R.string.status_overlay_denied)
+    }
+    DuoImeCollapsibleCard(
+        title = stringResource(R.string.card_dualscreen_title),
+        summary = summary,
+        collapsible = true,
+        initiallyExpanded = hasHazard,
+        summaryIsWarning = hasHazard || needsOverlay,
+        contentSpacing = 12.dp
+    ) {
+        OverlayPermissionCard(
+            apiSupportsOverlay = snapshot.apiSupportsOverlay,
+            hasOverlayPermission = snapshot.hasOverlayPermission,
+            onRequestOverlayPermission = onRequestOverlayPermission
         )
-
-        DuoImeKeyboardPreferencesCard(
-            runtime = runtime,
-            settings = settings,
-            onSettingsChanged = onSettingsChanged,
-            options = DuoImeKeyboardPrefsCardOptions(
-                title = stringResource(R.string.card_prefs_title),
-                showSameScreenToggle = true,
-                showDualScreenHeightRanges = true
-            )
+        SystemPinImeCard(
+            pinStatus = snapshot.systemImePinStatus,
+            manualPinEnabled = settings.manualSystemImePin,
+            onManualPinChanged = { onSettingsChanged(settings.copy(manualSystemImePin = it)) }
         )
-
-        DuoImeFeedbackSettingsCard(
-            settings = settings,
-            onSettingsChanged = onSettingsChanged,
-            title = stringResource(R.string.card_feedback_title)
+        DisplayCalibrationCard(
+            rawDisplays = snapshot.rawDisplays,
+            pairedPeerDisplayId = settings.pairedPeerDisplayId,
+            onPairPeerDisplay = { peerId -> onSettingsChanged(settings.copy(pairedPeerDisplayId = peerId)) }
         )
-
         PerAppInlineOverridesCard(
             packages = settings.perAppInlinePackages,
             onAddPackage = { pkg ->
@@ -314,14 +335,6 @@ private fun DuoImeSettingsScreen(
                 onSettingsChanged(settings.copy(perAppInlinePackages = settings.perAppInlinePackages - pkg))
             }
         )
-
-        DuoImeBackupSettingsCard(
-            runtime = runtime,
-            onSettingsRestored = onBackupRestored,
-            title = stringResource(R.string.card_backup_title)
-        )
-
-        PrivacyLicenseCard(isOnlineFlavor = runtime.isOnlineVoiceSupported)
     }
 }
 
@@ -360,33 +373,31 @@ private fun SetupStatusCard(
     onOpenImeSettings: () -> Unit,
     onOpenImePicker: () -> Unit
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(text = stringResource(R.string.card_setup_title), style = MaterialTheme.typography.titleMedium)
-            val enabledText = if (enabled) {
-                stringResource(R.string.status_ime_enabled)
-            } else {
-                stringResource(R.string.status_ime_disabled)
+    val enabledText = if (enabled) {
+        stringResource(R.string.status_ime_enabled)
+    } else {
+        stringResource(R.string.status_ime_disabled)
+    }
+    val selectedText = if (selected) {
+        stringResource(R.string.status_ime_selected)
+    } else {
+        stringResource(R.string.status_ime_unselected)
+    }
+    val summary = stringResource(R.string.status_ime_summary, enabledText, selectedText)
+    DuoImeCollapsibleCard(
+        title = stringResource(R.string.card_setup_title),
+        summary = summary,
+        collapsible = true,
+        initiallyExpanded = !enabled || !selected,
+        summaryIsWarning = !enabled || !selected
+    ) {
+        Text(text = summary, style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(onClick = onOpenImeSettings) {
+                Text(text = stringResource(R.string.btn_enable_ime))
             }
-            val selectedText = if (selected) {
-                stringResource(R.string.status_ime_selected)
-            } else {
-                stringResource(R.string.status_ime_unselected)
-            }
-            Text(
-                text = stringResource(R.string.status_ime_summary, enabledText, selectedText),
-                style = MaterialTheme.typography.bodySmall
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = onOpenImeSettings) {
-                    Text(text = stringResource(R.string.btn_enable_ime))
-                }
-                OutlinedButton(onClick = onOpenImePicker) {
-                    Text(text = stringResource(R.string.btn_select_ime))
-                }
+            OutlinedButton(onClick = onOpenImePicker) {
+                Text(text = stringResource(R.string.btn_select_ime))
             }
         }
     }
@@ -394,26 +405,32 @@ private fun SetupStatusCard(
 
 @Composable
 private fun TypingTestCard(text: String, onTextChanged: (String) -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(text = stringResource(R.string.card_scratchpad_title), style = MaterialTheme.typography.titleMedium)
-            OutlinedTextField(
-                value = text,
-                onValueChange = onTextChanged,
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 3,
-                maxLines = 5,
-                label = { Text(stringResource(R.string.scratchpad_label)) }
-            )
-        }
+    DuoImeCollapsibleCard(
+        title = stringResource(R.string.card_scratchpad_title),
+        summary = stringResource(R.string.scratchpad_label),
+        collapsible = true,
+        initiallyExpanded = false,
+        contentSpacing = 8.dp
+    ) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = onTextChanged,
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 3,
+            maxLines = 5,
+            label = { Text(stringResource(R.string.scratchpad_label)) }
+        )
     }
 }
 
 @Composable
 private fun AppLanguageCard(selected: AppLanguage, onSelected: (AppLanguage) -> Unit) {
+    val selectedLabel = when (selected) {
+        AppLanguage.SYSTEM -> stringResource(R.string.app_lang_system)
+        AppLanguage.ZH_CN -> stringResource(R.string.app_lang_zh_cn)
+        AppLanguage.ZH_TW -> stringResource(R.string.app_lang_zh_tw)
+        AppLanguage.EN -> stringResource(R.string.app_lang_en)
+    }
     val rows = listOf(
         listOf(
             AppLanguage.SYSTEM to stringResource(R.string.app_lang_system),
@@ -424,32 +441,31 @@ private fun AppLanguageCard(selected: AppLanguage, onSelected: (AppLanguage) -> 
             AppLanguage.EN to stringResource(R.string.app_lang_en)
         )
     )
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(text = stringResource(R.string.card_language_title), style = MaterialTheme.typography.titleMedium)
-            for (pair in rows) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    for ((lang, label) in pair) {
-                        if (selected == lang) {
-                            Button(
-                                onClick = { onSelected(lang) },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(text = label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        } else {
-                            OutlinedButton(
-                                onClick = { onSelected(lang) },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(text = label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
+    DuoImeCollapsibleCard(
+        title = stringResource(R.string.card_language_title),
+        summary = selectedLabel,
+        collapsible = true,
+        initiallyExpanded = false
+    ) {
+        for (pair in rows) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                for ((lang, label) in pair) {
+                    if (selected == lang) {
+                        Button(
+                            onClick = { onSelected(lang) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(text = label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = { onSelected(lang) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(text = label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -463,24 +479,25 @@ private fun PrivacyLicenseCard(isOnlineFlavor: Boolean) {
     val flavorLabel = stringResource(
         if (isOnlineFlavor) R.string.app_flavor_online else R.string.app_flavor_offline
     )
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(text = stringResource(R.string.card_privacy_title), style = MaterialTheme.typography.titleMedium)
-            Text(
-                text = stringResource(R.string.privacy_version_line, BuildConfig.VERSION_NAME, flavorLabel),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = stringResource(
-                    if (isOnlineFlavor) R.string.privacy_summary_online else R.string.privacy_summary
-                ),
-                style = MaterialTheme.typography.bodySmall
-            )
-            Text(text = stringResource(R.string.license_summary), style = MaterialTheme.typography.bodySmall)
-        }
+    val versionLine = stringResource(R.string.privacy_version_line, BuildConfig.VERSION_NAME, flavorLabel)
+    DuoImeCollapsibleCard(
+        title = stringResource(R.string.card_privacy_title),
+        summary = versionLine,
+        collapsible = true,
+        initiallyExpanded = false,
+        contentSpacing = 6.dp
+    ) {
+        Text(
+            text = versionLine,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = stringResource(
+                if (isOnlineFlavor) R.string.privacy_summary_online else R.string.privacy_summary
+            ),
+            style = MaterialTheme.typography.bodySmall
+        )
+        Text(text = stringResource(R.string.license_summary), style = MaterialTheme.typography.bodySmall)
     }
 }

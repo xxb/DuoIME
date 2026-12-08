@@ -74,4 +74,5 @@
     <string name="app_flavor_online">Online</string>
     <string name="app_version_badge">v%1$s (%2$s)</string>
     <string name="privacy_version_line">App Version: v%1$s (%2$s)</string>
+    <string name="card_dualscreen_title">Dual-Screen &amp; Overlay</string>
 </resources>

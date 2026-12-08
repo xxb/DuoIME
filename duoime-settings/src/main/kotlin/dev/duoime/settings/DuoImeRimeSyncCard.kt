@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -38,7 +37,13 @@ import java.util.Date
  * embedded hosts, and desktop Rime clients with zero proprietary coupling.
  */
 @Composable
-public fun DuoImeRimeSyncCard(runtime: DuoImeRuntime, modifier: Modifier = Modifier, title: String? = null) {
+public fun DuoImeRimeSyncCard(
+    runtime: DuoImeRuntime,
+    modifier: Modifier = Modifier,
+    title: String? = null,
+    collapsible: Boolean = false,
+    initiallyExpanded: Boolean = !collapsible
+) {
     val rimeSync = runtime.rimeSync
     val syncState by rimeSync.uiState.collectAsState()
 
@@ -52,52 +57,76 @@ public fun DuoImeRimeSyncCard(runtime: DuoImeRuntime, modifier: Modifier = Modif
         rimeSync.refreshState()
     }
 
-    Card(modifier = modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = title ?: stringResource(R.string.duoime_rime_sync_card_title),
-                style = MaterialTheme.typography.titleMedium
+    val summaryIsWarning = syncState.feedback is RimeSyncFeedback.PermissionExpired ||
+        syncState.feedback is RimeSyncFeedback.Failed ||
+        syncState.feedback is RimeSyncFeedback.NotRimeBackend
+    DuoImeCollapsibleCard(
+        title = title ?: stringResource(R.string.duoime_rime_sync_card_title),
+        summary = formatRimeSyncCardSummary(syncState),
+        modifier = modifier,
+        collapsible = collapsible,
+        initiallyExpanded = initiallyExpanded,
+        summaryIsWarning = summaryIsWarning
+    ) {
+        Text(
+            text = stringResource(R.string.duoime_rime_sync_card_desc),
+            style = MaterialTheme.typography.bodySmall
+        )
+        RimeSyncStatusSummary(syncState = syncState)
+        RimeSyncActionButtons(
+            syncState = syncState,
+            onPickFolder = { folderPicker.launch(null) },
+            onClearFolder = { rimeSync.clearSyncFolder() },
+            onSyncNow = { rimeSync.syncNow() }
+        )
+        if (syncState.isConfigured) {
+            RimeSyncAutoToggleRow(
+                enabled = syncState.autoSyncEnabled,
+                interactive = !syncState.isBusy,
+                onCheckedChange = { rimeSync.setAutoSyncEnabled(it) }
             )
+        }
+        if (syncState.isBusy) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             Text(
-                text = stringResource(R.string.duoime_rime_sync_card_desc),
+                text = stringResource(R.string.duoime_rime_sync_busy),
                 style = MaterialTheme.typography.bodySmall
             )
-            RimeSyncStatusSummary(syncState = syncState)
-            RimeSyncActionButtons(
-                syncState = syncState,
-                onPickFolder = { folderPicker.launch(null) },
-                onClearFolder = { rimeSync.clearSyncFolder() },
-                onSyncNow = { rimeSync.syncNow() }
+        }
+        syncState.feedback?.let { feedback ->
+            val isError = feedback is RimeSyncFeedback.Failed ||
+                feedback is RimeSyncFeedback.PermissionExpired ||
+                feedback is RimeSyncFeedback.NotRimeBackend
+            Text(
+                text = formatRimeSyncFeedback(feedback),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
             )
-            if (syncState.isConfigured) {
-                RimeSyncAutoToggleRow(
-                    enabled = syncState.autoSyncEnabled,
-                    interactive = !syncState.isBusy,
-                    onCheckedChange = { rimeSync.setAutoSyncEnabled(it) }
-                )
-            }
-            if (syncState.isBusy) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                Text(
-                    text = stringResource(R.string.duoime_rime_sync_busy),
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-            syncState.feedback?.let { feedback ->
-                val isError = feedback is RimeSyncFeedback.Failed ||
-                    feedback is RimeSyncFeedback.PermissionExpired ||
-                    feedback is RimeSyncFeedback.NotRimeBackend
-                Text(
-                    text = formatRimeSyncFeedback(feedback),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                )
-            }
         }
     }
+}
+
+@Composable
+private fun formatRimeSyncCardSummary(syncState: RimeSyncUiState): String {
+    if (syncState.isBusy) return stringResource(R.string.duoime_rime_sync_busy)
+    val feedback = syncState.feedback
+    if (feedback is RimeSyncFeedback.PermissionExpired ||
+        feedback is RimeSyncFeedback.Failed ||
+        feedback is RimeSyncFeedback.NotRimeBackend
+    ) {
+        return formatRimeSyncFeedback(feedback)
+    }
+    if (!syncState.isConfigured) {
+        return stringResource(R.string.duoime_rime_sync_folder_unset)
+    }
+    val folder = syncState.folderLabel?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.duoime_rime_sync_folder_unset)
+    if (syncState.lastSyncEpochMs <= 0L) return folder
+    val formattedTime = remember(syncState.lastSyncEpochMs) {
+        DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+            .format(Date(syncState.lastSyncEpochMs))
+    }
+    return "$folder · $formattedTime"
 }
 
 @Composable

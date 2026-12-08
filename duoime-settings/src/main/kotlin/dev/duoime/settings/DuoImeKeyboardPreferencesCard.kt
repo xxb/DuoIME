@@ -6,9 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -44,103 +42,114 @@ public data class DuoImeKeyboardPrefsCardOptions(
  * incognito, clipboard history recording/clearing, optional dual-screen placement toggle, and
  * keyboard height fraction controls.
  */
+@Suppress("LongParameterList")
 @Composable
 public fun DuoImeKeyboardPreferencesCard(
     runtime: DuoImeRuntime,
     settings: DuoImeSettings,
     onSettingsChanged: (DuoImeSettings) -> Unit,
     modifier: Modifier = Modifier,
-    options: DuoImeKeyboardPrefsCardOptions = DuoImeKeyboardPrefsCardOptions()
+    options: DuoImeKeyboardPrefsCardOptions = DuoImeKeyboardPrefsCardOptions(),
+    collapsible: Boolean = false,
+    initiallyExpanded: Boolean = !collapsible
 ) {
     val clipboardEntries by runtime.clipboardStore.entries.collectAsState()
+    val clipSummary = stringResource(
+        R.string.duoime_pref_clipboard_summary,
+        clipboardEntries.size,
+        clipboardEntries.count { it.pinned }
+    )
+    val themeSummary = when (settings.themePreset) {
+        DuoThemePreset.DARK -> stringResource(R.string.duoime_theme_preset_dark)
+        DuoThemePreset.LIGHT -> stringResource(R.string.duoime_theme_preset_light)
+        DuoThemePreset.EINK -> stringResource(R.string.duoime_theme_preset_eink)
+    }
+    val cardSummary = if (options.showThemePresetSelector) {
+        "$themeSummary · $clipSummary"
+    } else {
+        clipSummary
+    }
 
-    Card(modifier = modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+    DuoImeCollapsibleCard(
+        title = options.title ?: stringResource(R.string.duoime_card_prefs_title),
+        summary = cardSummary,
+        modifier = modifier,
+        collapsible = collapsible,
+        initiallyExpanded = initiallyExpanded,
+        contentSpacing = 12.dp
+    ) {
+        if (options.showThemePresetSelector) {
+            ThemePresetSelector(
+                selected = settings.themePreset,
+                onSelected = { preset -> onSettingsChanged(settings.copy(themePreset = preset)) }
+            )
+        }
+        DuoImeSettingSwitchRow(
+            title = stringResource(R.string.duoime_pref_eink_keycap_stamp),
+            checked = settings.einkKeycapStampMs > 0L,
+            onCheckedChange = { enabled ->
+                onSettingsChanged(
+                    settings.copy(
+                        einkKeycapStampMs = if (enabled) KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS else 0L
+                    )
+                )
+            }
+        )
+        DuoImeSettingSwitchRow(
+            title = stringResource(R.string.duoime_pref_number_row),
+            checked = settings.includeNumberRow,
+            onCheckedChange = { onSettingsChanged(settings.copy(includeNumberRow = it)) }
+        )
+        DuoImeSettingSwitchRow(
+            title = stringResource(R.string.duoime_pref_reverse_flick),
+            checked = settings.reverseFlickDirection,
+            onCheckedChange = { onSettingsChanged(settings.copy(reverseFlickDirection = it)) }
+        )
+        DuoImeSettingSwitchRow(
+            title = stringResource(R.string.duoime_pref_chinese_swipe_down_lowercase_ascii),
+            checked = settings.chineseSwipeDownLowercaseAscii,
+            onCheckedChange = { onSettingsChanged(settings.copy(chineseSwipeDownLowercaseAscii = it)) }
+        )
+        DuoImeSettingSwitchRow(
+            title = stringResource(R.string.duoime_pref_always_incognito),
+            checked = settings.alwaysIncognito,
+            onCheckedChange = { onSettingsChanged(settings.copy(alwaysIncognito = it)) }
+        )
+        DuoImeSettingSwitchRow(
+            title = stringResource(R.string.duoime_pref_clipboard_enabled),
+            checked = settings.clipboardEnabled,
+            onCheckedChange = { onSettingsChanged(settings.copy(clipboardEnabled = it)) }
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = options.title ?: stringResource(R.string.duoime_card_prefs_title),
-                style = MaterialTheme.typography.titleMedium
+                text = clipSummary,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.weight(1f)
             )
-
-            if (options.showThemePresetSelector) {
-                ThemePresetSelector(
-                    selected = settings.themePreset,
-                    onSelected = { preset -> onSettingsChanged(settings.copy(themePreset = preset)) }
-                )
-            }
-            DuoImeSettingSwitchRow(
-                title = stringResource(R.string.duoime_pref_eink_keycap_stamp),
-                checked = settings.einkKeycapStampMs > 0L,
-                onCheckedChange = { enabled ->
-                    onSettingsChanged(
-                        settings.copy(
-                            einkKeycapStampMs = if (enabled) KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS else 0L
-                        )
-                    )
-                }
-            )
-            DuoImeSettingSwitchRow(
-                title = stringResource(R.string.duoime_pref_number_row),
-                checked = settings.includeNumberRow,
-                onCheckedChange = { onSettingsChanged(settings.copy(includeNumberRow = it)) }
-            )
-            DuoImeSettingSwitchRow(
-                title = stringResource(R.string.duoime_pref_reverse_flick),
-                checked = settings.reverseFlickDirection,
-                onCheckedChange = { onSettingsChanged(settings.copy(reverseFlickDirection = it)) }
-            )
-            DuoImeSettingSwitchRow(
-                title = stringResource(R.string.duoime_pref_chinese_swipe_down_lowercase_ascii),
-                checked = settings.chineseSwipeDownLowercaseAscii,
-                onCheckedChange = { onSettingsChanged(settings.copy(chineseSwipeDownLowercaseAscii = it)) }
-            )
-            DuoImeSettingSwitchRow(
-                title = stringResource(R.string.duoime_pref_always_incognito),
-                checked = settings.alwaysIncognito,
-                onCheckedChange = { onSettingsChanged(settings.copy(alwaysIncognito = it)) }
-            )
-            DuoImeSettingSwitchRow(
-                title = stringResource(R.string.duoime_pref_clipboard_enabled),
-                checked = settings.clipboardEnabled,
-                onCheckedChange = { onSettingsChanged(settings.copy(clipboardEnabled = it)) }
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+            OutlinedButton(
+                onClick = { runtime.clearClipboardHistory() },
+                enabled = clipboardEntries.isNotEmpty()
             ) {
-                Text(
-                    text = stringResource(
-                        R.string.duoime_pref_clipboard_summary,
-                        clipboardEntries.size,
-                        clipboardEntries.count { it.pinned }
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedButton(
-                    onClick = { runtime.clearClipboardHistory() },
-                    enabled = clipboardEntries.isNotEmpty()
-                ) {
-                    Text(text = stringResource(R.string.duoime_btn_clear_clipboard))
-                }
+                Text(text = stringResource(R.string.duoime_btn_clear_clipboard))
             }
-            if (options.showSameScreenToggle) {
-                DuoImeSettingSwitchRow(
-                    title = stringResource(R.string.duoime_pref_same_screen),
-                    checked = settings.swapToSameScreen,
-                    onCheckedChange = { onSettingsChanged(settings.copy(swapToSameScreen = it)) }
-                )
-            }
-            if (options.showHeightControl) {
-                DuoImeHeightControlSection(
-                    heightFraction = settings.heightFraction,
-                    onHeightChanged = { onSettingsChanged(settings.copy(heightFraction = it)) },
-                    showDualScreenRanges = options.showDualScreenHeightRanges
-                )
-            }
+        }
+        if (options.showSameScreenToggle) {
+            DuoImeSettingSwitchRow(
+                title = stringResource(R.string.duoime_pref_same_screen),
+                checked = settings.swapToSameScreen,
+                onCheckedChange = { onSettingsChanged(settings.copy(swapToSameScreen = it)) }
+            )
+        }
+        if (options.showHeightControl) {
+            DuoImeHeightControlSection(
+                heightFraction = settings.heightFraction,
+                onHeightChanged = { onSettingsChanged(settings.copy(heightFraction = it)) },
+                showDualScreenRanges = options.showDualScreenHeightRanges
+            )
         }
     }
 }

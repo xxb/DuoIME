@@ -74,4 +74,5 @@
     <string name="app_flavor_online">線上版</string>
     <string name="app_version_badge">v%1$s（%2$s）</string>
     <string name="privacy_version_line">目前版本：v%1$s（%2$s）</string>
+    <string name="card_dualscreen_title">雙螢幕與懸浮窗權限</string>
 </resources>

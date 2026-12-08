@@ -210,7 +210,7 @@ public final class dev/duoime/settings/DuoImeBackupFeedback$Imported : dev/duoim
 }
 
 public final class dev/duoime/settings/DuoImeBackupSettingsCardKt {
-	public static final fun DuoImeBackupSettingsCard (Ldev/duoime/runtime/DuoImeRuntime;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Ljava/lang/String;Ldev/duoime/settings/DuoImeBackupCoordinator;Landroidx/compose/runtime/Composer;II)V
+	public static final fun DuoImeBackupSettingsCard (Ldev/duoime/runtime/DuoImeRuntime;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Ljava/lang/String;Ldev/duoime/settings/DuoImeBackupCoordinator;ZZLandroidx/compose/runtime/Composer;II)V
 }
 
 public final class dev/duoime/settings/DuoImeBackupUiState {
@@ -231,21 +231,21 @@ public final class dev/duoime/settings/DuoImeBackupUiState {
 }
 
 public final class dev/duoime/settings/DuoImeEngineSettingsCardKt {
-	public static final fun DuoImeEngineSettingsCard (Ldev/duoime/runtime/DuoImeRuntime;Ldev/duoime/runtime/settings/DuoImeSettings;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Ljava/lang/String;Landroidx/compose/runtime/Composer;II)V
+	public static final fun DuoImeEngineSettingsCard (Ldev/duoime/runtime/DuoImeRuntime;Ldev/duoime/runtime/settings/DuoImeSettings;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Ljava/lang/String;ZZLandroidx/compose/runtime/Composer;II)V
 	public static final fun formatDuoImeEngineStatusLabel (Ldev/duoime/runtime/settings/EngineBackend;Ldev/duoime/runtime/engine/ActiveEngineStatus;Landroidx/compose/runtime/Composer;I)Ljava/lang/String;
 }
 
 public final class dev/duoime/settings/DuoImeFeedbackSettingsCardKt {
-	public static final fun DuoImeFeedbackSettingsCard (Ldev/duoime/runtime/settings/DuoImeSettings;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Ljava/lang/String;Landroidx/compose/runtime/Composer;II)V
+	public static final fun DuoImeFeedbackSettingsCard (Ldev/duoime/runtime/settings/DuoImeSettings;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Ljava/lang/String;ZZLandroidx/compose/runtime/Composer;II)V
 	public static final fun duoImeSoundStyleLabelRes (Ldev/duoime/ui/feedback/KeySoundStyle;)I
 }
 
 public final class dev/duoime/settings/DuoImeHandwritingSettingsCardKt {
-	public static final fun DuoImeHandwritingSettingsCard (Ldev/duoime/runtime/DuoImeRuntime;Landroidx/compose/ui/Modifier;Ljava/lang/String;Landroidx/compose/runtime/Composer;II)V
+	public static final fun DuoImeHandwritingSettingsCard (Ldev/duoime/runtime/DuoImeRuntime;Landroidx/compose/ui/Modifier;Ljava/lang/String;ZZLandroidx/compose/runtime/Composer;II)V
 }
 
 public final class dev/duoime/settings/DuoImeKeyboardPreferencesCardKt {
-	public static final fun DuoImeKeyboardPreferencesCard (Ldev/duoime/runtime/DuoImeRuntime;Ldev/duoime/runtime/settings/DuoImeSettings;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Ldev/duoime/settings/DuoImeKeyboardPrefsCardOptions;Landroidx/compose/runtime/Composer;II)V
+	public static final fun DuoImeKeyboardPreferencesCard (Ldev/duoime/runtime/DuoImeRuntime;Ldev/duoime/runtime/settings/DuoImeSettings;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Ldev/duoime/settings/DuoImeKeyboardPrefsCardOptions;ZZLandroidx/compose/runtime/Composer;II)V
 }
 
 public final class dev/duoime/settings/DuoImeKeyboardPrefsCardOptions {
@@ -291,10 +291,11 @@ public final class dev/duoime/settings/DuoImeRimeImportTarget : java/lang/Enum {
 }
 
 public final class dev/duoime/settings/DuoImeRimeSyncCardKt {
-	public static final fun DuoImeRimeSyncCard (Ldev/duoime/runtime/DuoImeRuntime;Landroidx/compose/ui/Modifier;Ljava/lang/String;Landroidx/compose/runtime/Composer;II)V
+	public static final fun DuoImeRimeSyncCard (Ldev/duoime/runtime/DuoImeRuntime;Landroidx/compose/ui/Modifier;Ljava/lang/String;ZZLandroidx/compose/runtime/Composer;II)V
 }
 
 public final class dev/duoime/settings/DuoImeSettingsCommonKt {
+	public static final fun DuoImeCollapsibleCard-0vH8DBg (Ljava/lang/String;Ljava/lang/String;Landroidx/compose/ui/Modifier;ZZZFLkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
 	public static final fun DuoImeHeightControlSection (FLkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;ZLandroidx/compose/runtime/Composer;II)V
 	public static final fun DuoImeSettingSwitchRow (Ljava/lang/String;ZLkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;II)V
 }
@@ -302,8 +303,8 @@ public final class dev/duoime/settings/DuoImeSettingsCommonKt {
 public final class dev/duoime/settings/DuoImeSettingsSectionsConfig {
 	public static final field $stable I
 	public fun <init> ()V
-	public fun <init> (ZZZZZZLdev/duoime/settings/DuoImeKeyboardPrefsCardOptions;)V
-	public synthetic fun <init> (ZZZZZZLdev/duoime/settings/DuoImeKeyboardPrefsCardOptions;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (ZZZZZZLdev/duoime/settings/DuoImeKeyboardPrefsCardOptions;Z)V
+	public synthetic fun <init> (ZZZZZZLdev/duoime/settings/DuoImeKeyboardPrefsCardOptions;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Z
 	public final fun component2 ()Z
 	public final fun component3 ()Z
@@ -311,9 +312,11 @@ public final class dev/duoime/settings/DuoImeSettingsSectionsConfig {
 	public final fun component5 ()Z
 	public final fun component6 ()Z
 	public final fun component7 ()Ldev/duoime/settings/DuoImeKeyboardPrefsCardOptions;
-	public final fun copy (ZZZZZZLdev/duoime/settings/DuoImeKeyboardPrefsCardOptions;)Ldev/duoime/settings/DuoImeSettingsSectionsConfig;
-	public static synthetic fun copy$default (Ldev/duoime/settings/DuoImeSettingsSectionsConfig;ZZZZZZLdev/duoime/settings/DuoImeKeyboardPrefsCardOptions;ILjava/lang/Object;)Ldev/duoime/settings/DuoImeSettingsSectionsConfig;
+	public final fun component8 ()Z
+	public final fun copy (ZZZZZZLdev/duoime/settings/DuoImeKeyboardPrefsCardOptions;Z)Ldev/duoime/settings/DuoImeSettingsSectionsConfig;
+	public static synthetic fun copy$default (Ldev/duoime/settings/DuoImeSettingsSectionsConfig;ZZZZZZLdev/duoime/settings/DuoImeKeyboardPrefsCardOptions;ZILjava/lang/Object;)Ldev/duoime/settings/DuoImeSettingsSectionsConfig;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCollapsibleCards ()Z
 	public final fun getKeyboardPrefsOptions ()Ldev/duoime/settings/DuoImeKeyboardPrefsCardOptions;
 	public final fun getShowBackupCard ()Z
 	public final fun getShowEngineCard ()Z
@@ -326,11 +329,11 @@ public final class dev/duoime/settings/DuoImeSettingsSectionsConfig {
 }
 
 public final class dev/duoime/settings/DuoImeSettingsSectionsKt {
-	public static final fun DuoImeSettingsSections (Ldev/duoime/runtime/DuoImeRuntime;Ldev/duoime/runtime/settings/DuoImeSettings;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Ldev/duoime/settings/DuoImeSettingsSectionsConfig;Landroidx/compose/runtime/Composer;II)V
+	public static final fun DuoImeSettingsSections (Ldev/duoime/runtime/DuoImeRuntime;Ldev/duoime/runtime/settings/DuoImeSettings;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Ldev/duoime/settings/DuoImeSettingsSectionsConfig;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;II)V
 }
 
 public final class dev/duoime/settings/DuoImeVoiceSettingsCardKt {
-	public static final fun DuoImeVoiceSettingsCard (Ldev/duoime/runtime/DuoImeRuntime;Ldev/duoime/runtime/settings/DuoImeSettings;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Ljava/lang/String;Landroidx/compose/runtime/Composer;II)V
+	public static final fun DuoImeVoiceSettingsCard (Ldev/duoime/runtime/DuoImeRuntime;Ldev/duoime/runtime/settings/DuoImeSettings;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Ljava/lang/String;ZZLandroidx/compose/runtime/Composer;II)V
 }
 
 public final class dev/duoime/settings/OnlineModelButtonMode : java/lang/Enum {
