@@ -29,9 +29,11 @@ import dev.duoime.engine.lite.LiteInputEngine
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -437,6 +439,129 @@ class PassiveEnglishAndT9EnglishTest {
         assertEquals(InputMode.PINYIN_T9, controller.uiState.value.derived.activeMode)
         assertFalse(controller.uiState.value.derived.oneShotEnglishFromT9)
 
+        // Guarded hardware Escape also exits one-shot English back to T9
+        controller.dispatchKeyAction(KeyAction.EnterOneShotEnglish)
+        advanceUntilIdle()
+        assertEquals(InputMode.ENGLISH, controller.uiState.value.derived.activeMode)
+        var escPassedThrough = false
+        controller.dispatchGuardedKey(KeyCodes.KEYCODE_ESCAPE) { escPassedThrough = true }
+        advanceUntilIdle()
+        assertTrue(escPassedThrough)
+        assertEquals(InputMode.PINYIN_T9, controller.uiState.value.derived.activeMode)
+        assertFalse(controller.uiState.value.derived.oneShotEnglishFromT9)
+
+        // Extension toolbar SEND_KEY Escape button also exits one-shot English back to T9
+        controller.dispatchKeyAction(KeyAction.EnterOneShotEnglish)
+        advanceUntilIdle()
+        assertEquals(InputMode.ENGLISH, controller.uiState.value.derived.activeMode)
+        controller.dispatchExtensionButton(
+            ExtensionToolbarButton(
+                id = "esc",
+                label = "ESC",
+                actionType = ExtensionActionType.SEND_KEY,
+                value = KeyCodes.KEYCODE_ESCAPE.toString()
+            )
+        )
+        advanceUntilIdle()
+        assertEquals(InputMode.PINYIN_T9, controller.uiState.value.derived.activeMode)
+        assertFalse(controller.uiState.value.derived.oneShotEnglishFromT9)
+
+        controller.close()
+    }
+
+    @Test
+    fun candidateNavBackspaceUpdatesT9OverlayDigitBuffer() = runTest {
+        val fakeRime = FakeRimeT9Engine()
+        val (controller, _) = createController(
+            initialPrefs = KeyboardPrefs(language = Language.CHINESE, chineseScheme = ChineseScheme.PINYIN_T9),
+            engineFactory = { fakeRime }
+        )
+
+        listOf('9', '4', '3', '4').forEach { ch ->
+            controller.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar(ch)))
+        }
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.candidates.any { it.text == "wifi" })
+
+        // Backspace via CandidateNavAction must shrink the T9 overlay buffer so stale "wifi" disappears
+        controller.dispatchNav(CandidateNavAction.Backspace)
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.isComposing)
+        assertFalse(
+            "Stale 'wifi' must disappear after CandidateNavAction.Backspace",
+            controller.uiState.value.snapshot.candidates.any { it.text == "wifi" }
+        )
+
+        controller.close()
+    }
+
+    @Test
+    fun externalSelectionChangeInvalidatesPassiveEnglishSuggestionsInEmbedState() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val controller = KeyboardController(
+            scope = this,
+            engineFactory = { PassThroughEngine() },
+            config = KeyboardControllerConfig(
+                engineDispatcher = dispatcher,
+                sinkDispatcher = dispatcher,
+                initialPrefs = KeyboardPrefs(language = Language.ENGLISH)
+            )
+        )
+        var selStart = 0
+        var selEnd = 0
+        val bridge = object : EmbedConnectionBridge {
+            override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
+                selStart += text.length
+                selEnd = selStart
+                return true
+            }
+
+            override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean = true
+
+            override fun finishComposingText(): Boolean = true
+
+            override fun sendDownUpKeyEvent(keyCode: Int, metaState: Int): Boolean = true
+
+            override fun performEditorAction(editorAction: Int): Boolean = true
+
+            override fun performPrivateCommand(action: String, payload: String): Boolean = true
+
+            override fun readSelectionSnapshot(): EmbedSelectionSnapshot = EmbedSelectionSnapshot(selStart, selEnd)
+
+            override fun setSelection(start: Int, end: Int): Boolean = true
+        }
+        val sink = EmbedInputConnectionSink(
+            connectionProvider = { bridge },
+            clockMs = { testScheduler.currentTime }
+        ).apply { seedInitialSelection() }
+        val imeState = DuoImeState(controller = controller)
+        val sessionJob = launch {
+            interceptDuoTextInputSession(
+                enabled = true,
+                state = imeState,
+                createBinding = { TextInputSessionBinding(EditorContext(fieldKind = FieldKind.TEXT), sink) },
+                delegateToNext = { error("Must not delegate") },
+                selectionPollIntervalMs = 50L
+            )
+        }
+        runCurrent()
+
+        listOf("d", "o", "c").forEach { controller.dispatchKeyAction(KeyAction.Text(it)) }
+        runCurrent()
+        assertTrue(imeState.uiState.value.snapshot.candidates.any { it.text == "docker" })
+
+        // Without external cursor move, sync returns false (suggestion tap remains valid)
+        assertFalse(imeState.syncSessionSelectionIfComposing())
+
+        // External cursor move away from "doc" (e.g. user taps offset 0) invalidates passive suggestions
+        selStart = 0
+        selEnd = 0
+        assertTrue(imeState.syncSessionSelectionIfComposing())
+        runCurrent()
+        assertTrue(imeState.uiState.value.snapshot.candidates.isEmpty())
+
+        sessionJob.cancel()
+        imeState.close()
         controller.close()
     }
 }

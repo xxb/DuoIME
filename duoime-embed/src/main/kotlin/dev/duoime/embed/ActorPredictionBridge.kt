@@ -15,6 +15,8 @@ import dev.duoime.core.model.KeyboardNavReducer
 import dev.duoime.core.model.KeyboardPrefs
 import dev.duoime.core.model.SessionState
 import dev.duoime.core.model.WindowCandidateItem
+import dev.duoime.core.protocol.ExtensionActionType
+import dev.duoime.core.protocol.ExtensionToolbarButton
 
 @Suppress("LongParameterList")
 internal fun createActorPredictionBridge(
@@ -186,6 +188,24 @@ internal class ActorPredictionBridge(
             else -> false
         }
         if (shouldExit) exitOneShotEnglishIfActive(engine)
+    }
+
+    suspend fun maybeExitOneShotAfterEvent(engine: InputEngine, event: ControllerEvent) {
+        if (!sessionProvider().oneShotEnglishFromT9) return
+        val isEscape = when (event) {
+            is ControllerEvent.GuardedKey -> event.keyCode == KeyCodes.KEYCODE_ESCAPE
+            is ControllerEvent.ExtensionButton -> isExtensionEscapeButton(event.button, event.longPress)
+            else -> false
+        }
+        if (isEscape) exitOneShotEnglishIfActive(engine)
+    }
+
+    private fun isExtensionEscapeButton(button: ExtensionToolbarButton, longPress: Boolean): Boolean {
+        val useLong = longPress && button.longPressActionType != null
+        val actionType = if (useLong) button.longPressActionType else button.actionType
+        if (actionType != ExtensionActionType.SEND_KEY) return false
+        val value = if (useLong) button.longPressValue else button.value
+        return parseExtensionSendKeySpec(value)?.first == KeyCodes.KEYCODE_ESCAPE
     }
 
     suspend fun tryHandleCandidateSelection(engine: InputEngine, event: ControllerEvent): ControllerEvent? {

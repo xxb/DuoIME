@@ -176,13 +176,15 @@ internal class CandidateNavResources(
     val sinkCoroutineDispatcher: CoroutineDispatcher
 )
 
+@Suppress("LongParameterList")
 internal class CandidateNavHooks(
     val currentDerived: () -> DerivedKeyboardState,
     val currentPrefs: () -> KeyboardPrefs,
     val withSink: suspend ((InputSink) -> Unit) -> Unit,
     val toggleExpanded: () -> Unit,
     val collapseExpanded: () -> Unit,
-    val publishState: (InputEngine) -> Unit
+    val publishState: (InputEngine) -> Unit,
+    val onComposingBackspace: () -> Unit = {}
 )
 
 /**
@@ -562,7 +564,9 @@ internal class CandidateNavCoordinator(
             )
             return
         }
+        val wasComposing = engine.state.value.isComposing
         res.sinkDispatcher.dispatchBackspace(engine)
+        if (wasComposing) hooks.onComposingBackspace()
     }
 
     private fun executeToggleExpand(engine: InputEngine, derived: DerivedKeyboardState) {

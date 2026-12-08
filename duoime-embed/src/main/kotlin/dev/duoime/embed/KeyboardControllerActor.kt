@@ -127,7 +127,7 @@ internal class KeyboardControllerActor(
         candidateWindow, handwriting, sinkDispatcher, sketchBoardState, config.sinkDispatcher,
         ::currentDerived, { prefs }, ::withSink,
         { session = KeyboardNavReducer.toggleCandidateExpand(prefs, session, effectiveConstraints()).session },
-        ::collapseExpanded, ::publishState
+        ::collapseExpanded, ::publishState, { predictionBridge.onBackspaceFinished(wasComposing = true) }
     )
     private val predictionBridge = createActorPredictionBridge(
         candidateWindow, { prefs }, { prefs = it }, { session }, { session = it },
@@ -307,8 +307,9 @@ internal class KeyboardControllerActor(
                 )
                 if (!handled) {
                     processLifecycleEvent(engine, routedEvent)
-                } else if (clearedForGuardedOrExt) {
-                    publishState(engine)
+                } else {
+                    predictionBridge.maybeExitOneShotAfterEvent(engine, routedEvent)
+                    if (clearedForGuardedOrExt) publishState(engine)
                 }
             }
         }
@@ -1314,7 +1315,8 @@ private fun createActorCandidateNavCoordinator(
     withSink: suspend ((InputSink) -> Unit) -> Unit,
     toggleExpanded: () -> Unit,
     collapseExpanded: () -> Unit,
-    publishState: (InputEngine) -> Unit
+    publishState: (InputEngine) -> Unit,
+    onComposingBackspace: () -> Unit = {}
 ): CandidateNavCoordinator = createActorCandidateNav(
     candidateWindow,
     handwriting,
@@ -1327,7 +1329,8 @@ private fun createActorCandidateNavCoordinator(
         withSink = withSink,
         toggleExpanded = toggleExpanded,
         collapseExpanded = collapseExpanded,
-        publishState = publishState
+        publishState = publishState,
+        onComposingBackspace = onComposingBackspace
     )
 )
 
