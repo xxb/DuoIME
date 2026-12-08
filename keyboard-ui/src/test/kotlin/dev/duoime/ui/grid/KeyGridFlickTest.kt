@@ -49,7 +49,7 @@ class KeyGridFlickTest {
         val (qx, qy) = centerOf(hitMap, qIdx)
         val controller = KeyGridFlickController()
         val normalCtx = KeyFlickContext(hitMap = hitMap, density = 2f, reverseFlickDirection = false)
-        val upperQEngineAction = KeyAction.Engine(KeyCodes.keysymForChar('Q'))
+        val lowerQAsciiAction = KeyAction.Text("q")
 
         // Default orientation: flick UP -> secondary ("1")
         controller.onPointerDown(1L, qIdx, qx, qy)
@@ -62,16 +62,16 @@ class KeyGridFlickTest {
         assertEquals(KeyFlickUpOutcome.Armed(qIdx, KeyAction.Text("1")), controller.onPointerUp(1L))
         assertNull(controller.activePopup)
 
-        // Default orientation: flick DOWN -> tertiary ("Q", Engine keysym in Chinese mode)
+        // Default orientation: flick DOWN -> tertiary ("q", dynamic Shift-following ASCII in Chinese mode)
         controller.onPointerDown(2L, qIdx, qx, qy)
         val downRes = controller.onPointerMove(2L, qx - 3f, qy + 50f, normalCtx)
         assertTrue(downRes.cancelHold)
         assertEquals(KeyFlickDirection.DOWN, controller.armedDirectionFor(2L))
-        assertEquals(KeyFlickPopupState(qIdx, KeyPopupVariant.TERTIARY, "Q"), controller.activePopup)
-        assertEquals(KeyFlickUpOutcome.Armed(qIdx, upperQEngineAction), controller.onPointerUp(2L))
+        assertEquals(KeyFlickPopupState(qIdx, KeyPopupVariant.TERTIARY, "q"), controller.activePopup)
+        assertEquals(KeyFlickUpOutcome.Armed(qIdx, lowerQAsciiAction), controller.onPointerUp(2L))
         assertNull(controller.activePopup)
 
-        // Reversed orientation: flick DOWN -> secondary ("1"), flick UP -> tertiary ("Q")
+        // Reversed orientation: flick DOWN -> secondary ("1"), flick UP -> tertiary ("q" when unshifted)
         val reversedCtx = normalCtx.copy(reverseFlickDirection = true)
         controller.onPointerDown(3L, qIdx, qx, qy)
         controller.onPointerMove(3L, qx, qy + 50f, reversedCtx)
@@ -80,8 +80,18 @@ class KeyGridFlickTest {
 
         controller.onPointerDown(4L, qIdx, qx, qy)
         controller.onPointerMove(4L, qx, qy - 50f, reversedCtx)
-        assertEquals(KeyFlickPopupState(qIdx, KeyPopupVariant.TERTIARY, "Q"), controller.activePopup)
-        assertEquals(KeyFlickUpOutcome.Armed(qIdx, upperQEngineAction), controller.onPointerUp(4L))
+        assertEquals(KeyFlickPopupState(qIdx, KeyPopupVariant.TERTIARY, "q"), controller.activePopup)
+        assertEquals(KeyFlickUpOutcome.Armed(qIdx, lowerQAsciiAction), controller.onPointerUp(4L))
+
+        // Shifted Chinese mode: flick UP (reversed) dynamically produces uppercase "Q"
+        val shiftedCnMap = qwertyHitMap(includeNumberRow = false, shifted = true, englishMode = false)
+        val shiftedQIdx = shiftedCnMap.keys.indexOfFirst { it.id == "key_q" }
+        val (sqx, sqy) = centerOf(shiftedCnMap, shiftedQIdx)
+        val shiftedRevCtx = KeyFlickContext(hitMap = shiftedCnMap, density = 2f, reverseFlickDirection = true)
+        controller.onPointerDown(41L, shiftedQIdx, sqx, sqy)
+        controller.onPointerMove(41L, sqx, sqy - 50f, shiftedRevCtx)
+        assertEquals(KeyFlickPopupState(shiftedQIdx, KeyPopupVariant.TERTIARY, "Q"), controller.activePopup)
+        assertEquals(KeyFlickUpOutcome.Armed(shiftedQIdx, KeyAction.Text("Q")), controller.onPointerUp(41L))
 
         // English mode routes tertiary directly via KeyAction.Text
         val enMap = qwertyHitMap(englishMode = true)
@@ -253,7 +263,7 @@ class KeyGridFlickTest {
         assertFalse(tracker.isKeyPressed(aIdx))
         flicks.onPointerMove(1L, ax, ay, ctx)
         assertEquals(
-            KeyFlickUpOutcome.Armed(qIdx, KeyAction.Engine(KeyCodes.keysymForChar('Q'))),
+            KeyFlickUpOutcome.Armed(qIdx, KeyAction.Text("q")),
             flicks.onPointerUp(1L)
         )
         assertEquals(qIdx, tracker.onPointerUp(1L))
@@ -301,9 +311,9 @@ class KeyGridFlickTest {
         assertTrue(overrideRes.cancelHold)
         holds.cancelPointer(1L)
         assertEquals(-1, holds.activePopupKeyIndex)
-        assertEquals(KeyFlickPopupState(qIdx, KeyPopupVariant.TERTIARY, "Q"), flicks.activePopup)
+        assertEquals(KeyFlickPopupState(qIdx, KeyPopupVariant.TERTIARY, "q"), flicks.activePopup)
         assertEquals(
-            KeyFlickUpOutcome.Armed(qIdx, KeyAction.Engine(KeyCodes.keysymForChar('Q'))),
+            KeyFlickUpOutcome.Armed(qIdx, KeyAction.Text("q")),
             flicks.onPointerUp(1L)
         )
 

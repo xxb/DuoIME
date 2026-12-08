@@ -677,6 +677,7 @@ private fun t9SpaceKey(weight: Float, isComposing: Boolean): KeySpec = KeySpec(
     allowLongPress = !isComposing
 )
 
+@Suppress("UNUSED_PARAMETER")
 private fun letterKey(
     baseChar: Char,
     shifted: Boolean,
@@ -685,22 +686,19 @@ private fun letterKey(
     chineseSwipeDownLowercaseAscii: Boolean = false
 ): KeySpec {
     val displayChar = if (shifted) baseChar.uppercaseChar() else baseChar
-    val useChineseLowercaseAsciiTertiary = !englishMode && chineseSwipeDownLowercaseAscii
-    val altChar = when {
-        useChineseLowercaseAsciiTertiary -> baseChar.lowercaseChar()
-        shifted -> baseChar.lowercaseChar()
-        else -> baseChar.uppercaseChar()
+    val altChar = if (englishMode) {
+        if (shifted) baseChar.lowercaseChar() else baseChar.uppercaseChar()
+    } else {
+        // Chinese 26-key flick ASCII dynamically follows Shift / CapsLock state:
+        // Shift off -> lowercase ASCII, Shift/Caps on -> uppercase ASCII.
+        if (shifted) baseChar.uppercaseChar() else baseChar.lowercaseChar()
     }
     val action = if (englishMode || shifted) {
         KeyAction.Text(displayChar.toString())
     } else {
         KeyAction.Engine(keysym = KeyCodes.keysymForChar(displayChar))
     }
-    val tertiaryAction = if (englishMode || useChineseLowercaseAsciiTertiary) {
-        KeyAction.Text(altChar.toString())
-    } else {
-        KeyAction.Engine(keysym = KeyCodes.keysymForChar(altChar))
-    }
+    val tertiaryAction = KeyAction.Text(altChar.toString())
     return KeySpec(
         id = "key_$baseChar",
         label = displayChar.toString(),
