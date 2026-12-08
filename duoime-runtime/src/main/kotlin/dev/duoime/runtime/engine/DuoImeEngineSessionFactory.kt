@@ -19,6 +19,8 @@ import dev.duoime.engine.rime.RimeNativeExecutor
 import dev.duoime.engine.rime.RimeUserDictEntry
 import dev.duoime.engine.rime.RimeUserDictImportFailureReason
 import dev.duoime.engine.rime.RimeUserDictImportResult
+import dev.duoime.engine.rime.RimeUserDictSyncFailureReason
+import dev.duoime.engine.rime.RimeUserDictSyncResult
 import dev.duoime.engine.rime.RimeWorkspaceInstaller
 import dev.duoime.runtime.settings.DuoImeSettings
 import dev.duoime.runtime.settings.EngineBackend
@@ -86,6 +88,15 @@ public interface RimeUserDictImporter {
     public fun importText(dictName: String, text: String): RimeUserDictImportResult
 
     public fun importEntries(dictName: String, entries: Iterable<RimeUserDictEntry>): RimeUserDictImportResult
+}
+
+/**
+ * Abstraction for running `librime`'s standard `sync_user_data` against a staged sync directory
+ * so [DuoImeEngineSessionFactory] can delegate cleanly to `:engine-rime` in production and be
+ * pure-JVM unit-tested without native `.so` loading.
+ */
+public interface RimeUserDictSyncer {
+    public fun syncUserData(installationId: String, syncDir: File): RimeUserDictSyncResult
 }
 
 public const val TAG_FALLBACK_LITE: String = "Fallback: RimeUnavailable"
@@ -156,13 +167,15 @@ public fun resolveStatusFromUiState(
  * [EngineBootstrapPlan]s, publishing generation-ordered [status] updates, and coordinating
  * live-or-offline Rime user-dictionary text import via `:engine-rime`'s `import_user_dict` API.
  */
+@Suppress("LongParameterList")
 public class DuoImeEngineSessionFactory public constructor(
     private val rimeEngineCreator: (DuoImeSettings) -> InputEngine,
     private val liteEngineFactory: suspend () -> InputEngine = KeyboardController.DEFAULT_ENGINE_FACTORY,
     private val statusSink: ((ActiveEngineStatus) -> Unit)? = null,
     private val onRimeFailure: (Throwable) -> Unit = {},
     private val offlineUserDictImporter: RimeUserDictImporter? = null,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val offlineUserDictSyncer: RimeUserDictSyncer? = null
 ) {
     /**
      * Android production constructor wiring [RimeInputEngine.create] (primary),
@@ -195,7 +208,12 @@ public class DuoImeEngineSessionFactory public constructor(
             distributionVersion = distributionVersion,
             workspaceRoot = workspaceRoot
         ),
-        ioDispatcher = Dispatchers.IO
+        ioDispatcher = Dispatchers.IO,
+        offlineUserDictSyncer = AndroidOfflineRimeUserDictSyncer(
+            appContext = context.applicationContext ?: context,
+            distributionVersion = distributionVersion,
+            workspaceRoot = workspaceRoot
+        )
     )
 
     private val generation = AtomicLong(0L)
@@ -354,6 +372,114 @@ public class DuoImeEngineSessionFactory public constructor(
         offlineAction = { importer -> importer.importEntries(dictName, entries) }
     )
 
+    /**
+     * Runs `librime`'s standard `sync_user_data()` against [syncDir] using [installationId].
+     * Routes through [controller]'s live [RimeInputEngine] when active so merged user-dictionary
+     * updates take effect immediately, falling back to offline [RimeNativeExecutor.syncUserData]
+     * (retrying once on [RimeUserDictSyncFailureReason.WORKSPACE_BUSY]).
+     */
+    public suspend fun syncUserData(
+        installationId: String,
+        syncDir: File,
+        controller: KeyboardController? = null
+    ): RimeUserDictSyncResult = syncUserDataGuarded(
+        installationId = installationId,
+        syncDir = syncDir,
+        controller = controller,
+        shouldProceed = { true },
+        onSyncedLocked = {}
+    )
+
+    internal suspend fun syncUserDataGuarded(
+        installationId: String,
+        syncDir: File,
+        controller: KeyboardController?,
+        shouldProceed: () -> Boolean,
+        onSyncedLocked: () -> Unit
+    ): RimeUserDictSyncResult {
+        val liveFirst = tryRunUserDictSyncOnLiveController(
+            controller = controller,
+            installationId = installationId,
+            syncDir = syncDir,
+            shouldProceed = shouldProceed,
+            onSyncedLocked = onSyncedLocked
+        )
+        if (liveFirst != null) return liveFirst
+
+        if (!shouldProceed()) {
+            return RimeUserDictSyncResult.Failure(
+                RimeUserDictSyncFailureReason.WORKSPACE_BUSY,
+                SYNC_DEFERRED_ACTIVE_SESSION
+            )
+        }
+        val offline = offlineUserDictSyncer ?: return RimeUserDictSyncResult.Failure(
+            RimeUserDictSyncFailureReason.NOT_INITIALIZED,
+            "Offline Rime user dictionary syncer is not configured"
+        )
+        val offlineResult = withContext(ioDispatcher) {
+            if (!shouldProceed()) {
+                return@withContext RimeUserDictSyncResult.Failure(
+                    RimeUserDictSyncFailureReason.WORKSPACE_BUSY,
+                    SYNC_DEFERRED_ACTIVE_SESSION
+                )
+            }
+            val res = offline.syncUserData(installationId, syncDir)
+            if (res is RimeUserDictSyncResult.Success) {
+                onSyncedLocked()
+            }
+            res
+        }
+        if (offlineResult is RimeUserDictSyncResult.Failure &&
+            offlineResult.reason == RimeUserDictSyncFailureReason.WORKSPACE_BUSY &&
+            offlineResult.detail != SYNC_DEFERRED_ACTIVE_SESSION
+        ) {
+            val liveRetry = tryRunUserDictSyncOnLiveController(
+                controller = controller,
+                installationId = installationId,
+                syncDir = syncDir,
+                shouldProceed = shouldProceed,
+                onSyncedLocked = onSyncedLocked
+            )
+            if (liveRetry != null) return liveRetry
+        }
+        return offlineResult
+    }
+
+    private suspend fun tryRunUserDictSyncOnLiveController(
+        controller: KeyboardController?,
+        installationId: String,
+        syncDir: File,
+        shouldProceed: () -> Boolean,
+        onSyncedLocked: () -> Unit
+    ): RimeUserDictSyncResult? {
+        if (controller == null) return null
+        return try {
+            controller.withActiveEngine { activeEngine ->
+                if (activeEngine !is RimeInputEngine && activeEngine !is RimeUserDictSyncer) {
+                    return@withActiveEngine null
+                }
+                if (!shouldProceed()) {
+                    return@withActiveEngine RimeUserDictSyncResult.Failure(
+                        RimeUserDictSyncFailureReason.WORKSPACE_BUSY,
+                        SYNC_DEFERRED_ACTIVE_SESSION
+                    )
+                }
+                val result = when (activeEngine) {
+                    is RimeInputEngine -> activeEngine.syncUserData(installationId, syncDir)
+                    is RimeUserDictSyncer -> activeEngine.syncUserData(installationId, syncDir)
+                    else -> return@withActiveEngine null
+                }
+                if (result is RimeUserDictSyncResult.Success) {
+                    onSyncedLocked()
+                }
+                result
+            }
+        } catch (cancelled: CancellationException) {
+            if (!currentCoroutineContext().isActive) throw cancelled
+            null
+        }
+    }
+
     private suspend fun runUserDictImport(
         controller: KeyboardController?,
         liveEngineAction: (RimeInputEngine) -> RimeUserDictImportResult,
@@ -455,8 +581,24 @@ public class DuoImeEngineSessionFactory public constructor(
             )
     }
 
+    private class AndroidOfflineRimeUserDictSyncer(
+        private val appContext: Context,
+        private val distributionVersion: String,
+        private val workspaceRoot: File
+    ) : RimeUserDictSyncer {
+        override fun syncUserData(installationId: String, syncDir: File): RimeUserDictSyncResult =
+            RimeNativeExecutor.syncUserData(
+                context = appContext,
+                installationId = installationId,
+                syncDir = syncDir,
+                distributionVersion = distributionVersion,
+                workspaceRoot = workspaceRoot
+            )
+    }
+
     public companion object {
         public const val DEFAULT_DISTRIBUTION_VERSION: String = "0.1.0"
+        internal const val SYNC_DEFERRED_ACTIVE_SESSION: String = "Input session resumed before Rime sync"
         private const val LOG_TAG: String = "DuoImeEngine"
         private const val LITE_USER_LEARNING_FILE: String = "lite_user_learning.json"
 

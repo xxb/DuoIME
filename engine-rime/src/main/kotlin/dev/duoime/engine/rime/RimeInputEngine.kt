@@ -347,6 +347,22 @@ public class RimeInputEngine internal constructor(
     public fun importUserDictEntries(dictName: String, entries: Iterable<RimeUserDictEntry>): RimeUserDictImportResult =
         importEngineUserDictEntries(this, dictName, entries)
 
+    /**
+     * Runs `librime`'s native `sync_user_data()` against [syncDir] using [installationId] in
+     * `installation.yaml`, briefly tearing down and restoring the active session so LevelDB locks
+     * are released cleanly and merged peer phrases become immediately live.
+     */
+    public fun syncUserData(
+        installationId: String,
+        syncDir: File,
+        distributionVersion: String = "0.1.0"
+    ): RimeUserDictSyncResult = syncEngineUserData(
+        engine = this,
+        installationId = installationId,
+        syncDir = syncDir,
+        distributionVersion = distributionVersion
+    )
+
     internal val workspacePaths: RimeWorkspacePaths
         get() = paths
 

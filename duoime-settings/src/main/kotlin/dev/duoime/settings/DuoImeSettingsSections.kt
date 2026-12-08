@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.duoime.runtime.DuoImeRuntime
 import dev.duoime.runtime.settings.DuoImeSettings
+import dev.duoime.runtime.settings.EngineBackend
 
 /**
  * Configuration toggling optional sections in [DuoImeSettingsSections].
@@ -46,6 +47,9 @@ public fun DuoImeSettingsSections(
                 settings = settings,
                 onBackendSelected = { backend -> onSettingsChanged(settings.copy(engineBackend = backend)) }
             )
+            if (settings.engineBackend == EngineBackend.RIME) {
+                DuoImeRimeSyncCard(runtime = runtime)
+            }
         }
         if (config.showHandwritingCard) {
             DuoImeHandwritingSettingsCard(runtime = runtime)

@@ -15,6 +15,8 @@ import dev.duoime.engine.rime.RimeStagingResult
 import dev.duoime.engine.rime.RimeUserDictEntry
 import dev.duoime.engine.rime.RimeUserDictImportFailureReason
 import dev.duoime.engine.rime.RimeUserDictImportResult
+import dev.duoime.engine.rime.RimeUserDictSyncFailureReason
+import dev.duoime.engine.rime.RimeUserDictSyncResult
 import dev.duoime.engine.rime.RimeWorkspaceBusyException
 import dev.duoime.engine.rime.RimeWorkspaceDeployer
 import dev.duoime.engine.rime.RimeWorkspaceInstaller
@@ -416,6 +418,9 @@ public class RimeWorkspaceCoordinator internal constructor(
 
     public val uiState: StateFlow<RimeWorkspaceUiState> = engine.uiState
 
+    public val workspaceRoot: File
+        get() = config.workspaceRoot
+
     internal val attachedController: KeyboardController?
         get() = activeControllerRef.get()
 
@@ -533,6 +538,38 @@ public class RimeWorkspaceCoordinator internal constructor(
             entries = entries,
             dictName = dictName,
             controller = activeControllerRef.get()
+        )
+    }
+
+    /**
+     * Runs `librime`'s standard `sync_user_data()` against [syncDir] serialized under this
+     * coordinator's workspace lock so sync never races with schema import, deploy, backup, or
+     * reset operations.
+     */
+    public suspend fun syncUserData(installationId: String, syncDir: File): RimeUserDictSyncResult =
+        syncUserDataGuarded(
+            installationId = installationId,
+            syncDir = syncDir,
+            shouldProceed = { true },
+            onSyncedLocked = {}
+        )
+
+    internal suspend fun syncUserDataGuarded(
+        installationId: String,
+        syncDir: File,
+        shouldProceed: () -> Boolean,
+        onSyncedLocked: () -> Unit
+    ): RimeUserDictSyncResult = engine.withOperationLock {
+        val factory = resolveSessionFactory() ?: return@withOperationLock RimeUserDictSyncResult.Failure(
+            RimeUserDictSyncFailureReason.NOT_INITIALIZED,
+            "Rime engine session factory is not configured"
+        )
+        factory.syncUserDataGuarded(
+            installationId = installationId,
+            syncDir = syncDir,
+            controller = activeControllerRef.get(),
+            shouldProceed = shouldProceed,
+            onSyncedLocked = onSyncedLocked
         )
     }
 

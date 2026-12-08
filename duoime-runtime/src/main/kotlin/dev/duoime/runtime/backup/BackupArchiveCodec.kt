@@ -94,7 +94,8 @@ internal data class DuoImeSettingsBackup(
     val voicePolishCustomPrompt: String = "",
     val chineseSwipeDownLowercaseAscii: Boolean = false,
     val einkKeycapStampMs: Long = KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS,
-    val showHostAccessoryBar: Boolean = true
+    val showHostAccessoryBar: Boolean = true,
+    val rimeSyncAutoEnabled: Boolean = true
 ) {
     fun toSettings(): DuoImeSettings = DuoImeSettings(
         engineBackend = parseEnumOrDefault(engineBackend, EngineBackend.RIME),
@@ -135,7 +136,8 @@ internal data class DuoImeSettingsBackup(
         voicePolishCustomPrompt = voicePolishCustomPrompt,
         chineseSwipeDownLowercaseAscii = chineseSwipeDownLowercaseAscii,
         einkKeycapStampMs = KeyboardPrefs.clampEinkKeycapStampMs(einkKeycapStampMs),
-        showHostAccessoryBar = showHostAccessoryBar
+        showHostAccessoryBar = showHostAccessoryBar,
+        rimeSyncAutoEnabled = rimeSyncAutoEnabled
     )
 }
 
@@ -178,7 +180,8 @@ internal fun DuoImeSettings.toBackup(): DuoImeSettingsBackup = DuoImeSettingsBac
     voicePolishModel = voicePolishModel.trim(),
     voicePolishCustomPrompt = voicePolishCustomPrompt,
     chineseSwipeDownLowercaseAscii = chineseSwipeDownLowercaseAscii,
-    einkKeycapStampMs = KeyboardPrefs.clampEinkKeycapStampMs(einkKeycapStampMs)
+    einkKeycapStampMs = KeyboardPrefs.clampEinkKeycapStampMs(einkKeycapStampMs),
+    rimeSyncAutoEnabled = rimeSyncAutoEnabled
 )
 
 private inline fun <reified T : Enum<T>> parseEnumOrDefault(raw: String?, default: T): T {

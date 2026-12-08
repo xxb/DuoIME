@@ -245,4 +245,22 @@
     <string name="duoime_hw_online_dl_desc">Download Apache-2.0 PP-OCRv5 Mobile (~16 MiB) over HTTPS with HTTP Range resume, SHA-256 check, and ORT validation.</string>
     <string name="duoime_hw_online_dl_btn_download">Download PP-OCRv5 (~16 MiB)</string>
     <string name="duoime_hw_online_dl_btn_redownload">Re-download PP-OCRv5 (~16 MiB)</string>
+    <string name="duoime_rime_sync_card_title">Personal Dictionary Sync (Rime)</string>
+    <string name="duoime_rime_sync_card_desc">Pick a shared folder (such as Documents/RimeSync) to merge personal words and frequencies across standalone DuoIME, embedded apps, and desktop Rime clients using standard .userdb.txt snapshots without overwriting schemas.</string>
+    <string name="duoime_rime_sync_folder_summary">Sync folder: %1$s</string>
+    <string name="duoime_rime_sync_folder_unset">Not set</string>
+    <string name="duoime_rime_sync_instance_summary">Instance ID: %1$s</string>
+    <string name="duoime_rime_sync_last_time_summary">Last synced: %1$s</string>
+    <string name="duoime_rime_sync_btn_choose_folder">Choose Folder</string>
+    <string name="duoime_rime_sync_btn_change_folder">Change Folder</string>
+    <string name="duoime_rime_sync_btn_clear_folder">Unlink</string>
+    <string name="duoime_rime_sync_btn_sync_now">Sync Now</string>
+    <string name="duoime_rime_sync_auto_title">Auto-sync when idle</string>
+    <string name="duoime_rime_sync_auto_desc">Automatically merges changes in the background when the keyboard hides and local words or another app updated the folder.</string>
+    <string name="duoime_rime_sync_busy">Syncing personal dictionaries…</string>
+    <string name="duoime_rime_sync_feedback_synced">Synced: exported %1$d dictionary snapshot(s), merged %2$d peer(s).</string>
+    <string name="duoime_rime_sync_feedback_folder_selected">Sync folder selected: %1$s</string>
+    <string name="duoime_rime_sync_feedback_permission_expired">Folder permission expired. Please choose the sync folder again.</string>
+    <string name="duoime_rime_sync_feedback_not_rime">Switch the input engine to Rime to sync personal dictionaries.</string>
+    <string name="duoime_rime_sync_feedback_failed">Sync failed: %1$s</string>
 </resources>

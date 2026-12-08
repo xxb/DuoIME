@@ -449,6 +449,7 @@ class DuoImeService : InputMethodService() {
             clipboardMonitor.stop()
         }
         composeOwner.onResume()
+        runtime.onInputSessionActive()
         sessionController.onStartInputView()
         sketchHelper.onInputViewActive()
         voiceHelper.onInputViewActive()
@@ -511,6 +512,7 @@ class DuoImeService : InputMethodService() {
         flushComposingOn()
         controller.reset()
         composeOwner.onPauseToCreated()
+        runtime.onInputSessionIdle()
     }
 
     override fun onFinishInput() {

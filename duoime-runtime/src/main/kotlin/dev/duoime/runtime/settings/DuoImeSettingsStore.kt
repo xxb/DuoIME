@@ -144,7 +144,12 @@ public data class DuoImeSettings(
     public val einkKeycapStampMs: Long = KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS,
     public val showHostAccessoryBar: Boolean = true,
     public val postureSchemes: Map<String, ChineseScheme> = emptyMap(),
-    public val symbolUsageCounts: Map<String, Int> = emptyMap()
+    public val symbolUsageCounts: Map<String, Int> = emptyMap(),
+    public val rimeSyncTreeUri: String? = null,
+    public val rimeSyncFolderLabel: String? = null,
+    public val rimeSyncAutoEnabled: Boolean = true,
+    public val rimeSyncInstallationId: String? = null,
+    public val rimeLastSyncEpochMs: Long = 0L
 ) {
     public val darkTheme: Boolean
         get() = themePreset == DuoThemePreset.DARK
@@ -240,10 +245,50 @@ public interface DuoImeSettingsStore {
             voicePolishPreset = live.voicePolishPreset,
             postureSchemes = live.postureSchemes,
             symbolUsageCounts = live.symbolUsageCounts,
-            showHostAccessoryBar = live.showHostAccessoryBar
+            showHostAccessoryBar = live.showHostAccessoryBar,
+            rimeSyncTreeUri = live.rimeSyncTreeUri,
+            rimeSyncFolderLabel = live.rimeSyncFolderLabel,
+            rimeSyncAutoEnabled = live.rimeSyncAutoEnabled,
+            rimeSyncInstallationId = live.rimeSyncInstallationId,
+            rimeLastSyncEpochMs = live.rimeLastSyncEpochMs
         )
         save(merged)
         return merged
+    }
+
+    public fun updateRimeSyncConfig(
+        treeUri: String?,
+        folderLabel: String?,
+        installationId: String?,
+        autoEnabled: Boolean? = null
+    ): DuoImeSettings {
+        val current = load()
+        val updated = current.copy(
+            rimeSyncTreeUri = treeUri?.trim()?.takeIf { it.isNotEmpty() },
+            rimeSyncFolderLabel = folderLabel?.trim()?.takeIf { it.isNotEmpty() },
+            rimeSyncInstallationId = installationId?.trim()?.takeIf { it.isNotEmpty() } ?: current.rimeSyncInstallationId,
+            rimeSyncAutoEnabled = autoEnabled ?: current.rimeSyncAutoEnabled
+        )
+        if (updated == current) return current
+        save(updated)
+        return updated
+    }
+
+    public fun updateRimeSyncAutoEnabled(enabled: Boolean): DuoImeSettings {
+        val current = load()
+        if (current.rimeSyncAutoEnabled == enabled) return current
+        val updated = current.copy(rimeSyncAutoEnabled = enabled)
+        save(updated)
+        return updated
+    }
+
+    public fun recordRimeSyncTimestamp(epochMs: Long): DuoImeSettings {
+        val clean = epochMs.coerceAtLeast(0L)
+        val current = load()
+        if (current.rimeLastSyncEpochMs == clean) return current
+        val updated = current.copy(rimeLastSyncEpochMs = clean)
+        save(updated)
+        return updated
     }
 
     /**
@@ -422,7 +467,14 @@ public class SharedPreferencesDuoImeSettingsStore(
             einkKeycapStampMs = keyboardPrefs.einkKeycapStampMs,
             showHostAccessoryBar = keyboardPrefs.showHostAccessoryBar,
             postureSchemes = decodePostureSchemes(prefs.getString(KEY_POSTURE_SCHEMES, null)),
-            symbolUsageCounts = decodeSymbolUsageCounts(prefs.getString(KEY_SYMBOL_USAGE_COUNTS, null))
+            symbolUsageCounts = decodeSymbolUsageCounts(prefs.getString(KEY_SYMBOL_USAGE_COUNTS, null)),
+            rimeSyncTreeUri = prefs.getString(KEY_RIME_SYNC_TREE_URI, null)?.trim()?.takeIf { it.isNotEmpty() },
+            rimeSyncFolderLabel = prefs.getString(KEY_RIME_SYNC_FOLDER_LABEL, null)?.trim()?.takeIf { it.isNotEmpty() },
+            rimeSyncAutoEnabled = prefs.getBoolean(KEY_RIME_SYNC_AUTO_ENABLED, true),
+            rimeSyncInstallationId = prefs.getString(KEY_RIME_SYNC_INSTALLATION_ID, null)
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() },
+            rimeLastSyncEpochMs = prefs.getLong(KEY_RIME_LAST_SYNC_EPOCH_MS, 0L).coerceAtLeast(0L)
         )
     }
 
@@ -475,6 +527,26 @@ public class SharedPreferencesDuoImeSettingsStore(
             .putString(KEY_VOICE_POLISH_BASE_URL, settings.voicePolishBaseUrl.trim())
             .putString(KEY_VOICE_POLISH_MODEL, settings.voicePolishModel.trim())
             .putString(KEY_VOICE_POLISH_CUSTOM_PROMPT, settings.voicePolishCustomPrompt)
+            .putBoolean(KEY_RIME_SYNC_AUTO_ENABLED, settings.rimeSyncAutoEnabled)
+            .putLong(KEY_RIME_LAST_SYNC_EPOCH_MS, settings.rimeLastSyncEpochMs.coerceAtLeast(0L))
+        val sanitizedSyncUri = settings.rimeSyncTreeUri?.trim()?.takeIf { it.isNotEmpty() }
+        if (sanitizedSyncUri == null) {
+            editor.remove(KEY_RIME_SYNC_TREE_URI)
+        } else {
+            editor.putString(KEY_RIME_SYNC_TREE_URI, sanitizedSyncUri)
+        }
+        val sanitizedSyncLabel = settings.rimeSyncFolderLabel?.trim()?.takeIf { it.isNotEmpty() }
+        if (sanitizedSyncLabel == null) {
+            editor.remove(KEY_RIME_SYNC_FOLDER_LABEL)
+        } else {
+            editor.putString(KEY_RIME_SYNC_FOLDER_LABEL, sanitizedSyncLabel)
+        }
+        val sanitizedSyncInstallId = settings.rimeSyncInstallationId?.trim()?.takeIf { it.isNotEmpty() }
+        if (sanitizedSyncInstallId == null) {
+            editor.remove(KEY_RIME_SYNC_INSTALLATION_ID)
+        } else {
+            editor.putString(KEY_RIME_SYNC_INSTALLATION_ID, sanitizedSyncInstallId)
+        }
         if (sanitizedCustomSchema == null) {
             editor.remove(KEY_CUSTOM_RIME_SCHEMA_ID)
         } else {
@@ -526,6 +598,11 @@ public class SharedPreferencesDuoImeSettingsStore(
         public const val KEY_NUMBER_ROW: String = "include_number_row"
         public const val KEY_REVERSE_FLICK_DIRECTION: String = "reverse_flick_direction"
         public const val KEY_SHOW_HOST_ACCESSORY_BAR: String = "show_host_accessory_bar"
+        public const val KEY_RIME_SYNC_TREE_URI: String = "rime_sync_tree_uri"
+        public const val KEY_RIME_SYNC_FOLDER_LABEL: String = "rime_sync_folder_label"
+        public const val KEY_RIME_SYNC_AUTO_ENABLED: String = "rime_sync_auto_enabled"
+        public const val KEY_RIME_SYNC_INSTALLATION_ID: String = "rime_sync_installation_id"
+        public const val KEY_RIME_LAST_SYNC_EPOCH_MS: String = "rime_last_sync_epoch_ms"
         public const val KEY_CHINESE_SWIPE_DOWN_LOWERCASE_ASCII: String = "chinese_swipe_down_lowercase_ascii"
         public const val KEY_EINK_KEYCAP_STAMP_MS: String = "eink_stamp_ms"
         public const val KEY_PREFERRED_LANGUAGE: String = "preferred_language"
