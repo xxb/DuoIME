@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -991,6 +992,63 @@ class ComposingRoutingAndGuardedKeyTest {
         )
         assertEquals(ExtensionModifierLatch.LOCKED, controller.uiState.value.extensionModifiers.ctrl)
         assertEquals(InputMode.ENGLISH, controller.uiState.value.activeLayout.mode)
+
+        controller.close()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun directChordInvalidatesPendingHandwritingRecognitionWhileKeepingSketchPanel() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val sink = RecordingSink()
+        val recognizer = fakeHandwritingRecognizer(listOf(HandwritingCandidate("一", 0.95f)))
+        val controller = KeyboardController(
+            scope = this,
+            config = KeyboardControllerConfig(
+                engineDispatcher = dispatcher,
+                sinkDispatcher = dispatcher,
+                handwritingRecognizerFactory = { recognizer },
+                handwritingDebounceMs = 200L
+            ),
+            engineFactory = { MultiPageFakeEngine() }
+        )
+        controller.attachSink(sink)
+        controller.openPanel(KeyboardPanel.SKETCH)
+        controller.dispatchKeyAction(KeyAction.SetSketchMode(SketchMode.HANDWRITING))
+        advanceUntilIdle()
+
+        val ctrlBBtn = ExtensionToolbarButton("ctrl_b", "^B", ExtensionActionType.SEND_KEY, "ctrl+b")
+
+        // 1) Direct SEND_KEY "ctrl+b" while handwriting recognition is pending (before debounce elapses)
+        controller.sketchBoardState.beginStroke(SketchPoint(0.1f, 0.5f))
+        controller.sketchBoardState.finishStroke()
+        runCurrent()
+        assertTrue(controller.sketchBoardState.hasHandwritingStrokes)
+        assertTrue(controller.uiState.value.snapshot.candidates.isEmpty())
+
+        sink.events.clear()
+        controller.dispatchExtensionButton(ctrlBBtn)
+        advanceUntilIdle()
+        assertFalse(controller.sketchBoardState.hasHandwritingStrokes)
+        assertTrue(controller.uiState.value.snapshot.candidates.isEmpty())
+        assertEquals(KeyboardPanel.SKETCH, controller.uiState.value.derived.panel)
+        assertEquals(Language.CHINESE, controller.uiState.value.derived.effectiveLanguage)
+        assertEquals(listOf("key:${KeyCodes.KEYCODE_B}:${KeyCodes.META_CTRL_ON}"), sink.events)
+
+        // 2) Guarded hardware Ctrl+C while handwriting recognition is pending also invalidates stale work
+        controller.sketchBoardState.beginStroke(SketchPoint(0.2f, 0.5f))
+        controller.sketchBoardState.finishStroke()
+        runCurrent()
+        assertTrue(controller.sketchBoardState.hasHandwritingStrokes)
+
+        var passed = 0
+        controller.dispatchGuardedKey(KeyCodes.KEYCODE_C, KeyCodes.META_CTRL_ON) { passed++ }
+        advanceUntilIdle()
+        assertEquals(1, passed)
+        assertFalse(controller.sketchBoardState.hasHandwritingStrokes)
+        assertTrue(controller.uiState.value.snapshot.candidates.isEmpty())
+        assertEquals(KeyboardPanel.SKETCH, controller.uiState.value.derived.panel)
+        assertEquals(Language.CHINESE, controller.uiState.value.derived.effectiveLanguage)
 
         controller.close()
         advanceUntilIdle()

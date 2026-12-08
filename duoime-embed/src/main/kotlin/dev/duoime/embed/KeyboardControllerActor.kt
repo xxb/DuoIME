@@ -1408,6 +1408,7 @@ private class ActorChordBridge(
     private suspend fun discardTransientComposing(engine: InputEngine, before: DerivedKeyboardState): Boolean {
         val discarded = candidateNav.discardComposingAndHandwritingWithoutPublish(engine)
         if (handwriting.isActiveInHandwriting(before)) {
+            handwriting.clearCandidates(bumpRevision = true)
             withContext(sinkDispatcher) { sketchBoardState.clearHandwritingStrokesSilent() }
         }
         val latchCleared = asciiLatch.clear()

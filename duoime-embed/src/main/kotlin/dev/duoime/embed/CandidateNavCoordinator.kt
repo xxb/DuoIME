@@ -418,8 +418,9 @@ internal class CandidateNavCoordinator(
         }
         val derived = hooks.currentDerived()
         if (res.handwriting.hasCandidates || res.handwriting.isActiveInHandwriting(derived)) {
-            if (res.handwriting.hasCandidates) {
-                res.handwriting.clearCandidates(bumpRevision = true)
+            val hadCandidates = res.handwriting.hasCandidates
+            res.handwriting.clearCandidates(bumpRevision = true)
+            if (hadCandidates) {
                 hooks.collapseExpanded()
                 stateChanged = true
             }
