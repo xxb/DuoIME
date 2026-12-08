@@ -45,6 +45,7 @@ import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FeedbackKeyBounds
 import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
+import dev.duoime.core.model.LangKeyPlacement
 import dev.duoime.core.model.QuickPin
 import dev.duoime.core.protocol.ExtensionActionType
 import dev.duoime.core.protocol.ExtensionToolbarButton
@@ -70,7 +71,8 @@ internal const val JOYSTICK_REPEAT_INITIAL_DELAY_MS: Long = 350L
 internal const val JOYSTICK_REPEAT_INTERVAL_MS: Long = 55L
 
 internal const val TOOLBAR_ITEM_SPACING_DP: Float = 6f
-private const val ISSUE_CHIP_ESTIMATED_WIDTH_DP: Float = 128f
+internal const val TOOLBAR_HORIZONTAL_PADDING_DP: Float = 6f
+internal const val ISSUE_CHIP_ESTIMATED_WIDTH_DP: Float = 96f
 private const val ICON_PIN_WIDTH_DP: Float = 42f
 private const val SCHEME_PIN_WIDTH_DP: Float = 72f
 private const val VARIANT_PIN_WIDTH_DP: Float = 44f
@@ -123,7 +125,7 @@ internal sealed interface ToolbarMiddleItem {
 }
 
 internal fun resolveDirectionalKeyDirection(button: ExtensionToolbarButton): CursorDirection? {
-    if (button.actionType != ExtensionActionType.SEND_KEY) return null
+    if (button.actionType != ExtensionActionType.SEND_KEY || button.hasLongPressAction) return null
     val keyCode = button.value.trim().toIntOrNull() ?: return null
     return when (keyCode) {
         KeyCodes.KEYCODE_DPAD_LEFT -> CursorDirection.LEFT
@@ -132,6 +134,37 @@ internal fun resolveDirectionalKeyDirection(button: ExtensionToolbarButton): Cur
         KeyCodes.KEYCODE_DPAD_RIGHT -> CursorDirection.RIGHT
         else -> null
     }
+}
+
+/**
+ * Pure-JVM middle-slot width estimate for a surface of width [surfaceWidthDp], mirroring the
+ * stationary outer controls of [DuoToolbar] (`DrawerIcon` + optional `UnifiedLangModeChip` +
+ * optional `DismissKeyboardIcon`).
+ */
+internal fun resolveToolbarMiddleWidthDp(surfaceWidthDp: Float, state: DuoToolbarState): Float {
+    if (!surfaceWidthDp.isFinite()) return surfaceWidthDp
+    val showUnifiedLang = state.langKeyPlacement == LangKeyPlacement.TOOLBAR
+    var fixed = TOOLBAR_HORIZONTAL_PADDING_DP * 2f + ICON_PIN_WIDTH_DP + TOOLBAR_ITEM_SPACING_DP
+    if (showUnifiedLang) {
+        fixed += UNIFIED_LANG_CHIP_WIDTH_DP + TOOLBAR_ITEM_SPACING_DP
+    }
+    if (state.showDismiss) {
+        fixed += ICON_PIN_WIDTH_DP + TOOLBAR_ITEM_SPACING_DP
+    }
+    return (surfaceWidthDp - fixed).coerceAtLeast(0f)
+}
+
+/**
+ * Resolves the exact subset of [QuickPin]s that fit in the non-scrolling [DuoToolbar] when closed
+ * at [surfaceWidthDp], so [dev.duoime.ui.panel.DuoQuickDrawer] automatically surfaces any pin that
+ * was dropped due to narrow width.
+ */
+internal fun resolveFittedToolbarPins(surfaceWidthDp: Float, state: DuoToolbarState): List<QuickPin> {
+    val closedState = if (state.drawerOpen) state.copy(drawerOpen = false) else state
+    val middleWidth = resolveToolbarMiddleWidthDp(surfaceWidthDp, closedState)
+    return planNonScrollingToolbarItems(middleWidth, closedState)
+        .filterIsInstance<ToolbarMiddleItem.Pin>()
+        .map { it.pin }
 }
 
 internal fun estimateExtensionButtonWidthDp(button: ExtensionToolbarButton): Float {

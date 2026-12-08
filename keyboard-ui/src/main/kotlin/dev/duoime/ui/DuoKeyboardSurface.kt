@@ -66,6 +66,7 @@ import dev.duoime.ui.bar.DuoHostAccessoryBarCallbacks
 import dev.duoime.ui.bar.DuoHostAccessoryBarState
 import dev.duoime.ui.bar.DuoToolbar
 import dev.duoime.ui.bar.DuoToolbarState
+import dev.duoime.ui.bar.resolveFittedToolbarPins
 import dev.duoime.ui.grid.KeyGrid
 import dev.duoime.ui.grid.KeyGridGeometry
 import dev.duoime.ui.grid.OrderedKeyDispatcher
@@ -300,7 +301,9 @@ internal fun DuoKeyboardSurfaceState.toCandidateBarState(): CandidateBarState = 
  * Pure-JVM mapping from [DuoKeyboardSurfaceState] to [DuoQuickDrawerState], shared by
  * [DuoKeyboardSurface] and invariant tests to prevent drift between UI and test state wiring.
  */
-internal fun DuoKeyboardSurfaceState.toQuickDrawerState(): DuoQuickDrawerState = DuoQuickDrawerState(
+internal fun DuoKeyboardSurfaceState.toQuickDrawerState(
+    visibleToolbarPins: List<QuickPin> = toolbarPins
+): DuoQuickDrawerState = DuoQuickDrawerState(
     activeChineseScheme = activeChineseScheme,
     variant = snapshot.variant,
     includeNumberRow = includeNumberRow,
@@ -311,7 +314,7 @@ internal fun DuoKeyboardSurfaceState.toQuickDrawerState(): DuoQuickDrawerState =
     canSwitchIme = canSwitchIme,
     effectiveLanguage = effectiveLanguage,
     langKeyPlacement = langKeyPlacement,
-    toolbarPins = toolbarPins,
+    toolbarPins = visibleToolbarPins,
     toolbarMode = toolbarMode,
     reverseFlickDirection = reverseFlickDirection,
     canUseVoice = canUseVoice,
@@ -552,6 +555,11 @@ public fun DuoKeyboardSurface(
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val hasBoundedHeight = constraints.hasBoundedHeight
+        val fittedToolbarPins = if (constraints.hasBoundedWidth) {
+            resolveFittedToolbarPins(maxWidth.value, toolbarState)
+        } else {
+            state.toolbarPins
+        }
         val resolvedDimensions = if (hasBoundedHeight) {
             state.resolveSurfaceDimensions(
                 availableHeightDp = maxHeight.value,
@@ -592,6 +600,7 @@ public fun DuoKeyboardSurface(
                         )
                         SurfaceBody(
                             state = state,
+                            visibleToolbarPins = fittedToolbarPins,
                             callbacks = barrierCallbacks,
                             onGridKeyAction = callbacks.onKeyAction,
                             orderedDispatcher = orderedDispatcher,
@@ -652,6 +661,7 @@ private fun AccessoryBarSlotRow(
 @Composable
 private fun SurfaceBody(
     state: DuoKeyboardSurfaceState,
+    visibleToolbarPins: List<QuickPin>,
     callbacks: DuoKeyboardCallbacks,
     onGridKeyAction: (KeyAction) -> Unit,
     orderedDispatcher: OrderedKeyDispatcher,
@@ -664,7 +674,7 @@ private fun SurfaceBody(
 
     when {
         state.drawerOpen -> DuoQuickDrawer(
-            state = state.toQuickDrawerState(),
+            state = state.toQuickDrawerState(visibleToolbarPins = visibleToolbarPins),
             onAction = callbacks.onKeyAction,
             onKeyPressDown = callbacks.onKeyPressDown,
             onVoiceAction = callbacks.onVoiceAction,

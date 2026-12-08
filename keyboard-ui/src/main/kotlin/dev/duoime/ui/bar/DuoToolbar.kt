@@ -283,7 +283,7 @@ internal fun DuoToolbar(
             .fillMaxWidth()
             .height(dimensions.toolbarHeight)
             .surfaceBackground(colors.barBackground)
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+            .padding(horizontal = TOOLBAR_HORIZONTAL_PADDING_DP.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(TOOLBAR_ITEM_SPACING_DP.dp)
     ) {
@@ -308,57 +308,19 @@ internal fun DuoToolbar(
             )
         }
 
-        BoxWithConstraints(
+        ToolbarMiddleRow(
+            state = state,
+            descriptions = descriptions,
+            colors = colors,
+            extensionCallbacks = extensionCallbacks,
+            onAction = onAction,
+            onDismissEngineError = onDismissEngineError,
+            onKeyPressDown = onKeyPressDown,
+            onVoiceAction = onVoiceAction,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-        ) {
-            val availableWidthDp = if (constraints.hasBoundedWidth) maxWidth.value else Float.POSITIVE_INFINITY
-            val plannedItems = planNonScrollingToolbarItems(
-                availableWidthDp = availableWidthDp,
-                state = state,
-                spacingDp = TOOLBAR_ITEM_SPACING_DP
-            )
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(TOOLBAR_ITEM_SPACING_DP.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                for (item in plannedItems) {
-                    when (item) {
-                        is ToolbarMiddleItem.EngineIssue -> EngineIssueChip(
-                            tag = item.tag,
-                            colors = colors,
-                            onDismiss = onDismissEngineError
-                        )
-                        is ToolbarMiddleItem.Extension -> AccessoryButtonChip(
-                            button = item.button,
-                            modifierLatch = if (item.button.actionType == ExtensionActionType.MODIFIER) {
-                                state.extensionModifiers.latchOf(item.button.value)
-                            } else {
-                                ExtensionModifierLatch.OFF
-                            },
-                            colors = colors,
-                            callbacks = extensionCallbacks
-                        )
-                        is ToolbarMiddleItem.DirectionalJoystick -> DirectionalJoystickChip(
-                            cluster = item.cluster,
-                            colors = colors,
-                            callbacks = extensionCallbacks
-                        )
-                        is ToolbarMiddleItem.Pin -> ToolbarPinItem(
-                            pin = item.pin,
-                            state = state,
-                            descriptions = descriptions,
-                            colors = colors,
-                            onAction = onAction,
-                            onKeyPressDown = onKeyPressDown,
-                            onVoiceAction = onVoiceAction
-                        )
-                    }
-                }
-            }
-        }
+        )
 
         if (state.showDismiss) {
             ToolbarIconChip(
@@ -371,6 +333,69 @@ internal fun DuoToolbar(
                 }
             ) { tint ->
                 DismissKeyboardIcon(tint = tint)
+            }
+        }
+    }
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun ToolbarMiddleRow(
+    state: DuoToolbarState,
+    descriptions: ToolbarIconDescriptions,
+    colors: DuoColorTokens,
+    extensionCallbacks: DuoHostAccessoryBarCallbacks,
+    onAction: (KeyAction) -> Unit,
+    onDismissEngineError: () -> Unit,
+    onKeyPressDown: (FeedbackKey) -> Unit,
+    onVoiceAction: (VoiceUiAction) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BoxWithConstraints(modifier = modifier) {
+        val availableWidthDp = if (constraints.hasBoundedWidth) maxWidth.value else Float.POSITIVE_INFINITY
+        val plannedItems = planNonScrollingToolbarItems(
+            availableWidthDp = availableWidthDp,
+            state = state,
+            spacingDp = TOOLBAR_ITEM_SPACING_DP
+        )
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(TOOLBAR_ITEM_SPACING_DP.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            for (item in plannedItems) {
+                when (item) {
+                    is ToolbarMiddleItem.EngineIssue -> EngineIssueChip(
+                        tag = item.tag,
+                        colors = colors,
+                        onDismiss = onDismissEngineError
+                    )
+                    is ToolbarMiddleItem.Extension -> AccessoryButtonChip(
+                        button = item.button,
+                        modifierLatch = if (item.button.actionType == ExtensionActionType.MODIFIER) {
+                            state.extensionModifiers.latchOf(item.button.value)
+                        } else {
+                            ExtensionModifierLatch.OFF
+                        },
+                        colors = colors,
+                        callbacks = extensionCallbacks,
+                        modifier = Modifier.widthIn(max = item.estimatedWidthDp.dp)
+                    )
+                    is ToolbarMiddleItem.DirectionalJoystick -> DirectionalJoystickChip(
+                        cluster = item.cluster,
+                        colors = colors,
+                        callbacks = extensionCallbacks
+                    )
+                    is ToolbarMiddleItem.Pin -> ToolbarPinItem(
+                        pin = item.pin,
+                        state = state,
+                        descriptions = descriptions,
+                        colors = colors,
+                        onAction = onAction,
+                        onKeyPressDown = onKeyPressDown,
+                        onVoiceAction = onVoiceAction
+                    )
+                }
             }
         }
     }
@@ -647,7 +672,7 @@ private fun EngineIssueChip(tag: String, colors: DuoColorTokens, onDismiss: () -
             .fillMaxHeight()
             .clip(RoundedCornerShape(8.dp))
             .background(colors.warningBackground)
-            .widthIn(max = 148.dp)
+            .widthIn(max = ISSUE_CHIP_ESTIMATED_WIDTH_DP.dp)
             .semantics {
                 role = Role.Button
                 contentDescription = dismissDesc

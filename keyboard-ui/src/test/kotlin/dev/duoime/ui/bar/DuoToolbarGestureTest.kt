@@ -21,11 +21,15 @@ import dev.duoime.core.model.Language
 import dev.duoime.core.model.QuickPin
 import dev.duoime.core.protocol.ExtensionActionType
 import dev.duoime.core.protocol.ExtensionToolbarButton
+import dev.duoime.ui.DuoKeyboardSurfaceState
 import dev.duoime.ui.grid.CursorDirection
+import dev.duoime.ui.panel.DuoQuickDrawerMeta
 import dev.duoime.ui.theme.DuoDarkColors
 import dev.duoime.ui.theme.DuoEinkColors
 import dev.duoime.ui.theme.DuoLightColors
 import dev.duoime.ui.theme.disabledTextColor
+import dev.duoime.ui.toQuickDrawerState
+import dev.duoime.ui.toToolbarState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -690,6 +694,44 @@ class DuoToolbarGestureTest {
         val usedWidth = tightPlan.sumOf { it.estimatedWidthDp.toDouble() } +
             (tightPlan.size - 1).coerceAtLeast(0) * TOOLBAR_ITEM_SPACING_DP
         assertTrue("Non-scrolling plan must stay within 180dp budget, got $usedWidth", usedWidth <= 180.0)
+
+        // Compound DPAD buttons with long-press actions must NOT be folded into the joystick
+        val compoundLeft = left.copy(
+            repeatable = false,
+            longPressActionType = ExtensionActionType.SEND_KEY,
+            longPressValue = "shift+21"
+        )
+        val compoundState = state.copy(extensionButtons = listOf(compoundLeft, up, down, right))
+        val compoundPlan = planNonScrollingToolbarItems(availableWidthDp = 240f, state = compoundState)
+        assertTrue(compoundPlan.none { it is ToolbarMiddleItem.DirectionalJoystick })
+
+        // Narrow surface that drops SwapScreen from toolbar automatically restores it in Quick Drawer
+        val narrowSurface = DuoKeyboardSurfaceState(
+            snapshot = dev.duoime.core.model.EngineSnapshot.EMPTY,
+            layout = dev.duoime.core.layout.BuiltInLayouts.qwerty(),
+            isReady = true,
+            heightFraction = 0.75f,
+            isOverlayMode = false,
+            engineIssueTag = "Lite",
+            toolbarPins = listOf(QuickPin.SKETCH, QuickPin.SWAP_SCREEN),
+            canSwapScreen = true,
+            showDismiss = true,
+            drawerOpen = true
+        )
+        // 320dp surface -> middle width = 118dp -> fits EngineIssue (96dp), drops SKETCH & SWAP_SCREEN
+        val fittedPins = resolveFittedToolbarPins(surfaceWidthDp = 320f, state = narrowSurface.toToolbarState())
+        assertTrue(QuickPin.SWAP_SCREEN !in fittedPins)
+        val drawerActions = DuoQuickDrawerMeta.visibleActions(
+            narrowSurface.toQuickDrawerState(visibleToolbarPins = fittedPins)
+        )
+        assertTrue(
+            "Dropped toolbar SwapScreen pin must become accessible in Quick Drawer",
+            KeyAction.SwapScreen in drawerActions
+        )
+        assertTrue(
+            "Dropped toolbar Sketch pin must become accessible in Quick Drawer",
+            KeyAction.OpenPanel(KeyboardPanel.SKETCH) in drawerActions
+        )
     }
 
     @Test
