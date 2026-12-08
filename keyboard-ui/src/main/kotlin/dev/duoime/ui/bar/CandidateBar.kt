@@ -31,7 +31,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -50,18 +49,15 @@ import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.WindowCandidateItem
-import dev.duoime.ui.FeedbackBoundsHolder
 import dev.duoime.ui.R
 import dev.duoime.ui.icon.ChevronDownIcon
 import dev.duoime.ui.icon.ChevronUpIcon
-import dev.duoime.ui.icon.SwapScreenIcon
 import dev.duoime.ui.theme.DuoColorTokens
 import dev.duoime.ui.theme.DuoThemePreset
 import dev.duoime.ui.theme.LocalDuoColors
 import dev.duoime.ui.theme.LocalDuoDimensions
 import dev.duoime.ui.theme.LocalDuoThemePreset
 import dev.duoime.ui.theme.disabledTextColor
-import dev.duoime.ui.toFeedbackKeyBounds
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
@@ -79,7 +75,6 @@ internal object CandidateBarLayout {
     const val CANDIDATE_MIN_WIDTH_DP: Float = 48f
     const val CANDIDATE_SPACING_DP: Float = 6f
     const val SMALL_BUTTON_MIN_WIDTH_DP: Float = 38f
-    const val SWAP_BUTTON_MIN_WIDTH_DP: Float = SMALL_BUTTON_MIN_WIDTH_DP
     const val EXPAND_BUTTON_MIN_WIDTH_DP: Float = 38f
     const val AUTO_LOAD_THRESHOLD_ITEMS: Int = 3
 
@@ -127,22 +122,16 @@ internal data class CandidateBarState(
     val hasMoreWindowCandidates: Boolean = false,
     val pagingMode: CandidatePaging = CandidatePaging.SCROLL,
     val candidatesExpanded: Boolean = false,
-    val asciiLatchActive: Boolean = false,
-    val canSwapScreen: Boolean = false,
-    val isOverlayMode: Boolean = false
+    val asciiLatchActive: Boolean = false
 )
 
 /**
  * Pure-JVM action metadata for [CandidateBar] verified by zero-duplication invariant tests.
- * Keeps the candidate strip distraction-free (no language/mode switches) while exposing a compact
- * mid-word [KeyAction.SwapScreen] action whenever dual-screen swap is available.
+ * Keeps the candidate strip strictly distraction-free during composition (no mode or screen switches).
  */
 internal object CandidateBarMeta {
-    fun visibleActions(state: CandidateBarState): List<KeyAction> = buildList {
-        if (state.canSwapScreen) {
-            add(KeyAction.SwapScreen)
-        }
-    }
+    @Suppress("UNUSED_PARAMETER")
+    fun visibleActions(state: CandidateBarState): List<KeyAction> = emptyList()
 }
 
 /**
@@ -170,9 +159,9 @@ internal data class CandidateBarCallbacks(
  *   shifts vertically mid-word.
  * - Collapsed: left `Column` with compact read-only overline Pinyin (zero horizontal space stolen)
  *   directly above the full-width candidate row (`SCROLL` or `PAGED`) + full-height trailing
- *   controls (`‹`/`›` paging in `PAGED` mode, optional mid-word Swap Screen button, and expand chevron).
- * - Expanded: read-only preedit header + optional mid-word Swap Screen button + trailing collapse
- *   chevron (with `[重输]` in [dev.duoime.ui.panel.DuoCandidatePanel]'s bottom bar).
+ *   controls (`‹`/`›` paging in `PAGED` mode and expand chevron).
+ * - Expanded: read-only preedit header + trailing collapse chevron (with `[重输]` in
+ *   [dev.duoime.ui.panel.DuoCandidatePanel]'s bottom bar).
  */
 @Composable
 internal fun CandidateBar(state: CandidateBarState, callbacks: CandidateBarCallbacks, modifier: Modifier = Modifier) {
@@ -206,13 +195,6 @@ internal fun CandidateBar(state: CandidateBarState, callbacks: CandidateBarCallb
             } else {
                 Spacer(modifier = Modifier.weight(1f))
             }
-            if (state.canSwapScreen) {
-                CandidateSwapScreenButton(
-                    isOverlayMode = state.isOverlayMode,
-                    colors = colors,
-                    callbacks = callbacks
-                )
-            }
             CandidateExpandButton(
                 expanded = true,
                 colors = colors,
@@ -245,14 +227,6 @@ internal fun CandidateBar(state: CandidateBarState, callbacks: CandidateBarCallb
                 fontSizeSp = dimensions.barButtonFontSp,
                 colors = colors,
                 onClick = { callbacks.onPage(true) }
-            )
-        }
-
-        if (state.canSwapScreen) {
-            CandidateSwapScreenButton(
-                isOverlayMode = state.isOverlayMode,
-                colors = colors,
-                callbacks = callbacks
             )
         }
 
@@ -406,45 +380,6 @@ private fun ExpandedCandidatePreeditHeader(preedit: String, colors: DuoColorToke
                 fontWeight = FontWeight.SemiBold
             )
         )
-    }
-}
-
-@Composable
-private fun CandidateSwapScreenButton(
-    isOverlayMode: Boolean,
-    colors: DuoColorTokens,
-    callbacks: CandidateBarCallbacks
-) {
-    val description = stringResource(
-        if (isOverlayMode) R.string.duo_toolbar_swap_screen_overlay else R.string.duo_toolbar_swap_screen
-    )
-    val indication = if (LocalDuoThemePreset.current == DuoThemePreset.EINK) null else LocalIndication.current
-    val boundsHolder = remember { FeedbackBoundsHolder() }
-    Box(
-        modifier = Modifier
-            .defaultMinSize(minWidth = CandidateBarLayout.SWAP_BUTTON_MIN_WIDTH_DP.dp)
-            .fillMaxHeight()
-            .onGloballyPositioned { coords -> boundsHolder.bounds = coords.toFeedbackKeyBounds() }
-            .clip(RoundedCornerShape(8.dp))
-            .background(colors.chipBackground)
-            .semantics {
-                role = Role.Button
-                contentDescription = description
-            }
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = indication,
-                onClick = {
-                    callbacks.onKeyPressDown(
-                        FeedbackKey(KeyAction.SwapScreen, description, FeedbackZone.TOOLBAR, boundsHolder.bounds)
-                    )
-                    callbacks.onAction(KeyAction.SwapScreen)
-                }
-            )
-            .padding(horizontal = 6.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        SwapScreenIcon(tint = colors.chipText, showActiveDot = false)
     }
 }
 

@@ -385,25 +385,58 @@ class ExtensionConfigTest {
         assertEquals("shift+tab", tab.longPressValue)
         assertFalse(tab.longPressSubmit)
         assertTrue(tab.hasLongPressAction)
+        assertEquals("⇧", tab.resolveLongPressBadge())
 
         val usage = parsed.accessoryButtons[1]
         assertEquals(null, usage.longPressActionType)
         assertTrue(usage.longPressSubmit)
         assertTrue(usage.hasLongPressAction)
+        assertEquals("↵", usage.resolveLongPressBadge())
 
         val ctrl = parsed.accessoryButtons[2]
         assertEquals(null, ctrl.longPressActionType)
         assertFalse(ctrl.longPressSubmit)
         assertFalse(ctrl.hasLongPressAction)
+        assertEquals(null, ctrl.resolveLongPressBadge())
 
         val left = parsed.accessoryButtons[3]
         assertEquals(null, left.longPressActionType)
         assertFalse(left.hasLongPressAction)
+        assertEquals(null, left.resolveLongPressBadge())
 
         val badLp = parsed.accessoryButtons[4]
         assertEquals(null, badLp.longPressActionType)
         assertFalse(badLp.longPressSubmit)
         assertFalse(badLp.hasLongPressAction)
+        assertEquals(null, badLp.resolveLongPressBadge())
+    }
+
+    @Test
+    fun longPressLabelSanitizesTruncatesAndResolvesBadgesCleanly() {
+        val payload = """
+            {
+              "version": 1,
+              "hostName": "Term",
+              "accessoryButtons": [
+                {"id":"tab_custom","label":"Tab","action":"send_key","value":"61","longPressAction":"send_key","longPressValue":"shift+tab","longPressLabel":"↑"},
+                {"id":"ctrl_combo","label":"C","action":"send_key","value":"31","longPressAction":"send_key","longPressValue":"ctrl+31"},
+                {"id":"alt_combo","label":"A","action":"send_key","value":"29","longPressAction":"send_key","longPressValue":"alt+29"},
+                {"id":"long_lbl","label":"X","action":"send_text","value":"x","longPressSubmit":true,"longPressLabel":"1234567890"},
+                {"id":"no_lp","label":"Plain","action":"send_text","value":"p","longPressLabel":"↑"}
+              ]
+            }
+        """.trimIndent()
+        val parsed = ExtensionConfigParser.parse(payload)
+        requireNotNull(parsed)
+        assertEquals(5, parsed.accessoryButtons.size)
+        assertEquals("↑", parsed.accessoryButtons[0].longPressLabel)
+        assertEquals("↑", parsed.accessoryButtons[0].resolveLongPressBadge())
+        assertEquals("^", parsed.accessoryButtons[1].resolveLongPressBadge())
+        assertEquals("⌥", parsed.accessoryButtons[2].resolveLongPressBadge())
+        assertEquals("12345678", parsed.accessoryButtons[3].longPressLabel)
+        assertEquals("12345678", parsed.accessoryButtons[3].resolveLongPressBadge())
+        assertEquals("", parsed.accessoryButtons[4].longPressLabel)
+        assertEquals(null, parsed.accessoryButtons[4].resolveLongPressBadge())
     }
 
     @Test

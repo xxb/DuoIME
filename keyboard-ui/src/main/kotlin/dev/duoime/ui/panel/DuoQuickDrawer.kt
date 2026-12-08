@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -132,6 +133,9 @@ internal data class DuoQuickDrawerState(
 
 internal fun DuoQuickDrawerState.showsLanguageControls(): Boolean = langKeyPlacement != LangKeyPlacement.TOOLBAR
 
+internal fun DuoQuickDrawerState.showsToolbarVariantTile(): Boolean =
+    langKeyPlacement == LangKeyPlacement.TOOLBAR && canToggleLanguage
+
 internal fun DuoQuickDrawerState.showsSwapScreenTile(): Boolean =
     canSwapScreen && !(toolbarMode == ToolbarMode.FULL && QuickPin.SWAP_SCREEN in toolbarPins)
 
@@ -159,6 +163,8 @@ internal object DuoQuickDrawerMeta {
             }
             add(KeyAction.SelectChineseScheme(target26))
             add(KeyAction.SelectChineseScheme(ChineseScheme.PINYIN_T9))
+            add(KeyAction.SwitchVariant)
+        } else if (state.showsToolbarVariantTile()) {
             add(KeyAction.SwitchVariant)
         }
         if (!state.hostOwnsHeight) {
@@ -556,15 +562,12 @@ private fun DrawerUtilityRow(
     val revFlickLabel = stringResource(
         if (state.reverseFlickDirection) R.string.duo_drawer_reverse_flick_on else R.string.duo_drawer_reverse_flick_off
     )
+    val variantLabel = stringResource(
+        if (state.variant == ChineseVariant.TRADITIONAL) R.string.duo_drawer_variant_trad else R.string.duo_drawer_variant_simp
+    )
     val accessoryBarLabel = stringResource(
         if (state.showHostAccessoryBar) R.string.duo_drawer_accessory_bar_on else R.string.duo_drawer_accessory_bar_off
     )
-    val swapLabel = stringResource(
-        if (state.isOverlayMode) R.string.duo_drawer_swap_overlay else R.string.duo_drawer_swap_inline
-    )
-    val sketchLabel = stringResource(R.string.duo_drawer_sketch)
-    val voiceLabel = stringResource(R.string.duo_drawer_voice)
-    val switchImeLabel = stringResource(R.string.duo_drawer_switch_ime)
 
     Row(
         modifier = modifier,
@@ -590,6 +593,18 @@ private fun DrawerUtilityRow(
                 onAction(KeyAction.ToggleReverseFlick)
             }
         )
+        if (state.showsToolbarVariantTile()) {
+            DrawerActionTile(
+                label = variantLabel,
+                selected = state.variant == ChineseVariant.TRADITIONAL,
+                enabled = state.canToggleLanguage,
+                modifier = Modifier.weight(1f),
+                onClick = { bounds ->
+                    onKeyPressDown(FeedbackKey(KeyAction.SwitchVariant, variantLabel, FeedbackZone.TOOLBAR, bounds))
+                    onAction(KeyAction.SwitchVariant)
+                }
+            )
+        }
         if (state.showsHostAccessoryToggle()) {
             DrawerActionTile(
                 label = accessoryBarLabel,
@@ -604,55 +619,77 @@ private fun DrawerUtilityRow(
                 }
             )
         }
-        if (state.showsSketchTile()) {
-            val sketchAction = KeyAction.OpenPanel(KeyboardPanel.SKETCH)
-            DrawerActionTile(
-                label = sketchLabel,
-                selected = false,
-                enabled = true,
-                modifier = Modifier.weight(1f),
-                onClick = { bounds ->
-                    onKeyPressDown(FeedbackKey(sketchAction, sketchLabel, FeedbackZone.TOOLBAR, bounds))
-                    onAction(sketchAction)
-                }
-            )
-        }
-        if (state.showsVoiceTile()) {
-            DrawerActionTile(
-                label = voiceLabel,
-                selected = false,
-                enabled = true,
-                modifier = Modifier.weight(1f),
-                onClick = { bounds ->
-                    onKeyPressDown(FeedbackKey(VOICE_ENTRY_META_ACTION, voiceLabel, FeedbackZone.TOOLBAR, bounds))
-                    onVoiceAction(VoiceUiAction.StartRecording)
-                }
-            )
-        }
-        if (state.showsSwapScreenTile()) {
-            DrawerActionTile(
-                label = swapLabel,
-                selected = state.isOverlayMode,
-                enabled = true,
-                modifier = Modifier.weight(1f),
-                onClick = { bounds ->
-                    onKeyPressDown(FeedbackKey(KeyAction.SwapScreen, swapLabel, FeedbackZone.TOOLBAR, bounds))
-                    onAction(KeyAction.SwapScreen)
-                }
-            )
-        }
-        if (state.canSwitchIme) {
-            DrawerActionTile(
-                label = switchImeLabel,
-                selected = false,
-                enabled = true,
-                modifier = Modifier.weight(1f),
-                onClick = { bounds ->
-                    onKeyPressDown(FeedbackKey(KeyAction.SwitchIme, switchImeLabel, FeedbackZone.TOOLBAR, bounds))
-                    onAction(KeyAction.SwitchIme)
-                }
-            )
-        }
+        DrawerUtilityCapabilityTiles(
+            state = state,
+            onAction = onAction,
+            onKeyPressDown = onKeyPressDown,
+            onVoiceAction = onVoiceAction
+        )
+    }
+}
+
+@Composable
+private fun RowScope.DrawerUtilityCapabilityTiles(
+    state: DuoQuickDrawerState,
+    onAction: (KeyAction) -> Unit,
+    onKeyPressDown: (FeedbackKey) -> Unit,
+    onVoiceAction: (VoiceUiAction) -> Unit
+) {
+    val swapLabel = stringResource(
+        if (state.isOverlayMode) R.string.duo_drawer_swap_overlay else R.string.duo_drawer_swap_inline
+    )
+    val sketchLabel = stringResource(R.string.duo_drawer_sketch)
+    val voiceLabel = stringResource(R.string.duo_drawer_voice)
+    val switchImeLabel = stringResource(R.string.duo_drawer_switch_ime)
+
+    if (state.showsSketchTile()) {
+        val sketchAction = KeyAction.OpenPanel(KeyboardPanel.SKETCH)
+        DrawerActionTile(
+            label = sketchLabel,
+            selected = false,
+            enabled = true,
+            modifier = Modifier.weight(1f),
+            onClick = { bounds ->
+                onKeyPressDown(FeedbackKey(sketchAction, sketchLabel, FeedbackZone.TOOLBAR, bounds))
+                onAction(sketchAction)
+            }
+        )
+    }
+    if (state.showsVoiceTile()) {
+        DrawerActionTile(
+            label = voiceLabel,
+            selected = false,
+            enabled = true,
+            modifier = Modifier.weight(1f),
+            onClick = { bounds ->
+                onKeyPressDown(FeedbackKey(VOICE_ENTRY_META_ACTION, voiceLabel, FeedbackZone.TOOLBAR, bounds))
+                onVoiceAction(VoiceUiAction.StartRecording)
+            }
+        )
+    }
+    if (state.showsSwapScreenTile()) {
+        DrawerActionTile(
+            label = swapLabel,
+            selected = state.isOverlayMode,
+            enabled = true,
+            modifier = Modifier.weight(1f),
+            onClick = { bounds ->
+                onKeyPressDown(FeedbackKey(KeyAction.SwapScreen, swapLabel, FeedbackZone.TOOLBAR, bounds))
+                onAction(KeyAction.SwapScreen)
+            }
+        )
+    }
+    if (state.canSwitchIme) {
+        DrawerActionTile(
+            label = switchImeLabel,
+            selected = false,
+            enabled = true,
+            modifier = Modifier.weight(1f),
+            onClick = { bounds ->
+                onKeyPressDown(FeedbackKey(KeyAction.SwitchIme, switchImeLabel, FeedbackZone.TOOLBAR, bounds))
+                onAction(KeyAction.SwitchIme)
+            }
+        )
     }
 }
 

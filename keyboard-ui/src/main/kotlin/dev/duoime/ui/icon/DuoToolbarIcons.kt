@@ -468,3 +468,37 @@ internal fun SettingsIcon(tint: Color, modifier: Modifier = Modifier, iconSize: 
 }
 
 private const val SETTINGS_GEAR_TOOTH_COUNT: Int = 6
+
+@Composable
+internal fun DirectionalPadIcon(tint: Color, modifier: Modifier = Modifier, iconSize: Dp = DEFAULT_ICON_SIZE) {
+    Canvas(modifier = modifier.size(iconSize)) {
+        val stroke = ICON_STROKE_DP.toPx()
+        val w = size.width
+        val h = size.height
+        val style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val arrows = Path().apply {
+            // Up chevron
+            moveTo(w * 0.36f, h * 0.28f)
+            lineTo(w * 0.50f, h * 0.12f)
+            lineTo(w * 0.64f, h * 0.28f)
+            // Down chevron
+            moveTo(w * 0.36f, h * 0.72f)
+            lineTo(w * 0.50f, h * 0.88f)
+            lineTo(w * 0.64f, h * 0.72f)
+            // Left chevron
+            moveTo(w * 0.28f, h * 0.36f)
+            lineTo(w * 0.12f, h * 0.50f)
+            lineTo(w * 0.28f, h * 0.64f)
+            // Right chevron
+            moveTo(w * 0.72f, h * 0.36f)
+            lineTo(w * 0.88f, h * 0.50f)
+            lineTo(w * 0.72f, h * 0.64f)
+        }
+        drawPath(path = arrows, color = tint, style = style)
+        drawCircle(
+            color = tint,
+            radius = stroke * 0.75f,
+            center = Offset(w * 0.50f, h * 0.50f)
+        )
+    }
+}

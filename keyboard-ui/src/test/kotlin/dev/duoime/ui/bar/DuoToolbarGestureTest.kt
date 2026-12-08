@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsProperties
+import dev.duoime.core.layout.KeyCodes
 import dev.duoime.core.model.ChineseScheme
 import dev.duoime.core.model.ChineseVariant
 import dev.duoime.core.model.FeedbackKey
@@ -17,10 +18,18 @@ import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyboardPanel
 import dev.duoime.core.model.Language
+import dev.duoime.core.model.QuickPin
+import dev.duoime.core.protocol.ExtensionActionType
+import dev.duoime.core.protocol.ExtensionToolbarButton
+import dev.duoime.ui.DuoKeyboardSurfaceState
+import dev.duoime.ui.grid.CursorDirection
+import dev.duoime.ui.panel.DuoQuickDrawerMeta
 import dev.duoime.ui.theme.DuoDarkColors
 import dev.duoime.ui.theme.DuoEinkColors
 import dev.duoime.ui.theme.DuoLightColors
 import dev.duoime.ui.theme.disabledTextColor
+import dev.duoime.ui.toQuickDrawerState
+import dev.duoime.ui.toToolbarState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -591,10 +600,15 @@ class DuoToolbarGestureTest {
             // Chinese & English remain distinguishable via calm ink/typography contrast
             val expectedCnFg = if (isEink) colors.keyText else colors.preeditText
             assertEquals(expectedCnFg, cnRest.foreground)
+            assertEquals(expectedCnFg, cnRest.variantHighlight)
             assertEquals(colors.keyText, enRest.foreground)
+            assertEquals(colors.keySecondaryText, enRest.variantHighlight)
+            assertEquals(colors.disabledTextColor(), disabled.variantHighlight)
             assertEquals(colors.keySecondaryText, cnRest.hint)
 
             val tokens = UnifiedLangShortTokens()
+            assertEquals("简", tokens.simp)
+            assertEquals("繁", tokens.trad)
             val cnStyled = buildUnifiedLangStyledLabel(
                 state = cnState,
                 tokens = tokens,
@@ -611,5 +625,233 @@ class DuoToolbarGestureTest {
             assertEquals("英·26", enStyled.text)
             assertTrue(cnStyled.spanStyles[0].item.fontWeight != enStyled.spanStyles[0].item.fontWeight)
         }
+    }
+
+    @Test
+    fun nonScrollingToolbarPlannerExpandsArrowsWhenWideAndFoldsToJoystickWhenNarrow() {
+        val left =
+            ExtensionToolbarButton(
+                "left",
+                "←",
+                ExtensionActionType.SEND_KEY,
+                "${KeyCodes.KEYCODE_DPAD_LEFT}",
+                repeatable = true
+            )
+        val up =
+            ExtensionToolbarButton(
+                "up",
+                "↑",
+                ExtensionActionType.SEND_KEY,
+                "${KeyCodes.KEYCODE_DPAD_UP}",
+                repeatable = true
+            )
+        val down =
+            ExtensionToolbarButton(
+                "down",
+                "↓",
+                ExtensionActionType.SEND_KEY,
+                "${KeyCodes.KEYCODE_DPAD_DOWN}",
+                repeatable = true
+            )
+        val right =
+            ExtensionToolbarButton(
+                "right",
+                "→",
+                ExtensionActionType.SEND_KEY,
+                "${KeyCodes.KEYCODE_DPAD_RIGHT}",
+                repeatable = true
+            )
+        val esc = ExtensionToolbarButton("esc", "ESC", ExtensionActionType.SEND_KEY, "${KeyCodes.KEYCODE_ESCAPE}")
+
+        val state = DuoToolbarState(
+            extensionButtons = listOf(esc, left, up, down, right),
+            pins = listOf(QuickPin.SKETCH, QuickPin.CLIPBOARD, QuickPin.SWAP_SCREEN),
+            canUseClipboard = true,
+            canSwapScreen = true
+        )
+
+        // Wide toolbar fits all 4 expanded arrows + ESC + pins
+        val widePlan = planNonScrollingToolbarItems(availableWidthDp = 420f, state = state)
+        assertEquals(5, widePlan.filterIsInstance<ToolbarMiddleItem.Extension>().size)
+        assertTrue(widePlan.none { it is ToolbarMiddleItem.DirectionalJoystick })
+        assertEquals(3, widePlan.filterIsInstance<ToolbarMiddleItem.Pin>().size)
+
+        // Narrow toolbar folds 4 arrows into 1 stationary joystick while keeping ESC + pins
+        val narrowPlan = planNonScrollingToolbarItems(availableWidthDp = 240f, state = state)
+        val joysticks = narrowPlan.filterIsInstance<ToolbarMiddleItem.DirectionalJoystick>()
+        assertEquals(1, joysticks.size)
+        assertEquals(left, joysticks.single().cluster.left)
+        assertEquals(up, joysticks.single().cluster.up)
+        assertEquals(down, joysticks.single().cluster.down)
+        assertEquals(right, joysticks.single().cluster.right)
+        assertEquals(listOf(esc), narrowPlan.filterIsInstance<ToolbarMiddleItem.Extension>().map { it.button })
+        assertTrue(narrowPlan.filterIsInstance<ToolbarMiddleItem.Pin>().size >= 2)
+
+        // Very tight width strictly obeys budget without overflow (engineIssue > ext > pins)
+        val tightState = state.copy(engineIssueTag = "Lite")
+        val tightPlan = planNonScrollingToolbarItems(availableWidthDp = 180f, state = tightState)
+        assertTrue(tightPlan.first() is ToolbarMiddleItem.EngineIssue)
+        val usedWidth = tightPlan.sumOf { it.estimatedWidthDp.toDouble() } +
+            (tightPlan.size - 1).coerceAtLeast(0) * TOOLBAR_ITEM_SPACING_DP
+        assertTrue("Non-scrolling plan must stay within 180dp budget, got $usedWidth", usedWidth <= 180.0)
+
+        // Compound DPAD buttons with long-press actions must NOT be folded into the joystick
+        val compoundLeft = left.copy(
+            repeatable = false,
+            longPressActionType = ExtensionActionType.SEND_KEY,
+            longPressValue = "shift+21"
+        )
+        val compoundState = state.copy(extensionButtons = listOf(compoundLeft, up, down, right))
+        val compoundPlan = planNonScrollingToolbarItems(availableWidthDp = 240f, state = compoundState)
+        assertTrue(compoundPlan.none { it is ToolbarMiddleItem.DirectionalJoystick })
+
+        // Narrow surface that drops SwapScreen from toolbar automatically restores it in Quick Drawer
+        val narrowSurface = DuoKeyboardSurfaceState(
+            snapshot = dev.duoime.core.model.EngineSnapshot.EMPTY,
+            layout = dev.duoime.core.layout.BuiltInLayouts.qwerty(),
+            isReady = true,
+            heightFraction = 0.75f,
+            isOverlayMode = false,
+            engineIssueTag = "Lite",
+            toolbarPins = listOf(QuickPin.SKETCH, QuickPin.SWAP_SCREEN),
+            canSwapScreen = true,
+            showDismiss = true,
+            drawerOpen = true
+        )
+        // 320dp surface -> middle width = 118dp -> fits EngineIssue (96dp), drops SKETCH & SWAP_SCREEN
+        val fittedPins = resolveFittedToolbarPins(surfaceWidthDp = 320f, state = narrowSurface.toToolbarState())
+        assertTrue(QuickPin.SWAP_SCREEN !in fittedPins)
+        val drawerActions = DuoQuickDrawerMeta.visibleActions(
+            narrowSurface.toQuickDrawerState(visibleToolbarPins = fittedPins)
+        )
+        assertTrue(
+            "Dropped toolbar SwapScreen pin must become accessible in Quick Drawer",
+            KeyAction.SwapScreen in drawerActions
+        )
+        assertTrue(
+            "Dropped toolbar Sketch pin must become accessible in Quick Drawer",
+            KeyAction.OpenPanel(KeyboardPanel.SKETCH) in drawerActions
+        )
+    }
+
+    @Test
+    fun directionalJoystickEmitsStepsRepeatsSteersAndPausesAtCenter() = runTest(StandardTestDispatcher()) {
+        val left =
+            ExtensionToolbarButton(
+                "left",
+                "←",
+                ExtensionActionType.SEND_KEY,
+                "${KeyCodes.KEYCODE_DPAD_LEFT}",
+                repeatable = true
+            )
+        val up =
+            ExtensionToolbarButton(
+                "up",
+                "↑",
+                ExtensionActionType.SEND_KEY,
+                "${KeyCodes.KEYCODE_DPAD_UP}",
+                repeatable = true
+            )
+        val down =
+            ExtensionToolbarButton(
+                "down",
+                "↓",
+                ExtensionActionType.SEND_KEY,
+                "${KeyCodes.KEYCODE_DPAD_DOWN}",
+                repeatable = true
+            )
+        val right =
+            ExtensionToolbarButton(
+                "right",
+                "→",
+                ExtensionActionType.SEND_KEY,
+                "${KeyCodes.KEYCODE_DPAD_RIGHT}",
+                repeatable = true
+            )
+        val cluster = ToolbarDirectionalCluster(left = left, up = up, down = down, right = right)
+
+        val dispatched = mutableListOf<String>()
+        val pressFeedback = mutableListOf<String>()
+        val repeatFeedback = mutableListOf<String>()
+        val pressedState = mutableStateOf(false)
+        val activeDir = mutableStateOf(CursorDirection.NONE)
+        val callbacks = DuoHostAccessoryBarCallbacks(
+            onButtonClick = { dispatched += it.id },
+            onKeyPressDown = { pressFeedback += it.label },
+            onKeyRepeat = { repeatFeedback += it.label }
+        )
+        val controller = DirectionalJoystickController(
+            scope = this,
+            dispatch = DirectionalJoystickDispatch(
+                clusterRef = mutableStateOf(cluster),
+                callbacksRef = mutableStateOf(callbacks),
+                boundsProvider = { null }
+            ),
+            pressedState = pressedState,
+            activeDirectionState = activeDir
+        )
+
+        // Down inside center: pressed but no step until pushed past threshold
+        controller.processPointerChange(
+            pointerChange(1L, Offset(40f, 40f), pressed = true, previousPressed = false),
+            thresholdPx = 28f
+        )
+        assertTrue(pressedState.value)
+        assertEquals(CursorDirection.NONE, activeDir.value)
+        assertTrue(dispatched.isEmpty())
+
+        // Push left past threshold -> immediate 1 step + repeat after 350ms
+        controller.processPointerChange(
+            pointerChange(1L, Offset(6f, 42f), pressed = true, previousPressed = true),
+            thresholdPx = 28f
+        )
+        assertEquals(CursorDirection.LEFT, activeDir.value)
+        assertEquals(listOf("left"), dispatched)
+        assertEquals(listOf("←"), pressFeedback)
+
+        advanceTimeBy(JOYSTICK_REPEAT_INITIAL_DELAY_MS + JOYSTICK_REPEAT_INTERVAL_MS * 2)
+        runCurrent()
+        assertTrue("Expected at least 3 left steps with repeat, got $dispatched", dispatched.size >= 3)
+        assertTrue(dispatched.all { it == "left" })
+        assertTrue(repeatFeedback.isNotEmpty())
+
+        // Steer to UP without lifting -> immediate UP step
+        val beforeSteer = dispatched.size
+        controller.processPointerChange(
+            pointerChange(1L, Offset(42f, 4f), pressed = true, previousPressed = true),
+            thresholdPx = 28f
+        )
+        assertEquals(CursorDirection.UP, activeDir.value)
+        assertEquals("up", dispatched[beforeSteer])
+
+        // Return to neutral center -> pauses repeating
+        val beforeCenter = dispatched.size
+        controller.processPointerChange(
+            pointerChange(1L, Offset(41f, 41f), pressed = true, previousPressed = true),
+            thresholdPx = 28f
+        )
+        assertEquals(CursorDirection.NONE, activeDir.value)
+        advanceTimeBy(500L)
+        runCurrent()
+        assertEquals(beforeCenter, dispatched.size)
+
+        // Release cleans up cleanly
+        controller.processPointerChange(
+            pointerChange(1L, Offset(41f, 41f), pressed = false, previousPressed = true),
+            thresholdPx = 28f
+        )
+        assertFalse(pressedState.value)
+        assertNull(controller.activePointerId)
+
+        // Accessibility custom actions trigger all 4 directions
+        dispatched.clear()
+        val a11y = SemanticsConfiguration()
+        a11y.applyDirectionalJoystickSemantics(
+            DirectionalJoystickAccessibilitySpec("Pad", "Left", "Up", "Down", "Right"),
+            controller::emitSingleStep
+        )
+        assertEquals(4, a11y[SemanticsActions.CustomActions].size)
+        a11y[SemanticsActions.CustomActions].forEach { assertTrue(it.action()) }
+        assertEquals(listOf("left", "up", "down", "right"), dispatched)
     }
 }

@@ -36,6 +36,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,7 +49,6 @@ import androidx.compose.ui.unit.sp
 import dev.duoime.core.model.ExtensionModifierLatch
 import dev.duoime.core.model.ExtensionModifierState
 import dev.duoime.core.model.FeedbackKey
-import dev.duoime.core.model.FeedbackKeyBounds
 import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.protocol.ExtensionActionType
@@ -135,45 +139,32 @@ internal fun DuoHostAccessoryBar(
 }
 
 @Composable
-private fun AccessoryButtonChip(
+internal fun AccessoryButtonChip(
     button: ExtensionToolbarButton,
     modifierLatch: ExtensionModifierLatch,
     colors: DuoColorTokens,
-    callbacks: DuoHostAccessoryBarCallbacks
+    callbacks: DuoHostAccessoryBarCallbacks,
+    modifier: Modifier = Modifier
 ) {
-    val clickAction = { bounds: FeedbackKeyBounds? ->
-        callbacks.onKeyPressDown(FeedbackKey(KeyAction.Custom(button.id), button.label, FeedbackZone.TOOLBAR, bounds))
-        callbacks.onButtonClick(button)
-    }
     when {
         button.actionType == ExtensionActionType.MODIFIER -> ModifierAccessoryChip(
-            label = button.label,
+            button = button,
             latch = modifierLatch,
             colors = colors,
-            onClick = { bounds -> clickAction(bounds) },
-            onLongPress = { bounds ->
-                callbacks.onKeyPressDown(
-                    FeedbackKey(KeyAction.Custom(button.id), button.label, FeedbackZone.TOOLBAR, bounds)
-                )
-                callbacks.onButtonLongPress(button)
-            }
+            callbacks = callbacks,
+            modifier = modifier
         )
         button.repeatable -> RepeatableAccessoryChip(
             button = button,
             colors = colors,
-            callbacks = callbacks
+            callbacks = callbacks,
+            modifier = modifier
         )
         else -> StandardAccessoryChip(
-            label = button.label,
-            hasLongPress = button.hasLongPressAction,
+            button = button,
             colors = colors,
-            onClick = { bounds -> clickAction(bounds) },
-            onLongPress = { bounds ->
-                callbacks.onKeyPressDown(
-                    FeedbackKey(KeyAction.Custom(button.id), button.label, FeedbackZone.TOOLBAR, bounds)
-                )
-                callbacks.onButtonLongPress(button)
-            }
+            callbacks = callbacks,
+            modifier = modifier
         )
     }
 }
@@ -181,11 +172,11 @@ private fun AccessoryButtonChip(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ModifierAccessoryChip(
-    label: String,
+    button: ExtensionToolbarButton,
     latch: ExtensionModifierLatch,
     colors: DuoColorTokens,
-    onClick: (FeedbackKeyBounds?) -> Unit,
-    onLongPress: (FeedbackKeyBounds?) -> Unit
+    callbacks: DuoHostAccessoryBarCallbacks,
+    modifier: Modifier = Modifier
 ) {
     val active = latch != ExtensionModifierLatch.OFF
     val locked = latch == ExtensionModifierLatch.LOCKED
@@ -199,7 +190,7 @@ private fun ModifierAccessoryChip(
     val fontSizeSp = LocalDuoDimensions.current.toolbarFontSp
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .defaultMinSize(minWidth = 34.dp)
             .fillMaxHeight()
             .onGloballyPositioned { coords -> boundsHolder.bounds = coords.toFeedbackKeyBounds() }
@@ -209,15 +200,35 @@ private fun ModifierAccessoryChip(
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = indication,
-                onClick = { onClick(boundsHolder.bounds) },
-                onLongClick = { onLongPress(boundsHolder.bounds) }
+                onClick = {
+                    callbacks.onKeyPressDown(
+                        FeedbackKey(
+                            KeyAction.Custom(button.id),
+                            button.label,
+                            FeedbackZone.TOOLBAR,
+                            boundsHolder.bounds
+                        )
+                    )
+                    callbacks.onButtonClick(button)
+                },
+                onLongClick = {
+                    callbacks.onKeyPressDown(
+                        FeedbackKey(
+                            KeyAction.Custom(button.id),
+                            button.label,
+                            FeedbackZone.TOOLBAR,
+                            boundsHolder.bounds
+                        )
+                    )
+                    callbacks.onButtonLongPress(button)
+                }
             )
             .padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         BasicText(
-            text = label,
+            text = button.label,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = TextStyle(
@@ -241,7 +252,8 @@ private fun ModifierAccessoryChip(
 private fun RepeatableAccessoryChip(
     button: ExtensionToolbarButton,
     colors: DuoColorTokens,
-    callbacks: DuoHostAccessoryBarCallbacks
+    callbacks: DuoHostAccessoryBarCallbacks,
+    modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(LocalDuoDimensions.current.keyCornerRadius)
     val boundsHolder = remember { FeedbackBoundsHolder() }
@@ -251,13 +263,29 @@ private fun RepeatableAccessoryChip(
     val fontSizeSp = LocalDuoDimensions.current.toolbarFontSp
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .defaultMinSize(minWidth = 30.dp)
             .fillMaxHeight()
             .onGloballyPositioned { coords -> boundsHolder.bounds = coords.toFeedbackKeyBounds() }
             .clip(shape)
             .background(colors.chipBackground)
             .border(width = 1.dp, color = colors.keyBorder, shape = shape)
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                contentDescription = button.label
+                onClick(label = button.label) {
+                    val btn = currentButton
+                    val key = FeedbackKey(
+                        KeyAction.Custom(btn.id),
+                        btn.label,
+                        FeedbackZone.TOOLBAR,
+                        boundsHolder.bounds
+                    )
+                    currentCallbacks.onKeyPressDown(key)
+                    currentCallbacks.onButtonClick(btn)
+                    true
+                }
+            }
             .pointerInput(button.id) {
                 val touchSlop = viewConfiguration.touchSlop
                 awaitEachGesture {
@@ -328,20 +356,22 @@ private fun RepeatableAccessoryChip(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun StandardAccessoryChip(
-    label: String,
-    hasLongPress: Boolean,
+    button: ExtensionToolbarButton,
     colors: DuoColorTokens,
-    onClick: (FeedbackKeyBounds?) -> Unit,
-    onLongPress: (FeedbackKeyBounds?) -> Unit
+    callbacks: DuoHostAccessoryBarCallbacks,
+    modifier: Modifier = Modifier
 ) {
     val dimensions = LocalDuoDimensions.current
+    val isEink = LocalDuoThemePreset.current == DuoThemePreset.EINK
     val shape = RoundedCornerShape(dimensions.keyCornerRadius)
-    val indication = if (LocalDuoThemePreset.current == DuoThemePreset.EINK) null else LocalIndication.current
+    val indication = if (isEink) null else LocalIndication.current
     val boundsHolder = remember { FeedbackBoundsHolder() }
     val fontSizeSp = dimensions.toolbarFontSp
+    val longPressBadge = button.resolveLongPressBadge()
+    val hasLongPress = longPressBadge != null
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .defaultMinSize(minWidth = 34.dp)
             .fillMaxHeight()
             .onGloballyPositioned { coords -> boundsHolder.bounds = coords.toFeedbackKeyBounds() }
@@ -351,9 +381,29 @@ private fun StandardAccessoryChip(
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = indication,
-                onClick = { onClick(boundsHolder.bounds) },
+                onClick = {
+                    callbacks.onKeyPressDown(
+                        FeedbackKey(
+                            KeyAction.Custom(button.id),
+                            button.label,
+                            FeedbackZone.TOOLBAR,
+                            boundsHolder.bounds
+                        )
+                    )
+                    callbacks.onButtonClick(button)
+                },
                 onLongClick = if (hasLongPress) {
-                    { onLongPress(boundsHolder.bounds) }
+                    {
+                        callbacks.onKeyPressDown(
+                            FeedbackKey(
+                                KeyAction.Custom(button.id),
+                                button.label,
+                                FeedbackZone.TOOLBAR,
+                                boundsHolder.bounds
+                            )
+                        )
+                        callbacks.onButtonLongPress(button)
+                    }
                 } else {
                     null
                 }
@@ -362,7 +412,7 @@ private fun StandardAccessoryChip(
         contentAlignment = Alignment.Center
     ) {
         BasicText(
-            text = label,
+            text = button.label,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = TextStyle(
@@ -371,14 +421,18 @@ private fun StandardAccessoryChip(
                 fontWeight = FontWeight.Medium
             )
         )
-        if (hasLongPress) {
-            Box(
+        if (longPressBadge != null) {
+            BasicText(
+                text = longPressBadge,
+                maxLines = 1,
+                style = TextStyle(
+                    color = if (isEink) colors.keyText else colors.keySecondaryText,
+                    fontSize = 9.sp,
+                    fontWeight = if (isEink) FontWeight.Bold else FontWeight.SemiBold
+                ),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 4.dp)
-                    .size(3.dp)
-                    .clip(CircleShape)
-                    .background(colors.keySecondaryText.copy(alpha = 0.55f))
+                    .padding(top = 1.dp)
             )
         }
     }

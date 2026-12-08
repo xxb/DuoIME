@@ -66,6 +66,7 @@ import dev.duoime.ui.bar.DuoHostAccessoryBarCallbacks
 import dev.duoime.ui.bar.DuoHostAccessoryBarState
 import dev.duoime.ui.bar.DuoToolbar
 import dev.duoime.ui.bar.DuoToolbarState
+import dev.duoime.ui.bar.resolveFittedToolbarPins
 import dev.duoime.ui.grid.KeyGrid
 import dev.duoime.ui.grid.KeyGridGeometry
 import dev.duoime.ui.grid.OrderedKeyDispatcher
@@ -271,7 +272,8 @@ internal fun DuoKeyboardSurfaceState.toToolbarState(): DuoToolbarState = DuoTool
     isVoiceRecording = voiceState.phase == VoicePhase.RECORDING,
     canOpenVoiceSettings = voiceState.canOpenSettings,
     activePanel = activePanel,
-    hostOwnsHeight = hostOwnsHeight
+    hostOwnsHeight = hostOwnsHeight,
+    extensionModifiers = extensionModifiers
 )
 
 internal fun DuoKeyboardSurfaceState.showsExpandedCandidates(): Boolean = !drawerOpen &&
@@ -292,16 +294,16 @@ internal fun DuoKeyboardSurfaceState.toCandidateBarState(): CandidateBarState = 
     hasMoreWindowCandidates = hasMoreWindowCandidates,
     pagingMode = candidatePaging,
     candidatesExpanded = showsExpandedCandidates(),
-    asciiLatchActive = asciiLatchActive,
-    canSwapScreen = canSwapScreen && !drawerOpen,
-    isOverlayMode = isOverlayMode
+    asciiLatchActive = asciiLatchActive
 )
 
 /**
  * Pure-JVM mapping from [DuoKeyboardSurfaceState] to [DuoQuickDrawerState], shared by
  * [DuoKeyboardSurface] and invariant tests to prevent drift between UI and test state wiring.
  */
-internal fun DuoKeyboardSurfaceState.toQuickDrawerState(): DuoQuickDrawerState = DuoQuickDrawerState(
+internal fun DuoKeyboardSurfaceState.toQuickDrawerState(
+    visibleToolbarPins: List<QuickPin> = toolbarPins
+): DuoQuickDrawerState = DuoQuickDrawerState(
     activeChineseScheme = activeChineseScheme,
     variant = snapshot.variant,
     includeNumberRow = includeNumberRow,
@@ -312,7 +314,7 @@ internal fun DuoKeyboardSurfaceState.toQuickDrawerState(): DuoQuickDrawerState =
     canSwitchIme = canSwitchIme,
     effectiveLanguage = effectiveLanguage,
     langKeyPlacement = langKeyPlacement,
-    toolbarPins = toolbarPins,
+    toolbarPins = visibleToolbarPins,
     toolbarMode = toolbarMode,
     reverseFlickDirection = reverseFlickDirection,
     canUseVoice = canUseVoice,
@@ -481,6 +483,7 @@ private fun SurfaceHeaderSlot(
                 onExtensionButtonLongPress = barrierCallbacks.onExtensionButtonLongPress,
                 onDismissEngineError = barrierCallbacks.onDismissEngineError,
                 onKeyPressDown = barrierCallbacks.onKeyPressDown,
+                onKeyRepeat = barrierCallbacks.onKeyRepeat,
                 onVoiceAction = barrierCallbacks.onVoiceAction
             )
             HeaderSlotMode.NONE -> Unit
@@ -552,6 +555,11 @@ public fun DuoKeyboardSurface(
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val hasBoundedHeight = constraints.hasBoundedHeight
+        val fittedToolbarPins = if (constraints.hasBoundedWidth) {
+            resolveFittedToolbarPins(maxWidth.value, toolbarState)
+        } else {
+            state.toolbarPins
+        }
         val resolvedDimensions = if (hasBoundedHeight) {
             state.resolveSurfaceDimensions(
                 availableHeightDp = maxHeight.value,
@@ -592,6 +600,7 @@ public fun DuoKeyboardSurface(
                         )
                         SurfaceBody(
                             state = state,
+                            visibleToolbarPins = fittedToolbarPins,
                             callbacks = barrierCallbacks,
                             onGridKeyAction = callbacks.onKeyAction,
                             orderedDispatcher = orderedDispatcher,
@@ -652,6 +661,7 @@ private fun AccessoryBarSlotRow(
 @Composable
 private fun SurfaceBody(
     state: DuoKeyboardSurfaceState,
+    visibleToolbarPins: List<QuickPin>,
     callbacks: DuoKeyboardCallbacks,
     onGridKeyAction: (KeyAction) -> Unit,
     orderedDispatcher: OrderedKeyDispatcher,
@@ -664,7 +674,7 @@ private fun SurfaceBody(
 
     when {
         state.drawerOpen -> DuoQuickDrawer(
-            state = state.toQuickDrawerState(),
+            state = state.toQuickDrawerState(visibleToolbarPins = visibleToolbarPins),
             onAction = callbacks.onKeyAction,
             onKeyPressDown = callbacks.onKeyPressDown,
             onVoiceAction = callbacks.onVoiceAction,

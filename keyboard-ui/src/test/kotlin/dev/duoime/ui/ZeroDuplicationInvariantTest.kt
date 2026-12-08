@@ -344,10 +344,10 @@ class ZeroDuplicationInvariantTest {
                 counts[NavBucket.TOGGLE_LANGUAGE.ordinal]
             )
         }
-        if (headerMode == HeaderSlotMode.CANDIDATES && surfaceState.canSwapScreen && !surfaceState.drawerOpen) {
+        if (headerMode == HeaderSlotMode.CANDIDATES && !surfaceState.drawerOpen) {
             assertEquals(
-                "CandidateBar must expose mid-word SwapScreen once when canSwapScreen && !drawerOpen in $label",
-                1,
+                "Distraction-free CandidateBar must omit SwapScreen during composition in $label",
+                0,
                 counts[NavBucket.SWAP_SCREEN.ordinal]
             )
         }
@@ -386,8 +386,8 @@ class ZeroDuplicationInvariantTest {
                 counts[NavBucket.SCHEME_SWITCH.ordinal]
             )
             assertEquals(
-                "Drawer must omit redundant SwitchVariant when langKeyPlacement == TOOLBAR in $label",
-                0,
+                "Drawer must expose SwitchVariant once when drawerOpen && canToggleLanguage in $label",
+                if (surfaceState.canToggleLanguage) 1 else 0,
                 counts[NavBucket.SWITCH_VARIANT.ordinal]
             )
         }

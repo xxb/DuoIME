@@ -34,6 +34,11 @@
     <string name="duo_toolbar_variant_simp">简</string>
     <string name="duo_toolbar_variant_trad">繁</string>
     <string name="duo_toolbar_dismiss_engine_warning">忽略引擎提示：%1$s</string>
+    <string name="duo_toolbar_direction_pad">四向方向摇杆</string>
+    <string name="duo_toolbar_direction_left">光标左移</string>
+    <string name="duo_toolbar_direction_up">光标上移</string>
+    <string name="duo_toolbar_direction_down">光标下移</string>
+    <string name="duo_toolbar_direction_right">光标右移</string>
     <string name="duo_drawer_lang_zh">中/英 · 中</string>
     <string name="duo_drawer_lang_en">中/英 · 英</string>
     <string name="duo_drawer_variant_simp">简/繁 · 简</string>
