@@ -20,6 +20,7 @@ import dev.duoime.core.model.KeyProcessResult
 import dev.duoime.core.model.KeyboardPanel
 import dev.duoime.core.model.KeyboardPrefs
 import dev.duoime.core.model.Language
+import dev.duoime.core.model.ShiftState
 import dev.duoime.core.model.SinkCapabilities
 import dev.duoime.core.model.SymbolTabId
 import dev.duoime.core.protocol.ExtensionConfig
@@ -956,32 +957,30 @@ class KeyboardControllerOrthogonalStateTest {
         assertFalse(controller.uiState.value.prefs.reverseFlickDirection)
         assertFalse(controller.uiState.value.derived.reverseFlickDirection)
 
-        // Composing Chinese Pinyin "ni", then committing tertiary uppercase 'A' flushes preedit cleanly
+        // Composing Chinese Pinyin "ni", then committing unshifted tertiary lowercase 'a' flushes preedit cleanly
         typeEngineChars(controller, "ni")
         advanceUntilIdle()
         assertTrue(controller.uiState.value.snapshot.isComposing)
         sink.events.clear()
 
         val aKey = controller.uiState.value.activeLayout.rows[1].keys[0]
-        assertEquals(KeyAction.Engine(KeyCodes.keysymForChar('A')), aKey.resolveTertiaryAction())
+        assertEquals(KeyAction.Text("a"), aKey.resolveTertiaryAction())
         controller.dispatchKeyAction(aKey.resolveTertiaryAction()!!)
         advanceUntilIdle()
         assertFalse(controller.uiState.value.snapshot.isComposing)
-        assertEquals(listOf("commit:你", "compose:<clear>", "commit:A"), sink.events)
+        assertEquals(listOf("commit:你", "compose:<clear>", "commit:a"), sink.events)
 
-        // When shifted in Chinese mode, tertiary lowercase 'a' routes through KeyAction.Engine and composes Pinyin
+        // When shifted in Chinese mode, tertiary dynamically upgrades to direct uppercase 'A' and consumes Shift ONCE
         sink.events.clear()
         controller.dispatchKeyAction(KeyAction.Shift)
         advanceUntilIdle()
         val shiftedAKey = controller.uiState.value.activeLayout.rows[1].keys[0]
-        assertEquals(KeyAction.Engine(KeyCodes.keysymForChar('a')), shiftedAKey.resolveTertiaryAction())
+        assertEquals(KeyAction.Text("A"), shiftedAKey.resolveTertiaryAction())
         controller.dispatchKeyAction(shiftedAKey.resolveTertiaryAction()!!)
         advanceUntilIdle()
-        assertTrue(controller.uiState.value.snapshot.isComposing)
-        assertEquals("a", controller.uiState.value.snapshot.composingText)
-        controller.dispatchKeyAction(KeyAction.ClearPreedit)
-        controller.dispatchKeyAction(KeyAction.Shift) // back to Shift OFF
-        advanceUntilIdle()
+        assertFalse(controller.uiState.value.snapshot.isComposing)
+        assertEquals(listOf("commit:A"), sink.events)
+        assertEquals(ShiftState.OFF, controller.uiState.value.derived.shiftState)
 
         // Opt-in Chinese QWERTY swipe-down lowercase ASCII + "。" swipe-down '.' both flush active Pinyin
         assertFalse(controller.uiState.value.prefs.chineseSwipeDownLowercaseAscii)

@@ -3,7 +3,6 @@
 package dev.duoime.ui.grid
 
 import dev.duoime.core.layout.BuiltInLayouts
-import dev.duoime.core.layout.KeyCodes
 import dev.duoime.core.model.KeyAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,8 +38,8 @@ class ShiftChordTrackerTest {
         val resolvedT = shiftTracker.resolveKeyForTouchDown(rawT)
         assertEquals("T", resolvedT.label)
         assertEquals(KeyAction.Text("T"), resolvedT.action)
-        assertEquals("t", resolvedT.tertiaryLabel)
-        assertEquals(KeyAction.Engine(KeyCodes.keysymForChar('t')), resolvedT.resolveTertiaryAction())
+        assertEquals("T", resolvedT.tertiaryLabel)
+        assertEquals(KeyAction.Text("T"), resolvedT.resolveTertiaryAction())
         tracker.overrideCapturedKey(2L, resolvedT)
 
         // 2) Shift lifts first -> chordUsed == true; 't' still holds upgraded KeyAction.Text("T")

@@ -2,7 +2,6 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.ui.grid
 
-import dev.duoime.core.layout.KeyCodes
 import dev.duoime.core.layout.KeySpec
 import dev.duoime.core.model.KeyAction
 
@@ -68,16 +67,13 @@ internal class ShiftChordTracker {
         if (baseChar !in 'a'..'z' || key.label != baseChar.toString()) return key
         val upper = baseChar.uppercaseChar().toString()
         val lower = baseChar.toString()
-        val flippedTertiaryAction = if (key.action is KeyAction.Text || key.tertiaryAction is KeyAction.Text) {
-            KeyAction.Text(lower)
-        } else {
-            KeyAction.Engine(keysym = KeyCodes.keysymForChar(baseChar))
-        }
+        val isChineseLetter = key.action is KeyAction.Engine
+        val upgradedTertiaryLabel = if (isChineseLetter) upper else lower
         return key.copy(
             label = upper,
             action = KeyAction.Text(upper),
-            tertiaryLabel = lower,
-            tertiaryAction = flippedTertiaryAction
+            tertiaryLabel = upgradedTertiaryLabel,
+            tertiaryAction = KeyAction.Text(upgradedTertiaryLabel)
         )
     }
 

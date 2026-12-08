@@ -92,7 +92,6 @@
     <string name="duoime_pref_eink_keycap_stamp">E-Ink Keycap Stamp (260 ms)</string>
     <string name="duoime_pref_number_row">Show Number Row (QWERTY)</string>
     <string name="duoime_pref_reverse_flick">Reverse Key Flick (Down=Symbol, Up=Case)</string>
-    <string name="duoime_pref_chinese_swipe_down_lowercase_ascii">Chinese QWERTY Swipe-Down Inserts Lowercase ASCII</string>
     <string name="duoime_pref_always_incognito">Always Incognito (No Learning)</string>
     <string name="duoime_pref_clipboard_enabled">Clipboard History</string>
     <string name="duoime_pref_clipboard_summary">Saved offline: %1$d clips (%2$d pinned)</string>

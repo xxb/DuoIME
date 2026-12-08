@@ -145,7 +145,7 @@ class LayoutSpecTest {
         assertNull(enComma.resolveSecondaryAction())
         assertNull(enComma.resolveTertiaryAction())
 
-        // Opt-in Chinese QWERTY swipe-down lowercase ASCII changes tertiary only in Chinese mode
+        // Chinese 26-key flick ASCII dynamically follows Shift state (Shift off -> lowercase, Shift on -> uppercase)
         val asciiDownCn = BuiltInLayouts.qwerty(chineseSwipeDownLowercaseAscii = true)
         assertTrue(asciiDownCn.id.contains("_ascii_down"))
         val asciiDownCnQ = asciiDownCn.rows[0].keys[0]
@@ -156,22 +156,22 @@ class LayoutSpecTest {
             englishMode = false,
             chineseSwipeDownLowercaseAscii = true
         ).rows[0].keys[0]
-        assertEquals("q", shiftedAsciiDownCnQ.tertiaryLabel)
-        assertEquals(KeyAction.Text("q"), shiftedAsciiDownCnQ.resolveTertiaryAction())
+        assertEquals("Q", shiftedAsciiDownCnQ.tertiaryLabel)
+        assertEquals(KeyAction.Text("Q"), shiftedAsciiDownCnQ.resolveTertiaryAction())
         val asciiDownEn = BuiltInLayouts.qwerty(englishMode = true, chineseSwipeDownLowercaseAscii = true)
         assertFalse(asciiDownEn.id.contains("_ascii_down"))
         assertEquals(KeyAction.Text("Q"), asciiDownEn.rows[0].keys[0].resolveTertiaryAction())
 
-        // Unshifted Chinese letter keys route tertiary uppercase through KeyAction.Engine (matching primary)
+        // Unshifted Chinese letter keys flick to direct lowercase ASCII; shifted flick to direct uppercase ASCII
         val unshiftedQ = base.rows[0].keys[0]
         assertEquals("1", unshiftedQ.secondaryLabel)
-        assertEquals("Q", unshiftedQ.tertiaryLabel)
-        assertEquals(KeyAction.Engine(KeyCodes.keysymForChar('Q')), unshiftedQ.resolveTertiaryAction())
+        assertEquals("q", unshiftedQ.tertiaryLabel)
+        assertEquals(KeyAction.Text("q"), unshiftedQ.resolveTertiaryAction())
         val shiftedCnQ = BuiltInLayouts.qwerty(shifted = true, englishMode = false).rows[0].keys[0]
         assertEquals("Q", shiftedCnQ.label)
         assertEquals(KeyAction.Text("Q"), shiftedCnQ.action)
-        assertEquals("q", shiftedCnQ.tertiaryLabel)
-        assertEquals(KeyAction.Engine(KeyCodes.keysymForChar('q')), shiftedCnQ.resolveTertiaryAction())
+        assertEquals("Q", shiftedCnQ.tertiaryLabel)
+        assertEquals(KeyAction.Text("Q"), shiftedCnQ.resolveTertiaryAction())
         val lockedCnLayout = BuiltInLayouts.qwerty(shifted = true, englishMode = false, shiftLocked = true)
         assertTrue(lockedCnLayout.id.endsWith("_caps"))
         assertEquals("CAPS", lockedCnLayout.rows[2].keys.first { it.id == "shift" }.label)
