@@ -231,7 +231,7 @@ internal fun CandidateBar(state: CandidateBarState, callbacks: CandidateBarCallb
             )
         }
 
-        val isPassiveEnglish = snapshot.mode == InputMode.ENGLISH && !snapshot.isComposing
+        val isPassiveEnglish = snapshot.mode == InputMode.ENGLISH && !snapshot.isComposing && snapshot.highlightedIndex < 0
         if (hasCandidates && !isPassiveEnglish) {
             CandidateExpandButton(
                 expanded = false,

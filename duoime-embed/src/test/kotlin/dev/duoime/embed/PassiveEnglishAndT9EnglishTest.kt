@@ -20,11 +20,15 @@ import dev.duoime.core.model.InputConstraints
 import dev.duoime.core.model.InputMode
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyProcessResult
+import dev.duoime.core.model.KeyboardPanel
 import dev.duoime.core.model.KeyboardPrefs
 import dev.duoime.core.model.Language
+import dev.duoime.core.model.SessionState
 import dev.duoime.core.model.SinkCapabilities
+import dev.duoime.core.model.deriveKeyboardState
 import dev.duoime.core.protocol.ExtensionActionType
 import dev.duoime.core.protocol.ExtensionToolbarButton
+import dev.duoime.core.sketch.SketchMode
 import dev.duoime.engine.lite.LiteInputEngine
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -658,7 +662,43 @@ class PassiveEnglishAndT9EnglishTest {
             controller.uiState.value.snapshot.candidates.any { it.text == "wifi" }
         )
 
+        // Backspace via guarded KEYCODE_DEL must also shrink the T9 overlay buffer
+        controller.reset()
+        advanceUntilIdle()
+        listOf('9', '4', '3', '4').forEach { ch ->
+            controller.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar(ch)))
+        }
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.candidates.any { it.text == "wifi" })
+        controller.dispatchGuardedKey(KeyCodes.KEYCODE_DEL)
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.isComposing)
+        assertFalse(
+            "Stale 'wifi' must disappear after guarded KEYCODE_DEL",
+            controller.uiState.value.snapshot.candidates.any { it.text == "wifi" }
+        )
+
         controller.close()
+    }
+
+    @Test
+    fun handwritingCandidatesInEnglishModeKeepSelectionActive() {
+        val prefs = KeyboardPrefs(language = Language.ENGLISH, preferredSketchMode = SketchMode.HANDWRITING)
+        val derived = deriveKeyboardState(
+            prefs = prefs,
+            session = SessionState(panel = KeyboardPanel.SKETCH, sketchMode = SketchMode.HANDWRITING),
+            constraints = InputConstraints()
+        )
+        val hwSnapshot = EngineSnapshot(
+            mode = InputMode.ENGLISH,
+            isComposing = false,
+            candidates = listOf(CandidateItem(text = "中", indexOnPage = 0)),
+            highlightedIndex = 0
+        )
+        assertTrue(
+            "Handwriting candidates under English language must remain selectable via CandidateNav/Gamepad",
+            isCandidateSelectionActive(hwSnapshot, emptyList(), derived)
+        )
     }
 
     @Test

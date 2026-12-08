@@ -283,7 +283,7 @@ internal fun DuoKeyboardSurfaceState.showsExpandedCandidates(): Boolean = !drawe
             (activePanel == KeyboardPanel.SKETCH && sketchMode == SketchMode.HANDWRITING)
         ) &&
     candidatesExpanded &&
-    !(snapshot.mode == InputMode.ENGLISH && !snapshot.isComposing) &&
+    !(activePanel == KeyboardPanel.PRIMARY && snapshot.mode == InputMode.ENGLISH && !snapshot.isComposing) &&
     (snapshot.isComposing || snapshot.candidates.isNotEmpty())
 
 /**

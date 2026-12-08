@@ -155,12 +155,14 @@ internal class ActorPredictionBridge(
         t9Overlay.suppressForCurrentComposition()
     }
 
-    fun onBackspaceFinished(wasComposing: Boolean) {
-        if (!wasComposing) {
-            passiveEnglish.onBackspace()
-        } else if (currentDerived().activeMode == InputMode.PINYIN_T9) {
+    fun onComposingBackspace() {
+        if (currentDerived().activeMode == InputMode.PINYIN_T9) {
             t9Overlay.onT9Backspace()
         }
+    }
+
+    fun onNonComposingBackspace() {
+        passiveEnglish.onBackspace()
     }
 
     suspend fun onPostModifiedOrCodeAction(engine: InputEngine, action: KeyAction) {

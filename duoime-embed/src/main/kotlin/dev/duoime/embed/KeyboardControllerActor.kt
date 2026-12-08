@@ -78,7 +78,10 @@ internal class KeyboardControllerActor(
     private val eventChannel: Channel<ControllerEvent>,
     val sketchBoardState: SketchBoardState
 ) {
-    private val sinkDispatcher = EngineSinkDispatcher { block -> withSink(block) }
+    private val sinkDispatcher = EngineSinkDispatcher(
+        withSink = { block -> withSink(block) },
+        onComposingBackspace = { predictionBridge.onComposingBackspace() }
+    )
     private val guardedBridge = GuardedActionBridge(
         sinkProvider = activeSinkRef::get,
         coroutineDispatcher = config.sinkDispatcher,
@@ -127,7 +130,7 @@ internal class KeyboardControllerActor(
         candidateWindow, handwriting, sinkDispatcher, sketchBoardState, config.sinkDispatcher,
         ::currentDerived, { prefs }, ::withSink,
         { session = KeyboardNavReducer.toggleCandidateExpand(prefs, session, effectiveConstraints()).session },
-        ::collapseExpanded, ::publishState, { predictionBridge.onBackspaceFinished(wasComposing = true) }
+        ::collapseExpanded, ::publishState
     )
     private val predictionBridge = createActorPredictionBridge(
         candidateWindow, { prefs }, { prefs = it }, { session }, { session = it },
@@ -726,7 +729,7 @@ private suspend fun dispatchActorPrimaryEngineKeyAction(
             asciiLatch,
             isPrimaryPanel
         ) {
-            predictionBridge.onBackspaceFinished(wasComposing)
+            if (!wasComposing) predictionBridge.onNonComposingBackspace()
             publishState()
         }
     }
@@ -1315,8 +1318,7 @@ private fun createActorCandidateNavCoordinator(
     withSink: suspend ((InputSink) -> Unit) -> Unit,
     toggleExpanded: () -> Unit,
     collapseExpanded: () -> Unit,
-    publishState: (InputEngine) -> Unit,
-    onComposingBackspace: () -> Unit = {}
+    publishState: (InputEngine) -> Unit
 ): CandidateNavCoordinator = createActorCandidateNav(
     candidateWindow,
     handwriting,
@@ -1329,8 +1331,7 @@ private fun createActorCandidateNavCoordinator(
         withSink = withSink,
         toggleExpanded = toggleExpanded,
         collapseExpanded = collapseExpanded,
-        publishState = publishState,
-        onComposingBackspace = onComposingBackspace
+        publishState = publishState
     )
 )
 

@@ -984,6 +984,7 @@ internal fun resolveKeyboardLayout(
  * `setComposing`), pass-through handling, raw-Latin commits, and terminal Enter safety.
  */
 internal class EngineSinkDispatcher(
+    private val onComposingBackspace: () -> Unit = {},
     private val withSink: suspend ((InputSink) -> Unit) -> Unit
 ) {
     suspend fun syncComposingOnly(snapshot: EngineSnapshot) {
@@ -1140,6 +1141,7 @@ internal class EngineSinkDispatcher(
     suspend fun dispatchBackspace(engine: InputEngine) {
         val wasComposing = engine.state.value.isComposing
         val result = engine.onKey(EngineKeyEvent(KeyCodes.KEYSYM_BACKSPACE))
+        if (wasComposing) onComposingBackspace()
         when (result) {
             is KeyProcessResult.PassThrough -> applyPassThrough(engine, wasComposing) { sink ->
                 sink.deleteBackward(1)

@@ -134,7 +134,9 @@ internal fun isCandidateSelectionActive(
         derived.panel == KeyboardPanel.CLIPBOARD ||
         (derived.panel == KeyboardPanel.SKETCH && derived.sketchMode == SketchMode.WHITEBOARD)
     if (suppressedPanel) return false
-    if (derived.activeMode == InputMode.ENGLISH && !snapshot.isComposing) return false
+    if (derived.panel == KeyboardPanel.PRIMARY && derived.activeMode == InputMode.ENGLISH && !snapshot.isComposing) {
+        return false
+    }
     return snapshot.isComposing || snapshot.candidates.isNotEmpty() || windowCandidates.isNotEmpty()
 }
 
@@ -176,15 +178,13 @@ internal class CandidateNavResources(
     val sinkCoroutineDispatcher: CoroutineDispatcher
 )
 
-@Suppress("LongParameterList")
 internal class CandidateNavHooks(
     val currentDerived: () -> DerivedKeyboardState,
     val currentPrefs: () -> KeyboardPrefs,
     val withSink: suspend ((InputSink) -> Unit) -> Unit,
     val toggleExpanded: () -> Unit,
     val collapseExpanded: () -> Unit,
-    val publishState: (InputEngine) -> Unit,
-    val onComposingBackspace: () -> Unit = {}
+    val publishState: (InputEngine) -> Unit
 )
 
 /**
@@ -564,9 +564,7 @@ internal class CandidateNavCoordinator(
             )
             return
         }
-        val wasComposing = engine.state.value.isComposing
         res.sinkDispatcher.dispatchBackspace(engine)
-        if (wasComposing) hooks.onComposingBackspace()
     }
 
     private fun executeToggleExpand(engine: InputEngine, derived: DerivedKeyboardState) {
