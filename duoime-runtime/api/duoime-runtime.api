@@ -1104,8 +1104,8 @@ public final class dev/duoime/runtime/settings/DuoImeSettingOwnership : java/lan
 
 public final class dev/duoime/runtime/settings/DuoImeSettings {
 	public fun <init> ()V
-	public fun <init> (Ldev/duoime/runtime/settings/EngineBackend;Ldev/duoime/ui/theme/DuoThemePreset;Ldev/duoime/runtime/settings/AppLanguage;ZZLdev/duoime/core/model/Language;Ldev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/ChineseVariant;Ldev/duoime/core/sketch/SketchMode;ZFZLjava/lang/Integer;ZLjava/util/Set;ZIZLdev/duoime/ui/feedback/KeySoundStyle;FZLjava/lang/String;ZLdev/duoime/core/voice/VoiceEngineKind;Ldev/duoime/core/voice/VoiceLanguageHint;Ldev/duoime/core/voice/VoicePolishPreset;ZZZZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZJLjava/util/Map;Ljava/util/Map;)V
-	public synthetic fun <init> (Ldev/duoime/runtime/settings/EngineBackend;Ldev/duoime/ui/theme/DuoThemePreset;Ldev/duoime/runtime/settings/AppLanguage;ZZLdev/duoime/core/model/Language;Ldev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/ChineseVariant;Ldev/duoime/core/sketch/SketchMode;ZFZLjava/lang/Integer;ZLjava/util/Set;ZIZLdev/duoime/ui/feedback/KeySoundStyle;FZLjava/lang/String;ZLdev/duoime/core/voice/VoiceEngineKind;Ldev/duoime/core/voice/VoiceLanguageHint;Ldev/duoime/core/voice/VoicePolishPreset;ZZZZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZJLjava/util/Map;Ljava/util/Map;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ldev/duoime/runtime/settings/EngineBackend;Ldev/duoime/ui/theme/DuoThemePreset;Ldev/duoime/runtime/settings/AppLanguage;ZZLdev/duoime/core/model/Language;Ldev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/ChineseVariant;Ldev/duoime/core/sketch/SketchMode;ZFZLjava/lang/Integer;ZLjava/util/Set;ZIZLdev/duoime/ui/feedback/KeySoundStyle;FZLjava/lang/String;ZLdev/duoime/core/voice/VoiceEngineKind;Ldev/duoime/core/voice/VoiceLanguageHint;Ldev/duoime/core/voice/VoicePolishPreset;ZZZZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZJZLjava/util/Map;Ljava/util/Map;)V
+	public synthetic fun <init> (Ldev/duoime/runtime/settings/EngineBackend;Ldev/duoime/ui/theme/DuoThemePreset;Ldev/duoime/runtime/settings/AppLanguage;ZZLdev/duoime/core/model/Language;Ldev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/ChineseVariant;Ldev/duoime/core/sketch/SketchMode;ZFZLjava/lang/Integer;ZLjava/util/Set;ZIZLdev/duoime/ui/feedback/KeySoundStyle;FZLjava/lang/String;ZLdev/duoime/core/voice/VoiceEngineKind;Ldev/duoime/core/voice/VoiceLanguageHint;Ldev/duoime/core/voice/VoicePolishPreset;ZZZZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZJZLjava/util/Map;Ljava/util/Map;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ldev/duoime/runtime/settings/EngineBackend;
 	public final fun component10 ()Z
 	public final fun component11 ()F
@@ -1138,16 +1138,17 @@ public final class dev/duoime/runtime/settings/DuoImeSettings {
 	public final fun component36 ()Ljava/lang/String;
 	public final fun component37 ()Z
 	public final fun component38 ()J
-	public final fun component39 ()Ljava/util/Map;
+	public final fun component39 ()Z
 	public final fun component4 ()Z
 	public final fun component40 ()Ljava/util/Map;
+	public final fun component41 ()Ljava/util/Map;
 	public final fun component5 ()Z
 	public final fun component6 ()Ldev/duoime/core/model/Language;
 	public final fun component7 ()Ldev/duoime/core/model/ChineseScheme;
 	public final fun component8 ()Ldev/duoime/core/model/ChineseVariant;
 	public final fun component9 ()Ldev/duoime/core/sketch/SketchMode;
-	public final fun copy (Ldev/duoime/runtime/settings/EngineBackend;Ldev/duoime/ui/theme/DuoThemePreset;Ldev/duoime/runtime/settings/AppLanguage;ZZLdev/duoime/core/model/Language;Ldev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/ChineseVariant;Ldev/duoime/core/sketch/SketchMode;ZFZLjava/lang/Integer;ZLjava/util/Set;ZIZLdev/duoime/ui/feedback/KeySoundStyle;FZLjava/lang/String;ZLdev/duoime/core/voice/VoiceEngineKind;Ldev/duoime/core/voice/VoiceLanguageHint;Ldev/duoime/core/voice/VoicePolishPreset;ZZZZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZJLjava/util/Map;Ljava/util/Map;)Ldev/duoime/runtime/settings/DuoImeSettings;
-	public static synthetic fun copy$default (Ldev/duoime/runtime/settings/DuoImeSettings;Ldev/duoime/runtime/settings/EngineBackend;Ldev/duoime/ui/theme/DuoThemePreset;Ldev/duoime/runtime/settings/AppLanguage;ZZLdev/duoime/core/model/Language;Ldev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/ChineseVariant;Ldev/duoime/core/sketch/SketchMode;ZFZLjava/lang/Integer;ZLjava/util/Set;ZIZLdev/duoime/ui/feedback/KeySoundStyle;FZLjava/lang/String;ZLdev/duoime/core/voice/VoiceEngineKind;Ldev/duoime/core/voice/VoiceLanguageHint;Ldev/duoime/core/voice/VoicePolishPreset;ZZZZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZJLjava/util/Map;Ljava/util/Map;IILjava/lang/Object;)Ldev/duoime/runtime/settings/DuoImeSettings;
+	public final fun copy (Ldev/duoime/runtime/settings/EngineBackend;Ldev/duoime/ui/theme/DuoThemePreset;Ldev/duoime/runtime/settings/AppLanguage;ZZLdev/duoime/core/model/Language;Ldev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/ChineseVariant;Ldev/duoime/core/sketch/SketchMode;ZFZLjava/lang/Integer;ZLjava/util/Set;ZIZLdev/duoime/ui/feedback/KeySoundStyle;FZLjava/lang/String;ZLdev/duoime/core/voice/VoiceEngineKind;Ldev/duoime/core/voice/VoiceLanguageHint;Ldev/duoime/core/voice/VoicePolishPreset;ZZZZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZJZLjava/util/Map;Ljava/util/Map;)Ldev/duoime/runtime/settings/DuoImeSettings;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/settings/DuoImeSettings;Ldev/duoime/runtime/settings/EngineBackend;Ldev/duoime/ui/theme/DuoThemePreset;Ldev/duoime/runtime/settings/AppLanguage;ZZLdev/duoime/core/model/Language;Ldev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/ChineseVariant;Ldev/duoime/core/sketch/SketchMode;ZFZLjava/lang/Integer;ZLjava/util/Set;ZIZLdev/duoime/ui/feedback/KeySoundStyle;FZLjava/lang/String;ZLdev/duoime/core/voice/VoiceEngineKind;Ldev/duoime/core/voice/VoiceLanguageHint;Ldev/duoime/core/voice/VoicePolishPreset;ZZZZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZJZLjava/util/Map;Ljava/util/Map;IILjava/lang/Object;)Ldev/duoime/runtime/settings/DuoImeSettings;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAlwaysIncognito ()Z
 	public final fun getAppLanguage ()Ldev/duoime/runtime/settings/AppLanguage;
@@ -1171,6 +1172,7 @@ public final class dev/duoime/runtime/settings/DuoImeSettings {
 	public final fun getPreferredLanguage ()Ldev/duoime/core/model/Language;
 	public final fun getPreferredSketchMode ()Ldev/duoime/core/sketch/SketchMode;
 	public final fun getReverseFlickDirection ()Z
+	public final fun getShowHostAccessoryBar ()Z
 	public final fun getSoundEnabled ()Z
 	public final fun getSoundStyle ()Ldev/duoime/ui/feedback/KeySoundStyle;
 	public final fun getSoundVolume ()F
@@ -1263,6 +1265,7 @@ public final class dev/duoime/runtime/settings/SharedPreferencesDuoImeSettingsSt
 	public static final field KEY_PREFERRED_LANGUAGE Ljava/lang/String;
 	public static final field KEY_PREFERRED_SKETCH_MODE Ljava/lang/String;
 	public static final field KEY_REVERSE_FLICK_DIRECTION Ljava/lang/String;
+	public static final field KEY_SHOW_HOST_ACCESSORY_BAR Ljava/lang/String;
 	public static final field KEY_SOUND_ENABLED Ljava/lang/String;
 	public static final field KEY_SOUND_STYLE Ljava/lang/String;
 	public static final field KEY_SOUND_VOLUME Ljava/lang/String;

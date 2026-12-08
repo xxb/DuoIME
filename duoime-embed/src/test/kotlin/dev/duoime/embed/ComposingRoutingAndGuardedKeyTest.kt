@@ -871,7 +871,7 @@ class ComposingRoutingAndGuardedKeyTest {
             ExtensionToolbarButton("ctrl_b", "^B", ExtensionActionType.SEND_KEY, "ctrl+b"),
             longPress = false,
             hostModifiers = HostModifiers.NONE,
-            onSendText = {}
+            onSendText = { true }
         )
         assertFalse(engine.state.value.isComposing)
         assertEquals(listOf("compose:<clear>", "key:${KeyCodes.KEYCODE_B}:${KeyCodes.META_CTRL_ON}"), sink.events)
@@ -897,9 +897,93 @@ class ComposingRoutingAndGuardedKeyTest {
             ExtensionToolbarButton("ctrl", "CTRL", ExtensionActionType.MODIFIER, "ctrl"),
             longPress = false,
             hostModifiers = HostModifiers.NONE,
-            onSendText = {}
+            onSendText = { true }
         )
         assertFalse(engine.state.value.isComposing)
         assertEquals(listOf("compose:<clear>"), sink.events)
+    }
+
+    @Test
+    fun extensionButtonLongPressDispatchesAlternateKeySubmitOrNoOpAndTogglesAccessoryPref() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val engine = MultiPageFakeEngine()
+        val sink = RecordingSink()
+        val controller = KeyboardController(
+            scope = this,
+            config = KeyboardControllerConfig(
+                engineDispatcher = dispatcher,
+                sinkDispatcher = dispatcher,
+                initialPrefs = KeyboardPrefs(language = Language.ENGLISH)
+            ),
+            engineFactory = { engine }
+        )
+        controller.attachSink(sink)
+        controller.updateEditorContext(EditorContext(fieldKind = FieldKind.TERMINAL))
+        advanceUntilIdle()
+
+        val tabBtn = ExtensionToolbarButton(
+            id = "tab",
+            label = "Tab",
+            actionType = ExtensionActionType.SEND_KEY,
+            value = "${KeyCodes.KEYCODE_TAB}",
+            longPressActionType = ExtensionActionType.SEND_KEY,
+            longPressValue = "shift+tab"
+        )
+        val quickBtn = ExtensionToolbarButton(
+            id = "quick_0",
+            label = "/usage",
+            actionType = ExtensionActionType.SEND_TEXT,
+            value = "/usage",
+            longPressSubmit = true
+        )
+        val plainBtn = ExtensionToolbarButton(
+            id = "esc",
+            label = "ESC",
+            actionType = ExtensionActionType.SEND_KEY,
+            value = "${KeyCodes.KEYCODE_ESCAPE}"
+        )
+
+        sink.events.clear()
+        controller.dispatchExtensionButton(tabBtn, longPress = false)
+        controller.dispatchExtensionButton(tabBtn, longPress = true)
+        advanceUntilIdle()
+        assertEquals(
+            listOf(
+                "key:${KeyCodes.KEYCODE_TAB}:0",
+                "key:${KeyCodes.KEYCODE_TAB}:${KeyCodes.META_SHIFT_ON}"
+            ),
+            sink.events
+        )
+
+        sink.events.clear()
+        controller.dispatchExtensionButton(quickBtn, longPress = false)
+        controller.dispatchExtensionButton(quickBtn, longPress = true)
+        advanceUntilIdle()
+        assertEquals(
+            listOf(
+                "commit:/usage",
+                "commit:/usage",
+                "key:${KeyCodes.KEYCODE_ENTER}:0"
+            ),
+            sink.events
+        )
+
+        // Button without long-press action is a safe no-op on long-press
+        sink.events.clear()
+        controller.dispatchExtensionButton(plainBtn, longPress = true)
+        advanceUntilIdle()
+        assertTrue(sink.events.isEmpty())
+
+        // ToggleHostAccessoryBar toggles persisted preference cleanly
+        assertTrue(controller.uiState.value.derived.showHostAccessoryBar)
+        controller.dispatchKeyAction(KeyAction.ToggleHostAccessoryBar)
+        advanceUntilIdle()
+        assertFalse(controller.uiState.value.derived.showHostAccessoryBar)
+        controller.dispatchKeyAction(KeyAction.ToggleHostAccessoryBar)
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.derived.showHostAccessoryBar)
+
+        controller.close()
+        advanceUntilIdle()
     }
 }

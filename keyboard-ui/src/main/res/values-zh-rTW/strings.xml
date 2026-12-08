@@ -189,9 +189,8 @@
     <string name="duo_voice_cta_open_settings">前往語音設定</string>
     <string name="duo_voice_latency_asr">辨識耗時 %1$s</string>
     <string name="duo_voice_latency_asr_polish">辨識 %1$s · 潤飾 %2$s</string>
-    <string name="duo_accessory_collapse">收合應用快捷鍵</string>
-    <string name="duo_accessory_expand">展開應用快捷鍵</string>
-    <string name="duo_accessory_ext_chip">快捷</string>
+    <string name="duo_drawer_accessory_bar_on">快捷條 開</string>
+    <string name="duo_drawer_accessory_bar_off">快捷條 關</string>
     <string name="duo_key_a11y_shift">切換大小寫</string>
     <string name="duo_key_a11y_shift_on">大寫</string>
     <string name="duo_key_a11y_shift_off">小寫</string>

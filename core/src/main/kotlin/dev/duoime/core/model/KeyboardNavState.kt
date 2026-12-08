@@ -141,7 +141,8 @@ public data class KeyboardPrefs(
     val reverseFlickDirection: Boolean = false,
     val preferredSketchMode: SketchMode = SketchMode.HANDWRITING,
     val chineseSwipeDownLowercaseAscii: Boolean = false,
-    val einkKeycapStampMs: Long = DEFAULT_EINK_KEYCAP_STAMP_MS
+    val einkKeycapStampMs: Long = DEFAULT_EINK_KEYCAP_STAMP_MS,
+    val showHostAccessoryBar: Boolean = true
 ) {
     public companion object {
         public const val DEFAULT_EINK_KEYCAP_STAMP_MS: Long = 260L
@@ -212,7 +213,8 @@ public data class DerivedKeyboardState(
     val sketchMode: SketchMode = SketchMode.HANDWRITING,
     val sketchExpanded: Boolean = false,
     val chineseSwipeDownLowercaseAscii: Boolean = false,
-    val einkKeycapStampMs: Long = KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS
+    val einkKeycapStampMs: Long = KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS,
+    val showHostAccessoryBar: Boolean = true
 )
 
 /**
@@ -269,7 +271,8 @@ public fun deriveKeyboardState(
         sketchMode = sketchMode,
         sketchExpanded = session.sketchExpanded && panel == KeyboardPanel.SKETCH && !session.drawerOpen,
         chineseSwipeDownLowercaseAscii = prefs.chineseSwipeDownLowercaseAscii,
-        einkKeycapStampMs = KeyboardPrefs.clampEinkKeycapStampMs(prefs.einkKeycapStampMs)
+        einkKeycapStampMs = KeyboardPrefs.clampEinkKeycapStampMs(prefs.einkKeycapStampMs),
+        showHostAccessoryBar = prefs.showHostAccessoryBar
     )
 }
 

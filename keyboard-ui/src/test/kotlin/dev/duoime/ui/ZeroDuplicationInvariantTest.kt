@@ -62,6 +62,7 @@ class ZeroDuplicationInvariantTest {
         ADJUST_HEIGHT,
         TOGGLE_NUMBER_ROW,
         TOGGLE_REVERSE_FLICK,
+        TOGGLE_HOST_ACCESSORY_BAR,
         TOGGLE_INCOGNITO,
         SWAP_SCREEN,
         SWITCH_IME,
@@ -583,6 +584,7 @@ class ZeroDuplicationInvariantTest {
                 KeyAction.CycleHeight, is KeyAction.SetHeightFraction -> record(NavBucket.ADJUST_HEIGHT)
                 KeyAction.ToggleNumberRow -> record(NavBucket.TOGGLE_NUMBER_ROW)
                 KeyAction.ToggleReverseFlick -> record(NavBucket.TOGGLE_REVERSE_FLICK)
+                KeyAction.ToggleHostAccessoryBar -> record(NavBucket.TOGGLE_HOST_ACCESSORY_BAR)
                 KeyAction.ToggleIncognito -> record(NavBucket.TOGGLE_INCOGNITO)
                 KeyAction.SwapScreen -> record(NavBucket.SWAP_SCREEN)
                 KeyAction.SwitchIme -> record(NavBucket.SWITCH_IME)

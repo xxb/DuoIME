@@ -83,6 +83,8 @@ internal sealed interface NavCommand {
 
     data class SetReverseFlick(val enabled: Boolean) : NavCommand
 
+    data class SetShowHostAccessoryBar(val enabled: Boolean) : NavCommand
+
     data class SetChineseSwipeDownLowercaseAscii(val enabled: Boolean) : NavCommand
 
     data class SetEinkKeycapStampMs(val durationMs: Long) : NavCommand
@@ -478,6 +480,7 @@ private fun mapPrefKeyActionToNavCommand(action: KeyAction, prefs: KeyboardPrefs
     is KeyAction.ToggleIncognito -> NavCommand.ToggleIncognito
     is KeyAction.ToggleNumberRow -> NavCommand.SetNumberRow(!prefs.includeNumberRow)
     is KeyAction.ToggleReverseFlick -> NavCommand.SetReverseFlick(!prefs.reverseFlickDirection)
+    is KeyAction.ToggleHostAccessoryBar -> NavCommand.SetShowHostAccessoryBar(!prefs.showHostAccessoryBar)
     is KeyAction.SwitchVariant -> NavCommand.SetVariant(
         if (prefs.variant == ChineseVariant.TRADITIONAL) ChineseVariant.SIMPLIFIED else ChineseVariant.TRADITIONAL
     )
@@ -907,6 +910,7 @@ internal suspend fun dispatchHostCallbackAction(
 internal fun applySimplePrefNavCommand(prefs: KeyboardPrefs, command: NavCommand): KeyboardPrefs? = when (command) {
     is NavCommand.SetNumberRow -> prefs.copy(includeNumberRow = command.enabled)
     is NavCommand.SetReverseFlick -> prefs.copy(reverseFlickDirection = command.enabled)
+    is NavCommand.SetShowHostAccessoryBar -> prefs.copy(showHostAccessoryBar = command.enabled)
     is NavCommand.SetChineseSwipeDownLowercaseAscii ->
         prefs.copy(chineseSwipeDownLowercaseAscii = command.enabled)
     is NavCommand.SetEinkKeycapStampMs ->

@@ -2,10 +2,12 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.ui.bar
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -119,8 +121,7 @@ internal data class DuoToolbarState(
     val canUseVoice: Boolean = false,
     val isVoiceLockedOut: Boolean = false,
     val activePanel: KeyboardPanel = KeyboardPanel.PRIMARY,
-    val hostOwnsHeight: Boolean = false,
-    val showAccessoryExpandChip: Boolean = false
+    val hostOwnsHeight: Boolean = false
 )
 
 private fun DuoToolbarState.effectivePins(): List<QuickPin> {
@@ -222,9 +223,9 @@ internal fun DuoToolbar(
     onAction: (KeyAction) -> Unit,
     onExtensionButton: (ExtensionToolbarButton) -> Unit,
     modifier: Modifier = Modifier,
+    onExtensionButtonLongPress: (ExtensionToolbarButton) -> Unit = {},
     onDismissEngineError: () -> Unit = {},
-    onKeyPressDown: (FeedbackKey) -> Unit = {},
-    onExpandAccessory: () -> Unit = {}
+    onKeyPressDown: (FeedbackKey) -> Unit = {}
 ) {
     val colors = LocalDuoColors.current
     val dimensions = LocalDuoDimensions.current
@@ -291,11 +292,6 @@ internal fun DuoToolbar(
                     )
                 }
             }
-            if (state.showAccessoryExpandChip) {
-                item(key = "expand_accessory") {
-                    AccessoryExpandToolbarChip(colors, onKeyPressDown, onExpandAccessory)
-                }
-            }
             items(
                 items = state.extensionButtons,
                 key = { button -> "ext:${button.id}" }
@@ -309,6 +305,16 @@ internal fun DuoToolbar(
                             FeedbackKey(KeyAction.Custom(button.id), button.label, FeedbackZone.TOOLBAR, bounds)
                         )
                         onExtensionButton(button)
+                    },
+                    onLongClick = if (button.hasLongPressAction) {
+                        { bounds ->
+                            onKeyPressDown(
+                                FeedbackKey(KeyAction.Custom(button.id), button.label, FeedbackZone.TOOLBAR, bounds)
+                            )
+                            onExtensionButtonLongPress(button)
+                        }
+                    } else {
+                        null
                     }
                 )
             }
@@ -630,32 +636,6 @@ private fun EngineIssueChip(tag: String, colors: DuoColorTokens, onDismiss: () -
 }
 
 @Composable
-private fun AccessoryExpandToolbarChip(
-    colors: DuoColorTokens,
-    onKeyPressDown: (FeedbackKey) -> Unit,
-    onExpandAccessory: () -> Unit
-) {
-    val expandDesc = stringResource(R.string.duo_accessory_expand)
-    val extLabel = "${stringResource(R.string.duo_accessory_ext_chip)} ▸"
-    ToolbarChip(
-        label = extLabel,
-        selected = false,
-        colors = colors,
-        onClick = { bounds ->
-            onKeyPressDown(
-                FeedbackKey(
-                    action = KeyAction.Custom("accessory_expand"),
-                    label = expandDesc,
-                    zone = FeedbackZone.TOOLBAR,
-                    bounds = bounds
-                )
-            )
-            onExpandAccessory()
-        }
-    )
-}
-
-@Composable
 private fun ToolbarIconChip(
     description: String,
     selected: Boolean,
@@ -690,13 +670,16 @@ private fun ToolbarIconChip(
     }
 }
 
+@Suppress("LongParameterList")
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ToolbarChip(
     label: String,
     selected: Boolean,
     colors: DuoColorTokens,
     onClick: (FeedbackKeyBounds?) -> Unit,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    onLongClick: ((FeedbackKeyBounds?) -> Unit)? = null
 ) {
     val fontSizeSp = LocalDuoDimensions.current.toolbarFontSp
     val bg = if (selected && enabled) colors.chipSelectedBackground else colors.chipBackground
@@ -714,11 +697,12 @@ private fun ToolbarChip(
             .onGloballyPositioned { coords -> boundsHolder.bounds = coords.toFeedbackKeyBounds() }
             .clip(RoundedCornerShape(8.dp))
             .background(bg)
-            .clickable(
+            .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = indication,
                 enabled = enabled,
-                onClick = { onClick(boundsHolder.bounds) }
+                onClick = { onClick(boundsHolder.bounds) },
+                onLongClick = onLongClick?.let { cb -> { cb(boundsHolder.bounds) } }
             )
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center
