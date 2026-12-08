@@ -41,7 +41,7 @@ internal class T9EnglishOverlay(
         if (ch != null && ch in '2'..'9' && rawDigits.length < MAX_T9_DIGITS) {
             rawDigits.append(ch)
         } else {
-            rawDigits.clear()
+            suppressForCurrentComposition()
         }
     }
 

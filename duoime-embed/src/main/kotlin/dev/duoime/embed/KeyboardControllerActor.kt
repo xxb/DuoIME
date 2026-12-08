@@ -525,7 +525,7 @@ internal class KeyboardControllerActor(
         syncSketchBoardTransition(sketchBoardState, before, after, config.sinkDispatcher)
         syncHandwritingTransition(engine, before, after)
         asciiLatch.onStateTransition(before, after)
-        predictionBridge.onNavTransitionComplete()
+        predictionBridge.onNavTransitionComplete(command, engine.state.value.isComposing)
         if (reduced.outcome.recordMemory && !prefs.incognito && LanguageMemoryStore.isEligibleForMemory(effective, editorContext)) {
             languageMemory.put(hostState.resolveMemoryKey(editorContext), after.effectiveLanguage)
         }

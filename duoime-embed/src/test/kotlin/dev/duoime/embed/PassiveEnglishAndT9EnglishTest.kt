@@ -581,6 +581,45 @@ class PassiveEnglishAndT9EnglishTest {
     }
 
     @Test
+    fun t9OverlayPreservesDigitsAcrossCandidateExpandCollapseAndSuppressesAfterLimit() = runTest {
+        val fakeRime = FakeRimeT9Engine()
+        val (controller, _) = createController(
+            initialPrefs = KeyboardPrefs(language = Language.CHINESE, chineseScheme = ChineseScheme.PINYIN_T9),
+            engineFactory = { fakeRime }
+        )
+
+        // Type "64", expand & collapse candidate panel, then type "9434" -> combined digits "649434" != "wifi"
+        listOf('6', '4').forEach { controller.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar(it))) }
+        advanceUntilIdle()
+        controller.toggleCandidateExpand()
+        controller.collapseCandidates()
+        advanceUntilIdle()
+        listOf('9', '4', '3', '4').forEach {
+            controller.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar(it)))
+        }
+        advanceUntilIdle()
+        assertTrue(
+            "Candidate expand/collapse must not forget earlier T9 digits and mis-match tail 'wifi'",
+            controller.uiState.value.snapshot.candidates.none { it.text == "wifi" }
+        )
+
+        // Reset, then exceed 24-digit tracking limit and type "9434" -> must stay suppressed for composition
+        controller.reset()
+        advanceUntilIdle()
+        repeat(25) { controller.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar('2'))) }
+        listOf('9', '4', '3', '4').forEach {
+            controller.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar(it)))
+        }
+        advanceUntilIdle()
+        assertTrue(
+            "Exceeding T9 tracking limit must suppress injection for remainder of composition",
+            controller.uiState.value.snapshot.candidates.none { it.text == "wifi" }
+        )
+
+        controller.close()
+    }
+
+    @Test
     fun candidateNavBackspaceUpdatesT9OverlayDigitBuffer() = runTest {
         val fakeRime = FakeRimeT9Engine()
         val (controller, _) = createController(

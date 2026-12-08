@@ -108,8 +108,17 @@ internal class ActorPredictionBridge(
         }
     }
 
-    fun onNavTransitionComplete() {
-        clearOverlays()
+    fun onNavTransitionComplete(command: NavCommand, engineIsComposing: Boolean) {
+        passiveEnglish.clear()
+        val isCandidatePanelToggle =
+            command is NavCommand.ToggleCandidateExpand || command is NavCommand.CollapseCandidates
+        if (!isCandidatePanelToggle) {
+            if (engineIsComposing) {
+                t9Overlay.suppressForCurrentComposition()
+            } else {
+                t9Overlay.clearDigits()
+            }
+        }
         if (!sessionProvider().oneShotEnglishFromT9) t9Overlay.resetOneShotBurst()
     }
 
