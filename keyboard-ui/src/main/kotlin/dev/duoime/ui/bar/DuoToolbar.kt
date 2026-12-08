@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -596,6 +597,7 @@ private fun SchemePillChip(
     val shape = RoundedCornerShape(8.dp)
     Row(
         modifier = Modifier
+            .width(SCHEME_PIN_WIDTH_DP.dp)
             .fillMaxHeight()
             .clip(shape)
             .background(colors.chipBackground)
@@ -608,14 +610,14 @@ private fun SchemePillChip(
             label = "26",
             selected = !isT9,
             enabled = enabled,
-            colors = colors,
+            modifier = Modifier.weight(1f),
             onClick = { onAction(KeyAction.SelectChineseScheme(target26)) }
         )
         SchemePillHalf(
             label = "9",
             selected = isT9,
             enabled = enabled,
-            colors = colors,
+            modifier = Modifier.weight(1f),
             onClick = { onAction(KeyAction.SelectChineseScheme(ChineseScheme.PINYIN_T9)) }
         )
     }
@@ -626,9 +628,10 @@ private fun SchemePillHalf(
     label: String,
     selected: Boolean,
     enabled: Boolean,
-    colors: DuoColorTokens,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val colors = LocalDuoColors.current
     val fontSizeSp = LocalDuoDimensions.current.toolbarFontSp
     val bg = if (selected && enabled) colors.chipSelectedBackground else colors.chipBackground
     val fg = when {
@@ -638,8 +641,7 @@ private fun SchemePillHalf(
     }
     val indication = if (LocalDuoThemePreset.current == DuoThemePreset.EINK) null else LocalIndication.current
     Box(
-        modifier = Modifier
-            .defaultMinSize(minWidth = 32.dp)
+        modifier = modifier
             .fillMaxHeight()
             .clip(RoundedCornerShape(6.dp))
             .background(bg)
@@ -649,12 +651,13 @@ private fun SchemePillHalf(
                 enabled = enabled,
                 onClick = onClick
             )
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 4.dp),
         contentAlignment = Alignment.Center
     ) {
         BasicText(
             text = label,
             maxLines = 1,
+            overflow = TextOverflow.Clip,
             style = TextStyle(
                 color = fg,
                 fontSize = fontSizeSp.sp,
