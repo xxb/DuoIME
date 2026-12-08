@@ -123,7 +123,9 @@ internal data class DuoQuickDrawerState(
     val toolbarMode: ToolbarMode = ToolbarMode.FULL,
     val reverseFlickDirection: Boolean = false,
     val canUseVoice: Boolean = false,
-    val hostOwnsHeight: Boolean = false
+    val hostOwnsHeight: Boolean = false,
+    val hasHostAccessoryButtons: Boolean = false,
+    val showHostAccessoryBar: Boolean = true
 )
 
 internal fun DuoQuickDrawerState.showsLanguageControls(): Boolean = langKeyPlacement != LangKeyPlacement.TOOLBAR
@@ -136,6 +138,8 @@ internal fun DuoQuickDrawerState.showsSketchTile(): Boolean =
 
 internal fun DuoQuickDrawerState.showsVoiceTile(): Boolean =
     canUseVoice && !(toolbarMode == ToolbarMode.FULL && QuickPin.VOICE in toolbarPins)
+
+internal fun DuoQuickDrawerState.showsHostAccessoryToggle(): Boolean = hasHostAccessoryButtons
 
 /**
  * Pure-JVM action metadata for [DuoQuickDrawer] verified by zero-duplication invariant tests.
@@ -165,6 +169,7 @@ internal object DuoQuickDrawerMeta {
         }
         add(KeyAction.ToggleNumberRow)
         add(KeyAction.ToggleReverseFlick)
+        if (state.showsHostAccessoryToggle()) add(KeyAction.ToggleHostAccessoryBar)
         if (state.showsSketchTile()) add(KeyAction.OpenPanel(KeyboardPanel.SKETCH))
         if (state.showsVoiceTile()) add(KeyAction.OpenPanel(KeyboardPanel.VOICE))
         if (state.showsSwapScreenTile()) add(KeyAction.SwapScreen)
@@ -546,6 +551,9 @@ private fun DrawerUtilityRow(
     val revFlickLabel = stringResource(
         if (state.reverseFlickDirection) R.string.duo_drawer_reverse_flick_on else R.string.duo_drawer_reverse_flick_off
     )
+    val accessoryBarLabel = stringResource(
+        if (state.showHostAccessoryBar) R.string.duo_drawer_accessory_bar_on else R.string.duo_drawer_accessory_bar_off
+    )
     val swapLabel = stringResource(
         if (state.isOverlayMode) R.string.duo_drawer_swap_overlay else R.string.duo_drawer_swap_inline
     )
@@ -577,6 +585,20 @@ private fun DrawerUtilityRow(
                 onAction(KeyAction.ToggleReverseFlick)
             }
         )
+        if (state.showsHostAccessoryToggle()) {
+            DrawerActionTile(
+                label = accessoryBarLabel,
+                selected = state.showHostAccessoryBar,
+                enabled = true,
+                modifier = Modifier.weight(1f),
+                onClick = { bounds ->
+                    onKeyPressDown(
+                        FeedbackKey(KeyAction.ToggleHostAccessoryBar, accessoryBarLabel, FeedbackZone.TOOLBAR, bounds)
+                    )
+                    onAction(KeyAction.ToggleHostAccessoryBar)
+                }
+            )
+        }
         if (state.showsSketchTile()) {
             val sketchAction = KeyAction.OpenPanel(KeyboardPanel.SKETCH)
             DrawerActionTile(

@@ -189,9 +189,8 @@
     <string name="duo_voice_cta_open_settings">Open Voice Settings</string>
     <string name="duo_voice_latency_asr">Recognized in %1$s</string>
     <string name="duo_voice_latency_asr_polish">ASR %1$s · Polish %2$s</string>
-    <string name="duo_accessory_collapse">Hide host shortcuts</string>
-    <string name="duo_accessory_expand">Show host shortcuts</string>
-    <string name="duo_accessory_ext_chip">EXT</string>
+    <string name="duo_drawer_accessory_bar_on">Shortcut Bar On</string>
+    <string name="duo_drawer_accessory_bar_off">Shortcut Bar Off</string>
     <string name="duo_key_a11y_shift">Shift</string>
     <string name="duo_key_a11y_shift_on">Uppercase</string>
     <string name="duo_key_a11y_shift_off">Lowercase</string>

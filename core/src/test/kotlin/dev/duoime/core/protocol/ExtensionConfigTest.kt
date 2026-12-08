@@ -341,7 +341,7 @@ class ExtensionConfigTest {
         val payload = """{"version":1,"hostName":"Term","accessoryButtons":[$buttonEntries]}"""
         val parsed = ExtensionConfigParser.parse(payload)
         requireNotNull(parsed)
-        // mod_bad is dropped, remaining 24 entries capped to MAX_ACCESSORY_BUTTONS (20)
+        // mod_bad is dropped, remaining 24 entries capped to MAX_ACCESSORY_BUTTONS (24)
         assertEquals(ExtensionConfigParser.MAX_ACCESSORY_BUTTONS, parsed.accessoryButtons.size)
         val ctrl = parsed.accessoryButtons[0]
         assertEquals(ExtensionActionType.MODIFIER, ctrl.actionType)
@@ -359,6 +359,51 @@ class ExtensionConfigTest {
         requireNotNull(wrongAccessory)
         assertEquals("Safe", wrongAccessory.hostName)
         assertTrue(wrongAccessory.accessoryButtons.isEmpty())
+    }
+
+    @Test
+    fun accessoryButtonsParseOptionalLongPressActionAndSubmitCleanly() {
+        val payload = """
+            {
+              "version": 1,
+              "hostName": "Term",
+              "accessoryButtons": [
+                {"id":"tab","label":"Tab","action":"send_key","value":"61","longPressAction":"send_key","longPressValue":"shift+tab"},
+                {"id":"usage","label":"/usage","action":"send_text","value":"/usage","longPressSubmit":true},
+                {"id":"ctrl","label":"CTRL","action":"modifier","value":"ctrl","longPressAction":"send_key","longPressValue":"61","longPressSubmit":true},
+                {"id":"left","label":"←","action":"send_key","value":"21","repeatable":true,"longPressAction":"send_key","longPressValue":"22"},
+                {"id":"bad_lp","label":"OK","action":"send_text","value":"ok","longPressAction":"modifier","longPressValue":"ctrl","longPressSubmit":"bad"}
+              ]
+            }
+        """.trimIndent()
+        val parsed = ExtensionConfigParser.parse(payload)
+        requireNotNull(parsed)
+        assertEquals(5, parsed.accessoryButtons.size)
+
+        val tab = parsed.accessoryButtons[0]
+        assertEquals(ExtensionActionType.SEND_KEY, tab.longPressActionType)
+        assertEquals("shift+tab", tab.longPressValue)
+        assertFalse(tab.longPressSubmit)
+        assertTrue(tab.hasLongPressAction)
+
+        val usage = parsed.accessoryButtons[1]
+        assertEquals(null, usage.longPressActionType)
+        assertTrue(usage.longPressSubmit)
+        assertTrue(usage.hasLongPressAction)
+
+        val ctrl = parsed.accessoryButtons[2]
+        assertEquals(null, ctrl.longPressActionType)
+        assertFalse(ctrl.longPressSubmit)
+        assertFalse(ctrl.hasLongPressAction)
+
+        val left = parsed.accessoryButtons[3]
+        assertEquals(null, left.longPressActionType)
+        assertFalse(left.hasLongPressAction)
+
+        val badLp = parsed.accessoryButtons[4]
+        assertEquals(null, badLp.longPressActionType)
+        assertFalse(badLp.longPressSubmit)
+        assertFalse(badLp.hasLongPressAction)
     }
 
     @Test

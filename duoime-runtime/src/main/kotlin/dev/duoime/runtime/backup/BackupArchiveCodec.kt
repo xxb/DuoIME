@@ -93,7 +93,8 @@ internal data class DuoImeSettingsBackup(
     val voicePolishModel: String = "",
     val voicePolishCustomPrompt: String = "",
     val chineseSwipeDownLowercaseAscii: Boolean = false,
-    val einkKeycapStampMs: Long = KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS
+    val einkKeycapStampMs: Long = KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS,
+    val showHostAccessoryBar: Boolean = true
 ) {
     fun toSettings(): DuoImeSettings = DuoImeSettings(
         engineBackend = parseEnumOrDefault(engineBackend, EngineBackend.RIME),
@@ -133,7 +134,8 @@ internal data class DuoImeSettingsBackup(
         voicePolishModel = voicePolishModel.trim(),
         voicePolishCustomPrompt = voicePolishCustomPrompt,
         chineseSwipeDownLowercaseAscii = chineseSwipeDownLowercaseAscii,
-        einkKeycapStampMs = KeyboardPrefs.clampEinkKeycapStampMs(einkKeycapStampMs)
+        einkKeycapStampMs = KeyboardPrefs.clampEinkKeycapStampMs(einkKeycapStampMs),
+        showHostAccessoryBar = showHostAccessoryBar
     )
 }
 
@@ -143,6 +145,7 @@ internal fun DuoImeSettings.toBackup(): DuoImeSettingsBackup = DuoImeSettingsBac
     appLanguage = appLanguage.name,
     includeNumberRow = includeNumberRow,
     reverseFlickDirection = reverseFlickDirection,
+    showHostAccessoryBar = showHostAccessoryBar,
     preferredLanguage = preferredLanguage.name,
     chineseScheme = chineseScheme.name,
     chineseVariant = chineseVariant.name,

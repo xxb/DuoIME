@@ -40,8 +40,16 @@ public data class ExtensionToolbarButton(
     val label: String,
     val actionType: ExtensionActionType,
     val value: String = "",
-    val repeatable: Boolean = false
-)
+    val repeatable: Boolean = false,
+    val longPressActionType: ExtensionActionType? = null,
+    val longPressValue: String = "",
+    val longPressSubmit: Boolean = false
+) {
+    public val hasLongPressAction: Boolean
+        get() = actionType != ExtensionActionType.MODIFIER &&
+            !repeatable &&
+            (longPressActionType != null || (actionType == ExtensionActionType.SEND_TEXT && longPressSubmit))
+}
 
 /**
  * Sandboxed configuration parsed from `EditorInfo.extras["dev.duoime.ext.v1"]` or, as a fallback
@@ -87,7 +95,7 @@ public object ExtensionConfigParser {
     public const val MAX_RAW_JSON_BYTES: Int = 8_192
     public const val MAX_PRIVATE_IME_OPTIONS_BYTES: Int = 32_768
     public const val MAX_TOOLBAR_BUTTONS: Int = 12
-    public const val MAX_ACCESSORY_BUTTONS: Int = 20
+    public const val MAX_ACCESSORY_BUTTONS: Int = 24
     public val ALLOWED_MODIFIER_VALUES: Set<String> = setOf("ctrl", "alt", "shift", "meta")
     public const val MAX_ID_LENGTH: Int = 48
     public const val MAX_LABEL_LENGTH: Int = 16
@@ -319,14 +327,48 @@ public object ExtensionConfigParser {
         } else {
             parseSoftBoolean(obj["repeatable"]) ?: false
         }
+        val (longPressActionType, longPressValue, longPressSubmit) = sanitizeLongPress(obj, actionType, repeatable)
 
         return ExtensionToolbarButton(
             id = rawId,
             label = label,
             actionType = actionType,
             value = value,
-            repeatable = repeatable
+            repeatable = repeatable,
+            longPressActionType = longPressActionType,
+            longPressValue = longPressValue,
+            longPressSubmit = longPressSubmit
         )
+    }
+
+    private fun sanitizeLongPress(
+        obj: JsonObject,
+        actionType: ExtensionActionType,
+        repeatable: Boolean
+    ): Triple<ExtensionActionType?, String, Boolean> {
+        if (actionType == ExtensionActionType.MODIFIER || repeatable) {
+            return Triple(null, "", false)
+        }
+        val parsedAction = parseSoftString(obj["longPressAction"])
+            ?.let(::parseActionType)
+            ?.takeIf { it != ExtensionActionType.MODIFIER }
+        val rawValue = (obj["longPressValue"] as? JsonPrimitive)
+            ?.takeIf { it.isString }
+            ?.content
+            .orEmpty()
+        val sanitizedValue = sanitizePlainText(rawValue, MAX_VALUE_LENGTH)
+        val effectiveAction = when {
+            parsedAction == null -> null
+            parsedAction == ExtensionActionType.SEND_TEXT && sanitizedValue.isEmpty() -> null
+            else -> parsedAction
+        }
+        val effectiveValue = if (effectiveAction != null) sanitizedValue else ""
+        val submit = if (actionType == ExtensionActionType.SEND_TEXT) {
+            parseSoftBoolean(obj["longPressSubmit"]) ?: false
+        } else {
+            false
+        }
+        return Triple(effectiveAction, effectiveValue, submit)
     }
 
     private fun parseActionType(rawAction: String): ExtensionActionType? = when (rawAction.trim().lowercase()) {

@@ -6,7 +6,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -37,11 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,7 +50,6 @@ import dev.duoime.core.model.KeyAction
 import dev.duoime.core.protocol.ExtensionActionType
 import dev.duoime.core.protocol.ExtensionToolbarButton
 import dev.duoime.ui.FeedbackBoundsHolder
-import dev.duoime.ui.R
 import dev.duoime.ui.theme.DuoColorTokens
 import dev.duoime.ui.theme.DuoThemePreset
 import dev.duoime.ui.theme.LocalDuoColors
@@ -68,12 +61,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-internal val HOST_ACCESSORY_BAR_HEIGHT = 34.dp
-internal const val HOST_ACCESSORY_BAR_TOTAL_HEIGHT_DP = 35f
-
 private const val REPEAT_INITIAL_DELAY_MS = 350L
 private const val REPEAT_INTERVAL_MS = 55L
-private const val ACCESSORY_COLLAPSE_FEEDBACK_ID = "accessory_collapse"
 
 /**
  * Immutable render state for [DuoHostAccessoryBar].
@@ -81,8 +70,7 @@ private const val ACCESSORY_COLLAPSE_FEEDBACK_ID = "accessory_collapse"
 @Immutable
 internal data class DuoHostAccessoryBarState(
     val buttons: List<ExtensionToolbarButton>,
-    val modifierState: ExtensionModifierState = ExtensionModifierState.NONE,
-    val canCollapse: Boolean = true
+    val modifierState: ExtensionModifierState = ExtensionModifierState.NONE
 )
 
 /**
@@ -92,14 +80,15 @@ internal data class DuoHostAccessoryBarState(
 internal data class DuoHostAccessoryBarCallbacks(
     val onButtonClick: (ExtensionToolbarButton) -> Unit,
     val onButtonLongPress: (ExtensionToolbarButton) -> Unit = {},
-    val onCollapse: () -> Unit = {},
     val onKeyPressDown: (FeedbackKey) -> Unit = {},
     val onKeyRepeat: (FeedbackKey) -> Unit = {}
 )
 
 /**
- * Dedicated collapsible host-declared shortcut strip rendered above [DuoToolbar] / [CandidateBar]
+ * Dedicated host-declared shortcut strip rendered above [DuoToolbar] / [CandidateBar]
  * whenever an active editor supplies `accessoryButtons` in `dev.duoime.ext.v1`.
+ * Scales dynamically to [dev.duoime.ui.theme.DuoDimensionTokens.accessoryBarHeight] so its
+ * height matches the toolbar and main keyboard keycap rows.
  */
 @Composable
 internal fun DuoHostAccessoryBar(
@@ -108,10 +97,11 @@ internal fun DuoHostAccessoryBar(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalDuoColors.current
+    val dimensions = LocalDuoDimensions.current
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(HOST_ACCESSORY_BAR_HEIGHT)
+            .height(dimensions.accessoryBarHeight)
             .surfaceBackground(colors.barBackground)
             .padding(horizontal = 6.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -140,22 +130,6 @@ internal fun DuoHostAccessoryBar(
                     callbacks = callbacks
                 )
             }
-        }
-        if (state.canCollapse) {
-            CollapseAccessoryChip(
-                colors = colors,
-                onClick = { bounds ->
-                    callbacks.onKeyPressDown(
-                        FeedbackKey(
-                            action = KeyAction.Custom(ACCESSORY_COLLAPSE_FEEDBACK_ID),
-                            label = "▾",
-                            zone = FeedbackZone.TOOLBAR,
-                            bounds = bounds
-                        )
-                    )
-                    callbacks.onCollapse()
-                }
-            )
         }
     }
 }
@@ -191,8 +165,15 @@ private fun AccessoryButtonChip(
         )
         else -> StandardAccessoryChip(
             label = button.label,
+            hasLongPress = button.hasLongPressAction,
             colors = colors,
-            onClick = { bounds -> clickAction(bounds) }
+            onClick = { bounds -> clickAction(bounds) },
+            onLongPress = { bounds ->
+                callbacks.onKeyPressDown(
+                    FeedbackKey(KeyAction.Custom(button.id), button.label, FeedbackZone.TOOLBAR, bounds)
+                )
+                callbacks.onButtonLongPress(button)
+            }
         )
     }
 }
@@ -212,10 +193,10 @@ private fun ModifierAccessoryChip(
     val fg = if (active) colors.chipSelectedText else colors.chipText
     val borderColor = if (locked) colors.accentKeyBackground else colors.keyBorder
     val borderWidth = if (locked) 1.5.dp else 1.dp
-    val shape = RoundedCornerShape(6.dp)
+    val shape = RoundedCornerShape(LocalDuoDimensions.current.keyCornerRadius)
     val indication = if (LocalDuoThemePreset.current == DuoThemePreset.EINK) null else LocalIndication.current
     val boundsHolder = remember { FeedbackBoundsHolder() }
-    val fontSizeSp = (LocalDuoDimensions.current.toolbarFontSp - 1f).coerceAtLeast(11f)
+    val fontSizeSp = LocalDuoDimensions.current.toolbarFontSp
 
     Row(
         modifier = Modifier
@@ -262,12 +243,12 @@ private fun RepeatableAccessoryChip(
     colors: DuoColorTokens,
     callbacks: DuoHostAccessoryBarCallbacks
 ) {
-    val shape = RoundedCornerShape(6.dp)
+    val shape = RoundedCornerShape(LocalDuoDimensions.current.keyCornerRadius)
     val boundsHolder = remember { FeedbackBoundsHolder() }
     val scope = rememberCoroutineScope()
     val currentButton by rememberUpdatedState(button)
     val currentCallbacks by rememberUpdatedState(callbacks)
-    val fontSizeSp = (LocalDuoDimensions.current.toolbarFontSp - 1f).coerceAtLeast(11f)
+    val fontSizeSp = LocalDuoDimensions.current.toolbarFontSp
 
     Box(
         modifier = Modifier
@@ -344,27 +325,40 @@ private fun RepeatableAccessoryChip(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun StandardAccessoryChip(label: String, colors: DuoColorTokens, onClick: (FeedbackKeyBounds?) -> Unit) {
-    val shape = RoundedCornerShape(6.dp)
+private fun StandardAccessoryChip(
+    label: String,
+    hasLongPress: Boolean,
+    colors: DuoColorTokens,
+    onClick: (FeedbackKeyBounds?) -> Unit,
+    onLongPress: (FeedbackKeyBounds?) -> Unit
+) {
+    val dimensions = LocalDuoDimensions.current
+    val shape = RoundedCornerShape(dimensions.keyCornerRadius)
     val indication = if (LocalDuoThemePreset.current == DuoThemePreset.EINK) null else LocalIndication.current
     val boundsHolder = remember { FeedbackBoundsHolder() }
-    val fontSizeSp = (LocalDuoDimensions.current.toolbarFontSp - 1f).coerceAtLeast(11f)
+    val fontSizeSp = dimensions.toolbarFontSp
 
     Box(
         modifier = Modifier
-            .defaultMinSize(minWidth = 30.dp)
+            .defaultMinSize(minWidth = 34.dp)
             .fillMaxHeight()
             .onGloballyPositioned { coords -> boundsHolder.bounds = coords.toFeedbackKeyBounds() }
             .clip(shape)
             .background(colors.chipBackground)
             .border(width = 1.dp, color = colors.keyBorder, shape = shape)
-            .clickable(
+            .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = indication,
-                onClick = { onClick(boundsHolder.bounds) }
+                onClick = { onClick(boundsHolder.bounds) },
+                onLongClick = if (hasLongPress) {
+                    { onLongPress(boundsHolder.bounds) }
+                } else {
+                    null
+                }
             )
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 9.dp),
         contentAlignment = Alignment.Center
     ) {
         BasicText(
@@ -377,45 +371,15 @@ private fun StandardAccessoryChip(label: String, colors: DuoColorTokens, onClick
                 fontWeight = FontWeight.Medium
             )
         )
-    }
-}
-
-@Composable
-private fun CollapseAccessoryChip(colors: DuoColorTokens, onClick: (FeedbackKeyBounds?) -> Unit) {
-    val collapseDesc = stringResource(R.string.duo_accessory_collapse)
-    val shape = RoundedCornerShape(6.dp)
-    val indication = if (LocalDuoThemePreset.current == DuoThemePreset.EINK) null else LocalIndication.current
-    val boundsHolder = remember { FeedbackBoundsHolder() }
-    val fontSizeSp = (LocalDuoDimensions.current.toolbarFontSp - 1f).coerceAtLeast(11f)
-
-    Box(
-        modifier = Modifier
-            .defaultMinSize(minWidth = 28.dp)
-            .fillMaxHeight()
-            .onGloballyPositioned { coords -> boundsHolder.bounds = coords.toFeedbackKeyBounds() }
-            .clip(shape)
-            .background(colors.chipBackground)
-            .border(width = 1.dp, color = colors.keyBorder, shape = shape)
-            .semantics {
-                role = Role.Button
-                contentDescription = collapseDesc
-            }
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = indication,
-                onClick = { onClick(boundsHolder.bounds) }
+        if (hasLongPress) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 4.dp)
+                    .size(3.dp)
+                    .clip(CircleShape)
+                    .background(colors.keySecondaryText.copy(alpha = 0.55f))
             )
-            .padding(horizontal = 6.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        BasicText(
-            text = "▾",
-            maxLines = 1,
-            style = TextStyle(
-                color = colors.chipText,
-                fontSize = fontSizeSp.sp,
-                fontWeight = FontWeight.Medium
-            )
-        )
+        }
     }
 }

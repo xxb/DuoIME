@@ -142,24 +142,57 @@ internal class ComposingKeyRouter(
             return
         }
         val effective = hostModifiers.merge(extensionModifierTracker.state.toHostModifiers())
-        val consumedOneShots = when (button.actionType) {
-            ExtensionActionType.SEND_TEXT -> dispatchExtensionSendText(engine, button.value, effective, onSendText)
-            ExtensionActionType.SEND_KEY -> {
-                val (code, keyMeta) = parseExtensionSendKeySpec(button.value) ?: return
-                dispatchCodeKey(engine, code, metaState = keyMeta, effectiveModifiers = effective)
-                true
-            }
-            ExtensionActionType.HOST_COMMAND -> dispatchExtensionHostCommand(engine, button, effective)
-            ExtensionActionType.MODIFIER -> false
+        val consumedOneShots = if (longPress) {
+            dispatchExtensionLongPress(engine, button, effective, onSendText)
+        } else {
+            dispatchExtensionAction(engine, button.id, button.actionType, button.value, effective, onSendText)
         }
         if (consumedOneShots && extensionModifierTracker.clearOneShots()) {
             hooks.publishState(engine)
         }
     }
 
-    private suspend fun dispatchExtensionHostCommand(
+    private suspend fun dispatchExtensionLongPress(
         engine: InputEngine,
         button: ExtensionToolbarButton,
+        effective: HostModifiers,
+        onSendText: suspend (String) -> Unit
+    ): Boolean {
+        val longAction = button.longPressActionType
+        if (longAction != null) {
+            return dispatchExtensionAction(engine, button.id, longAction, button.longPressValue, effective, onSendText)
+        }
+        if (button.actionType == ExtensionActionType.SEND_TEXT && button.longPressSubmit) {
+            dispatchExtensionSendText(engine, button.value, effective, onSendText)
+            dispatchCodeKey(engine, KeyCodes.KEYCODE_ENTER, metaState = 0, effectiveModifiers = HostModifiers.NONE)
+            return true
+        }
+        return false
+    }
+
+    @Suppress("LongParameterList")
+    private suspend fun dispatchExtensionAction(
+        engine: InputEngine,
+        buttonId: String,
+        actionType: ExtensionActionType,
+        value: String,
+        effective: HostModifiers,
+        onSendText: suspend (String) -> Unit
+    ): Boolean = when (actionType) {
+        ExtensionActionType.SEND_TEXT -> dispatchExtensionSendText(engine, value, effective, onSendText)
+        ExtensionActionType.SEND_KEY -> {
+            val (code, keyMeta) = parseExtensionSendKeySpec(value) ?: return false
+            dispatchCodeKey(engine, code, metaState = keyMeta, effectiveModifiers = effective)
+            true
+        }
+        ExtensionActionType.HOST_COMMAND -> dispatchExtensionHostCommand(engine, buttonId, value, effective)
+        ExtensionActionType.MODIFIER -> false
+    }
+
+    private suspend fun dispatchExtensionHostCommand(
+        engine: InputEngine,
+        buttonId: String,
+        value: String,
         effective: HostModifiers
     ): Boolean {
         val chordChanged = if (effective.hasChordModifier) {
@@ -169,7 +202,7 @@ internal class ComposingKeyRouter(
             false
         }
         if (chordChanged) hooks.publishState(engine)
-        hooks.withSink { it.sendHostCommand(button.id, button.value) }
+        hooks.withSink { it.sendHostCommand(buttonId, value) }
         return false
     }
 

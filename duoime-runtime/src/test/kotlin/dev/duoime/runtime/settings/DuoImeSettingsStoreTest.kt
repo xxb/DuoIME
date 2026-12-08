@@ -278,6 +278,9 @@ class DuoImeSettingsStoreTest {
         assertEquals("whisper-1", reloaded.voiceSttModel)
         assertEquals("Keep line\n", reloaded.voicePolishCustomPrompt)
         assertEquals(KeySoundStyle.GUZHENG, reloaded.toFeedbackOptions().soundStyle)
+        assertTrue(reloaded.showHostAccessoryBar)
+        store.updateKeyboardPrefs(reloaded.toKeyboardPrefs().copy(showHostAccessoryBar = false))
+        assertFalse(SharedPreferencesDuoImeSettingsStore(backing).load().showHostAccessoryBar)
         assertTrue(
             backing.all.keys.none { it.contains("key", ignoreCase = true) || it.contains("secret", ignoreCase = true) }
         )

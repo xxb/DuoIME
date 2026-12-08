@@ -101,7 +101,8 @@ public data class DuoDimensionTokens(
     public val gridVerticalPadding: Dp = 6.dp,
     public val toolbarHeight: Dp = 52.dp,
     public val candidateBarHeight: Dp = 52.dp,
-    public val syllableBarHeight: Dp = 50.dp
+    public val syllableBarHeight: Dp = 50.dp,
+    public val accessoryBarHeight: Dp = 52.dp
 ) {
     public val candidateFontSp: Float
         get() = (candidateBarHeight.value * 0.35f).coerceIn(16f, 25f)
@@ -138,21 +139,25 @@ private const val ADAPTIVE_SYLLABLE_ROW_RATIO: Float = 0.85f
  * rail (`32.dp` inner chip height) so `KeyGridGeometry` key rows degrade gracefully to `38.5.dp`
  * (at `260.dp`) rather than collapsing.
  */
+@Suppress("LongParameterList")
 internal fun resolveAdaptiveDimensions(
     availableHeightDp: Float,
     keyRowCount: Int,
     hasSyllableRail: Boolean,
     base: DuoDimensionTokens = DuoDefaultDimensions,
-    hasHeader: Boolean = true
+    hasHeader: Boolean = true,
+    hasAccessoryBar: Boolean = false
 ): DuoDimensionTokens {
     val safeHeight = if (availableHeightDp.isFinite()) availableHeightDp else 0f
     val safeRows = keyRowCount.coerceAtLeast(1)
     val overheadDp = (if (hasHeader) 1f else 0f) +
+        (if (hasAccessoryBar) 1f else 0f) +
         (if (hasSyllableRail) 1f else 0f) +
         base.gridVerticalPadding.value * 2f +
         base.keyVerticalGap.value * (safeRows - 1)
     val rowUnits = safeRows.toFloat() +
         (if (hasHeader) 1f else 0f) +
+        (if (hasAccessoryBar) 1f else 0f) +
         (if (hasSyllableRail) ADAPTIVE_SYLLABLE_ROW_RATIO else 0f)
     val targetRowDp = (safeHeight - overheadDp).coerceAtLeast(1f) / rowUnits
     val headerHeight = targetRowDp.coerceIn(MIN_ADAPTIVE_HEADER_HEIGHT_DP, MAX_ADAPTIVE_HEADER_HEIGHT_DP).dp
@@ -162,7 +167,8 @@ internal fun resolveAdaptiveDimensions(
     return base.copy(
         toolbarHeight = headerHeight,
         candidateBarHeight = headerHeight,
-        syllableBarHeight = syllableHeight
+        syllableBarHeight = syllableHeight,
+        accessoryBarHeight = headerHeight
     )
 }
 
