@@ -547,17 +547,31 @@ public class RimeWorkspaceCoordinator internal constructor(
      * reset operations.
      */
     public suspend fun syncUserData(installationId: String, syncDir: File): RimeUserDictSyncResult =
-        engine.withOperationLock {
-            val factory = resolveSessionFactory() ?: return@withOperationLock RimeUserDictSyncResult.Failure(
-                RimeUserDictSyncFailureReason.NOT_INITIALIZED,
-                "Rime engine session factory is not configured"
-            )
-            factory.syncUserData(
-                installationId = installationId,
-                syncDir = syncDir,
-                controller = activeControllerRef.get()
-            )
-        }
+        syncUserDataGuarded(
+            installationId = installationId,
+            syncDir = syncDir,
+            shouldProceed = { true },
+            onSyncedLocked = {}
+        )
+
+    internal suspend fun syncUserDataGuarded(
+        installationId: String,
+        syncDir: File,
+        shouldProceed: () -> Boolean,
+        onSyncedLocked: () -> Unit
+    ): RimeUserDictSyncResult = engine.withOperationLock {
+        val factory = resolveSessionFactory() ?: return@withOperationLock RimeUserDictSyncResult.Failure(
+            RimeUserDictSyncFailureReason.NOT_INITIALIZED,
+            "Rime engine session factory is not configured"
+        )
+        factory.syncUserDataGuarded(
+            installationId = installationId,
+            syncDir = syncDir,
+            controller = activeControllerRef.get(),
+            shouldProceed = shouldProceed,
+            onSyncedLocked = onSyncedLocked
+        )
+    }
 
     public override fun close() {
         activeControllerRef.set(null)

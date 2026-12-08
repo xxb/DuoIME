@@ -5,12 +5,16 @@ package dev.duoime.runtime.rime
 import android.content.Context
 import android.net.Uri
 import dev.duoime.engine.rime.RimeInstallationConfig
+import dev.duoime.engine.rime.RimeUserDictSyncFailureReason
 import dev.duoime.engine.rime.RimeUserDictSyncResult
+import dev.duoime.runtime.engine.DuoImeEngineSessionFactory
 import dev.duoime.runtime.settings.DuoImeSettings
 import dev.duoime.runtime.settings.DuoImeSettingsStore
 import dev.duoime.runtime.settings.EngineBackend
 import java.io.File
 import java.security.SecureRandom
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -80,15 +84,40 @@ public class RimeSyncCoordinatorEngine(
     private val randomHex8Generator: () -> String = DEFAULT_HEX8_GENERATOR,
     private val localDirtyCooldownMs: Long = DEFAULT_LOCAL_DIRTY_COOLDOWN_MS,
     private val peerUpdateCooldownMs: Long = DEFAULT_PEER_UPDATE_COOLDOWN_MS,
-    private val failureBackoffMs: Long = DEFAULT_FAILURE_BACKOFF_MS
+    private val failureBackoffMs: Long = DEFAULT_FAILURE_BACKOFF_MS,
+    private val runGuardedNativeSync: (
+        suspend (
+            installationId: String,
+            stagingSyncDir: File,
+            shouldProceed: () -> Boolean,
+            onSyncedLocked: () -> Unit
+        ) -> RimeUserDictSyncResult
+    )? = null
 ) {
     private val syncMutex = Mutex()
+    private val inputSessionActive = AtomicBoolean(false)
+    private val idleGeneration = AtomicLong(0L)
 
     @Volatile
     private var lastAutoFailureEpochMs: Long = 0L
 
     private val _uiState = MutableStateFlow(buildUiState(settingsStore.load(), isBusy = false, feedback = null))
     public val uiState: StateFlow<RimeSyncUiState> = _uiState.asStateFlow()
+
+    public fun markInputSessionActive() {
+        inputSessionActive.set(true)
+        idleGeneration.incrementAndGet()
+    }
+
+    public fun markInputSessionIdle(): Long {
+        inputSessionActive.set(false)
+        return idleGeneration.incrementAndGet()
+    }
+
+    private fun isStillIdle(expectedIdleGeneration: Long?): Boolean {
+        if (inputSessionActive.get()) return false
+        return expectedIdleGeneration == null || idleGeneration.get() == expectedIdleGeneration
+    }
 
     public fun refreshState() {
         val current = _uiState.value
@@ -172,7 +201,8 @@ public class RimeSyncCoordinatorEngine(
         executeSyncLocked(treeUri = treeUri, installationId = installId, isAutoSync = false)
     }
 
-    public suspend fun maybeAutoSyncIfIdle(): Boolean {
+    public suspend fun maybeAutoSyncIfIdle(expectedIdleGeneration: Long? = null): Boolean {
+        if (!isStillIdle(expectedIdleGeneration)) return false
         val settings = settingsStore.load()
         val treeUri = settings.rimeSyncTreeUri
         if (settings.engineBackend != EngineBackend.RIME || !settings.rimeSyncAutoEnabled || treeUri.isNullOrBlank()) {
@@ -180,13 +210,14 @@ public class RimeSyncCoordinatorEngine(
         }
         if (!syncMutex.tryLock()) return false
         return try {
-            maybeAutoSyncLocked()
+            maybeAutoSyncLocked(expectedIdleGeneration)
         } finally {
             syncMutex.unlock()
         }
     }
 
-    private suspend fun maybeAutoSyncLocked(): Boolean {
+    private suspend fun maybeAutoSyncLocked(expectedIdleGeneration: Long?): Boolean {
+        if (!isStillIdle(expectedIdleGeneration)) return false
         val settings = settingsStore.load()
         val treeUri = settings.rimeSyncTreeUri
         if (settings.engineBackend != EngineBackend.RIME || !settings.rimeSyncAutoEnabled || treeUri.isNullOrBlank()) {
@@ -211,8 +242,13 @@ public class RimeSyncCoordinatorEngine(
             lastSyncMs = lastSyncMs,
             elapsedSinceSyncMs = elapsed
         )
-        if (!shouldSync) return false
-        return executeSyncLocked(treeUri = treeUri, installationId = installId, isAutoSync = true)
+        if (!shouldSync || !isStillIdle(expectedIdleGeneration)) return false
+        return executeSyncLocked(
+            treeUri = treeUri,
+            installationId = installId,
+            isAutoSync = true,
+            expectedIdleGeneration = expectedIdleGeneration
+        )
     }
 
     private suspend fun shouldRunAutoSync(
@@ -233,64 +269,120 @@ public class RimeSyncCoordinatorEngine(
     }
 
     @Suppress("TooGenericExceptionCaught")
-    private suspend fun executeSyncLocked(treeUri: String, installationId: String, isAutoSync: Boolean): Boolean {
+    private suspend fun executeSyncLocked(
+        treeUri: String,
+        installationId: String,
+        isAutoSync: Boolean,
+        expectedIdleGeneration: Long? = null
+    ): Boolean {
+        val previousFeedback = _uiState.value.feedback
+        val shouldProceed: () -> Boolean = { !isAutoSync || isStillIdle(expectedIdleGeneration) }
+        if (!shouldProceed()) return false
         _uiState.value = buildUiState(settingsStore.load(), isBusy = true, feedback = null)
         return try {
             val hasPerm = withContext(ioDispatcher) { safMirror.hasValidPermission(treeUri) }
             if (!hasPerm) {
-                if (isAutoSync) lastAutoFailureEpochMs = clockMs()
-                _uiState.value = buildUiState(
-                    settingsStore.load(),
-                    isBusy = false,
-                    feedback = RimeSyncFeedback.PermissionExpired
-                )
-                return false
+                return failSyncLocked(isAutoSync, RimeSyncFeedback.PermissionExpired)
             }
             val stagingDir = File(workspaceRoot, SYNC_STAGING_DIR_NAME)
             val pullSummary = withContext(ioDispatcher) {
                 safMirror.pullPeerSnapshots(treeUri, installationId, stagingDir)
             }
-            when (val nativeResult = runNativeSync(installationId, stagingDir)) {
-                is RimeUserDictSyncResult.Success -> {
-                    val pushSummary = withContext(ioDispatcher) {
-                        safMirror.pushSelfSnapshots(treeUri, installationId, stagingDir)
-                    }
-                    val completedAt = resolveSyncWatermarkEpochMs()
-                    settingsStore.recordRimeSyncTimestamp(completedAt)
-                    lastAutoFailureEpochMs = 0L
-                    _uiState.value = buildUiState(
-                        settings = settingsStore.load(),
-                        isBusy = false,
-                        feedback = RimeSyncFeedback.Synced(
-                            exportedDictCount = pushSummary.pushedCount,
-                            peerCount = pullSummary.peerCount,
-                            timestampEpochMs = completedAt
-                        )
-                    )
-                    true
-                }
-                is RimeUserDictSyncResult.Failure -> {
-                    if (isAutoSync) lastAutoFailureEpochMs = clockMs()
-                    _uiState.value = buildUiState(
-                        settings = settingsStore.load(),
-                        isBusy = false,
-                        feedback = RimeSyncFeedback.Failed(nativeResult.detail)
-                    )
-                    false
-                }
+            if (!shouldProceed()) {
+                _uiState.value = buildUiState(settingsStore.load(), isBusy = false, feedback = previousFeedback)
+                return false
             }
+            var capturedWatermarkMs = 0L
+            val nativeResult = invokeNativeSync(
+                installationId = installationId,
+                stagingDir = stagingDir,
+                shouldProceed = shouldProceed,
+                onSyncedLocked = { capturedWatermarkMs = captureLocalWatermarkEpochMs() }
+            )
+            handleNativeSyncOutcome(
+                nativeResult = nativeResult,
+                treeUri = treeUri,
+                installationId = installationId,
+                stagingDir = stagingDir,
+                pullSummary = pullSummary,
+                capturedWatermarkMs = capturedWatermarkMs,
+                isAutoSync = isAutoSync,
+                previousFeedback = previousFeedback
+            )
         } catch (cancelled: CancellationException) {
             _uiState.value = buildUiState(settingsStore.load(), isBusy = false, feedback = null)
             throw cancelled
         } catch (err: Throwable) {
-            if (isAutoSync) lastAutoFailureEpochMs = clockMs()
+            failSyncLocked(isAutoSync, RimeSyncFeedback.Failed(err.message ?: err::class.simpleName.orEmpty()))
+        }
+    }
+
+    private suspend fun invokeNativeSync(
+        installationId: String,
+        stagingDir: File,
+        shouldProceed: () -> Boolean,
+        onSyncedLocked: () -> Unit
+    ): RimeUserDictSyncResult {
+        val guarded = runGuardedNativeSync
+        if (guarded != null) {
+            return guarded(installationId, stagingDir, shouldProceed, onSyncedLocked)
+        }
+        if (!shouldProceed()) {
+            return RimeUserDictSyncResult.Failure(
+                RimeUserDictSyncFailureReason.WORKSPACE_BUSY,
+                DuoImeEngineSessionFactory.SYNC_DEFERRED_ACTIVE_SESSION
+            )
+        }
+        val res = runNativeSync(installationId, stagingDir)
+        if (res is RimeUserDictSyncResult.Success) {
+            onSyncedLocked()
+        }
+        return res
+    }
+
+    @Suppress("LongParameterList")
+    private suspend fun handleNativeSyncOutcome(
+        nativeResult: RimeUserDictSyncResult,
+        treeUri: String,
+        installationId: String,
+        stagingDir: File,
+        pullSummary: RimeSyncPullSummary,
+        capturedWatermarkMs: Long,
+        isAutoSync: Boolean,
+        previousFeedback: RimeSyncFeedback?
+    ): Boolean = when (nativeResult) {
+        is RimeUserDictSyncResult.Success -> {
+            val pushSummary = withContext(ioDispatcher) {
+                safMirror.pushSelfSnapshots(treeUri, installationId, stagingDir)
+            }
+            val completedAt = if (capturedWatermarkMs > 0L) capturedWatermarkMs else captureLocalWatermarkEpochMs()
+            settingsStore.recordRimeSyncTimestamp(completedAt)
+            lastAutoFailureEpochMs = 0L
             _uiState.value = buildUiState(
                 settings = settingsStore.load(),
                 isBusy = false,
-                feedback = RimeSyncFeedback.Failed(err.message ?: err::class.simpleName.orEmpty())
+                feedback = RimeSyncFeedback.Synced(
+                    exportedDictCount = pushSummary.pushedCount,
+                    peerCount = pullSummary.peerCount,
+                    timestampEpochMs = completedAt
+                )
             )
-            false
+            true
         }
+        is RimeUserDictSyncResult.Failure -> {
+            if (isAutoSync && nativeResult.detail == DuoImeEngineSessionFactory.SYNC_DEFERRED_ACTIVE_SESSION) {
+                _uiState.value = buildUiState(settingsStore.load(), isBusy = false, feedback = previousFeedback)
+                false
+            } else {
+                failSyncLocked(isAutoSync, RimeSyncFeedback.Failed(nativeResult.detail))
+            }
+        }
+    }
+
+    private fun failSyncLocked(isAutoSync: Boolean, feedback: RimeSyncFeedback): Boolean {
+        if (isAutoSync) lastAutoFailureEpochMs = clockMs()
+        _uiState.value = buildUiState(settingsStore.load(), isBusy = false, feedback = feedback)
+        return false
     }
 
     private fun deleteStagingDirectory() {
@@ -300,11 +392,9 @@ public class RimeSyncCoordinatorEngine(
         }
     }
 
-    private suspend fun resolveSyncWatermarkEpochMs(): Long {
+    private fun captureLocalWatermarkEpochMs(): Long {
         val now = clockMs()
-        val maxLocal = withContext(ioDispatcher) {
-            scanMaxUserDbLastModifiedMs(File(workspaceRoot, USER_DIR_NAME))
-        }
+        val maxLocal = scanMaxUserDbLastModifiedMs(File(workspaceRoot, USER_DIR_NAME))
         return maxOf(now, maxLocal)
     }
 
@@ -450,7 +540,15 @@ public class RimeSyncCoordinator internal constructor(
         runNativeSync = { installationId, stagingDir ->
             config.rimeWorkspace.syncUserData(installationId = installationId, syncDir = stagingDir)
         },
-        packageName = config.packageName
+        packageName = config.packageName,
+        runGuardedNativeSync = { installationId, stagingDir, shouldProceed, onSyncedLocked ->
+            config.rimeWorkspace.syncUserDataGuarded(
+                installationId = installationId,
+                syncDir = stagingDir,
+                shouldProceed = shouldProceed,
+                onSyncedLocked = onSyncedLocked
+            )
+        }
     )
 
     public val uiState: StateFlow<RimeSyncUiState> = engine.uiState
@@ -478,6 +576,17 @@ public class RimeSyncCoordinator internal constructor(
     public fun syncNow() {
         config.coordinatorScope.launch {
             engine.syncNow()
+        }
+    }
+
+    public fun onInputSessionActive() {
+        engine.markInputSessionActive()
+    }
+
+    public fun onInputSessionIdle() {
+        val generation = engine.markInputSessionIdle()
+        config.coordinatorScope.launch {
+            engine.maybeAutoSyncIfIdle(expectedIdleGeneration = generation)
         }
     }
 

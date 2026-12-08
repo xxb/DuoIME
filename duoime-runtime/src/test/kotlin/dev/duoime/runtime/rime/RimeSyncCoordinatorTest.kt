@@ -45,6 +45,8 @@ class RimeSyncCoordinatorTest {
         val pulledCalls = mutableListOf<Pair<String, String>>()
         val pushedFiles = LinkedHashMap<String, String>()
         var pullPeerCount: Int = 1
+        var onPull: (() -> Unit)? = null
+        var onPush: (() -> Unit)? = null
 
         override fun takePersistablePermission(treeUriString: String): Boolean = grantPermission
 
@@ -67,6 +69,7 @@ class RimeSyncCoordinatorTest {
             selfInstallationId: String,
             stagingSyncDir: File
         ): RimeSyncPullSummary {
+            onPull?.invoke()
             pulledCalls.add(treeUriString to selfInstallationId)
             val peerDir = File(stagingSyncDir, "peer-device").apply { mkdirs() }
             File(peerDir, "luna_pinyin.userdb.txt").writeText("詞條\tci tiao\t5\n", Charsets.UTF_8)
@@ -78,6 +81,7 @@ class RimeSyncCoordinatorTest {
             selfInstallationId: String,
             stagingSyncDir: File
         ): RimeSyncPushSummary {
+            onPush?.invoke()
             val selfDir = File(stagingSyncDir, selfInstallationId)
             val snapshots = selfDir.listFiles()
                 ?.filter { it.isFile && RimeSyncSafRules.isSafeUserDictSnapshotName(it.name) }
@@ -245,6 +249,72 @@ class RimeSyncCoordinatorTest {
             assertNull(store.load().rimeSyncTreeUri)
             assertNull(store.load().rimeSyncFolderLabel)
             assertEquals(listOf("content://sync/tree"), mirror.releasedUris)
+        } finally {
+            workspace.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun autoSyncDefersWhenInputResumesDuringPullAndCapturesWatermarkBeforePush() = runBlocking {
+        val workspace = Files.createTempDirectory("rime_sync_guards").toFile()
+        try {
+            val userDbDir = File(workspace, "user/luna_pinyin.userdb").apply { mkdirs() }
+            val dataFile = File(userDbDir, "000003.log").apply {
+                writeText("initial")
+                setLastModified(100_000L)
+            }
+            val store = FakeSettingsStore(
+                DuoImeSettings(
+                    engineBackend = EngineBackend.RIME,
+                    rimeSyncTreeUri = "content://sync/tree",
+                    rimeSyncFolderLabel = "RimeSync",
+                    rimeSyncInstallationId = "duoime-11112222",
+                    rimeSyncAutoEnabled = true,
+                    rimeLastSyncEpochMs = 50_000L
+                )
+            )
+            val mirror = FakeSafMirror().apply { peerNewer = true }
+            var nowMs = 200_000L
+            var nativeSyncCalls = 0
+            lateinit var engine: RimeSyncCoordinatorEngine
+            engine = RimeSyncCoordinatorEngine(
+                settingsStore = store,
+                safMirror = mirror,
+                workspaceRoot = workspace,
+                runNativeSync = { installId, _ ->
+                    nativeSyncCalls++
+                    RimeUserDictSyncResult.Success(installId, emptyList())
+                },
+                ioDispatcher = Dispatchers.Unconfined,
+                clockMs = { nowMs },
+                localDirtyCooldownMs = 10_000L,
+                peerUpdateCooldownMs = 5_000L
+            )
+
+            // User reopens keyboard while SAF pull is running -> must defer without calling native sync or erroring
+            val idleGen1 = engine.markInputSessionIdle()
+            mirror.onPull = { engine.markInputSessionActive() }
+            assertFalse(engine.maybeAutoSyncIfIdle(expectedIdleGeneration = idleGen1))
+            assertEquals(0, nativeSyncCalls)
+            assertNull(engine.uiState.value.feedback)
+
+            // Next idle session runs immediately (no failure backoff); new edit during SAF push must not be swallowed
+            mirror.onPull = null
+            mirror.peerNewer = false
+            mirror.onPush = {
+                dataFile.setLastModified(250_000L)
+            }
+            val idleGen2 = engine.markInputSessionIdle()
+            assertTrue(engine.maybeAutoSyncIfIdle(expectedIdleGeneration = idleGen2))
+            assertEquals(1, nativeSyncCalls)
+            assertEquals(200_000L, store.load().rimeLastSyncEpochMs)
+
+            // Because the edit during push has mtime 250_000 > watermark 200_000, the next idle sync detects it
+            mirror.onPush = null
+            nowMs = 260_000L
+            val idleGen3 = engine.markInputSessionIdle()
+            assertTrue(engine.maybeAutoSyncIfIdle(expectedIdleGeneration = idleGen3))
+            assertEquals(2, nativeSyncCalls)
         } finally {
             workspace.deleteRecursively()
         }

@@ -449,6 +449,7 @@ class DuoImeService : InputMethodService() {
             clipboardMonitor.stop()
         }
         composeOwner.onResume()
+        runtime.onInputSessionActive()
         sessionController.onStartInputView()
         sketchHelper.onInputViewActive()
         voiceHelper.onInputViewActive()

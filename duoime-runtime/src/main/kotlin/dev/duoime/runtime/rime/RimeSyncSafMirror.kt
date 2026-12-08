@@ -180,7 +180,7 @@ public class AndroidRimeSyncSafMirror(
             val peerDirs = listPeerDirectories(uri, rootDocId, selfInstallationId)
             peerDirs.any { peer ->
                 listUserDictSnapshots(uri, peer.documentId).any { snap ->
-                    sinceEpochMs <= 0L || snap.lastModifiedMs > sinceEpochMs
+                    sinceEpochMs <= 0L || snap.lastModifiedMs <= 0L || snap.lastModifiedMs > sinceEpochMs
                 }
             }
         } catch (_: Throwable) {
@@ -305,13 +305,20 @@ public class AndroidRimeSyncSafMirror(
     }
 
     private fun pushSingleSnapshot(treeUri: Uri, selfDirDocId: String, existingDocId: String?, source: File) {
-        val targetUri = if (existingDocId != null) {
-            DocumentsContract.buildDocumentUriUsingTree(treeUri, existingDocId)
-        } else {
-            val parentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, selfDirDocId)
-            DocumentsContract.createDocument(resolver, parentUri, SNAPSHOT_MIME_TYPE, source.name)
-                ?: throw IOException("Unable to create SAF sync document: ${source.name}")
+        val parentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, selfDirDocId)
+        val tempName = ".${source.name}.${System.nanoTime()}.tmp"
+        val tempUri = DocumentsContract.createDocument(resolver, parentUri, TEMP_MIME_TYPE, tempName)
+            ?: throw IOException("Unable to create temporary SAF sync document: ${source.name}")
+        try {
+            writeSourceToSafUri(tempUri, source)
+            publishTempSnapshot(treeUri, parentUri, tempUri, existingDocId, source)
+        } catch (err: Throwable) {
+            deleteSafDocumentQuietly(tempUri)
+            throw err
         }
+    }
+
+    private fun writeSourceToSafUri(targetUri: Uri, source: File) {
         val out = openTruncatedOutputStream(targetUri)
             ?: throw IOException("Unable to open SAF output stream: ${source.name}")
         out.use { dst ->
@@ -319,6 +326,44 @@ public class AndroidRimeSyncSafMirror(
                 src.copyTo(dst, BUFFER_BYTES)
             }
             dst.flush()
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun publishTempSnapshot(treeUri: Uri, parentUri: Uri, tempUri: Uri, existingDocId: String?, source: File) {
+        if (existingDocId == null) {
+            val renamed = runCatching { DocumentsContract.renameDocument(resolver, tempUri, source.name) }.getOrNull()
+            if (renamed != null) return
+            val created = DocumentsContract.createDocument(resolver, parentUri, SNAPSHOT_MIME_TYPE, source.name)
+                ?: throw IOException("Unable to create SAF sync document: ${source.name}")
+            writeSourceToSafUri(created, source)
+            deleteSafDocumentQuietly(tempUri)
+            return
+        }
+        val existingUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, existingDocId)
+        val backupName = ".${source.name}.${System.nanoTime()}.bak"
+        val backupUri = runCatching { DocumentsContract.renameDocument(resolver, existingUri, backupName) }.getOrNull()
+        if (backupUri == null) {
+            // Provider does not support renameDocument; fall back to direct update after staging succeeded.
+            writeSourceToSafUri(existingUri, source)
+            deleteSafDocumentQuietly(tempUri)
+            return
+        }
+        val published = runCatching { DocumentsContract.renameDocument(resolver, tempUri, source.name) }.getOrNull()
+        if (published != null) {
+            deleteSafDocumentQuietly(backupUri)
+        } else {
+            runCatching { DocumentsContract.renameDocument(resolver, backupUri, source.name) }
+            throw IOException("Unable to publish SAF sync snapshot: ${source.name}")
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun deleteSafDocumentQuietly(uri: Uri) {
+        try {
+            DocumentsContract.deleteDocument(resolver, uri)
+        } catch (_: Throwable) {
+            // Best-effort cleanup of temporary SAF staging documents.
         }
     }
 
@@ -425,6 +470,7 @@ public class AndroidRimeSyncSafMirror(
         const val RW_PERMISSION_FLAGS: Int =
             Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         const val SNAPSHOT_MIME_TYPE: String = "text/plain"
+        const val TEMP_MIME_TYPE: String = "application/octet-stream"
         const val BUFFER_BYTES: Int = 64 * 1024
 
         val CHILD_PROJECTION: Array<String> = arrayOf(

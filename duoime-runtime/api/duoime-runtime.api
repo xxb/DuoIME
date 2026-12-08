@@ -59,6 +59,7 @@ public final class dev/duoime/runtime/DuoImeRuntime : java/lang/AutoCloseable {
 	public static synthetic fun importRimeUserDictText$default (Ldev/duoime/runtime/DuoImeRuntime;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun isClosed ()Z
 	public final fun isOnlineVoiceSupported ()Z
+	public final fun onInputSessionActive ()V
 	public final fun onInputSessionIdle ()V
 	public final fun openHostSettings ()Z
 	public final fun reloadEngine (Ldev/duoime/embed/KeyboardController;Ldev/duoime/runtime/settings/DuoImeSettings;)V
@@ -928,6 +929,7 @@ public final class dev/duoime/runtime/rime/AndroidRimeSyncSafMirror : dev/duoime
 	public static final field BUFFER_BYTES I
 	public static final field RW_PERMISSION_FLAGS I
 	public static final field SNAPSHOT_MIME_TYPE Ljava/lang/String;
+	public static final field TEMP_MIME_TYPE Ljava/lang/String;
 	public fun <init> (Landroid/content/Context;)V
 	public fun hasNewerPeerSnapshot (Ljava/lang/String;Ljava/lang/String;J)Z
 	public fun hasValidPermission (Ljava/lang/String;)Z
@@ -957,6 +959,8 @@ public final class dev/duoime/runtime/rime/RimeSyncCoordinator : java/lang/AutoC
 	public fun close ()V
 	public final fun getUiState ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun maybeAutoSyncIfIdle ()V
+	public final fun onInputSessionActive ()V
+	public final fun onInputSessionIdle ()V
 	public final fun refreshState ()V
 	public final fun selectSyncFolder (Landroid/net/Uri;Z)V
 	public static synthetic fun selectSyncFolder$default (Ldev/duoime/runtime/rime/RimeSyncCoordinator;Landroid/net/Uri;ZILjava/lang/Object;)V
@@ -970,11 +974,14 @@ public final class dev/duoime/runtime/rime/RimeSyncCoordinatorEngine {
 	public static final field DEFAULT_LOCAL_DIRTY_COOLDOWN_MS J
 	public static final field DEFAULT_PEER_UPDATE_COOLDOWN_MS J
 	public static final field SYNC_STAGING_DIR_NAME Ljava/lang/String;
-	public fun <init> (Ldev/duoime/runtime/settings/DuoImeSettingsStore;Ldev/duoime/runtime/rime/RimeSyncSafMirror;Ljava/io/File;Lkotlin/jvm/functions/Function3;Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;JJJ)V
-	public synthetic fun <init> (Ldev/duoime/runtime/settings/DuoImeSettingsStore;Ldev/duoime/runtime/rime/RimeSyncSafMirror;Ljava/io/File;Lkotlin/jvm/functions/Function3;Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;JJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ldev/duoime/runtime/settings/DuoImeSettingsStore;Ldev/duoime/runtime/rime/RimeSyncSafMirror;Ljava/io/File;Lkotlin/jvm/functions/Function3;Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;JJJLkotlin/jvm/functions/Function5;)V
+	public synthetic fun <init> (Ldev/duoime/runtime/settings/DuoImeSettingsStore;Ldev/duoime/runtime/rime/RimeSyncSafMirror;Ljava/io/File;Lkotlin/jvm/functions/Function3;Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;JJJLkotlin/jvm/functions/Function5;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun clearSyncFolder (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getUiState ()Lkotlinx/coroutines/flow/StateFlow;
-	public final fun maybeAutoSyncIfIdle (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun markInputSessionActive ()V
+	public final fun markInputSessionIdle ()J
+	public final fun maybeAutoSyncIfIdle (Ljava/lang/Long;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun maybeAutoSyncIfIdle$default (Ldev/duoime/runtime/rime/RimeSyncCoordinatorEngine;Ljava/lang/Long;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun refreshState ()V
 	public final fun selectSyncFolder (Ljava/lang/String;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun selectSyncFolder$default (Ldev/duoime/runtime/rime/RimeSyncCoordinatorEngine;Ljava/lang/String;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;

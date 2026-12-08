@@ -382,19 +382,64 @@ public class DuoImeEngineSessionFactory public constructor(
         installationId: String,
         syncDir: File,
         controller: KeyboardController? = null
+    ): RimeUserDictSyncResult = syncUserDataGuarded(
+        installationId = installationId,
+        syncDir = syncDir,
+        controller = controller,
+        shouldProceed = { true },
+        onSyncedLocked = {}
+    )
+
+    internal suspend fun syncUserDataGuarded(
+        installationId: String,
+        syncDir: File,
+        controller: KeyboardController?,
+        shouldProceed: () -> Boolean,
+        onSyncedLocked: () -> Unit
     ): RimeUserDictSyncResult {
-        val liveFirst = tryRunUserDictSyncOnLiveController(controller, installationId, syncDir)
+        val liveFirst = tryRunUserDictSyncOnLiveController(
+            controller = controller,
+            installationId = installationId,
+            syncDir = syncDir,
+            shouldProceed = shouldProceed,
+            onSyncedLocked = onSyncedLocked
+        )
         if (liveFirst != null) return liveFirst
 
+        if (!shouldProceed()) {
+            return RimeUserDictSyncResult.Failure(
+                RimeUserDictSyncFailureReason.WORKSPACE_BUSY,
+                SYNC_DEFERRED_ACTIVE_SESSION
+            )
+        }
         val offline = offlineUserDictSyncer ?: return RimeUserDictSyncResult.Failure(
             RimeUserDictSyncFailureReason.NOT_INITIALIZED,
             "Offline Rime user dictionary syncer is not configured"
         )
-        val offlineResult = withContext(ioDispatcher) { offline.syncUserData(installationId, syncDir) }
+        val offlineResult = withContext(ioDispatcher) {
+            if (!shouldProceed()) {
+                return@withContext RimeUserDictSyncResult.Failure(
+                    RimeUserDictSyncFailureReason.WORKSPACE_BUSY,
+                    SYNC_DEFERRED_ACTIVE_SESSION
+                )
+            }
+            val res = offline.syncUserData(installationId, syncDir)
+            if (res is RimeUserDictSyncResult.Success) {
+                onSyncedLocked()
+            }
+            res
+        }
         if (offlineResult is RimeUserDictSyncResult.Failure &&
-            offlineResult.reason == RimeUserDictSyncFailureReason.WORKSPACE_BUSY
+            offlineResult.reason == RimeUserDictSyncFailureReason.WORKSPACE_BUSY &&
+            offlineResult.detail != SYNC_DEFERRED_ACTIVE_SESSION
         ) {
-            val liveRetry = tryRunUserDictSyncOnLiveController(controller, installationId, syncDir)
+            val liveRetry = tryRunUserDictSyncOnLiveController(
+                controller = controller,
+                installationId = installationId,
+                syncDir = syncDir,
+                shouldProceed = shouldProceed,
+                onSyncedLocked = onSyncedLocked
+            )
             if (liveRetry != null) return liveRetry
         }
         return offlineResult
@@ -403,16 +448,31 @@ public class DuoImeEngineSessionFactory public constructor(
     private suspend fun tryRunUserDictSyncOnLiveController(
         controller: KeyboardController?,
         installationId: String,
-        syncDir: File
+        syncDir: File,
+        shouldProceed: () -> Boolean,
+        onSyncedLocked: () -> Unit
     ): RimeUserDictSyncResult? {
         if (controller == null) return null
         return try {
             controller.withActiveEngine { activeEngine ->
-                when (activeEngine) {
+                if (activeEngine !is RimeInputEngine && activeEngine !is RimeUserDictSyncer) {
+                    return@withActiveEngine null
+                }
+                if (!shouldProceed()) {
+                    return@withActiveEngine RimeUserDictSyncResult.Failure(
+                        RimeUserDictSyncFailureReason.WORKSPACE_BUSY,
+                        SYNC_DEFERRED_ACTIVE_SESSION
+                    )
+                }
+                val result = when (activeEngine) {
                     is RimeInputEngine -> activeEngine.syncUserData(installationId, syncDir)
                     is RimeUserDictSyncer -> activeEngine.syncUserData(installationId, syncDir)
-                    else -> null
+                    else -> return@withActiveEngine null
                 }
+                if (result is RimeUserDictSyncResult.Success) {
+                    onSyncedLocked()
+                }
+                result
             }
         } catch (cancelled: CancellationException) {
             if (!currentCoroutineContext().isActive) throw cancelled
@@ -538,6 +598,7 @@ public class DuoImeEngineSessionFactory public constructor(
 
     public companion object {
         public const val DEFAULT_DISTRIBUTION_VERSION: String = "0.1.0"
+        internal const val SYNC_DEFERRED_ACTIVE_SESSION: String = "Input session resumed before Rime sync"
         private const val LOG_TAG: String = "DuoImeEngine"
         private const val LITE_USER_LEARNING_FILE: String = "lite_user_learning.json"
 

@@ -466,13 +466,23 @@ public class DuoImeRuntime internal constructor(
     }
 
     /**
+     * Notifies the runtime that an input session has become active (e.g., IME view shown or
+     * embedded host panel opened) so any pending idle auto-sync defers before detaching the live
+     * Rime session.
+     */
+    public fun onInputSessionActive() {
+        if (closed.get()) return
+        rimeSync.onInputSessionActive()
+    }
+
+    /**
      * Notifies the runtime that an active input session has gone idle (e.g., IME view hidden or
      * embedded host panel collapsed/paused), allowing background idle tasks such as standard Rime
      * sync folder synchronization to run with cooldown gating.
      */
     public fun onInputSessionIdle() {
         if (closed.get()) return
-        rimeSync.maybeAutoSyncIfIdle()
+        rimeSync.onInputSessionIdle()
     }
 
     public suspend fun importRimeUserDictFile(
