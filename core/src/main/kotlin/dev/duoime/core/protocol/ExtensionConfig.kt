@@ -43,12 +43,34 @@ public data class ExtensionToolbarButton(
     val repeatable: Boolean = false,
     val longPressActionType: ExtensionActionType? = null,
     val longPressValue: String = "",
-    val longPressSubmit: Boolean = false
+    val longPressSubmit: Boolean = false,
+    val longPressLabel: String = ""
 ) {
     public val hasLongPressAction: Boolean
         get() = actionType != ExtensionActionType.MODIFIER &&
             !repeatable &&
             (longPressActionType != null || (actionType == ExtensionActionType.SEND_TEXT && longPressSubmit))
+
+    /**
+     * Resolves a concise corner badge for compound / long-press buttons:
+     * explicit [longPressLabel] > semantic fallback (`⇧` for `shift+*`, `^` for `ctrl+*`,
+     * `⌥` for `alt+*`, `↵` for `longPressSubmit`) > `·` when another long-press action is wired.
+     */
+    public fun resolveLongPressBadge(): String? {
+        if (!hasLongPressAction) return null
+        if (longPressLabel.isNotBlank()) return longPressLabel
+        if (longPressActionType == ExtensionActionType.SEND_KEY) {
+            val spec = longPressValue.trim().lowercase()
+            return when {
+                spec.startsWith("shift+") -> "⇧"
+                spec.startsWith("ctrl+") -> "^"
+                spec.startsWith("alt+") -> "⌥"
+                else -> "·"
+            }
+        }
+        if (actionType == ExtensionActionType.SEND_TEXT && longPressSubmit) return "↵"
+        return "·"
+    }
 }
 
 /**
@@ -99,6 +121,7 @@ public object ExtensionConfigParser {
     public val ALLOWED_MODIFIER_VALUES: Set<String> = setOf("ctrl", "alt", "shift", "meta")
     public const val MAX_ID_LENGTH: Int = 48
     public const val MAX_LABEL_LENGTH: Int = 16
+    public const val MAX_LONG_PRESS_LABEL_LENGTH: Int = 8
     public const val MAX_VALUE_LENGTH: Int = 64
     public const val MAX_HOST_NAME_LENGTH: Int = 48
     public const val MAX_IMAGE_MIMES: Int = 8
@@ -327,7 +350,7 @@ public object ExtensionConfigParser {
         } else {
             parseSoftBoolean(obj["repeatable"]) ?: false
         }
-        val (longPressActionType, longPressValue, longPressSubmit) = sanitizeLongPress(obj, actionType, repeatable)
+        val longPress = sanitizeLongPress(obj, actionType, repeatable)
 
         return ExtensionToolbarButton(
             id = rawId,
@@ -335,19 +358,27 @@ public object ExtensionConfigParser {
             actionType = actionType,
             value = value,
             repeatable = repeatable,
-            longPressActionType = longPressActionType,
-            longPressValue = longPressValue,
-            longPressSubmit = longPressSubmit
+            longPressActionType = longPress.actionType,
+            longPressValue = longPress.value,
+            longPressSubmit = longPress.submit,
+            longPressLabel = longPress.label
         )
     }
+
+    private data class SanitizedLongPress(
+        val actionType: ExtensionActionType? = null,
+        val value: String = "",
+        val submit: Boolean = false,
+        val label: String = ""
+    )
 
     private fun sanitizeLongPress(
         obj: JsonObject,
         actionType: ExtensionActionType,
         repeatable: Boolean
-    ): Triple<ExtensionActionType?, String, Boolean> {
+    ): SanitizedLongPress {
         if (actionType == ExtensionActionType.MODIFIER || repeatable) {
-            return Triple(null, "", false)
+            return SanitizedLongPress()
         }
         val parsedAction = parseSoftString(obj["longPressAction"])
             ?.let(::parseActionType)
@@ -368,7 +399,21 @@ public object ExtensionConfigParser {
         } else {
             false
         }
-        return Triple(effectiveAction, effectiveValue, submit)
+        val rawLongPressLabel = (obj["longPressLabel"] as? JsonPrimitive)
+            ?.takeIf { it.isString }
+            ?.content
+            .orEmpty()
+        val effectiveLabel = if (effectiveAction != null || submit) {
+            sanitizePlainText(rawLongPressLabel, MAX_LONG_PRESS_LABEL_LENGTH)
+        } else {
+            ""
+        }
+        return SanitizedLongPress(
+            actionType = effectiveAction,
+            value = effectiveValue,
+            submit = submit,
+            label = effectiveLabel
+        )
     }
 
     private fun parseActionType(rawAction: String): ExtensionActionType? = when (rawAction.trim().lowercase()) {

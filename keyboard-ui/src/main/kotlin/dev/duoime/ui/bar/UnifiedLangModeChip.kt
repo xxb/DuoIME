@@ -345,7 +345,8 @@ internal data class UnifiedChipPalette(
     val background: Color,
     val foreground: Color,
     val schemeInk: Color,
-    val hint: Color
+    val hint: Color,
+    val variantHighlight: Color
 )
 
 internal fun resolveUnifiedChipPalette(
@@ -355,27 +356,25 @@ internal fun resolveUnifiedChipPalette(
     colors: DuoColorTokens
 ): UnifiedChipPalette {
     val enabled = state.canToggleLanguage
+    if (!enabled) {
+        val disabled = colors.disabledTextColor()
+        return UnifiedChipPalette(
+            background = colors.chipBackground,
+            foreground = disabled,
+            schemeInk = disabled,
+            hint = disabled,
+            variantHighlight = disabled
+        )
+    }
     val isChinese = state.effectiveLanguage == Language.CHINESE
-    val bg = when {
-        !enabled -> colors.chipBackground
-        pressed -> colors.actionKeyPressedBackground
-        else -> colors.chipBackground
-    }
-    val fg = when {
-        !enabled -> colors.disabledTextColor()
-        isChinese -> if (isEink) colors.keyText else colors.preeditText
-        else -> colors.keyText
-    }
-    val schemeInk = when {
-        !enabled -> colors.disabledTextColor()
-        isChinese -> colors.chipText
-        else -> colors.keySecondaryText
-    }
-    val hint = when {
-        !enabled -> colors.disabledTextColor()
-        else -> colors.keySecondaryText
-    }
-    return UnifiedChipPalette(background = bg, foreground = fg, schemeInk = schemeInk, hint = hint)
+    val chineseAccent = if (isEink) colors.keyText else colors.preeditText
+    return UnifiedChipPalette(
+        background = if (pressed) colors.actionKeyPressedBackground else colors.chipBackground,
+        foreground = if (isChinese) chineseAccent else colors.keyText,
+        schemeInk = if (isChinese) colors.chipText else colors.keySecondaryText,
+        hint = colors.keySecondaryText,
+        variantHighlight = if (isChinese) chineseAccent else colors.keySecondaryText
+    )
 }
 
 internal fun buildUnifiedLangStyledLabel(
@@ -411,6 +410,7 @@ internal data class UnifiedLangShortTokens(
     val zh: String = "中",
     val en: String = "英",
     val xiaohe: String = "双",
+    val simp: String = "简",
     val trad: String = "繁"
 )
 
@@ -419,9 +419,10 @@ private fun rememberUnifiedLangShortTokens(): UnifiedLangShortTokens {
     val zh = stringResource(R.string.duo_lang_chip_short_zh)
     val en = stringResource(R.string.duo_lang_chip_short_en)
     val xiaohe = stringResource(R.string.duo_lang_chip_short_xiaohe)
+    val simp = stringResource(R.string.duo_toolbar_variant_simp)
     val trad = stringResource(R.string.duo_lang_chip_short_trad)
-    return remember(zh, en, xiaohe, trad) {
-        UnifiedLangShortTokens(zh = zh, en = en, xiaohe = xiaohe, trad = trad)
+    return remember(zh, en, xiaohe, simp, trad) {
+        UnifiedLangShortTokens(zh = zh, en = en, xiaohe = xiaohe, simp = simp, trad = trad)
     }
 }
 
@@ -518,18 +519,6 @@ internal fun UnifiedLangModeChip(
             }
             .padding(horizontal = 4.dp, vertical = 2.dp)
     ) {
-        if (state.variant == ChineseVariant.TRADITIONAL) {
-            BasicText(
-                text = shortTokens.trad,
-                maxLines = 1,
-                style = TextStyle(
-                    color = palette.hint,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.SemiBold
-                ),
-                modifier = Modifier.align(Alignment.TopStart)
-            )
-        }
         BasicText(
             text = formatUnifiedLangCornerHint(state.activeChineseScheme),
             maxLines = 1,
@@ -549,6 +538,20 @@ internal fun UnifiedLangModeChip(
                 fontWeight = FontWeight.Medium
             ),
             modifier = Modifier.align(Alignment.Center)
+        )
+        BasicText(
+            text = if (state.variant == ChineseVariant.TRADITIONAL) shortTokens.trad else shortTokens.simp,
+            maxLines = 1,
+            style = TextStyle(
+                color = palette.variantHighlight,
+                fontSize = 10.sp,
+                fontWeight = if (state.effectiveLanguage == Language.CHINESE && state.canToggleLanguage) {
+                    FontWeight.Bold
+                } else {
+                    FontWeight.Medium
+                }
+            ),
+            modifier = Modifier.align(Alignment.BottomEnd)
         )
     }
 }

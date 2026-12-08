@@ -34,6 +34,11 @@
     <string name="duo_toolbar_variant_simp">Simp</string>
     <string name="duo_toolbar_variant_trad">Trad</string>
     <string name="duo_toolbar_dismiss_engine_warning">Dismiss engine warning: %1$s</string>
+    <string name="duo_toolbar_direction_pad">Directional joystick</string>
+    <string name="duo_toolbar_direction_left">Move cursor left</string>
+    <string name="duo_toolbar_direction_up">Move cursor up</string>
+    <string name="duo_toolbar_direction_down">Move cursor down</string>
+    <string name="duo_toolbar_direction_right">Move cursor right</string>
     <string name="duo_drawer_lang_zh">Lang · ZH</string>
     <string name="duo_drawer_lang_en">Lang · EN</string>
     <string name="duo_drawer_variant_simp">Simp</string>

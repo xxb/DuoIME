@@ -2367,6 +2367,7 @@ public final class dev/duoime/core/protocol/ExtensionConfigParser {
 	public static final field MAX_ID_LENGTH I
 	public static final field MAX_IMAGE_MIMES I
 	public static final field MAX_LABEL_LENGTH I
+	public static final field MAX_LONG_PRESS_LABEL_LENGTH I
 	public static final field MAX_PRIVATE_IME_OPTIONS_BYTES I
 	public static final field MAX_RAW_JSON_BYTES I
 	public static final field MAX_TOOLBAR_BUTTONS I
@@ -2379,8 +2380,8 @@ public final class dev/duoime/core/protocol/ExtensionConfigParser {
 }
 
 public final class dev/duoime/core/protocol/ExtensionToolbarButton {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/duoime/core/protocol/ExtensionActionType;Ljava/lang/String;ZLdev/duoime/core/protocol/ExtensionActionType;Ljava/lang/String;Z)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/duoime/core/protocol/ExtensionActionType;Ljava/lang/String;ZLdev/duoime/core/protocol/ExtensionActionType;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/duoime/core/protocol/ExtensionActionType;Ljava/lang/String;ZLdev/duoime/core/protocol/ExtensionActionType;Ljava/lang/String;ZLjava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/duoime/core/protocol/ExtensionActionType;Ljava/lang/String;ZLdev/duoime/core/protocol/ExtensionActionType;Ljava/lang/String;ZLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ldev/duoime/core/protocol/ExtensionActionType;
@@ -2389,19 +2390,22 @@ public final class dev/duoime/core/protocol/ExtensionToolbarButton {
 	public final fun component6 ()Ldev/duoime/core/protocol/ExtensionActionType;
 	public final fun component7 ()Ljava/lang/String;
 	public final fun component8 ()Z
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ldev/duoime/core/protocol/ExtensionActionType;Ljava/lang/String;ZLdev/duoime/core/protocol/ExtensionActionType;Ljava/lang/String;Z)Ldev/duoime/core/protocol/ExtensionToolbarButton;
-	public static synthetic fun copy$default (Ldev/duoime/core/protocol/ExtensionToolbarButton;Ljava/lang/String;Ljava/lang/String;Ldev/duoime/core/protocol/ExtensionActionType;Ljava/lang/String;ZLdev/duoime/core/protocol/ExtensionActionType;Ljava/lang/String;ZILjava/lang/Object;)Ldev/duoime/core/protocol/ExtensionToolbarButton;
+	public final fun component9 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ldev/duoime/core/protocol/ExtensionActionType;Ljava/lang/String;ZLdev/duoime/core/protocol/ExtensionActionType;Ljava/lang/String;ZLjava/lang/String;)Ldev/duoime/core/protocol/ExtensionToolbarButton;
+	public static synthetic fun copy$default (Ldev/duoime/core/protocol/ExtensionToolbarButton;Ljava/lang/String;Ljava/lang/String;Ldev/duoime/core/protocol/ExtensionActionType;Ljava/lang/String;ZLdev/duoime/core/protocol/ExtensionActionType;Ljava/lang/String;ZLjava/lang/String;ILjava/lang/Object;)Ldev/duoime/core/protocol/ExtensionToolbarButton;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getActionType ()Ldev/duoime/core/protocol/ExtensionActionType;
 	public final fun getHasLongPressAction ()Z
 	public final fun getId ()Ljava/lang/String;
 	public final fun getLabel ()Ljava/lang/String;
 	public final fun getLongPressActionType ()Ldev/duoime/core/protocol/ExtensionActionType;
+	public final fun getLongPressLabel ()Ljava/lang/String;
 	public final fun getLongPressSubmit ()Z
 	public final fun getLongPressValue ()Ljava/lang/String;
 	public final fun getRepeatable ()Z
 	public final fun getValue ()Ljava/lang/String;
 	public fun hashCode ()I
+	public final fun resolveLongPressBadge ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
 

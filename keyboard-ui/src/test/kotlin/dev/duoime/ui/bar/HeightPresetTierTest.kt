@@ -79,7 +79,7 @@ class HeightPresetTierTest {
         val toolbarActions = DuoQuickDrawerMeta.visibleActions(toolbarDrawer)
         assertFalse(KeyAction.ToggleIncognito in toolbarActions)
         assertFalse(KeyAction.ToggleLanguage in toolbarActions)
-        assertFalse(KeyAction.SwitchVariant in toolbarActions)
+        assertTrue(KeyAction.SwitchVariant in toolbarActions)
         assertFalse(KeyAction.SwapScreen in toolbarActions)
         assertTrue(toolbarActions.any { it is KeyAction.SetHeightFraction })
         assertTrue(KeyAction.ToggleNumberRow in toolbarActions)

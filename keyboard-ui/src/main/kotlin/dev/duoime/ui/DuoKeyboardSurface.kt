@@ -271,7 +271,8 @@ internal fun DuoKeyboardSurfaceState.toToolbarState(): DuoToolbarState = DuoTool
     isVoiceRecording = voiceState.phase == VoicePhase.RECORDING,
     canOpenVoiceSettings = voiceState.canOpenSettings,
     activePanel = activePanel,
-    hostOwnsHeight = hostOwnsHeight
+    hostOwnsHeight = hostOwnsHeight,
+    extensionModifiers = extensionModifiers
 )
 
 internal fun DuoKeyboardSurfaceState.showsExpandedCandidates(): Boolean = !drawerOpen &&
@@ -292,9 +293,7 @@ internal fun DuoKeyboardSurfaceState.toCandidateBarState(): CandidateBarState = 
     hasMoreWindowCandidates = hasMoreWindowCandidates,
     pagingMode = candidatePaging,
     candidatesExpanded = showsExpandedCandidates(),
-    asciiLatchActive = asciiLatchActive,
-    canSwapScreen = canSwapScreen && !drawerOpen,
-    isOverlayMode = isOverlayMode
+    asciiLatchActive = asciiLatchActive
 )
 
 /**
@@ -481,6 +480,7 @@ private fun SurfaceHeaderSlot(
                 onExtensionButtonLongPress = barrierCallbacks.onExtensionButtonLongPress,
                 onDismissEngineError = barrierCallbacks.onDismissEngineError,
                 onKeyPressDown = barrierCallbacks.onKeyPressDown,
+                onKeyRepeat = barrierCallbacks.onKeyRepeat,
                 onVoiceAction = barrierCallbacks.onVoiceAction
             )
             HeaderSlotMode.NONE -> Unit

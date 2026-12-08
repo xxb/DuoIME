@@ -121,9 +121,8 @@ class DuoKeyboardUiSmokeTest {
             hasExpandButton = true,
             trailingExtraButtons = 1
         )
-        assertEquals(CandidateBarLayout.SMALL_BUTTON_MIN_WIDTH_DP, CandidateBarLayout.SWAP_BUTTON_MIN_WIDTH_DP, 0.01f)
-        assertTrue("Expected >= 2 paged chips at 320dp with Swap button", capacityPagedAt320WithSwap >= 2)
-        assertTrue("Expected >= 4 scroll chips at 320dp with Swap button", capacityScrollAt320WithSwap >= 4)
+        assertTrue("Expected >= 2 paged chips at 320dp", capacityPagedAt320WithSwap >= 2)
+        assertTrue("Expected >= 4 scroll chips at 320dp", capacityScrollAt320WithSwap >= 4)
     }
 
     @Test
@@ -261,10 +260,7 @@ class DuoKeyboardUiSmokeTest {
         )
         assertEquals(HeaderSlotMode.NONE, latched.copy(toolbarMode = ToolbarMode.NONE).resolveHeaderSlotMode())
         assertTrue(latched.toCandidateBarState().asciiLatchActive)
-        assertEquals(
-            listOf<KeyAction>(KeyAction.SwapScreen),
-            CandidateBarMeta.visibleActions(latched.toCandidateBarState())
-        )
+        assertTrue(CandidateBarMeta.visibleActions(latched.toCandidateBarState()).isEmpty())
         assertTrue(
             CandidateBarMeta.visibleActions(latched.copy(canSwapScreen = false).toCandidateBarState()).isEmpty()
         )
@@ -518,8 +514,8 @@ class DuoKeyboardUiSmokeTest {
         assertEquals(listOf(0), selections)
         assertEquals(listOf(syllableFeedbackKey(0, "ma")), feedback)
 
-        // Distraction-free CandidateBar omits lang chip under all placements, mirrors expanded state,
-        // and exposes mid-word SwapScreen strictly when canSwapScreen && !drawerOpen
+        // Distraction-free CandidateBar omits lang chip and SwapScreen under all placements while
+        // mirroring expanded state cleanly
         val composingSurface = DuoKeyboardSurfaceState(
             snapshot = EngineSnapshot(isComposing = true, preedit = "ma"),
             layout = BuiltInLayouts.t9(isComposing = true, langKeyPlacement = LangKeyPlacement.TOOLBAR),
@@ -529,13 +525,13 @@ class DuoKeyboardUiSmokeTest {
             langKeyPlacement = LangKeyPlacement.TOOLBAR
         )
         val toolbarCandidateState = composingSurface.toCandidateBarState()
-        assertEquals(listOf<KeyAction>(KeyAction.SwapScreen), CandidateBarMeta.visibleActions(toolbarCandidateState))
+        assertTrue(CandidateBarMeta.visibleActions(toolbarCandidateState).isEmpty())
         assertEquals(false, toolbarCandidateState.candidatesExpanded)
         val expandedCandidateState = composingSurface.copy(candidatesExpanded = true).toCandidateBarState()
         assertEquals(true, expandedCandidateState.candidatesExpanded)
-        assertEquals(listOf<KeyAction>(KeyAction.SwapScreen), CandidateBarMeta.visibleActions(expandedCandidateState))
+        assertTrue(CandidateBarMeta.visibleActions(expandedCandidateState).isEmpty())
         val gridCandidateState = composingSurface.copy(langKeyPlacement = LangKeyPlacement.GRID).toCandidateBarState()
-        assertEquals(listOf<KeyAction>(KeyAction.SwapScreen), CandidateBarMeta.visibleActions(gridCandidateState))
+        assertTrue(CandidateBarMeta.visibleActions(gridCandidateState).isEmpty())
         val noSwapState = composingSurface.copy(canSwapScreen = false).toCandidateBarState()
         assertTrue(CandidateBarMeta.visibleActions(noSwapState).isEmpty())
         val drawerOpenState = composingSurface.copy(drawerOpen = true).toCandidateBarState()
@@ -748,10 +744,7 @@ class DuoKeyboardUiSmokeTest {
             assertEquals(idleDims.toolbarHeight, composingDims.candidateBarHeight)
             assertEquals(idleDims.toolbarHeight, idleDims.candidateBarHeight)
         }
-        assertEquals(
-            listOf<KeyAction>(KeyAction.SwapScreen),
-            CandidateBarMeta.visibleActions(composingSurface.toCandidateBarState())
-        )
+        assertTrue(CandidateBarMeta.visibleActions(composingSurface.toCandidateBarState()).isEmpty())
         val noSwapComposing = composingSurface.copy(canSwapScreen = false).toCandidateBarState()
         assertTrue(CandidateBarMeta.visibleActions(noSwapComposing).isEmpty())
     }

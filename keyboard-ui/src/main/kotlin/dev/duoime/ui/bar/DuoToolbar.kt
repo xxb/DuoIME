@@ -11,17 +11,15 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -44,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.duoime.core.model.ChineseScheme
 import dev.duoime.core.model.ChineseVariant
+import dev.duoime.core.model.ExtensionModifierLatch
+import dev.duoime.core.model.ExtensionModifierState
 import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FeedbackKeyBounds
 import dev.duoime.core.model.FeedbackZone
@@ -52,6 +52,7 @@ import dev.duoime.core.model.KeyboardPanel
 import dev.duoime.core.model.LangKeyPlacement
 import dev.duoime.core.model.Language
 import dev.duoime.core.model.QuickPin
+import dev.duoime.core.protocol.ExtensionActionType
 import dev.duoime.core.protocol.ExtensionToolbarButton
 import dev.duoime.core.voice.VoiceUiAction
 import dev.duoime.ui.FeedbackBoundsHolder
@@ -130,7 +131,8 @@ internal data class DuoToolbarState(
     val isVoiceRecording: Boolean = false,
     val canOpenVoiceSettings: Boolean = false,
     val activePanel: KeyboardPanel = KeyboardPanel.PRIMARY,
-    val hostOwnsHeight: Boolean = false
+    val hostOwnsHeight: Boolean = false,
+    val extensionModifiers: ExtensionModifierState = ExtensionModifierState.NONE
 )
 
 private fun DuoToolbarState.effectivePins(): List<QuickPin> {
@@ -144,6 +146,18 @@ private fun DuoToolbarState.effectivePins(): List<QuickPin> {
         filteredByLang.filterNot { it == QuickPin.HEIGHT }
     } else {
         filteredByLang
+    }
+}
+
+internal fun DuoToolbarState.visibleToolbarPins(): List<QuickPin> = effectivePins().filter { pin ->
+    when (pin) {
+        QuickPin.SKETCH, QuickPin.NUMBER_ROW -> true
+        QuickPin.VOICE -> canUseVoice
+        QuickPin.CLIPBOARD -> canUseClipboard
+        QuickPin.SWAP_SCREEN -> canSwapScreen
+        QuickPin.SCHEME_SWITCH, QuickPin.VARIANT -> canToggleLanguage
+        QuickPin.HEIGHT -> !hostOwnsHeight
+        QuickPin.SWITCH_IME -> canSwitchIme
     }
 }
 
@@ -220,10 +234,11 @@ private data class ToolbarIconDescriptions(
 )
 
 /**
- * Slim priority-slotted top keyboard toolbar (pure Compose Foundation, zero Material 3):
+ * Slim non-scrolling priority-slotted top keyboard toolbar (pure Compose Foundation, zero Material 3):
  * `[DrawerIcon]` + optional stationary `88.dp` [UnifiedLangModeChip] (when
- * `langKeyPlacement == TOOLBAR` and drawer closed) + priority `LazyRow` (`engineIssue` ->
- * `extensionButtons` -> capability-gated language-neutral `pins`) + optional `[DismissKeyboardIcon]`.
+ * `langKeyPlacement == TOOLBAR` and drawer closed) + stationary width-planned middle `Row`
+ * (`engineIssue` -> `extensionButtons` with adaptive 4-way [DirectionalJoystickChip] when tight ->
+ * capability-gated language-neutral `pins`) + optional `[DismissKeyboardIcon]`.
  */
 @Suppress("LongParameterList")
 @Composable
@@ -235,6 +250,7 @@ internal fun DuoToolbar(
     onExtensionButtonLongPress: (ExtensionToolbarButton) -> Unit = {},
     onDismissEngineError: () -> Unit = {},
     onKeyPressDown: (FeedbackKey) -> Unit = {},
+    onKeyRepeat: (FeedbackKey) -> Unit = {},
     onVoiceAction: (VoiceUiAction) -> Unit = {}
 ) {
     val colors = LocalDuoColors.current
@@ -252,7 +268,14 @@ internal fun DuoToolbar(
         variantSimp = stringResource(R.string.duo_toolbar_variant_simp),
         variantTrad = stringResource(R.string.duo_toolbar_variant_trad)
     )
-    val issueTag = state.engineIssueTag
+    val extensionCallbacks = remember(onExtensionButton, onExtensionButtonLongPress, onKeyPressDown, onKeyRepeat) {
+        DuoHostAccessoryBarCallbacks(
+            onButtonClick = onExtensionButton,
+            onButtonLongPress = onExtensionButtonLongPress,
+            onKeyPressDown = onKeyPressDown,
+            onKeyRepeat = onKeyRepeat
+        )
+    }
     val showUnifiedLangChip = !state.drawerOpen && state.langKeyPlacement == LangKeyPlacement.TOOLBAR
 
     Row(
@@ -262,7 +285,7 @@ internal fun DuoToolbar(
             .surfaceBackground(colors.barBackground)
             .padding(horizontal = 6.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(TOOLBAR_ITEM_SPACING_DP.dp)
     ) {
         ToolbarIconChip(
             description = descriptions.drawer,
@@ -285,58 +308,55 @@ internal fun DuoToolbar(
             )
         }
 
-        LazyRow(
+        BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxHeight(),
-            contentPadding = PaddingValues(horizontal = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .fillMaxHeight()
         ) {
-            if (!issueTag.isNullOrBlank()) {
-                item(key = "engine_issue") {
-                    EngineIssueChip(
-                        tag = issueTag,
-                        colors = colors,
-                        onDismiss = onDismissEngineError
-                    )
-                }
-            }
-            items(
-                items = state.extensionButtons,
-                key = { button -> "ext:${button.id}" }
-            ) { button ->
-                ToolbarChip(
-                    label = button.label,
-                    selected = false,
-                    colors = colors,
-                    onClick = { bounds ->
-                        onKeyPressDown(
-                            FeedbackKey(KeyAction.Custom(button.id), button.label, FeedbackZone.TOOLBAR, bounds)
+            val availableWidthDp = if (constraints.hasBoundedWidth) maxWidth.value else Float.POSITIVE_INFINITY
+            val plannedItems = planNonScrollingToolbarItems(
+                availableWidthDp = availableWidthDp,
+                state = state,
+                spacingDp = TOOLBAR_ITEM_SPACING_DP
+            )
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(TOOLBAR_ITEM_SPACING_DP.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                for (item in plannedItems) {
+                    when (item) {
+                        is ToolbarMiddleItem.EngineIssue -> EngineIssueChip(
+                            tag = item.tag,
+                            colors = colors,
+                            onDismiss = onDismissEngineError
                         )
-                        onExtensionButton(button)
-                    },
-                    onLongClick = if (button.hasLongPressAction) {
-                        { bounds ->
-                            onKeyPressDown(
-                                FeedbackKey(KeyAction.Custom(button.id), button.label, FeedbackZone.TOOLBAR, bounds)
-                            )
-                            onExtensionButtonLongPress(button)
-                        }
-                    } else {
-                        null
+                        is ToolbarMiddleItem.Extension -> AccessoryButtonChip(
+                            button = item.button,
+                            modifierLatch = if (item.button.actionType == ExtensionActionType.MODIFIER) {
+                                state.extensionModifiers.latchOf(item.button.value)
+                            } else {
+                                ExtensionModifierLatch.OFF
+                            },
+                            colors = colors,
+                            callbacks = extensionCallbacks
+                        )
+                        is ToolbarMiddleItem.DirectionalJoystick -> DirectionalJoystickChip(
+                            cluster = item.cluster,
+                            colors = colors,
+                            callbacks = extensionCallbacks
+                        )
+                        is ToolbarMiddleItem.Pin -> ToolbarPinItem(
+                            pin = item.pin,
+                            state = state,
+                            descriptions = descriptions,
+                            colors = colors,
+                            onAction = onAction,
+                            onKeyPressDown = onKeyPressDown,
+                            onVoiceAction = onVoiceAction
+                        )
                     }
-                )
-            }
-            if (!state.drawerOpen) {
-                toolbarPinItems(
-                    state = state,
-                    descriptions = descriptions,
-                    colors = colors,
-                    onAction = onAction,
-                    onKeyPressDown = onKeyPressDown,
-                    onVoiceAction = onVoiceAction
-                )
+                }
             }
         }
 
@@ -357,7 +377,9 @@ internal fun DuoToolbar(
 }
 
 @Suppress("LongParameterList")
-private fun LazyListScope.toolbarPinItems(
+@Composable
+private fun ToolbarPinItem(
+    pin: QuickPin,
     state: DuoToolbarState,
     descriptions: ToolbarIconDescriptions,
     colors: DuoColorTokens,
@@ -365,88 +387,81 @@ private fun LazyListScope.toolbarPinItems(
     onKeyPressDown: (FeedbackKey) -> Unit,
     onVoiceAction: (VoiceUiAction) -> Unit
 ) {
-    for (pin in state.effectivePins()) {
-        when (pin) {
-            QuickPin.SKETCH -> item(key = "pin_sketch") {
-                val action = KeyAction.OpenPanel(KeyboardPanel.SKETCH)
-                ToolbarIconChip(
-                    description = descriptions.sketch,
-                    selected = state.activePanel == KeyboardPanel.SKETCH,
-                    colors = colors,
-                    onClick = { bounds ->
-                        onKeyPressDown(FeedbackKey(action, descriptions.sketch, FeedbackZone.TOOLBAR, bounds))
-                        onAction(action)
-                    }
-                ) { tint ->
-                    PenIcon(tint = tint)
+    when (pin) {
+        QuickPin.SKETCH -> {
+            val action = KeyAction.OpenPanel(KeyboardPanel.SKETCH)
+            ToolbarIconChip(
+                description = descriptions.sketch,
+                selected = state.activePanel == KeyboardPanel.SKETCH,
+                colors = colors,
+                onClick = { bounds ->
+                    onKeyPressDown(FeedbackKey(action, descriptions.sketch, FeedbackZone.TOOLBAR, bounds))
+                    onAction(action)
                 }
+            ) { tint ->
+                PenIcon(tint = tint)
             }
-            QuickPin.VOICE -> if (state.canUseVoice) {
-                item(key = "pin_voice") {
-                    ToolbarIconChip(
-                        description = descriptions.voice,
-                        selected = state.isVoiceRecording,
-                        colors = colors,
-                        onClick = { bounds ->
-                            onKeyPressDown(
-                                FeedbackKey(VOICE_ENTRY_META_ACTION, descriptions.voice, FeedbackZone.TOOLBAR, bounds)
-                            )
-                            val voiceAction = if (state.isVoiceRecording) {
-                                VoiceUiAction.StopRecording
-                            } else {
-                                VoiceUiAction.StartRecording
-                            }
-                            onVoiceAction(voiceAction)
-                        },
-                        onLongClick = if (state.canOpenVoiceSettings) {
-                            { bounds ->
-                                onKeyPressDown(
-                                    FeedbackKey(
-                                        KeyAction.Custom("voice_settings"),
-                                        descriptions.voice,
-                                        FeedbackZone.TOOLBAR,
-                                        bounds
-                                    )
-                                )
-                                onVoiceAction(VoiceUiAction.OpenVoiceSettings)
-                            }
-                        } else {
-                            null
-                        }
-                    ) { tint ->
-                        if (state.isVoiceLockedOut) {
-                            MicOffIcon(tint = colors.disabledTextColor())
-                        } else {
-                            MicIcon(tint = tint)
-                        }
-                    }
-                }
-            }
-            QuickPin.SCHEME_SWITCH -> item(key = "pin_scheme") {
-                SchemePillChip(
-                    activeScheme = state.activeChineseScheme,
-                    enabled = state.canToggleLanguage,
-                    colors = colors,
-                    onAction = onAction
-                )
-            }
-            QuickPin.CLIPBOARD -> if (state.canUseClipboard) {
-                item(key = "pin_clipboard") {
-                    ClipboardToolbarChip(
-                        state = state,
-                        colors = colors,
-                        onAction = onAction,
-                        onKeyPressDown = onKeyPressDown
-                    )
-                }
-            }
-            else -> toolbarUtilityPinItem(pin, state, descriptions, colors, onAction, onKeyPressDown)
         }
+        QuickPin.VOICE -> if (state.canUseVoice) {
+            ToolbarIconChip(
+                description = descriptions.voice,
+                selected = state.isVoiceRecording,
+                colors = colors,
+                onClick = { bounds ->
+                    onKeyPressDown(
+                        FeedbackKey(VOICE_ENTRY_META_ACTION, descriptions.voice, FeedbackZone.TOOLBAR, bounds)
+                    )
+                    val voiceAction = if (state.isVoiceRecording) {
+                        VoiceUiAction.StopRecording
+                    } else {
+                        VoiceUiAction.StartRecording
+                    }
+                    onVoiceAction(voiceAction)
+                },
+                onLongClick = if (state.canOpenVoiceSettings) {
+                    { bounds ->
+                        onKeyPressDown(
+                            FeedbackKey(
+                                KeyAction.Custom("voice_settings"),
+                                descriptions.voice,
+                                FeedbackZone.TOOLBAR,
+                                bounds
+                            )
+                        )
+                        onVoiceAction(VoiceUiAction.OpenVoiceSettings)
+                    }
+                } else {
+                    null
+                }
+            ) { tint ->
+                if (state.isVoiceLockedOut) {
+                    MicOffIcon(tint = colors.disabledTextColor())
+                } else {
+                    MicIcon(tint = tint)
+                }
+            }
+        }
+        QuickPin.SCHEME_SWITCH -> SchemePillChip(
+            activeScheme = state.activeChineseScheme,
+            enabled = state.canToggleLanguage,
+            colors = colors,
+            onAction = onAction
+        )
+        QuickPin.CLIPBOARD -> if (state.canUseClipboard) {
+            ClipboardToolbarChip(
+                state = state,
+                colors = colors,
+                onAction = onAction,
+                onKeyPressDown = onKeyPressDown
+            )
+        }
+        else -> ToolbarUtilityPinItem(pin, state, descriptions, colors, onAction, onKeyPressDown)
     }
 }
 
 @Suppress("LongParameterList")
-private fun LazyListScope.toolbarUtilityPinItem(
+@Composable
+private fun ToolbarUtilityPinItem(
     pin: QuickPin,
     state: DuoToolbarState,
     descriptions: ToolbarIconDescriptions,
@@ -456,22 +471,20 @@ private fun LazyListScope.toolbarUtilityPinItem(
 ) {
     when (pin) {
         QuickPin.SWAP_SCREEN -> if (state.canSwapScreen) {
-            item(key = "pin_swap") {
-                val desc = if (state.isOverlayMode) descriptions.swapOverlay else descriptions.swap
-                ToolbarIconChip(
-                    description = desc,
-                    selected = false,
-                    colors = colors,
-                    onClick = { bounds ->
-                        onKeyPressDown(FeedbackKey(KeyAction.SwapScreen, desc, FeedbackZone.TOOLBAR, bounds))
-                        onAction(KeyAction.SwapScreen)
-                    }
-                ) { tint ->
-                    SwapScreenIcon(tint = tint, showActiveDot = false)
+            val desc = if (state.isOverlayMode) descriptions.swapOverlay else descriptions.swap
+            ToolbarIconChip(
+                description = desc,
+                selected = false,
+                colors = colors,
+                onClick = { bounds ->
+                    onKeyPressDown(FeedbackKey(KeyAction.SwapScreen, desc, FeedbackZone.TOOLBAR, bounds))
+                    onAction(KeyAction.SwapScreen)
                 }
+            ) { tint ->
+                SwapScreenIcon(tint = tint, showActiveDot = false)
             }
         }
-        QuickPin.VARIANT -> item(key = "pin_variant") {
+        QuickPin.VARIANT -> {
             val label = if (state.variant == ChineseVariant.TRADITIONAL) {
                 descriptions.variantTrad
             } else {
@@ -488,53 +501,47 @@ private fun LazyListScope.toolbarUtilityPinItem(
                 }
             )
         }
-        QuickPin.NUMBER_ROW -> item(key = "pin_numrow") {
+        QuickPin.NUMBER_ROW -> ToolbarIconChip(
+            description = descriptions.numberRow,
+            selected = state.includeNumberRow,
+            colors = colors,
+            onClick = { bounds ->
+                onKeyPressDown(
+                    FeedbackKey(KeyAction.ToggleNumberRow, descriptions.numberRow, FeedbackZone.TOOLBAR, bounds)
+                )
+                onAction(KeyAction.ToggleNumberRow)
+            }
+        ) { tint ->
+            NumberRowIcon(tint = tint)
+        }
+        QuickPin.HEIGHT -> if (!state.hostOwnsHeight) {
             ToolbarIconChip(
-                description = descriptions.numberRow,
-                selected = state.includeNumberRow,
+                description = descriptions.height,
+                selected = false,
                 colors = colors,
                 onClick = { bounds ->
                     onKeyPressDown(
-                        FeedbackKey(KeyAction.ToggleNumberRow, descriptions.numberRow, FeedbackZone.TOOLBAR, bounds)
+                        FeedbackKey(KeyAction.CycleHeight, descriptions.height, FeedbackZone.TOOLBAR, bounds)
                     )
-                    onAction(KeyAction.ToggleNumberRow)
+                    onAction(KeyAction.CycleHeight)
                 }
             ) { tint ->
-                NumberRowIcon(tint = tint)
-            }
-        }
-        QuickPin.HEIGHT -> if (!state.hostOwnsHeight) {
-            item(key = "pin_height") {
-                ToolbarIconChip(
-                    description = descriptions.height,
-                    selected = false,
-                    colors = colors,
-                    onClick = { bounds ->
-                        onKeyPressDown(
-                            FeedbackKey(KeyAction.CycleHeight, descriptions.height, FeedbackZone.TOOLBAR, bounds)
-                        )
-                        onAction(KeyAction.CycleHeight)
-                    }
-                ) { tint ->
-                    HeightIcon(tint = tint)
-                }
+                HeightIcon(tint = tint)
             }
         }
         QuickPin.SWITCH_IME -> if (state.canSwitchIme) {
-            item(key = "pin_ime") {
-                ToolbarIconChip(
-                    description = descriptions.switchIme,
-                    selected = false,
-                    colors = colors,
-                    onClick = { bounds ->
-                        onKeyPressDown(
-                            FeedbackKey(KeyAction.SwitchIme, descriptions.switchIme, FeedbackZone.TOOLBAR, bounds)
-                        )
-                        onAction(KeyAction.SwitchIme)
-                    }
-                ) { tint ->
-                    SwitchImeIcon(tint = tint)
+            ToolbarIconChip(
+                description = descriptions.switchIme,
+                selected = false,
+                colors = colors,
+                onClick = { bounds ->
+                    onKeyPressDown(
+                        FeedbackKey(KeyAction.SwitchIme, descriptions.switchIme, FeedbackZone.TOOLBAR, bounds)
+                    )
+                    onAction(KeyAction.SwitchIme)
                 }
+            ) { tint ->
+                SwitchImeIcon(tint = tint)
             }
         }
         QuickPin.SKETCH, QuickPin.VOICE, QuickPin.SCHEME_SWITCH, QuickPin.CLIPBOARD -> Unit

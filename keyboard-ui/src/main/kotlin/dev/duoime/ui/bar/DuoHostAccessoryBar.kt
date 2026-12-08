@@ -135,7 +135,7 @@ internal fun DuoHostAccessoryBar(
 }
 
 @Composable
-private fun AccessoryButtonChip(
+internal fun AccessoryButtonChip(
     button: ExtensionToolbarButton,
     modifierLatch: ExtensionModifierLatch,
     colors: DuoColorTokens,
@@ -165,7 +165,7 @@ private fun AccessoryButtonChip(
         )
         else -> StandardAccessoryChip(
             label = button.label,
-            hasLongPress = button.hasLongPressAction,
+            longPressBadge = button.resolveLongPressBadge(),
             colors = colors,
             onClick = { bounds -> clickAction(bounds) },
             onLongPress = { bounds ->
@@ -329,16 +329,18 @@ private fun RepeatableAccessoryChip(
 @Composable
 private fun StandardAccessoryChip(
     label: String,
-    hasLongPress: Boolean,
+    longPressBadge: String?,
     colors: DuoColorTokens,
     onClick: (FeedbackKeyBounds?) -> Unit,
     onLongPress: (FeedbackKeyBounds?) -> Unit
 ) {
     val dimensions = LocalDuoDimensions.current
+    val isEink = LocalDuoThemePreset.current == DuoThemePreset.EINK
     val shape = RoundedCornerShape(dimensions.keyCornerRadius)
-    val indication = if (LocalDuoThemePreset.current == DuoThemePreset.EINK) null else LocalIndication.current
+    val indication = if (isEink) null else LocalIndication.current
     val boundsHolder = remember { FeedbackBoundsHolder() }
     val fontSizeSp = dimensions.toolbarFontSp
+    val hasLongPress = longPressBadge != null
 
     Box(
         modifier = Modifier
@@ -371,14 +373,18 @@ private fun StandardAccessoryChip(
                 fontWeight = FontWeight.Medium
             )
         )
-        if (hasLongPress) {
-            Box(
+        if (longPressBadge != null) {
+            BasicText(
+                text = longPressBadge,
+                maxLines = 1,
+                style = TextStyle(
+                    color = if (isEink) colors.keyText else colors.keySecondaryText,
+                    fontSize = 9.sp,
+                    fontWeight = if (isEink) FontWeight.Bold else FontWeight.SemiBold
+                ),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 4.dp)
-                    .size(3.dp)
-                    .clip(CircleShape)
-                    .background(colors.keySecondaryText.copy(alpha = 0.55f))
+                    .padding(top = 1.dp)
             )
         }
     }
