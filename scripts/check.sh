@@ -37,6 +37,11 @@ if [[ -n "$CXX_TEST_BIN" ]]; then
             "${REPO_ROOT}/native/rime/jni/session_handle_table_test.cc" \
             -o "${cpp_tmp_dir}/session_handle_table_test"
         "${cpp_tmp_dir}/session_handle_table_test"
+        "$CXX_TEST_BIN" -std=c++17 -Wall -Wextra -Werror \
+            -I"${REPO_ROOT}/native/rime/jni" \
+            "${REPO_ROOT}/native/rime/jni/user_dict_sync_test.cc" \
+            -o "${cpp_tmp_dir}/user_dict_sync_test"
+        "${cpp_tmp_dir}/user_dict_sync_test"
     )
 elif [[ "$MODE" == "--ci-fast" ]]; then
     echo "ERROR: clang++ or g++ is required in --ci-fast mode for native JNI unit tests." >&2
