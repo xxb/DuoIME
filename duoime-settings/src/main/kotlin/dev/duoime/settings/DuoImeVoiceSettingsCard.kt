@@ -11,13 +11,11 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -62,13 +60,16 @@ private enum class PendingVoiceImportMode {
  * notice + removal), and capability-gated online model downloads, OpenAI-compatible STT/LLM polish
  * settings, and encrypted API-key management when supplied on [runtime].
  */
+@Suppress("LongParameterList")
 @Composable
 public fun DuoImeVoiceSettingsCard(
     runtime: DuoImeRuntime,
     settings: DuoImeSettings,
     onSettingsChanged: (DuoImeSettings) -> Unit,
     modifier: Modifier = Modifier,
-    title: String? = null
+    title: String? = null,
+    collapsible: Boolean = false,
+    initiallyExpanded: Boolean = !collapsible
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -95,41 +96,45 @@ public fun DuoImeVoiceSettingsCard(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    Card(modifier = modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = title ?: stringResource(R.string.duoime_card_voice_title),
-                style = MaterialTheme.typography.titleMedium
-            )
+    val voiceSummary = if (!hasMicPermission) {
+        stringResource(R.string.duoime_voice_perm_summary, stringResource(R.string.duoime_voice_perm_denied))
+    } else if (isOnlineSupported) {
+        stringResource(R.string.duoime_voice_flavor_badge_online)
+    } else {
+        stringResource(R.string.duoime_voice_flavor_badge_offline)
+    }
+    DuoImeCollapsibleCard(
+        title = title ?: stringResource(R.string.duoime_card_voice_title),
+        summary = voiceSummary,
+        modifier = modifier,
+        collapsible = collapsible,
+        initiallyExpanded = initiallyExpanded,
+        summaryIsWarning = !hasMicPermission
+    ) {
+        VoiceConnectivityBadge(isOnlineSupported = isOnlineSupported)
 
-            VoiceConnectivityBadge(isOnlineSupported = isOnlineSupported)
+        VoiceMicPermissionSection(
+            hasMicPermission = hasMicPermission,
+            deniedOnce = deniedOnce,
+            onRequestPermission = { micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
+            onOpenAppSettings = { openAppDetailsSettings(context) }
+        )
 
-            VoiceMicPermissionSection(
-                hasMicPermission = hasMicPermission,
-                deniedOnce = deniedOnce,
-                onRequestPermission = { micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
-                onOpenAppSettings = { openAppDetailsSettings(context) }
-            )
+        VoiceBehaviorTogglesSection(
+            settings = settings,
+            isOnlineSupported = isOnlineSupported,
+            onSettingsChanged = onSettingsChanged
+        )
 
-            VoiceBehaviorTogglesSection(
-                settings = settings,
-                isOnlineSupported = isOnlineSupported,
-                onSettingsChanged = onSettingsChanged
-            )
+        HorizontalDivider()
 
-            HorizontalDivider()
+        OfflineVoiceModelSection(voiceWorkspace = runtime.voiceWorkspace)
 
-            OfflineVoiceModelSection(voiceWorkspace = runtime.voiceWorkspace)
-
-            OnlineVoiceCapabilitySections(
-                runtime = runtime,
-                settings = settings,
-                onSettingsChanged = onSettingsChanged
-            )
-        }
+        OnlineVoiceCapabilitySections(
+            runtime = runtime,
+            settings = settings,
+            onSettingsChanged = onSettingsChanged
+        )
     }
 }
 

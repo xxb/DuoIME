@@ -8,10 +8,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -44,7 +42,13 @@ import dev.duoime.runtime.handwriting.HandwritingWorkspaceUiState
  * dialog, reset/removal, and capability-gated online model download when supplied on [runtime].
  */
 @Composable
-public fun DuoImeHandwritingSettingsCard(runtime: DuoImeRuntime, modifier: Modifier = Modifier, title: String? = null) {
+public fun DuoImeHandwritingSettingsCard(
+    runtime: DuoImeRuntime,
+    modifier: Modifier = Modifier,
+    title: String? = null,
+    collapsible: Boolean = false,
+    initiallyExpanded: Boolean = !collapsible
+) {
     val handwritingWorkspace = runtime.handwritingWorkspace
     val state by handwritingWorkspace.uiState.collectAsState()
     var showImportNotice by remember { mutableStateOf(false) }
@@ -81,36 +85,34 @@ public fun DuoImeHandwritingSettingsCard(runtime: DuoImeRuntime, modifier: Modif
         )
     }
 
-    Card(modifier = modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = title ?: stringResource(R.string.duoime_card_handwriting_title),
-                style = MaterialTheme.typography.titleMedium
+    val statusSummary = formatHandwritingModelStatus(state)
+    DuoImeCollapsibleCard(
+        title = title ?: stringResource(R.string.duoime_card_handwriting_title),
+        summary = statusSummary,
+        modifier = modifier,
+        collapsible = collapsible,
+        initiallyExpanded = initiallyExpanded
+    ) {
+        Text(
+            text = statusSummary,
+            style = MaterialTheme.typography.bodySmall
+        )
+        Text(
+            text = stringResource(R.string.duoime_hw_model_description),
+            style = MaterialTheme.typography.bodySmall
+        )
+        HandwritingActionsRow(
+            state = state,
+            onImportClick = { showImportNotice = true },
+            onResetClick = { showResetConfirm = true }
+        )
+        HandwritingBusyAndFeedback(state = state)
+        runtime.modelDownloadCapabilities.handwritingDownloader?.let { downloader ->
+            HandwritingOnlineDownloadSection(
+                downloader = downloader,
+                hasCustomModel = state.hasCustomModel,
+                isWorkspaceBusy = state.isBusy
             )
-            Text(
-                text = formatHandwritingModelStatus(state),
-                style = MaterialTheme.typography.bodySmall
-            )
-            Text(
-                text = stringResource(R.string.duoime_hw_model_description),
-                style = MaterialTheme.typography.bodySmall
-            )
-            HandwritingActionsRow(
-                state = state,
-                onImportClick = { showImportNotice = true },
-                onResetClick = { showResetConfirm = true }
-            )
-            HandwritingBusyAndFeedback(state = state)
-            runtime.modelDownloadCapabilities.handwritingDownloader?.let { downloader ->
-                HandwritingOnlineDownloadSection(
-                    downloader = downloader,
-                    hasCustomModel = state.hasCustomModel,
-                    isWorkspaceBusy = state.isBusy
-                )
-            }
         }
     }
 }

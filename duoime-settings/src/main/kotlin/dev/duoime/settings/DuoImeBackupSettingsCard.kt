@@ -5,11 +5,8 @@ package dev.duoime.settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -34,13 +31,16 @@ private const val DEFAULT_BACKUP_FILENAME: String = "duoime-backup.zip"
  * user schemas/userdb, offline voice ASR model, and custom handwriting model into a portable `.zip`
  * archive.
  */
+@Suppress("LongParameterList")
 @Composable
 public fun DuoImeBackupSettingsCard(
     runtime: DuoImeRuntime,
     onSettingsRestored: (DuoImeSettings) -> Unit,
     modifier: Modifier = Modifier,
     title: String? = null,
-    coordinator: DuoImeBackupCoordinator? = null
+    coordinator: DuoImeBackupCoordinator? = null,
+    collapsible: Boolean = false,
+    initiallyExpanded: Boolean = !collapsible
 ) {
     val context = LocalContext.current
     val ownedCoordinator = remember(context, runtime, coordinator) {
@@ -65,55 +65,68 @@ public fun DuoImeBackupSettingsCard(
         }
     }
 
-    Card(modifier = modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+    val backupSummary = formatBackupCardSummary(state)
+
+    DuoImeCollapsibleCard(
+        title = title ?: stringResource(R.string.duoime_card_backup_title),
+        summary = backupSummary,
+        modifier = modifier,
+        collapsible = collapsible,
+        initiallyExpanded = initiallyExpanded
+    ) {
+        Text(
+            text = stringResource(R.string.duoime_backup_description),
+            style = MaterialTheme.typography.bodySmall
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                text = title ?: stringResource(R.string.duoime_card_backup_title),
-                style = MaterialTheme.typography.titleMedium
-            )
-            Text(
-                text = stringResource(R.string.duoime_backup_description),
-                style = MaterialTheme.typography.bodySmall
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            OutlinedButton(
+                onClick = { exportLauncher.launch(DEFAULT_BACKUP_FILENAME) },
+                enabled = !state.isBusy,
+                modifier = Modifier.weight(1f)
             ) {
-                OutlinedButton(
-                    onClick = { exportLauncher.launch(DEFAULT_BACKUP_FILENAME) },
-                    enabled = !state.isBusy,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(text = stringResource(R.string.duoime_btn_export_backup))
-                }
-                OutlinedButton(
-                    onClick = { importLauncher.launch(RimeSafImporter.zipMimeTypes()) },
-                    enabled = !state.isBusy,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(text = stringResource(R.string.duoime_btn_import_backup))
-                }
+                Text(text = stringResource(R.string.duoime_btn_export_backup))
             }
-            if (state.isBusy) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                val busyRes = when (state.busyOp) {
-                    DuoImeBackupBusyOp.EXPORTING -> R.string.duoime_backup_busy_exporting
-                    DuoImeBackupBusyOp.IMPORTING, null -> R.string.duoime_backup_busy_importing
-                }
-                Text(text = stringResource(busyRes), style = MaterialTheme.typography.bodySmall)
-            }
-            val feedback = state.feedback
-            if (feedback != null) {
-                Text(
-                    text = formatBackupFeedback(feedback),
-                    style = MaterialTheme.typography.bodySmall
-                )
+            OutlinedButton(
+                onClick = { importLauncher.launch(RimeSafImporter.zipMimeTypes()) },
+                enabled = !state.isBusy,
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(text = stringResource(R.string.duoime_btn_import_backup))
             }
         }
+        if (state.isBusy) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            val busyRes = when (state.busyOp) {
+                DuoImeBackupBusyOp.EXPORTING -> R.string.duoime_backup_busy_exporting
+                DuoImeBackupBusyOp.IMPORTING, null -> R.string.duoime_backup_busy_importing
+            }
+            Text(text = stringResource(busyRes), style = MaterialTheme.typography.bodySmall)
+        }
+        val feedback = state.feedback
+        if (feedback != null) {
+            Text(
+                text = formatBackupFeedback(feedback),
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
     }
+}
+
+@Composable
+private fun formatBackupCardSummary(state: DuoImeBackupUiState): String = when {
+    state.isBusy -> stringResource(
+        when (state.busyOp) {
+            DuoImeBackupBusyOp.EXPORTING -> R.string.duoime_backup_busy_exporting
+            DuoImeBackupBusyOp.IMPORTING, null -> R.string.duoime_backup_busy_importing
+        }
+    )
+    state.feedback != null -> formatBackupFeedback(state.feedback)
+    else -> "${stringResource(
+        R.string.duoime_btn_export_backup
+    )} · ${stringResource(R.string.duoime_btn_import_backup)}"
 }
 
 @Composable

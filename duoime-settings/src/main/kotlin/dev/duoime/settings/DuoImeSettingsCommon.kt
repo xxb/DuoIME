@@ -2,19 +2,31 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.settings
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.duoime.core.policy.DisplayPlacementPolicy
 import dev.duoime.embed.KeyboardController
@@ -27,6 +39,93 @@ import kotlin.math.roundToInt
 private const val SETTINGS_BYTES_PER_MIB: Double = 1024.0 * 1024.0
 private const val INLINE_MIN_HEIGHT_PCT: Int = 26
 private const val INLINE_MAX_HEIGHT_PCT: Int = 54
+
+/**
+ * Reusable Material 3 collapsible settings card showing a concise 1-line [summary] under [title]
+ * when collapsed and revealing [content] on tap. When [collapsible] is `false`, renders always
+ * expanded without a toggle chevron.
+ */
+@Suppress("LongParameterList")
+@Composable
+public fun DuoImeCollapsibleCard(
+    title: String,
+    summary: String? = null,
+    modifier: Modifier = Modifier,
+    collapsible: Boolean = true,
+    initiallyExpanded: Boolean = !collapsible,
+    summaryIsWarning: Boolean = false,
+    contentSpacing: Dp = 10.dp,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    if (!collapsible) {
+        Card(modifier = modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(contentSpacing)
+            ) {
+                Text(text = title, style = MaterialTheme.typography.titleMedium)
+                content()
+            }
+        }
+        return
+    }
+    var expanded by rememberSaveable(title) { mutableStateOf(initiallyExpanded) }
+    Card(modifier = modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val cleanSummary = summary?.trim().orEmpty()
+                    if (cleanSummary.isNotEmpty()) {
+                        Text(
+                            text = cleanSummary,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (summaryIsWarning) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Text(
+                    text = if (expanded) "▴" else "▾",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            AnimatedVisibility(visible = expanded) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    HorizontalDivider()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(contentSpacing),
+                        content = content
+                    )
+                }
+            }
+        }
+    }
+}
 
 /**
  * Reusable Material 3 settings row pairing a label with a trailing [Switch].

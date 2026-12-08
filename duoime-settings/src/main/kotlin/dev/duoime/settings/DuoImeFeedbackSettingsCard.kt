@@ -9,13 +9,9 @@ import android.content.IntentFilter
 import android.media.AudioManager
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -42,13 +38,16 @@ import kotlin.math.roundToInt
 /**
  * Material 3 Settings card for DuoIME haptic & sound feedback preferences with live preview.
  */
+@Suppress("LongParameterList")
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 public fun DuoImeFeedbackSettingsCard(
     settings: DuoImeSettings,
     onSettingsChanged: (DuoImeSettings) -> Unit,
     modifier: Modifier = Modifier,
-    title: String? = null
+    title: String? = null,
+    collapsible: Boolean = false,
+    initiallyExpanded: Boolean = !collapsible
 ) {
     val context = LocalContext.current
     val feedbackController = rememberKeyFeedbackController()
@@ -83,68 +82,81 @@ public fun DuoImeFeedbackSettingsCard(
         }
     }
 
-    Card(modifier = modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                text = title ?: stringResource(R.string.duoime_card_feedback_title),
-                style = MaterialTheme.typography.titleMedium
+    val summaryParts = buildList {
+        if (settings.hapticEnabled) {
+            val activeHaptic = settings.hapticStrength.coerceIn(
+                KeyFeedbackOptions.MIN_ACTIVE_HAPTIC_STRENGTH,
+                KeyFeedbackOptions.MAX_HAPTIC_STRENGTH
             )
+            add(stringResource(R.string.duoime_pref_haptic_strength_label, activeHaptic))
+        }
+        if (settings.soundEnabled) {
+            add(stringResource(R.string.duoime_pref_sound_volume_label, (settings.soundVolume * 100f).roundToInt()))
+        }
+    }
+    val feedbackSummary = summaryParts.joinToString(" · ").ifEmpty {
+        stringResource(R.string.duoime_voice_online_polish_off)
+    }
 
-            DuoImeSettingSwitchRow(
-                title = stringResource(R.string.duoime_pref_haptic_enabled),
-                checked = settings.hapticEnabled,
-                onCheckedChange = { enabled ->
-                    onSettingsChanged(settings.copy(hapticEnabled = enabled))
-                    if (enabled) {
-                        feedbackController.previewHapticStrength(settings.hapticStrength)
-                    }
+    DuoImeCollapsibleCard(
+        title = title ?: stringResource(R.string.duoime_card_feedback_title),
+        summary = feedbackSummary,
+        modifier = modifier,
+        collapsible = collapsible,
+        initiallyExpanded = initiallyExpanded,
+        contentSpacing = 12.dp
+    ) {
+        DuoImeSettingSwitchRow(
+            title = stringResource(R.string.duoime_pref_haptic_enabled),
+            checked = settings.hapticEnabled,
+            onCheckedChange = { enabled ->
+                onSettingsChanged(settings.copy(hapticEnabled = enabled))
+                if (enabled) {
+                    feedbackController.previewHapticStrength(settings.hapticStrength)
+                }
+            }
+        )
+
+        if (settings.hapticEnabled) {
+            HapticStrengthSection(
+                strength = settings.hapticStrength,
+                onStrengthChanged = { level ->
+                    onSettingsChanged(settings.copy(hapticStrength = level))
+                    feedbackController.previewHapticStrength(level)
                 }
             )
+        }
 
-            if (settings.hapticEnabled) {
-                HapticStrengthSection(
-                    strength = settings.hapticStrength,
-                    onStrengthChanged = { level ->
-                        onSettingsChanged(settings.copy(hapticStrength = level))
-                        feedbackController.previewHapticStrength(level)
-                    }
-                )
+        DuoImeSettingSwitchRow(
+            title = stringResource(R.string.duoime_pref_sound_enabled),
+            checked = settings.soundEnabled,
+            onCheckedChange = { enabled ->
+                onSettingsChanged(settings.copy(soundEnabled = enabled))
+                if (enabled) {
+                    feedbackController.playPreview(
+                        style = settings.soundStyle,
+                        volume = settings.soundVolume,
+                        previewStep = previewStep++,
+                        followSystemRingerMode = settings.followSystemRingerMode
+                    )
+                }
             }
+        )
 
-            DuoImeSettingSwitchRow(
-                title = stringResource(R.string.duoime_pref_sound_enabled),
-                checked = settings.soundEnabled,
-                onCheckedChange = { enabled ->
-                    onSettingsChanged(settings.copy(soundEnabled = enabled))
-                    if (enabled) {
-                        feedbackController.playPreview(
-                            style = settings.soundStyle,
-                            volume = settings.soundVolume,
-                            previewStep = previewStep++,
-                            followSystemRingerMode = settings.followSystemRingerMode
-                        )
-                    }
+        if (settings.soundEnabled) {
+            SoundSettingsSection(
+                settings = settings,
+                isSystemRingerMuted = settings.followSystemRingerMode && systemRingerMuted,
+                onSettingsChanged = onSettingsChanged,
+                onPreviewSound = { style, followRinger ->
+                    feedbackController.playPreview(
+                        style = style,
+                        volume = settings.soundVolume,
+                        previewStep = previewStep++,
+                        followSystemRingerMode = followRinger
+                    )
                 }
             )
-
-            if (settings.soundEnabled) {
-                SoundSettingsSection(
-                    settings = settings,
-                    isSystemRingerMuted = settings.followSystemRingerMode && systemRingerMuted,
-                    onSettingsChanged = onSettingsChanged,
-                    onPreviewSound = { style, followRinger ->
-                        feedbackController.playPreview(
-                            style = style,
-                            volume = settings.soundVolume,
-                            previewStep = previewStep++,
-                            followSystemRingerMode = followRinger
-                        )
-                    }
-                )
-            }
         }
     }
 }

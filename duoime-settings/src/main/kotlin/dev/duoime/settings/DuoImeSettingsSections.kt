@@ -21,64 +21,79 @@ public data class DuoImeSettingsSectionsConfig(
     public val showKeyboardPreferencesCard: Boolean = true,
     public val showFeedbackCard: Boolean = true,
     public val showBackupCard: Boolean = true,
-    public val keyboardPrefsOptions: DuoImeKeyboardPrefsCardOptions = DuoImeKeyboardPrefsCardOptions()
+    public val keyboardPrefsOptions: DuoImeKeyboardPrefsCardOptions = DuoImeKeyboardPrefsCardOptions(),
+    public val collapsibleCards: Boolean = true
 )
 
 /**
  * Drop-in Material 3 settings stack rendering DuoIME's capability-gated configuration cards
- * (Engine/Rime, Handwriting, Offline/Online Voice, Keyboard Preferences, Sound & Haptics, and
- * Local Backup/Restore) for any host embedding [DuoImeRuntime].
+ * (Engine/Rime, Rime Sync, Keyboard Preferences, Handwriting, Offline/Online Voice, Sound &
+ * Haptics, and Local Backup/Restore) for any host embedding [DuoImeRuntime].
  */
+@Suppress("LongParameterList")
 @Composable
 public fun DuoImeSettingsSections(
     runtime: DuoImeRuntime,
     settings: DuoImeSettings,
     onSettingsChanged: (DuoImeSettings) -> Unit,
     modifier: Modifier = Modifier,
-    config: DuoImeSettingsSectionsConfig = DuoImeSettingsSectionsConfig()
+    config: DuoImeSettingsSectionsConfig = DuoImeSettingsSectionsConfig(),
+    onBackupRestored: (DuoImeSettings) -> Unit = onSettingsChanged
 ) {
+    val collapsible = config.collapsibleCards
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (config.showEngineCard) {
             DuoImeEngineSettingsCard(
                 runtime = runtime,
                 settings = settings,
-                onBackendSelected = { backend -> onSettingsChanged(settings.copy(engineBackend = backend)) }
+                onBackendSelected = { backend -> onSettingsChanged(settings.copy(engineBackend = backend)) },
+                collapsible = collapsible
             )
             if (settings.engineBackend == EngineBackend.RIME) {
-                DuoImeRimeSyncCard(runtime = runtime)
+                DuoImeRimeSyncCard(
+                    runtime = runtime,
+                    collapsible = collapsible
+                )
             }
-        }
-        if (config.showHandwritingCard) {
-            DuoImeHandwritingSettingsCard(runtime = runtime)
-        }
-        if (config.showVoiceCard) {
-            DuoImeVoiceSettingsCard(
-                runtime = runtime,
-                settings = settings,
-                onSettingsChanged = onSettingsChanged
-            )
         }
         if (config.showKeyboardPreferencesCard) {
             DuoImeKeyboardPreferencesCard(
                 runtime = runtime,
                 settings = settings,
                 onSettingsChanged = onSettingsChanged,
-                options = config.keyboardPrefsOptions
+                options = config.keyboardPrefsOptions,
+                collapsible = collapsible
+            )
+        }
+        if (config.showHandwritingCard) {
+            DuoImeHandwritingSettingsCard(
+                runtime = runtime,
+                collapsible = collapsible
+            )
+        }
+        if (config.showVoiceCard) {
+            DuoImeVoiceSettingsCard(
+                runtime = runtime,
+                settings = settings,
+                onSettingsChanged = onSettingsChanged,
+                collapsible = collapsible
             )
         }
         if (config.showFeedbackCard) {
             DuoImeFeedbackSettingsCard(
                 settings = settings,
-                onSettingsChanged = onSettingsChanged
+                onSettingsChanged = onSettingsChanged,
+                collapsible = collapsible
             )
         }
         if (config.showBackupCard) {
             DuoImeBackupSettingsCard(
                 runtime = runtime,
-                onSettingsRestored = onSettingsChanged
+                onSettingsRestored = onBackupRestored,
+                collapsible = collapsible
             )
         }
     }
