@@ -138,7 +138,7 @@ internal class ActorPredictionBridge(
     }
 
     fun onSpaceWithLocalHighlight() {
-        t9Overlay.clearDigits()
+        t9Overlay.suppressForCurrentComposition()
     }
 
     fun onBackspaceFinished(wasComposing: Boolean) {
@@ -152,8 +152,8 @@ internal class ActorPredictionBridge(
     suspend fun onPostModifiedOrCodeAction(engine: InputEngine, action: KeyAction) {
         val hadPrefix = clearOverlays()
         if (action is KeyAction.Code &&
-            action.keyCode == KeyCodes.KEYCODE_ESCAPE &&
-            sessionProvider().oneShotEnglishFromT9
+            sessionProvider().oneShotEnglishFromT9 &&
+            isOneShotExitKeyCode(action.keyCode)
         ) {
             exitOneShotEnglishIfActive(engine)
         } else if (hadPrefix) {
@@ -192,20 +192,36 @@ internal class ActorPredictionBridge(
 
     suspend fun maybeExitOneShotAfterEvent(engine: InputEngine, event: ControllerEvent) {
         if (!sessionProvider().oneShotEnglishFromT9) return
-        val isEscape = when (event) {
-            is ControllerEvent.GuardedKey -> event.keyCode == KeyCodes.KEYCODE_ESCAPE
-            is ControllerEvent.ExtensionButton -> isExtensionEscapeButton(event.button, event.longPress)
+        val shouldExit = when (event) {
+            is ControllerEvent.GuardedKey -> isOneShotExitKeyCode(event.keyCode)
+            is ControllerEvent.ExtensionButton -> isExtensionOneShotExitButton(event.button, event.longPress)
             else -> false
         }
-        if (isEscape) exitOneShotEnglishIfActive(engine)
+        if (shouldExit) exitOneShotEnglishIfActive(engine)
     }
 
-    private fun isExtensionEscapeButton(button: ExtensionToolbarButton, longPress: Boolean): Boolean {
+    private fun isOneShotExitKeyCode(keyCode: Int): Boolean = when (keyCode) {
+        KeyCodes.KEYCODE_ESCAPE,
+        KeyCodes.KEYCODE_ENTER,
+        KeyCodes.KEYCODE_NUMPAD_ENTER -> true
+        KeyCodes.KEYCODE_SPACE -> t9Overlay.oneShotHasTypedText
+        else -> false
+    }
+
+    private fun isExtensionOneShotExitButton(button: ExtensionToolbarButton, longPress: Boolean): Boolean {
+        if (longPress &&
+            button.longPressActionType == null &&
+            button.actionType == ExtensionActionType.SEND_TEXT &&
+            button.longPressSubmit
+        ) {
+            return true
+        }
         val useLong = longPress && button.longPressActionType != null
         val actionType = if (useLong) button.longPressActionType else button.actionType
         if (actionType != ExtensionActionType.SEND_KEY) return false
         val value = if (useLong) button.longPressValue else button.value
-        return parseExtensionSendKeySpec(value)?.first == KeyCodes.KEYCODE_ESCAPE
+        val keyCode = parseExtensionSendKeySpec(value)?.first ?: return false
+        return isOneShotExitKeyCode(keyCode)
     }
 
     suspend fun tryHandleCandidateSelection(engine: InputEngine, event: ControllerEvent): ControllerEvent? {
@@ -359,7 +375,7 @@ internal class ActorPredictionBridge(
                 null
             }
             is T9OverlaySelection.ForwardToEngine -> {
-                t9Overlay.clearDigits()
+                t9Overlay.suppressForCurrentComposition()
                 when (event) {
                     is ControllerEvent.SelectCandidate -> ControllerEvent.SelectCandidate(selection.engineIndex)
                     is ControllerEvent.SelectWindowCandidate ->

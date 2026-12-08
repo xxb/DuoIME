@@ -466,6 +466,117 @@ class PassiveEnglishAndT9EnglishTest {
         assertEquals(InputMode.PINYIN_T9, controller.uiState.value.derived.activeMode)
         assertFalse(controller.uiState.value.derived.oneShotEnglishFromT9)
 
+        // Routed Enter via KeyAction.Code, GuardedKey, and ExtensionButton also exits one-shot English
+        controller.dispatchKeyAction(KeyAction.EnterOneShotEnglish)
+        advanceUntilIdle()
+        controller.dispatchKeyAction(KeyAction.Code(KeyCodes.KEYCODE_ENTER))
+        advanceUntilIdle()
+        assertEquals(InputMode.PINYIN_T9, controller.uiState.value.derived.activeMode)
+
+        controller.dispatchKeyAction(KeyAction.EnterOneShotEnglish)
+        advanceUntilIdle()
+        var enterPassedThrough = false
+        controller.dispatchGuardedKey(KeyCodes.KEYCODE_ENTER) { enterPassedThrough = true }
+        advanceUntilIdle()
+        assertTrue(enterPassedThrough)
+        assertEquals(InputMode.PINYIN_T9, controller.uiState.value.derived.activeMode)
+
+        controller.dispatchKeyAction(KeyAction.EnterOneShotEnglish)
+        advanceUntilIdle()
+        controller.dispatchExtensionButton(
+            ExtensionToolbarButton(
+                id = "ret",
+                label = "Ret",
+                actionType = ExtensionActionType.SEND_KEY,
+                value = KeyCodes.KEYCODE_ENTER.toString()
+            )
+        )
+        advanceUntilIdle()
+        assertEquals(InputMode.PINYIN_T9, controller.uiState.value.derived.activeMode)
+
+        controller.close()
+    }
+
+    @Test
+    fun t9OverlaySuppressesInjectionWhenConfirmedChinesePrefixRemainsInComposition() = runTest {
+        // Engine that retains a confirmed Chinese prefix ("你好") in preedit after partial selection
+        val confirmedPrefixEngine = object : InputEngine {
+            private val _state = MutableStateFlow(EngineSnapshot.EMPTY)
+            override val state: StateFlow<EngineSnapshot> = _state
+            private var confirmedPrefix = ""
+            private val tailDigits = StringBuilder()
+
+            override fun onKey(event: EngineKeyEvent): KeyProcessResult {
+                val ch = KeyCodes.charForKeysym(event.keysym)
+                if (ch != null && ch in '2'..'9') {
+                    tailDigits.append(ch)
+                    publish()
+                    return KeyProcessResult.Consumed
+                }
+                return KeyProcessResult.PassThrough
+            }
+
+            override fun selectCandidate(indexOnPage: Int): KeyProcessResult {
+                confirmedPrefix += "你好"
+                tailDigits.clear()
+                publish()
+                return KeyProcessResult.Consumed
+            }
+
+            override fun page(forward: Boolean): Boolean = false
+
+            override fun setOption(name: String, on: Boolean) = Unit
+
+            override fun selectSchema(id: String): Boolean = true
+
+            override fun reset() {
+                confirmedPrefix = ""
+                tailDigits.clear()
+                _state.value = EngineSnapshot.EMPTY
+            }
+
+            override fun close() = Unit
+
+            private fun publish() {
+                val preedit = confirmedPrefix + tailDigits.toString()
+                _state.value = EngineSnapshot(
+                    mode = InputMode.PINYIN_T9,
+                    schemaId = EngineSchemas.T9_PINYIN,
+                    variant = ChineseVariant.SIMPLIFIED,
+                    isComposing = preedit.isNotEmpty(),
+                    preedit = preedit,
+                    composingText = preedit,
+                    candidates = listOf(
+                        CandidateItem(text = "词一", indexOnPage = 0),
+                        CandidateItem(text = "词二", indexOnPage = 1)
+                    ),
+                    highlightedIndex = 0,
+                    pageIndex = 0
+                )
+            }
+        }
+        val (controller, _) = createController(
+            initialPrefs = KeyboardPrefs(language = Language.CHINESE, chineseScheme = ChineseScheme.PINYIN_T9),
+            engineFactory = { confirmedPrefixEngine }
+        )
+
+        // Start composing and make a partial Chinese selection that leaves "你好" confirmed in preedit
+        listOf('6', '4').forEach { controller.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar(it))) }
+        advanceUntilIdle()
+        controller.selectCandidate(0)
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.isComposing)
+
+        // Typing 9434 ("wifi") after confirmed Chinese prefix must NOT inject "wifi" (avoiding prefix loss)
+        listOf('9', '4', '3', '4').forEach {
+            controller.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar(it)))
+        }
+        advanceUntilIdle()
+        assertTrue(
+            "Confirmed Chinese prefix composition must suppress T9 English overlay injection",
+            controller.uiState.value.snapshot.candidates.none { it.text == "wifi" }
+        )
+
         controller.close()
     }
 

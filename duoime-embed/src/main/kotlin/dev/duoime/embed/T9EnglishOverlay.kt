@@ -31,10 +31,12 @@ internal class T9EnglishOverlay(
     private val lexiconProvider: () -> EnglishLexicon? = { LiteBundledResources.defaultEnglishLexicon() }
 ) {
     private val rawDigits = StringBuilder()
+    private var suppressedForCurrentComposition: Boolean = false
     var oneShotHasTypedText: Boolean = false
         private set
 
     fun onT9EngineKey(keysym: Int) {
+        if (suppressedForCurrentComposition) return
         val ch = KeyCodes.charForKeysym(keysym)
         if (ch != null && ch in '2'..'9' && rawDigits.length < MAX_T9_DIGITS) {
             rawDigits.append(ch)
@@ -53,6 +55,15 @@ internal class T9EnglishOverlay(
         rawDigits.clear()
     }
 
+    /**
+     * Suppresses synthetic overlay injection for the remainder of the current composition
+     * (e.g. after a partial Chinese candidate selection that leaves a confirmed prefix in Rime).
+     */
+    fun suppressForCurrentComposition() {
+        rawDigits.clear()
+        suppressedForCurrentComposition = true
+    }
+
     fun resetOneShotBurst() {
         oneShotHasTypedText = false
     }
@@ -64,11 +75,14 @@ internal class T9EnglishOverlay(
     }
 
     fun syncWithEngineSnapshot(engineSnap: EngineSnapshot, derived: DerivedKeyboardState) {
-        if (derived.activeMode != InputMode.PINYIN_T9 ||
-            !engineSnap.isComposing ||
-            engineSnap.lockedSyllables.isNotEmpty()
-        ) {
+        if (derived.activeMode != InputMode.PINYIN_T9 || !engineSnap.isComposing) {
             rawDigits.clear()
+            suppressedForCurrentComposition = false
+            return
+        }
+        if (engineSnap.lockedSyllables.isNotEmpty() || hasConfirmedPrefixSegment(engineSnap)) {
+            rawDigits.clear()
+            suppressedForCurrentComposition = true
         }
     }
 
@@ -169,9 +183,11 @@ internal class T9EnglishOverlay(
         derived: DerivedKeyboardState,
         existingTexts: List<String>
     ): List<String> {
-        if (derived.activeMode != InputMode.PINYIN_T9 ||
+        if (suppressedForCurrentComposition ||
+            derived.activeMode != InputMode.PINYIN_T9 ||
             !engineSnap.isComposing ||
             engineSnap.lockedSyllables.isNotEmpty() ||
+            hasConfirmedPrefixSegment(engineSnap) ||
             rawDigits.length < MIN_T9_DIGITS
         ) {
             return emptyList()
@@ -183,10 +199,15 @@ internal class T9EnglishOverlay(
         return matches.filter { it !in existingSet }
     }
 
+    private fun hasConfirmedPrefixSegment(engineSnap: EngineSnapshot): Boolean =
+        engineSnap.preedit.any { it.code > MAX_ASCII_CODE } ||
+            engineSnap.composingText.any { it.code > MAX_ASCII_CODE }
+
     private companion object {
         private const val MIN_T9_DIGITS: Int = 2
         private const val MAX_T9_DIGITS: Int = 24
         private const val MAX_INJECTED_WORDS: Int = 2
         private const val INSERT_OFFSET: Int = 2
+        private const val MAX_ASCII_CODE: Int = 0x7F
     }
 }
