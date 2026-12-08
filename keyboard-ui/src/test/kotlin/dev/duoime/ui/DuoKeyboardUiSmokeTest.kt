@@ -671,6 +671,36 @@ class DuoKeyboardUiSmokeTest {
         val expandedToolbar = surfaceState.toToolbarState()
         assertTrue(expandedToolbar.extensionButtons.isEmpty())
 
+        // Distinct toolbarButtons (e.g. directional arrows) render alongside accessoryButtons while duplicate IDs are filtered
+        val distinctArrow = ExtensionToolbarButton("left", "←", ExtensionActionType.SEND_KEY, "21", repeatable = true)
+        val combinedToolbar = surfaceState.copy(extensionButtons = extButtons + distinctArrow).toToolbarState()
+        assertEquals(listOf(distinctArrow), combinedToolbar.extensionButtons)
+
+        val tabWithShift = ExtensionToolbarButton(
+            id = "tab",
+            label = "Tab",
+            actionType = ExtensionActionType.SEND_KEY,
+            value = "61",
+            longPressActionType = ExtensionActionType.SEND_KEY,
+            longPressValue = "shift+tab",
+            longPressLabel = "⇧"
+        )
+        val quickSubmit = ExtensionToolbarButton(
+            id = "quick_0",
+            label = "ls",
+            actionType = ExtensionActionType.SEND_TEXT,
+            value = "ls",
+            longPressSubmit = true
+        )
+        assertEquals(
+            dev.duoime.ui.bar.AccessoryBadgePlacement.LEADING,
+            dev.duoime.ui.bar.resolveAccessoryBadgePlacement("⇧", tabWithShift)
+        )
+        assertEquals(
+            dev.duoime.ui.bar.AccessoryBadgePlacement.TRAILING,
+            dev.duoime.ui.bar.resolveAccessoryBadgePlacement("↵", quickSubmit)
+        )
+
         val drawerWithAccessory = surfaceState.toQuickDrawerState()
         assertTrue(drawerWithAccessory.hasHostAccessoryButtons)
         assertTrue(drawerWithAccessory.showHostAccessoryBar)

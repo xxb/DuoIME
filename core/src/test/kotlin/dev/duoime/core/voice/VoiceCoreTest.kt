@@ -146,6 +146,18 @@ class VoiceCoreTest {
             s2tTransform = nonIdempotentS2t
         )
         assertEquals("干擾 test line", llmPolished)
+
+        // Trailing sentence-final periods are stripped while internal punctuation, ?, !, ellipses, and initialisms stay
+        assertEquals("今天天气很好", VoiceTranscriptPostProcessor.cleanRawTranscript("今天天气很好。"))
+        assertEquals("今天天气很好，出去走走", VoiceTranscriptPostProcessor.cleanRawTranscript("今天天气很好，出去走走。 "))
+        assertEquals("Hello world", VoiceTranscriptPostProcessor.cleanRawTranscript("Hello world."))
+        assertEquals("你好吗？", VoiceTranscriptPostProcessor.cleanRawTranscript("你好吗？"))
+        assertEquals("太棒了！", VoiceTranscriptPostProcessor.cleanRawTranscript("太棒了！"))
+        assertEquals("等等...", VoiceTranscriptPostProcessor.cleanRawTranscript("等等..."))
+        assertEquals("等等……", VoiceTranscriptPostProcessor.cleanRawTranscript("等等……"))
+        assertEquals("U.S.", VoiceTranscriptPostProcessor.cleanRawTranscript("U.S."))
+        assertEquals("v1.2.3", VoiceTranscriptPostProcessor.cleanRawTranscript("v1.2.3"))
+        assertEquals("", VoiceTranscriptPostProcessor.cleanRawTranscript("。"))
     }
 
     @Test

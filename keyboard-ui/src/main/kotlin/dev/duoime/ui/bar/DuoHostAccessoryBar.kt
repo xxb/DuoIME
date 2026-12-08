@@ -67,6 +67,25 @@ import kotlinx.coroutines.launch
 
 private const val REPEAT_INITIAL_DELAY_MS = 350L
 private const val REPEAT_INTERVAL_MS = 55L
+private val LEADING_MODIFIER_BADGES = setOf("⇧", "^", "⌥", "↑")
+
+internal enum class AccessoryBadgePlacement {
+    LEADING,
+    TRAILING
+}
+
+internal fun resolveAccessoryBadgePlacement(badge: String, button: ExtensionToolbarButton): AccessoryBadgePlacement {
+    val isModifierBadge = badge in LEADING_MODIFIER_BADGES ||
+        (
+            button.longPressActionType == ExtensionActionType.SEND_KEY &&
+                (
+                    button.longPressValue.startsWith("shift+", ignoreCase = true) ||
+                        button.longPressValue.startsWith("ctrl+", ignoreCase = true) ||
+                        button.longPressValue.startsWith("alt+", ignoreCase = true)
+                    )
+            )
+    return if (isModifierBadge) AccessoryBadgePlacement.LEADING else AccessoryBadgePlacement.TRAILING
+}
 
 /**
  * Immutable render state for [DuoHostAccessoryBar].
@@ -369,8 +388,9 @@ private fun StandardAccessoryChip(
     val fontSizeSp = dimensions.toolbarFontSp
     val longPressBadge = button.resolveLongPressBadge()
     val hasLongPress = longPressBadge != null
+    val badgePlacement = longPressBadge?.let { resolveAccessoryBadgePlacement(it, button) }
 
-    Box(
+    Row(
         modifier = modifier
             .defaultMinSize(minWidth = 34.dp)
             .fillMaxHeight()
@@ -408,9 +428,13 @@ private fun StandardAccessoryChip(
                     null
                 }
             )
-            .padding(horizontal = 9.dp),
-        contentAlignment = Alignment.Center
+            .padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically
     ) {
+        if (longPressBadge != null && badgePlacement == AccessoryBadgePlacement.LEADING) {
+            AccessoryBadgeText(badge = longPressBadge, colors = colors, isEink = isEink)
+        }
         BasicText(
             text = button.label,
             maxLines = 1,
@@ -421,19 +445,21 @@ private fun StandardAccessoryChip(
                 fontWeight = FontWeight.Medium
             )
         )
-        if (longPressBadge != null) {
-            BasicText(
-                text = longPressBadge,
-                maxLines = 1,
-                style = TextStyle(
-                    color = if (isEink) colors.keyText else colors.keySecondaryText,
-                    fontSize = 9.sp,
-                    fontWeight = if (isEink) FontWeight.Bold else FontWeight.SemiBold
-                ),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 1.dp)
-            )
+        if (longPressBadge != null && badgePlacement == AccessoryBadgePlacement.TRAILING) {
+            AccessoryBadgeText(badge = longPressBadge, colors = colors, isEink = isEink)
         }
     }
+}
+
+@Composable
+private fun AccessoryBadgeText(badge: String, colors: DuoColorTokens, isEink: Boolean) {
+    BasicText(
+        text = badge,
+        maxLines = 1,
+        style = TextStyle(
+            color = if (isEink) colors.keyText else colors.keySecondaryText,
+            fontSize = 10.sp,
+            fontWeight = if (isEink) FontWeight.Bold else FontWeight.SemiBold
+        )
+    )
 }
