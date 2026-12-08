@@ -140,6 +140,33 @@ internal object LiteCandidateAugmenter {
         return merged
     }
 
+    fun injectT9MixedEnglishCandidates(
+        raw: String,
+        lockedT9Syllables: List<String>,
+        baseCandidates: List<LiteCandidate>,
+        englishLexicon: EnglishLexicon?
+    ): List<LiteCandidate> {
+        val lexicon = englishLexicon ?: return baseCandidates
+        if (lockedT9Syllables.isNotEmpty() || raw.length < MIN_MIXED_ENGLISH_LEN || !raw.all { it in '2'..'9' }) {
+            return baseCandidates
+        }
+        val enWords = lexicon.suggestT9Words(raw, maxResults = 2)
+        if (enWords.isEmpty()) return baseCandidates
+
+        val insertOffset = minOf(2, baseCandidates.size)
+        val merged = ArrayList<LiteCandidate>(baseCandidates.size + enWords.size)
+        val seenText = HashSet<String>(baseCandidates.size + enWords.size)
+        fun appendUnique(candidate: LiteCandidate) {
+            if (seenText.add(candidate.text)) merged.add(candidate)
+        }
+        for (i in 0 until insertOffset) appendUnique(baseCandidates[i])
+        enWords.forEachIndexed { idx, word ->
+            appendUnique(symbolCandidate(word, raw.length, 850_000L - idx))
+        }
+        for (i in insertOffset until baseCandidates.size) appendUnique(baseCandidates[i])
+        return merged
+    }
+
     fun injectMixedEnglishCandidates(
         raw: String,
         currentTokens: List<SyllableToken>,

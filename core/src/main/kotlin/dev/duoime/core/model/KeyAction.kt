@@ -34,6 +34,9 @@ public sealed interface KeyAction {
 
     public data object ToggleLanguage : KeyAction
 
+    /** Enters temporary one-shot English 26-key input from Chinese T9, auto-returning on word boundary. */
+    public data object EnterOneShotEnglish : KeyAction
+
     public data class SelectChineseScheme(val scheme: ChineseScheme) : KeyAction
 
     public data class OpenPanel(val panel: KeyboardPanel, val tab: SymbolTabId? = null) : KeyAction

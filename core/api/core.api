@@ -733,8 +733,8 @@ public final class dev/duoime/core/model/ClipboardState {
 }
 
 public final class dev/duoime/core/model/DerivedKeyboardState {
-	public fun <init> (Ldev/duoime/core/model/Language;Ldev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/InputMode;Ljava/lang/String;Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;ZLdev/duoime/core/model/ShiftState;ZZZLdev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ldev/duoime/core/model/FieldKind;ZZZZZLdev/duoime/core/sketch/SketchMode;ZZJZ)V
-	public synthetic fun <init> (Ldev/duoime/core/model/Language;Ldev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/InputMode;Ljava/lang/String;Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;ZLdev/duoime/core/model/ShiftState;ZZZLdev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ldev/duoime/core/model/FieldKind;ZZZZZLdev/duoime/core/sketch/SketchMode;ZZJZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ldev/duoime/core/model/Language;Ldev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/InputMode;Ljava/lang/String;Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;ZLdev/duoime/core/model/ShiftState;ZZZLdev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ldev/duoime/core/model/FieldKind;ZZZZZLdev/duoime/core/sketch/SketchMode;ZZJZZ)V
+	public synthetic fun <init> (Ldev/duoime/core/model/Language;Ldev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/InputMode;Ljava/lang/String;Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;ZLdev/duoime/core/model/ShiftState;ZZZLdev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ldev/duoime/core/model/FieldKind;ZZZZZLdev/duoime/core/sketch/SketchMode;ZZJZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ldev/duoime/core/model/Language;
 	public final fun component10 ()Z
 	public final fun component11 ()Z
@@ -753,6 +753,7 @@ public final class dev/duoime/core/model/DerivedKeyboardState {
 	public final fun component23 ()Z
 	public final fun component24 ()J
 	public final fun component25 ()Z
+	public final fun component26 ()Z
 	public final fun component3 ()Ldev/duoime/core/model/InputMode;
 	public final fun component4 ()Ljava/lang/String;
 	public final fun component5 ()Ldev/duoime/core/model/KeyboardPanel;
@@ -760,8 +761,8 @@ public final class dev/duoime/core/model/DerivedKeyboardState {
 	public final fun component7 ()Ldev/duoime/core/model/SymbolTabId;
 	public final fun component8 ()Z
 	public final fun component9 ()Ldev/duoime/core/model/ShiftState;
-	public final fun copy (Ldev/duoime/core/model/Language;Ldev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/InputMode;Ljava/lang/String;Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;ZLdev/duoime/core/model/ShiftState;ZZZLdev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ldev/duoime/core/model/FieldKind;ZZZZZLdev/duoime/core/sketch/SketchMode;ZZJZ)Ldev/duoime/core/model/DerivedKeyboardState;
-	public static synthetic fun copy$default (Ldev/duoime/core/model/DerivedKeyboardState;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/InputMode;Ljava/lang/String;Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;ZLdev/duoime/core/model/ShiftState;ZZZLdev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ldev/duoime/core/model/FieldKind;ZZZZZLdev/duoime/core/sketch/SketchMode;ZZJZILjava/lang/Object;)Ldev/duoime/core/model/DerivedKeyboardState;
+	public final fun copy (Ldev/duoime/core/model/Language;Ldev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/InputMode;Ljava/lang/String;Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;ZLdev/duoime/core/model/ShiftState;ZZZLdev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ldev/duoime/core/model/FieldKind;ZZZZZLdev/duoime/core/sketch/SketchMode;ZZJZZ)Ldev/duoime/core/model/DerivedKeyboardState;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/DerivedKeyboardState;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/InputMode;Ljava/lang/String;Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;ZLdev/duoime/core/model/ShiftState;ZZZLdev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/CandidatePaging;Ldev/duoime/core/model/FieldKind;ZZZZZLdev/duoime/core/sketch/SketchMode;ZZJZZILjava/lang/Object;)Ldev/duoime/core/model/DerivedKeyboardState;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getActiveMode ()Ldev/duoime/core/model/InputMode;
 	public final fun getActiveSchemaId ()Ljava/lang/String;
@@ -778,6 +779,7 @@ public final class dev/duoime/core/model/DerivedKeyboardState {
 	public final fun getFieldKind ()Ldev/duoime/core/model/FieldKind;
 	public final fun getIncludeNumberRow ()Z
 	public final fun getLangKeyPlacement ()Ldev/duoime/core/model/LangKeyPlacement;
+	public final fun getOneShotEnglishFromT9 ()Z
 	public final fun getPanel ()Ldev/duoime/core/model/KeyboardPanel;
 	public final fun getPanelLocked ()Z
 	public final fun getReverseFlickDirection ()Z
@@ -1268,6 +1270,13 @@ public final class dev/duoime/core/model/KeyAction$Enter : dev/duoime/core/model
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class dev/duoime/core/model/KeyAction$EnterOneShotEnglish : dev/duoime/core/model/KeyAction {
+	public static final field INSTANCE Ldev/duoime/core/model/KeyAction$EnterOneShotEnglish;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class dev/duoime/core/model/KeyAction$Newline : dev/duoime/core/model/KeyAction {
 	public static final field INSTANCE Ldev/duoime/core/model/KeyAction$Newline;
 	public fun equals (Ljava/lang/Object;)Z
@@ -1577,6 +1586,8 @@ public final class dev/duoime/core/model/KeyboardNavReducer {
 	public final fun cycleChineseScheme (Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/InputConstraints;Ldev/duoime/core/model/ChineseScheme;)Ldev/duoime/core/model/KeyboardNavUpdate;
 	public static synthetic fun cycleChineseScheme$default (Ldev/duoime/core/model/KeyboardNavReducer;Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/InputConstraints;Ldev/duoime/core/model/ChineseScheme;ILjava/lang/Object;)Ldev/duoime/core/model/KeyboardNavUpdate;
 	public final fun enterEditor (Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/InputConstraints;Ldev/duoime/core/model/Language;Z)Ldev/duoime/core/model/KeyboardNavUpdate;
+	public final fun enterOneShotEnglish (Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/InputConstraints;)Ldev/duoime/core/model/KeyboardNavUpdate;
+	public final fun exitOneShotEnglish (Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/InputConstraints;)Ldev/duoime/core/model/KeyboardNavUpdate;
 	public final fun openPanel (Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/InputConstraints;Ldev/duoime/core/model/KeyboardPanel;Ldev/duoime/core/model/SymbolTabId;)Ldev/duoime/core/model/KeyboardNavUpdate;
 	public static synthetic fun openPanel$default (Ldev/duoime/core/model/KeyboardNavReducer;Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/InputConstraints;Ldev/duoime/core/model/KeyboardPanel;Ldev/duoime/core/model/SymbolTabId;ILjava/lang/Object;)Ldev/duoime/core/model/KeyboardNavUpdate;
 	public final fun selectChineseScheme (Ldev/duoime/core/model/KeyboardPrefs;Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/InputConstraints;Ldev/duoime/core/model/ChineseScheme;)Ldev/duoime/core/model/KeyboardNavUpdate;
@@ -1697,10 +1708,11 @@ public final class dev/duoime/core/model/QuickPin : java/lang/Enum {
 
 public final class dev/duoime/core/model/SessionState {
 	public fun <init> ()V
-	public fun <init> (Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/ShiftState;Ldev/duoime/core/model/Language;ZZLdev/duoime/core/sketch/SketchMode;ZZ)V
-	public synthetic fun <init> (Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/ShiftState;Ldev/duoime/core/model/Language;ZZLdev/duoime/core/sketch/SketchMode;ZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/ShiftState;Ldev/duoime/core/model/Language;ZZLdev/duoime/core/sketch/SketchMode;ZZZ)V
+	public synthetic fun <init> (Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/ShiftState;Ldev/duoime/core/model/Language;ZZLdev/duoime/core/sketch/SketchMode;ZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ldev/duoime/core/model/KeyboardPanel;
 	public final fun component10 ()Z
+	public final fun component11 ()Z
 	public final fun component2 ()Z
 	public final fun component3 ()Ldev/duoime/core/model/SymbolTabId;
 	public final fun component4 ()Ldev/duoime/core/model/ShiftState;
@@ -1709,12 +1721,13 @@ public final class dev/duoime/core/model/SessionState {
 	public final fun component7 ()Z
 	public final fun component8 ()Ldev/duoime/core/sketch/SketchMode;
 	public final fun component9 ()Z
-	public final fun copy (Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/ShiftState;Ldev/duoime/core/model/Language;ZZLdev/duoime/core/sketch/SketchMode;ZZ)Ldev/duoime/core/model/SessionState;
-	public static synthetic fun copy$default (Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/ShiftState;Ldev/duoime/core/model/Language;ZZLdev/duoime/core/sketch/SketchMode;ZZILjava/lang/Object;)Ldev/duoime/core/model/SessionState;
+	public final fun copy (Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/ShiftState;Ldev/duoime/core/model/Language;ZZLdev/duoime/core/sketch/SketchMode;ZZZ)Ldev/duoime/core/model/SessionState;
+	public static synthetic fun copy$default (Ldev/duoime/core/model/SessionState;Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/ShiftState;Ldev/duoime/core/model/Language;ZZLdev/duoime/core/sketch/SketchMode;ZZZILjava/lang/Object;)Ldev/duoime/core/model/SessionState;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCandidatesExpanded ()Z
 	public final fun getDrawerOpen ()Z
 	public final fun getLanguageOverride ()Ldev/duoime/core/model/Language;
+	public final fun getOneShotEnglishFromT9 ()Z
 	public final fun getPanel ()Ldev/duoime/core/model/KeyboardPanel;
 	public final fun getPanelLocked ()Z
 	public final fun getShiftHeld ()Z

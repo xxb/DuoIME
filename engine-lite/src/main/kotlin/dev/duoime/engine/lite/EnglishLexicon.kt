@@ -51,6 +51,8 @@ public class EnglishLexicon private constructor(
         val score: Long
     )
 
+    private val t9Buckets: Map<String, List<WordEntry>> by lazy { buildT9Buckets() }
+
     public val entryCount: Int get() = wordFreq.size
 
     public fun contains(word: String): Boolean = wordFreq.containsKey(word)
@@ -58,6 +60,31 @@ public class EnglishLexicon private constructor(
     public fun frequencyOf(word: String): Long = wordFreq[word] ?: 0L
 
     public fun isProtectedCliToken(word: String): Boolean = word in PROTECTED_CLI_TOKENS
+
+    /**
+     * Returns strictly longer prefix completions (`entry.startsWith(prefix) && entry.length > prefix.length`)
+     * ordered by descending frequency. Designed for terminal- and Vim-safe passive English prediction
+     * where tapping a completion only appends the remaining suffix without sending backspaces.
+     */
+    public fun suggestPrefixCompletions(prefix: String, maxResults: Int = DEFAULT_MAX_RESULTS): List<String> {
+        val limit = maxResults.coerceAtLeast(0)
+        if (limit == 0 || prefix.length < MIN_SUGGEST_LENGTH || !isLowerAsciiAlpha(prefix)) {
+            return emptyList()
+        }
+        return collectPrefixEntries(prefix, excludeExact = true, limit = limit).map { it.word }
+    }
+
+    /**
+     * Returns exact-length offline English words whose T9 keypad digits (`2`–`9`) match [digits],
+     * ordered by descending frequency (e.g. `"9434"` -> `["wifi"]`, `"277"` -> `["app"]`).
+     */
+    public fun suggestT9Words(digits: String, maxResults: Int = DEFAULT_MAX_RESULTS): List<String> {
+        val limit = maxResults.coerceAtLeast(0)
+        if (limit == 0 || digits.length < MIN_SUGGEST_LENGTH || !isT9Digits(digits)) {
+            return emptyList()
+        }
+        return t9Buckets[digits]?.take(limit)?.map { it.word }.orEmpty()
+    }
 
     public fun suggest(word: String, maxResults: Int = DEFAULT_MAX_RESULTS): EnglishSuggestionResult {
         val limit = maxResults.coerceAtLeast(0)
@@ -325,6 +352,34 @@ public class EnglishLexicon private constructor(
     private fun safeMultiply(a: Long, b: Long): Long {
         if (a <= 0L || b <= 0L) return 0L
         return if (a > Long.MAX_VALUE / b) Long.MAX_VALUE else a * b
+    }
+
+    private fun buildT9Buckets(): Map<String, List<WordEntry>> {
+        val buckets = HashMap<String, ArrayList<WordEntry>>(wordFreq.size)
+        for ((word, freq) in wordFreq) {
+            if (word.length < MIN_SUGGEST_LENGTH) continue
+            val digits = wordToT9Digits(word) ?: continue
+            buckets.getOrPut(digits) { ArrayList(2) }.add(WordEntry(word = word, frequency = freq))
+        }
+        val order = compareByDescending<WordEntry> { it.frequency }.thenBy { it.word }
+        for (list in buckets.values) list.sortWith(order)
+        return buckets
+    }
+
+    private fun wordToT9Digits(word: String): String? {
+        val sb = StringBuilder(word.length)
+        for (ch in word) {
+            val digit = PinyinTokenizer.charToT9Digit(ch) ?: return null
+            sb.append(digit)
+        }
+        return sb.toString()
+    }
+
+    private fun isT9Digits(digits: String): Boolean {
+        for (ch in digits) {
+            if (ch !in '2'..'9') return false
+        }
+        return true
     }
 
     private fun isLowerAsciiAlpha(word: String): Boolean {

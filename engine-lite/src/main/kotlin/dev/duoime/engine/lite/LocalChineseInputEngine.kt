@@ -581,11 +581,17 @@ constructor(
             lockedT9Syllables.addAll(tokenized.validLockedSyllables)
         }
         currentTokens = tokenized.paths.firstOrNull().orEmpty()
-        currentCandidates = dictionary.queryMultiPath(
+        val baseCandidates = dictionary.queryMultiPath(
             tokenPaths = tokenized.paths,
             variant = currentVariant,
             converter = converter,
             learningStore = learningStore
+        )
+        currentCandidates = LiteCandidateAugmenter.injectT9MixedEnglishCandidates(
+            raw = raw,
+            lockedT9Syllables = lockedT9Syllables,
+            baseCandidates = baseCandidates,
+            englishLexicon = englishLexicon
         )
         currentT9SyllableOptions = LiteCandidateAugmenter.buildNextT9SyllableOptions(
             raw = raw,

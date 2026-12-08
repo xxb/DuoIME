@@ -412,6 +412,7 @@ private fun resolveKeySecondaryActionLabel(
             else -> labels.resolveSecondary(key)
         }
         is KeyAction.Text -> strings.formatInputSecondary(labels.resolveSecondary(key) ?: secondaryAction.text)
+        KeyAction.EnterOneShotEnglish -> strings.langEnglish
         else -> labels.resolveSecondary(key)
     }
 }

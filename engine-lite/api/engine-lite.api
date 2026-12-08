@@ -79,6 +79,10 @@ public final class dev/duoime/engine/lite/EnglishLexicon {
 	public final fun resolveAutoCorrection (Ljava/lang/String;)Ljava/lang/String;
 	public final fun suggest (Ljava/lang/String;I)Ldev/duoime/engine/lite/EnglishSuggestionResult;
 	public static synthetic fun suggest$default (Ldev/duoime/engine/lite/EnglishLexicon;Ljava/lang/String;IILjava/lang/Object;)Ldev/duoime/engine/lite/EnglishSuggestionResult;
+	public final fun suggestPrefixCompletions (Ljava/lang/String;I)Ljava/util/List;
+	public static synthetic fun suggestPrefixCompletions$default (Ldev/duoime/engine/lite/EnglishLexicon;Ljava/lang/String;IILjava/lang/Object;)Ljava/util/List;
+	public final fun suggestT9Words (Ljava/lang/String;I)Ljava/util/List;
+	public static synthetic fun suggestT9Words$default (Ldev/duoime/engine/lite/EnglishLexicon;Ljava/lang/String;IILjava/lang/Object;)Ljava/util/List;
 }
 
 public final class dev/duoime/engine/lite/EnglishLexicon$Companion {
@@ -206,6 +210,9 @@ public final class dev/duoime/engine/lite/LiteBundledResources {
 	public static final field INSTANCE Ldev/duoime/engine/lite/LiteBundledResources;
 	public static final field S2T_RESOURCE Ljava/lang/String;
 	public final fun defaultBundle ()Ldev/duoime/engine/lite/LiteDictionaryBundle;
+	public final fun defaultEnglishLexicon ()Ldev/duoime/engine/lite/EnglishLexicon;
+	public final fun loadEnglishLexiconFromClasspath (Ljava/lang/ClassLoader;)Ldev/duoime/engine/lite/EnglishLexicon;
+	public static synthetic fun loadEnglishLexiconFromClasspath$default (Ldev/duoime/engine/lite/LiteBundledResources;Ljava/lang/ClassLoader;ILjava/lang/Object;)Ldev/duoime/engine/lite/EnglishLexicon;
 	public final fun loadFromClasspath (Ljava/lang/ClassLoader;)Ldev/duoime/engine/lite/LiteDictionaryBundle;
 	public static synthetic fun loadFromClasspath$default (Ldev/duoime/engine/lite/LiteBundledResources;Ljava/lang/ClassLoader;ILjava/lang/Object;)Ldev/duoime/engine/lite/LiteDictionaryBundle;
 	public final fun loadFromStreams (Ljava/io/InputStream;Ljava/io/InputStream;Ljava/io/InputStream;)Ldev/duoime/engine/lite/LiteDictionaryBundle;

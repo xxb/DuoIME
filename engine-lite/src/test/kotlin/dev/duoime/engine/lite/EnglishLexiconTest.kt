@@ -274,4 +274,25 @@ class EnglishLexiconTest {
             assertFalse("Excluded word '$excluded' must not appear in lexicon", lexicon.contains(excluded))
         }
     }
+
+    @Test
+    fun `prefix completions and t9 word lookup support passive english and t9 mixed english`() {
+        val docCompletions = lexicon.suggestPrefixCompletions("doc", maxResults = 5)
+        assertTrue("Expected 'docker' in prefix completions: $docCompletions", "docker" in docCompletions)
+        assertTrue(docCompletions.all { it.startsWith("doc") && it.length > 3 })
+        assertTrue(lexicon.suggestPrefixCompletions("d", maxResults = 5).isEmpty())
+
+        assertTrue("wifi" in lexicon.suggestT9Words("9434", maxResults = 3))
+        assertTrue("app" in lexicon.suggestT9Words("277", maxResults = 3))
+        assertTrue("ok" in lexicon.suggestT9Words("65", maxResults = 3))
+        assertTrue("pdf" in lexicon.suggestT9Words("733", maxResults = 5))
+        assertTrue("git" in lexicon.suggestT9Words("448", maxResults = 3))
+        assertTrue("ssh" in lexicon.suggestT9Words("774", maxResults = 3))
+        assertTrue(lexicon.suggestT9Words("9", maxResults = 3).isEmpty())
+        assertTrue(lexicon.suggestT9Words("123", maxResults = 3).isEmpty())
+
+        val shared = LiteBundledResources.defaultEnglishLexicon()
+        assertTrue(shared.contains("wifi"))
+        assertTrue(shared.contains("app"))
+    }
 }
