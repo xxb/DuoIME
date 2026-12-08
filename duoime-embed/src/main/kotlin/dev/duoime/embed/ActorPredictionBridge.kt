@@ -78,9 +78,14 @@ internal class ActorPredictionBridge(
     ) -> Unit,
     private val publishState: (InputEngine) -> Unit
 ) {
-    fun clearOverlays(): Boolean {
+    fun clearPassiveOnly(): Boolean {
         val hadPassive = passiveEnglish.trackedPrefix.isNotEmpty()
         passiveEnglish.clear()
+        return hadPassive
+    }
+
+    fun clearOverlays(): Boolean {
+        val hadPassive = clearPassiveOnly()
         t9Overlay.clearDigits()
         return hadPassive
     }
@@ -159,7 +164,7 @@ internal class ActorPredictionBridge(
     }
 
     suspend fun onPostModifiedOrCodeAction(engine: InputEngine, action: KeyAction) {
-        val hadPrefix = clearOverlays()
+        val hadPrefix = clearPassiveOnly()
         if (action is KeyAction.Code &&
             sessionProvider().oneShotEnglishFromT9 &&
             isOneShotExitKeyCode(action.keyCode)

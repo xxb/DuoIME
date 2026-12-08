@@ -603,6 +603,22 @@ class PassiveEnglishAndT9EnglishTest {
             controller.uiState.value.snapshot.candidates.none { it.text == "wifi" }
         )
 
+        // Reset, then test guarded D-pad Right navigation during active T9 composition preserves digits
+        controller.reset()
+        advanceUntilIdle()
+        listOf('6', '4').forEach { controller.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar(it))) }
+        advanceUntilIdle()
+        controller.dispatchGuardedKey(KeyCodes.KEYCODE_DPAD_RIGHT)
+        advanceUntilIdle()
+        listOf('9', '4', '3', '4').forEach {
+            controller.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar(it)))
+        }
+        advanceUntilIdle()
+        assertTrue(
+            "Guarded D-pad navigation must not forget earlier T9 digits and mis-match tail 'wifi'",
+            controller.uiState.value.snapshot.candidates.none { it.text == "wifi" }
+        )
+
         // Reset, then exceed 24-digit tracking limit and type "9434" -> must stay suppressed for composition
         controller.reset()
         advanceUntilIdle()

@@ -295,7 +295,7 @@ internal class KeyboardControllerActor(
             else -> {
                 val routedEvent = predictionBridge.tryHandleCandidateSelection(engine, event) ?: return
                 val clearedForGuardedOrExt =
-                    predictionBridge.shouldClearPassiveOnEvent(routedEvent) && predictionBridge.clearOverlays()
+                    predictionBridge.shouldClearPassiveOnEvent(routedEvent) && predictionBridge.clearPassiveOnly()
                 val handled = handleActorHoldOrShiftEvent(
                     routedEvent, backspaceHoldBrake, shiftHoldTracker, engine,
                     currentDerived().panel == KeyboardPanel.PRIMARY, session,
