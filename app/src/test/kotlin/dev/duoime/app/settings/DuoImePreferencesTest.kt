@@ -519,7 +519,6 @@ class DuoImePreferencesTest {
         assertEquals(VoiceEngineKind.OFFLINE, initial.voiceEngineKind)
         assertEquals(VoiceLanguageHint.AUTO, initial.voiceLanguageHint)
         assertEquals(VoicePolishPreset.OFF, initial.voicePolishPreset)
-        assertFalse(initial.voiceAlwaysPreview)
         assertTrue(initial.voiceLivePreview)
         assertTrue(initial.voiceSilenceAutoStop)
         assertFalse(initial.voiceAllowLanHttp)
@@ -535,7 +534,6 @@ class DuoImePreferencesTest {
         // config without clobbering live voice quick selections
         val merged = prefs.saveGeneralSettingsPreservingKeyboardPrefs(
             initial.copy(
-                voiceAlwaysPreview = true,
                 voiceLivePreview = false,
                 voiceSilenceAutoStop = false,
                 voiceAllowLanHttp = true,
@@ -550,7 +548,6 @@ class DuoImePreferencesTest {
         assertEquals(VoiceEngineKind.ONLINE, merged.voiceEngineKind)
         assertEquals(VoiceLanguageHint.ENGLISH, merged.voiceLanguageHint)
         assertEquals(VoicePolishPreset.CLEAN, merged.voicePolishPreset)
-        assertTrue(merged.voiceAlwaysPreview)
         assertFalse(merged.voiceLivePreview)
         assertFalse(merged.voiceSilenceAutoStop)
         assertTrue(merged.voiceAllowLanHttp)

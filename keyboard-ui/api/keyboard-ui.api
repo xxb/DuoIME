@@ -695,10 +695,3 @@ public final class dev/duoime/ui/theme/DuoThemePreset$Companion {
 	public static synthetic fun fromNameOrDefault$default (Ldev/duoime/ui/theme/DuoThemePreset$Companion;Ljava/lang/String;Ldev/duoime/ui/theme/DuoThemePreset;ILjava/lang/Object;)Ldev/duoime/ui/theme/DuoThemePreset;
 }
 
-public final class dev/duoime/ui/voice/ComposableSingletons$DuoVoicePanelKt {
-	public static final field INSTANCE Ldev/duoime/ui/voice/ComposableSingletons$DuoVoicePanelKt;
-	public static field lambda-1 Lkotlin/jvm/functions/Function3;
-	public fun <init> ()V
-	public final fun getLambda-1$keyboard_ui_release ()Lkotlin/jvm/functions/Function3;
-}
-

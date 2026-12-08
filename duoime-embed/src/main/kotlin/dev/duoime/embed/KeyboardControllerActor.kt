@@ -83,6 +83,7 @@ internal class KeyboardControllerActor(
         sinkProvider = activeSinkRef::get,
         coroutineDispatcher = config.sinkDispatcher,
         commitDirectText = ::handleDirectText,
+        dispatchKeyAction = ::handleKeyAction,
         publishState = ::publishState,
         clearAsciiLatch = { asciiLatch.clear() }
     )
@@ -929,6 +930,7 @@ private class GuardedActionBridge(
     val sinkProvider: () -> InputSink?,
     val coroutineDispatcher: CoroutineDispatcher,
     val commitDirectText: suspend (InputEngine, String, DirectTextOptions) -> Boolean,
+    val dispatchKeyAction: suspend (InputEngine, KeyAction) -> Unit,
     val publishState: (InputEngine) -> Unit,
     val clearAsciiLatch: () -> Unit
 )
@@ -941,6 +943,11 @@ private suspend fun handleVoiceControllerEvent(
     when (event) {
         is ControllerEvent.GuardedAction ->
             performGuardedEditorAction(ctx, event.action, event.canExecute, bridge)
+        is ControllerEvent.GuardedKeyAction -> {
+            if (withContext(bridge.coroutineDispatcher) { event.canExecute() }) {
+                bridge.dispatchKeyAction(ctx.engine, event.action)
+            }
+        }
         is ControllerEvent.CommitVoiceText -> performGuardedCommitVoiceText(ctx, event, bridge)
         is ControllerEvent.UndoVoiceText -> {
             if (event.expectedText.isNotEmpty() &&
@@ -1000,9 +1007,14 @@ private suspend fun performGuardedCommitVoiceText(
             requireSink = true
         )
     )
-    val postAction = event.postCommitAction
-    if (committed && postAction != null) {
-        performGuardedEditorAction(ctx, postAction, event.canExecute, bridge)
+    if (committed) {
+        for (bufferedKey in event.postCommitKeys) {
+            if (!withContext(bridge.coroutineDispatcher) { event.canExecute() }) break
+            bridge.dispatchKeyAction(ctx.engine, bufferedKey)
+        }
+        event.postCommitAction?.let { postAction ->
+            performGuardedEditorAction(ctx, postAction, event.canExecute, bridge)
+        }
     }
     withContext(bridge.coroutineDispatcher) { event.onResult(committed) }
 }

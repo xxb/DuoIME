@@ -240,21 +240,11 @@ class HardwarePagingTest {
                 activePanel = KeyboardPanel.SKETCH
             )
         )
-        assertEquals(
-            BackKeyAction.CLOSE_PANEL,
-            resolveBackKeyAction(
-                KeyEvent.KEYCODE_BACK,
-                candidatesExpanded = false,
-                overlayShowing = true,
-                drawerOpen = false,
-                activePanel = KeyboardPanel.VOICE
-            )
-        )
         assertNull(
             resolveHardwareCandidatePageDirection(
                 KeyEvent.KEYCODE_BUTTON_R1,
                 isComposing = true,
-                activePanel = KeyboardPanel.VOICE
+                activePanel = KeyboardPanel.SYMBOL
             )
         )
         assertEquals(

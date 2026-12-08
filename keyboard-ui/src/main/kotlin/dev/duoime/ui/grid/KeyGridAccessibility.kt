@@ -20,9 +20,11 @@ import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
@@ -168,7 +170,8 @@ internal data class KeyGridAccessibilityStrings(
     val actionNext: String = "Next",
     val actionPrevious: String = "Previous",
     val actionConfirm: String = "Confirm",
-    val actionEnter: String = "Enter"
+    val actionEnter: String = "Enter",
+    val voiceInput: String = "Voice input"
 ) {
     fun formatCapitalLetter(letter: String): String = capitalLetterTemplate.replace(TOKEN_1, letter)
 
@@ -225,6 +228,7 @@ internal fun rememberKeyGridAccessibilityStrings(): KeyGridAccessibilityStrings 
     val actionPrevious = stringResource(R.string.duo_key_a11y_action_previous)
     val actionConfirm = stringResource(R.string.duo_voice_action_confirm)
     val actionEnter = stringResource(R.string.duo_voice_action_enter)
+    val voiceInput = stringResource(R.string.duo_voice_a11y_spacebar_action)
 
     return remember(
         shift,
@@ -252,7 +256,8 @@ internal fun rememberKeyGridAccessibilityStrings(): KeyGridAccessibilityStrings 
         actionNext,
         actionPrevious,
         actionConfirm,
-        actionEnter
+        actionEnter,
+        voiceInput
     ) {
         KeyGridAccessibilityStrings(
             shift = shift,
@@ -280,7 +285,8 @@ internal fun rememberKeyGridAccessibilityStrings(): KeyGridAccessibilityStrings 
             actionNext = actionNext,
             actionPrevious = actionPrevious,
             actionConfirm = actionConfirm,
-            actionEnter = actionEnter
+            actionEnter = actionEnter,
+            voiceInput = voiceInput
         )
     }
 }
@@ -417,7 +423,9 @@ internal fun SemanticsPropertyReceiver.applyKeyGridKeySemantics(
     traversalOrder: Int,
     enabled: Boolean,
     onPrimaryClick: () -> Boolean,
-    onSecondaryLongClick: (() -> Boolean)? = null
+    onSecondaryLongClick: (() -> Boolean)? = null,
+    voiceActionLabel: String? = null,
+    onVoiceActionClick: (() -> Boolean)? = null
 ) {
     role = Role.Button
     contentDescription = spec.contentDescription
@@ -428,6 +436,9 @@ internal fun SemanticsPropertyReceiver.applyKeyGridKeySemantics(
         onClick(label = spec.primaryActionLabel, action = onPrimaryClick)
         if (onSecondaryLongClick != null) {
             onLongClick(label = spec.secondaryActionLabel, action = onSecondaryLongClick)
+        }
+        if (voiceActionLabel != null && onVoiceActionClick != null) {
+            customActions = listOf(CustomAccessibilityAction(voiceActionLabel, onVoiceActionClick))
         }
     } else {
         disabled()
@@ -541,7 +552,9 @@ internal fun KeyGridSemanticsChildren(
     strings: KeyGridAccessibilityStrings,
     enterBehavior: EnterBehavior,
     liveDispatch: KeyGridAccessibilityLiveDispatch,
-    chineseVariant: ChineseVariant? = null
+    chineseVariant: ChineseVariant? = null,
+    spacebarVoiceEligible: Boolean = false,
+    onSpacebarVoiceTrigger: () -> Unit = {}
 ) {
     val activeKeys = remember(layout) { extractAccessibleKeys(layout) }
     val slotKeys = remember(activeKeys) { computeAccessibleKeySlotKeys(activeKeys) }
@@ -558,7 +571,8 @@ internal fun KeyGridSemanticsChildren(
                 )
             }
             val keyEnabled = enabled && keySpec.enabled
-            val hasSecondary = keySpec.resolveSecondaryAction() != null
+            val isSpacebarVoiceTarget = spacebarVoiceEligible && isHorizontalSpacebarKey(keySpec)
+            val hasSecondary = !isSpacebarVoiceTarget && keySpec.resolveSecondaryAction() != null
             Spacer(
                 modifier = Modifier.semantics {
                     applyKeyGridKeySemantics(
@@ -569,6 +583,15 @@ internal fun KeyGridSemanticsChildren(
                         onPrimaryClick = { liveDispatch.invoke(index, keySpec, secondary = false) },
                         onSecondaryLongClick = if (hasSecondary) {
                             { liveDispatch.invoke(index, keySpec, secondary = true) }
+                        } else {
+                            null
+                        },
+                        voiceActionLabel = if (isSpacebarVoiceTarget) strings.voiceInput else null,
+                        onVoiceActionClick = if (isSpacebarVoiceTarget) {
+                            {
+                                onSpacebarVoiceTrigger()
+                                true
+                            }
                         } else {
                             null
                         }

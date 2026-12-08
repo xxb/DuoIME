@@ -424,12 +424,7 @@ internal fun buildKeyboardCallbacks(
         }
     },
     onVoiceAction = { voiceAction ->
-        val handler = hostChromeState.value.onVoiceEvent
-        if (handler != null) {
-            handler(voiceAction)
-        } else if (voiceAction == VoiceUiAction.ClosePanel) {
-            controller.closePanel()
-        }
+        hostChromeState.value.onVoiceEvent?.invoke(voiceAction)
     },
     onBeginKeyHold = controller::beginKeyHold,
     onEndKeyHold = controller::endKeyHold,
@@ -440,12 +435,59 @@ internal fun buildKeyboardCallbacks(
 private fun isSyllableAction(action: KeyAction): Boolean =
     action is KeyAction.SelectSyllable || action is KeyAction.UnlockSyllablesFrom
 
+private fun isVoiceBufferedTypingAction(action: KeyAction): Boolean = when (action) {
+    is KeyAction.Text,
+    is KeyAction.Code,
+    is KeyAction.Engine,
+    KeyAction.Space,
+    KeyAction.Shift,
+    is KeyAction.CommitPanelSymbol,
+    is KeyAction.CommitClipboardEntry,
+    KeyAction.PasteLatestClipboard -> true
+    else -> false
+}
+
+internal fun tryInterceptKeyDuringVoice(hostChrome: HostChrome, action: KeyAction): Boolean {
+    val onVoiceEvent = hostChrome.onVoiceEvent ?: return false
+    val voiceState = hostChrome.voiceState
+    if (voiceState.isBusy) {
+        return when {
+            action == KeyAction.Enter -> {
+                onVoiceEvent(VoiceUiAction.SubmitEnter)
+                true
+            }
+            action == KeyAction.Newline -> {
+                onVoiceEvent(VoiceUiAction.SubmitNewline)
+                true
+            }
+            action == KeyAction.Backspace -> {
+                onVoiceEvent(VoiceUiAction.Cancel)
+                true
+            }
+            isVoiceBufferedTypingAction(action) -> {
+                onVoiceEvent(VoiceUiAction.BufferKeyWhileBusy(action))
+                true
+            }
+            else -> false
+        }
+    }
+    if (voiceState.showsInlineStrip &&
+        (isVoiceBufferedTypingAction(action) || action == KeyAction.Enter || action == KeyAction.Newline || action == KeyAction.Backspace)
+    ) {
+        onVoiceEvent(VoiceUiAction.ClearUndoBanner)
+    }
+    return false
+}
+
 private fun dispatchKeyActionWithSync(
     controller: KeyboardController,
     hostChrome: HostChrome,
     preDispatch: SessionPreDispatch,
     action: KeyAction
 ) {
+    if (tryInterceptKeyDuringVoice(hostChrome, action)) {
+        return
+    }
     when (action) {
         KeyAction.SwapScreen -> hostChrome.onSwapScreen?.invoke()
         KeyAction.SwitchIme -> hostChrome.onSwitchIme?.invoke()

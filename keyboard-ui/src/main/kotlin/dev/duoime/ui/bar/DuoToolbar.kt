@@ -53,6 +53,7 @@ import dev.duoime.core.model.LangKeyPlacement
 import dev.duoime.core.model.Language
 import dev.duoime.core.model.QuickPin
 import dev.duoime.core.protocol.ExtensionToolbarButton
+import dev.duoime.core.voice.VoiceUiAction
 import dev.duoime.ui.FeedbackBoundsHolder
 import dev.duoime.ui.R
 import dev.duoime.ui.icon.DismissKeyboardIcon
@@ -72,6 +73,12 @@ import dev.duoime.ui.theme.LocalDuoThemePreset
 import dev.duoime.ui.theme.disabledTextColor
 import dev.duoime.ui.theme.surfaceBackground
 import dev.duoime.ui.toFeedbackKeyBounds
+
+/**
+ * Internal metadata marker used by [DuoToolbarMeta] and [DuoQuickDrawerMeta] so zero-duplication
+ * invariant tests verify at most one voice entry button across toolbar and drawer.
+ */
+internal val VOICE_ENTRY_META_ACTION: KeyAction = KeyAction.Custom("voice_entry")
 
 /**
  * Default priority pins rendered in [DuoToolbar] after host [ExtensionToolbarButton]s.
@@ -120,6 +127,8 @@ internal data class DuoToolbarState(
     val canUseClipboard: Boolean = false,
     val canUseVoice: Boolean = false,
     val isVoiceLockedOut: Boolean = false,
+    val isVoiceRecording: Boolean = false,
+    val canOpenVoiceSettings: Boolean = false,
     val activePanel: KeyboardPanel = KeyboardPanel.PRIMARY,
     val hostOwnsHeight: Boolean = false
 )
@@ -162,7 +171,7 @@ internal object DuoToolbarMeta {
     private fun MutableList<KeyAction>.appendPinActions(pin: QuickPin, state: DuoToolbarState) {
         when (pin) {
             QuickPin.SKETCH -> add(KeyAction.OpenPanel(KeyboardPanel.SKETCH))
-            QuickPin.VOICE -> if (state.canUseVoice) add(KeyAction.OpenPanel(KeyboardPanel.VOICE))
+            QuickPin.VOICE -> if (state.canUseVoice) add(VOICE_ENTRY_META_ACTION)
             QuickPin.SCHEME_SWITCH -> appendSchemePinActions(state)
             QuickPin.CLIPBOARD -> if (state.canUseClipboard) {
                 add(KeyAction.PasteLatestClipboard)
@@ -225,7 +234,8 @@ internal fun DuoToolbar(
     modifier: Modifier = Modifier,
     onExtensionButtonLongPress: (ExtensionToolbarButton) -> Unit = {},
     onDismissEngineError: () -> Unit = {},
-    onKeyPressDown: (FeedbackKey) -> Unit = {}
+    onKeyPressDown: (FeedbackKey) -> Unit = {},
+    onVoiceAction: (VoiceUiAction) -> Unit = {}
 ) {
     val colors = LocalDuoColors.current
     val dimensions = LocalDuoDimensions.current
@@ -324,7 +334,8 @@ internal fun DuoToolbar(
                     descriptions = descriptions,
                     colors = colors,
                     onAction = onAction,
-                    onKeyPressDown = onKeyPressDown
+                    onKeyPressDown = onKeyPressDown,
+                    onVoiceAction = onVoiceAction
                 )
             }
         }
@@ -345,12 +356,14 @@ internal fun DuoToolbar(
     }
 }
 
+@Suppress("LongParameterList")
 private fun LazyListScope.toolbarPinItems(
     state: DuoToolbarState,
     descriptions: ToolbarIconDescriptions,
     colors: DuoColorTokens,
     onAction: (KeyAction) -> Unit,
-    onKeyPressDown: (FeedbackKey) -> Unit
+    onKeyPressDown: (FeedbackKey) -> Unit,
+    onVoiceAction: (VoiceUiAction) -> Unit
 ) {
     for (pin in state.effectivePins()) {
         when (pin) {
@@ -370,14 +383,35 @@ private fun LazyListScope.toolbarPinItems(
             }
             QuickPin.VOICE -> if (state.canUseVoice) {
                 item(key = "pin_voice") {
-                    val action = KeyAction.OpenPanel(KeyboardPanel.VOICE)
                     ToolbarIconChip(
                         description = descriptions.voice,
-                        selected = state.activePanel == KeyboardPanel.VOICE,
+                        selected = state.isVoiceRecording,
                         colors = colors,
                         onClick = { bounds ->
-                            onKeyPressDown(FeedbackKey(action, descriptions.voice, FeedbackZone.TOOLBAR, bounds))
-                            onAction(action)
+                            onKeyPressDown(
+                                FeedbackKey(VOICE_ENTRY_META_ACTION, descriptions.voice, FeedbackZone.TOOLBAR, bounds)
+                            )
+                            val voiceAction = if (state.isVoiceRecording) {
+                                VoiceUiAction.StopRecording
+                            } else {
+                                VoiceUiAction.StartRecording
+                            }
+                            onVoiceAction(voiceAction)
+                        },
+                        onLongClick = if (state.canOpenVoiceSettings) {
+                            { bounds ->
+                                onKeyPressDown(
+                                    FeedbackKey(
+                                        KeyAction.Custom("voice_settings"),
+                                        descriptions.voice,
+                                        FeedbackZone.TOOLBAR,
+                                        bounds
+                                    )
+                                )
+                                onVoiceAction(VoiceUiAction.OpenVoiceSettings)
+                            }
+                        } else {
+                            null
                         }
                     ) { tint ->
                         if (state.isVoiceLockedOut) {
@@ -635,18 +669,35 @@ private fun EngineIssueChip(tag: String, colors: DuoColorTokens, onDismiss: () -
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
+@Suppress("LongParameterList")
 @Composable
 private fun ToolbarIconChip(
     description: String,
     selected: Boolean,
     colors: DuoColorTokens,
     onClick: (FeedbackKeyBounds?) -> Unit,
+    onLongClick: ((FeedbackKeyBounds?) -> Unit)? = null,
     icon: @Composable (Color) -> Unit
 ) {
     val bg = if (selected) colors.chipSelectedBackground else colors.chipBackground
     val fg = if (selected) colors.chipSelectedText else colors.chipText
     val indication = if (LocalDuoThemePreset.current == DuoThemePreset.EINK) null else LocalIndication.current
     val boundsHolder = remember { FeedbackBoundsHolder() }
+    val clickModifier = if (onLongClick != null) {
+        Modifier.combinedClickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = indication,
+            onClick = { onClick(boundsHolder.bounds) },
+            onLongClick = { onLongClick(boundsHolder.bounds) }
+        )
+    } else {
+        Modifier.clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = indication,
+            onClick = { onClick(boundsHolder.bounds) }
+        )
+    }
     Box(
         modifier = Modifier
             .defaultMinSize(minWidth = 42.dp)
@@ -658,11 +709,7 @@ private fun ToolbarIconChip(
                 role = Role.Button
                 contentDescription = description
             }
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = indication,
-                onClick = { onClick(boundsHolder.bounds) }
-            )
+            .then(clickModifier)
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center
     ) {

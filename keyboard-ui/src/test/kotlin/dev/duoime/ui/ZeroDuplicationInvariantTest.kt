@@ -27,13 +27,13 @@ import dev.duoime.core.sketch.SketchMode
 import dev.duoime.ui.bar.CandidateBarMeta
 import dev.duoime.ui.bar.DEFAULT_TOOLBAR_PINS
 import dev.duoime.ui.bar.DuoToolbarMeta
+import dev.duoime.ui.bar.VOICE_ENTRY_META_ACTION
 import dev.duoime.ui.panel.DuoCandidatePanelMeta
 import dev.duoime.ui.panel.DuoClipboardPanelMeta
 import dev.duoime.ui.panel.DuoQuickDrawerMeta
 import dev.duoime.ui.panel.DuoSymbolPanelMeta
 import dev.duoime.ui.sketch.DuoSketchCallbacks
 import dev.duoime.ui.sketch.DuoSketchPanelMeta
-import dev.duoime.ui.voice.DuoVoicePanelMeta
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -320,7 +320,7 @@ class ZeroDuplicationInvariantTest {
                 recordActionsList(DuoToolbarMeta.visibleActions(surfaceState.toToolbarState()), ::record)
             HeaderSlotMode.CANDIDATES ->
                 recordActionsList(CandidateBarMeta.visibleActions(surfaceState.toCandidateBarState()), ::record)
-            HeaderSlotMode.NONE -> Unit
+            HeaderSlotMode.VOICE, HeaderSlotMode.NONE -> Unit
         }
 
         // Body mirrors SurfaceBody: DuoQuickDrawer vs DuoCandidatePanel vs DuoSymbolPanel / KeyGrid
@@ -491,7 +491,7 @@ class ZeroDuplicationInvariantTest {
             fieldKind = derived.fieldKind,
             mode = derived.activeMode
         )
-        KeyboardPanel.SYMBOL, KeyboardPanel.CLIPBOARD, KeyboardPanel.SKETCH, KeyboardPanel.VOICE ->
+        KeyboardPanel.SYMBOL, KeyboardPanel.CLIPBOARD, KeyboardPanel.SKETCH ->
             BuiltInLayouts.symbolsV0(derived.activeMode)
         KeyboardPanel.PRIMARY -> when (derived.activeMode) {
             InputMode.PINYIN_T9 -> BuiltInLayouts.t9(
@@ -539,9 +539,6 @@ class ZeroDuplicationInvariantTest {
                 )
             )
         }
-        if (derived.panel == KeyboardPanel.VOICE) {
-            return DuoVoicePanelMeta.visibleActions()
-        }
         val primaryActions = layout.rows.flatMap { it.keys }.filter { !it.isSlot }.map { it.action }
         val secondaryActions = layout.rows.flatMap { it.keys }
             .filter { !it.isSlot }
@@ -567,9 +564,10 @@ class ZeroDuplicationInvariantTest {
                     KeyboardPanel.NUMBER -> record(NavBucket.OPEN_NUMBER)
                     KeyboardPanel.CLIPBOARD -> record(NavBucket.OPEN_CLIPBOARD)
                     KeyboardPanel.SKETCH -> record(NavBucket.OPEN_SKETCH)
-                    KeyboardPanel.VOICE -> record(NavBucket.OPEN_VOICE)
                     KeyboardPanel.PRIMARY -> Unit
                 }
+                // Toolbar/drawer voice entry button; spacebar long-press is a gesture and does not duplicate a button.
+                VOICE_ENTRY_META_ACTION -> record(NavBucket.OPEN_VOICE)
                 KeyAction.PasteLatestClipboard -> record(NavBucket.PASTE_LATEST_CLIPBOARD)
                 KeyAction.SwitchVariant -> record(NavBucket.SWITCH_VARIANT)
                 is KeyAction.SelectChineseScheme -> {

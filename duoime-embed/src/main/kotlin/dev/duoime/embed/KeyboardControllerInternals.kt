@@ -201,7 +201,13 @@ internal sealed interface ControllerEvent {
         val keepPanelOpen: Boolean = true,
         val canExecute: () -> Boolean = { true },
         val onResult: (Boolean) -> Unit = {},
-        val postCommitAction: GuardedEditorAction? = null
+        val postCommitAction: GuardedEditorAction? = null,
+        val postCommitKeys: List<KeyAction> = emptyList()
+    ) : ControllerEvent
+
+    data class GuardedKeyAction(
+        val action: KeyAction,
+        val canExecute: () -> Boolean = { true }
     ) : ControllerEvent
 
     data class UndoVoiceText(
@@ -929,7 +935,7 @@ internal fun resolveKeyboardLayout(
     isComposing: Boolean = false,
     chordActive: Boolean = false
 ): LayoutSpec = when (derived.panel) {
-    KeyboardPanel.SYMBOL, KeyboardPanel.CLIPBOARD, KeyboardPanel.SKETCH, KeyboardPanel.VOICE ->
+    KeyboardPanel.SYMBOL, KeyboardPanel.CLIPBOARD, KeyboardPanel.SKETCH ->
         BuiltInLayouts.symbolsV0(mode = derived.activeMode)
     KeyboardPanel.NUMBER -> BuiltInLayouts.numberPad(fieldKind = derived.fieldKind, mode = derived.activeMode)
     KeyboardPanel.PRIMARY -> when {

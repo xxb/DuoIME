@@ -30,8 +30,7 @@ public enum class KeyboardPanel {
     NUMBER,
     SYMBOL,
     CLIPBOARD,
-    SKETCH,
-    VOICE
+    SKETCH
 }
 
 /**
@@ -306,8 +305,7 @@ private fun resolveDerivedPanel(sessionPanel: KeyboardPanel, forcedPanel: Keyboa
     forcedPanel == null -> sessionPanel
     sessionPanel == KeyboardPanel.SYMBOL ||
         sessionPanel == KeyboardPanel.CLIPBOARD ||
-        sessionPanel == KeyboardPanel.SKETCH ||
-        sessionPanel == KeyboardPanel.VOICE -> sessionPanel
+        sessionPanel == KeyboardPanel.SKETCH -> sessionPanel
     else -> forcedPanel
 }
 

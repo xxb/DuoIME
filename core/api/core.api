@@ -1620,7 +1620,6 @@ public final class dev/duoime/core/model/KeyboardPanel : java/lang/Enum {
 	public static final field PRIMARY Ldev/duoime/core/model/KeyboardPanel;
 	public static final field SKETCH Ldev/duoime/core/model/KeyboardPanel;
 	public static final field SYMBOL Ldev/duoime/core/model/KeyboardPanel;
-	public static final field VOICE Ldev/duoime/core/model/KeyboardPanel;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/model/KeyboardPanel;
 	public static fun values ()[Ldev/duoime/core/model/KeyboardPanel;
@@ -2631,8 +2630,8 @@ public final class dev/duoime/core/voice/VoicePanelState {
 	public static final field DEFAULT_MAX_DURATION_MS J
 	public static final field DEFAULT_WARNING_DURATION_MS J
 	public fun <init> ()V
-	public fun <init> (ZLdev/duoime/core/voice/VoicePhase;Ldev/duoime/core/voice/VoiceEngineKind;ZLdev/duoime/core/voice/VoiceLanguageHint;Ldev/duoime/core/voice/VoicePolishPreset;Ldev/duoime/core/voice/VoiceLockoutReason;Ldev/duoime/core/voice/VoiceErrorCode;Ljava/lang/String;JJJLjava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLjava/lang/String;Ljava/lang/Long;Ljava/lang/Long;ZZ)V
-	public synthetic fun <init> (ZLdev/duoime/core/voice/VoicePhase;Ldev/duoime/core/voice/VoiceEngineKind;ZLdev/duoime/core/voice/VoiceLanguageHint;Ldev/duoime/core/voice/VoicePolishPreset;Ldev/duoime/core/voice/VoiceLockoutReason;Ldev/duoime/core/voice/VoiceErrorCode;Ljava/lang/String;JJJLjava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLjava/lang/String;Ljava/lang/Long;Ljava/lang/Long;ZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (ZLdev/duoime/core/voice/VoicePhase;Ldev/duoime/core/voice/VoiceEngineKind;ZLdev/duoime/core/voice/VoiceLanguageHint;Ldev/duoime/core/voice/VoicePolishPreset;Ldev/duoime/core/voice/VoiceLockoutReason;Ldev/duoime/core/voice/VoiceErrorCode;Ljava/lang/String;JJJLjava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/Long;ZZZ)V
+	public synthetic fun <init> (ZLdev/duoime/core/voice/VoicePhase;Ldev/duoime/core/voice/VoiceEngineKind;ZLdev/duoime/core/voice/VoiceLanguageHint;Ldev/duoime/core/voice/VoicePolishPreset;Ldev/duoime/core/voice/VoiceLockoutReason;Ldev/duoime/core/voice/VoiceErrorCode;Ljava/lang/String;JJJLjava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/Long;ZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Z
 	public final fun component10 ()J
 	public final fun component11 ()J
@@ -2641,14 +2640,12 @@ public final class dev/duoime/core/voice/VoicePanelState {
 	public final fun component14 ()Ljava/lang/String;
 	public final fun component15 ()Ljava/lang/String;
 	public final fun component16 ()Ljava/lang/String;
-	public final fun component17 ()Z
-	public final fun component18 ()Z
-	public final fun component19 ()Ljava/lang/String;
+	public final fun component17 ()Ljava/lang/Long;
+	public final fun component18 ()Ljava/lang/Long;
+	public final fun component19 ()Z
 	public final fun component2 ()Ldev/duoime/core/voice/VoicePhase;
-	public final fun component20 ()Ljava/lang/Long;
-	public final fun component21 ()Ljava/lang/Long;
-	public final fun component22 ()Z
-	public final fun component23 ()Z
+	public final fun component20 ()Z
+	public final fun component21 ()Z
 	public final fun component3 ()Ldev/duoime/core/voice/VoiceEngineKind;
 	public final fun component4 ()Z
 	public final fun component5 ()Ldev/duoime/core/voice/VoiceLanguageHint;
@@ -2656,10 +2653,9 @@ public final class dev/duoime/core/voice/VoicePanelState {
 	public final fun component7 ()Ldev/duoime/core/voice/VoiceLockoutReason;
 	public final fun component8 ()Ldev/duoime/core/voice/VoiceErrorCode;
 	public final fun component9 ()Ljava/lang/String;
-	public final fun copy (ZLdev/duoime/core/voice/VoicePhase;Ldev/duoime/core/voice/VoiceEngineKind;ZLdev/duoime/core/voice/VoiceLanguageHint;Ldev/duoime/core/voice/VoicePolishPreset;Ldev/duoime/core/voice/VoiceLockoutReason;Ldev/duoime/core/voice/VoiceErrorCode;Ljava/lang/String;JJJLjava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLjava/lang/String;Ljava/lang/Long;Ljava/lang/Long;ZZ)Ldev/duoime/core/voice/VoicePanelState;
-	public static synthetic fun copy$default (Ldev/duoime/core/voice/VoicePanelState;ZLdev/duoime/core/voice/VoicePhase;Ldev/duoime/core/voice/VoiceEngineKind;ZLdev/duoime/core/voice/VoiceLanguageHint;Ldev/duoime/core/voice/VoicePolishPreset;Ldev/duoime/core/voice/VoiceLockoutReason;Ldev/duoime/core/voice/VoiceErrorCode;Ljava/lang/String;JJJLjava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLjava/lang/String;Ljava/lang/Long;Ljava/lang/Long;ZZILjava/lang/Object;)Ldev/duoime/core/voice/VoicePanelState;
+	public final fun copy (ZLdev/duoime/core/voice/VoicePhase;Ldev/duoime/core/voice/VoiceEngineKind;ZLdev/duoime/core/voice/VoiceLanguageHint;Ldev/duoime/core/voice/VoicePolishPreset;Ldev/duoime/core/voice/VoiceLockoutReason;Ldev/duoime/core/voice/VoiceErrorCode;Ljava/lang/String;JJJLjava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/Long;ZZZ)Ldev/duoime/core/voice/VoicePanelState;
+	public static synthetic fun copy$default (Ldev/duoime/core/voice/VoicePanelState;ZLdev/duoime/core/voice/VoicePhase;Ldev/duoime/core/voice/VoiceEngineKind;ZLdev/duoime/core/voice/VoiceLanguageHint;Ldev/duoime/core/voice/VoicePolishPreset;Ldev/duoime/core/voice/VoiceLockoutReason;Ldev/duoime/core/voice/VoiceErrorCode;Ljava/lang/String;JJJLjava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/Long;ZZZILjava/lang/Object;)Ldev/duoime/core/voice/VoicePanelState;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getActivePreviewText ()Ljava/lang/String;
 	public final fun getAvailable ()Z
 	public final fun getCanOpenSettings ()Z
 	public final fun getElapsedMs ()J
@@ -2672,17 +2668,17 @@ public final class dev/duoime/core/voice/VoicePanelState {
 	public final fun getLockoutReason ()Ldev/duoime/core/voice/VoiceLockoutReason;
 	public final fun getMaxDurationMs ()J
 	public final fun getOnlineSupported ()Z
+	public final fun getPermissionGrantedNotice ()Z
 	public final fun getPhase ()Ldev/duoime/core/voice/VoicePhase;
-	public final fun getPolishFellBackNotice ()Z
 	public final fun getPolishLatencyMs ()Ljava/lang/Long;
 	public final fun getPolishPreset ()Ldev/duoime/core/voice/VoicePolishPreset;
-	public final fun getPolishedText ()Ljava/lang/String;
 	public final fun getRawText ()Ljava/lang/String;
 	public final fun getRecognitionLatencyMs ()Ljava/lang/Long;
-	public final fun getShowingRaw ()Z
+	public final fun getShowsInlineStrip ()Z
 	public final fun getWarningDurationMs ()J
 	public final fun getWaveformLevels ()Ljava/util/List;
 	public fun hashCode ()I
+	public final fun isBusy ()Z
 	public final fun isLockedOut ()Z
 	public final fun isNearLimit ()Z
 	public final fun isPushToTalkActive ()Z
@@ -2697,7 +2693,6 @@ public final class dev/duoime/core/voice/VoicePhase : java/lang/Enum {
 	public static final field ERROR Ldev/duoime/core/voice/VoicePhase;
 	public static final field IDLE Ldev/duoime/core/voice/VoicePhase;
 	public static final field POLISHING Ldev/duoime/core/voice/VoicePhase;
-	public static final field PREVIEW Ldev/duoime/core/voice/VoicePhase;
 	public static final field RECORDING Ldev/duoime/core/voice/VoicePhase;
 	public static final field TRANSCRIBING Ldev/duoime/core/voice/VoicePhase;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
@@ -2847,6 +2842,17 @@ public final class dev/duoime/core/voice/VoiceTranscriptPostProcessor {
 public abstract interface class dev/duoime/core/voice/VoiceUiAction {
 }
 
+public final class dev/duoime/core/voice/VoiceUiAction$BufferKeyWhileBusy : dev/duoime/core/voice/VoiceUiAction {
+	public fun <init> (Ldev/duoime/core/model/KeyAction;)V
+	public final fun component1 ()Ldev/duoime/core/model/KeyAction;
+	public final fun copy (Ldev/duoime/core/model/KeyAction;)Ldev/duoime/core/voice/VoiceUiAction$BufferKeyWhileBusy;
+	public static synthetic fun copy$default (Ldev/duoime/core/voice/VoiceUiAction$BufferKeyWhileBusy;Ldev/duoime/core/model/KeyAction;ILjava/lang/Object;)Ldev/duoime/core/voice/VoiceUiAction$BufferKeyWhileBusy;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAction ()Ldev/duoime/core/model/KeyAction;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class dev/duoime/core/voice/VoiceUiAction$Cancel : dev/duoime/core/voice/VoiceUiAction {
 	public static final field INSTANCE Ldev/duoime/core/voice/VoiceUiAction$Cancel;
 	public fun equals (Ljava/lang/Object;)Z
@@ -2856,20 +2862,6 @@ public final class dev/duoime/core/voice/VoiceUiAction$Cancel : dev/duoime/core/
 
 public final class dev/duoime/core/voice/VoiceUiAction$ClearUndoBanner : dev/duoime/core/voice/VoiceUiAction {
 	public static final field INSTANCE Ldev/duoime/core/voice/VoiceUiAction$ClearUndoBanner;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class dev/duoime/core/voice/VoiceUiAction$ClosePanel : dev/duoime/core/voice/VoiceUiAction {
-	public static final field INSTANCE Ldev/duoime/core/voice/VoiceUiAction$ClosePanel;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class dev/duoime/core/voice/VoiceUiAction$InsertActive : dev/duoime/core/voice/VoiceUiAction {
-	public static final field INSTANCE Ldev/duoime/core/voice/VoiceUiAction$InsertActive;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -2896,20 +2888,6 @@ public final class dev/duoime/core/voice/VoiceUiAction$OpenVoiceSettings : dev/d
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class dev/duoime/core/voice/VoiceUiAction$PromoteToPushToTalk : dev/duoime/core/voice/VoiceUiAction {
-	public static final field INSTANCE Ldev/duoime/core/voice/VoiceUiAction$PromoteToPushToTalk;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class dev/duoime/core/voice/VoiceUiAction$Redo : dev/duoime/core/voice/VoiceUiAction {
-	public static final field INSTANCE Ldev/duoime/core/voice/VoiceUiAction$Redo;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class dev/duoime/core/voice/VoiceUiAction$RequestPermission : dev/duoime/core/voice/VoiceUiAction {
 	public static final field INSTANCE Ldev/duoime/core/voice/VoiceUiAction$RequestPermission;
 	public fun equals (Ljava/lang/Object;)Z
@@ -2917,46 +2895,9 @@ public final class dev/duoime/core/voice/VoiceUiAction$RequestPermission : dev/d
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class dev/duoime/core/voice/VoiceUiAction$SelectEngine : dev/duoime/core/voice/VoiceUiAction {
-	public fun <init> (Ldev/duoime/core/voice/VoiceEngineKind;)V
-	public final fun component1 ()Ldev/duoime/core/voice/VoiceEngineKind;
-	public final fun copy (Ldev/duoime/core/voice/VoiceEngineKind;)Ldev/duoime/core/voice/VoiceUiAction$SelectEngine;
-	public static synthetic fun copy$default (Ldev/duoime/core/voice/VoiceUiAction$SelectEngine;Ldev/duoime/core/voice/VoiceEngineKind;ILjava/lang/Object;)Ldev/duoime/core/voice/VoiceUiAction$SelectEngine;
+public final class dev/duoime/core/voice/VoiceUiAction$StartPushToTalk : dev/duoime/core/voice/VoiceUiAction {
+	public static final field INSTANCE Ldev/duoime/core/voice/VoiceUiAction$StartPushToTalk;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getKind ()Ldev/duoime/core/voice/VoiceEngineKind;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class dev/duoime/core/voice/VoiceUiAction$SelectLanguageHint : dev/duoime/core/voice/VoiceUiAction {
-	public fun <init> (Ldev/duoime/core/voice/VoiceLanguageHint;)V
-	public final fun component1 ()Ldev/duoime/core/voice/VoiceLanguageHint;
-	public final fun copy (Ldev/duoime/core/voice/VoiceLanguageHint;)Ldev/duoime/core/voice/VoiceUiAction$SelectLanguageHint;
-	public static synthetic fun copy$default (Ldev/duoime/core/voice/VoiceUiAction$SelectLanguageHint;Ldev/duoime/core/voice/VoiceLanguageHint;ILjava/lang/Object;)Ldev/duoime/core/voice/VoiceUiAction$SelectLanguageHint;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getHint ()Ldev/duoime/core/voice/VoiceLanguageHint;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class dev/duoime/core/voice/VoiceUiAction$SelectPolishPreset : dev/duoime/core/voice/VoiceUiAction {
-	public fun <init> (Ldev/duoime/core/voice/VoicePolishPreset;)V
-	public final fun component1 ()Ldev/duoime/core/voice/VoicePolishPreset;
-	public final fun copy (Ldev/duoime/core/voice/VoicePolishPreset;)Ldev/duoime/core/voice/VoiceUiAction$SelectPolishPreset;
-	public static synthetic fun copy$default (Ldev/duoime/core/voice/VoiceUiAction$SelectPolishPreset;Ldev/duoime/core/voice/VoicePolishPreset;ILjava/lang/Object;)Ldev/duoime/core/voice/VoiceUiAction$SelectPolishPreset;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getPreset ()Ldev/duoime/core/voice/VoicePolishPreset;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class dev/duoime/core/voice/VoiceUiAction$SetShowingRaw : dev/duoime/core/voice/VoiceUiAction {
-	public fun <init> (Z)V
-	public final fun component1 ()Z
-	public final fun copy (Z)Ldev/duoime/core/voice/VoiceUiAction$SetShowingRaw;
-	public static synthetic fun copy$default (Ldev/duoime/core/voice/VoiceUiAction$SetShowingRaw;ZILjava/lang/Object;)Ldev/duoime/core/voice/VoiceUiAction$SetShowingRaw;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getShowRaw ()Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

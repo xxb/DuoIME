@@ -67,7 +67,6 @@ public object HardwareKeyResolver {
     public fun resolveCandidatePageDirection(keyCode: Int, state: HardwareCandidatePagingState): Boolean? {
         val suppressedPanel = state.activePanel == KeyboardPanel.SYMBOL ||
             state.activePanel == KeyboardPanel.CLIPBOARD ||
-            state.activePanel == KeyboardPanel.VOICE ||
             (state.activePanel == KeyboardPanel.SKETCH && state.sketchMode == SketchMode.WHITEBOARD)
         if (!state.isComposing || suppressedPanel) return null
         return when (keyCode) {

@@ -121,7 +121,7 @@ public class GamepadKeySessionTracker {
  * Pure-JVM predicate determining whether candidate selection navigation is currently active.
  *
  * Returns `false` when the quick drawer is open, when a non-candidate panel (`SYMBOL`, `CLIPBOARD`,
- * `VOICE`, or `SKETCH`+`WHITEBOARD`) suppresses the candidate strip, or when neither composition
+ * or `SKETCH`+`WHITEBOARD`) suppresses the candidate strip, or when neither composition
  * nor candidates are present.
  */
 internal fun isCandidateSelectionActive(
@@ -132,7 +132,6 @@ internal fun isCandidateSelectionActive(
     if (derived.drawerOpen) return false
     val suppressedPanel = derived.panel == KeyboardPanel.SYMBOL ||
         derived.panel == KeyboardPanel.CLIPBOARD ||
-        derived.panel == KeyboardPanel.VOICE ||
         (derived.panel == KeyboardPanel.SKETCH && derived.sketchMode == SketchMode.WHITEBOARD)
     if (suppressedPanel) return false
     return snapshot.isComposing || snapshot.candidates.isNotEmpty() || windowCandidates.isNotEmpty()

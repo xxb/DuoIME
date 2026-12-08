@@ -25,7 +25,7 @@ class VoiceCoreTest {
     @Test
     fun resolveVoiceLockoutFollowsInputFirstUserIncognitoAndHostPolicy() {
         val basePrefs = KeyboardPrefs()
-        val session = SessionState(panel = KeyboardPanel.VOICE)
+        val session = SessionState(panel = KeyboardPanel.PRIMARY)
 
         // Normal text field -> NONE
         val normalCtx = EditorContext(packageName = "com.example.notes", fieldKind = FieldKind.TEXT)
@@ -149,12 +149,12 @@ class VoiceCoreTest {
     }
 
     @Test
-    fun voiceContractsStateAndReducerHandleVoicePanelOrthogonally() {
+    fun voiceContractsStateAndReducerHandleInlineVoiceHelpersCleanly() {
         val prefs = KeyboardPrefs()
         val constraints = EditorContext(fieldKind = FieldKind.NUMBER).toInputConstraints()
-        val opened = KeyboardNavReducer.openPanel(prefs, SessionState(), constraints, KeyboardPanel.VOICE)
+        val opened = KeyboardNavReducer.openPanel(prefs, SessionState(), constraints, KeyboardPanel.SKETCH)
         val derived = deriveKeyboardState(opened.prefs, opened.session, constraints)
-        assertEquals(KeyboardPanel.VOICE, derived.panel)
+        assertEquals(KeyboardPanel.SKETCH, derived.panel)
         assertFalse(derived.panelLocked)
         assertFalse(derived.candidatesExpanded)
 
@@ -172,15 +172,15 @@ class VoiceCoreTest {
         assertNotEquals(req1, req3)
 
         // VoicePanelState derived helpers
-        val preview = VoicePanelState(
-            phase = VoicePhase.PREVIEW,
-            rawText = "raw text",
-            polishedText = "polished text",
-            showingRaw = false
-        )
-        assertEquals("polished text", preview.activePreviewText)
-        assertEquals("raw text", preview.copy(showingRaw = true).activePreviewText)
-        assertEquals("raw text", preview.copy(polishedText = null).activePreviewText)
+        val idle = VoicePanelState(phase = VoicePhase.IDLE)
+        assertFalse(idle.isBusy)
+        assertFalse(idle.showsInlineStrip)
+        assertTrue(idle.copy(lastAutoInsertedText = "你好").showsInlineStrip)
+        assertTrue(idle.copy(permissionGrantedNotice = true).showsInlineStrip)
+        assertTrue(VoicePanelState(phase = VoicePhase.RECORDING).isBusy)
+        assertTrue(VoicePanelState(phase = VoicePhase.TRANSCRIBING).isBusy)
+        assertTrue(VoicePanelState(phase = VoicePhase.POLISHING).isBusy)
+        assertTrue(VoicePanelState(phase = VoicePhase.ERROR).showsInlineStrip)
 
         val nearLimit = VoicePanelState(phase = VoicePhase.RECORDING, elapsedMs = 50_000L)
         assertTrue(nearLimit.isNearLimit)

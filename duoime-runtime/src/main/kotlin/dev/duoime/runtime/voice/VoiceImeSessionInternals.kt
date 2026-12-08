@@ -5,6 +5,7 @@ package dev.duoime.runtime.voice
 import dev.duoime.core.model.ChineseVariant
 import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.FieldKind
+import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyboardPanel
 import dev.duoime.core.voice.VoiceEngineKind
 import dev.duoime.core.voice.VoiceErrorCode
@@ -31,11 +32,74 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal const val OFFLINE_MUTATION_BUSY_DETAIL: String = "Offline model update in progress"
+
+internal class VoiceTypingKeyQueue(private val maxSize: Int) {
+    private val items = ArrayDeque<KeyAction>(maxSize)
+
+    fun enqueue(action: KeyAction) {
+        if (items.size < maxSize) {
+            items.addLast(action)
+        }
+    }
+
+    fun drain(): List<KeyAction> {
+        if (items.isEmpty()) return emptyList()
+        val drained = items.toList()
+        items.clear()
+        return drained
+    }
+
+    fun clear() {
+        items.clear()
+    }
+}
+
+internal class VoiceBannerTimer(
+    private val scope: CoroutineScope,
+    private val mainDispatcher: CoroutineDispatcher
+) {
+    private var job: Job? = null
+
+    fun cancel() {
+        job?.cancel()
+        job = null
+    }
+
+    fun schedule(delayMs: Long, onTimeout: () -> Unit) {
+        cancel()
+        job = scope.launch(mainDispatcher) {
+            delay(delayMs)
+            onTimeout()
+        }
+    }
+}
+
+internal class VoiceNavigationObserver(initial: KeyboardUiState) {
+    private var lastDrawerOpen: Boolean = initial.derived.drawerOpen
+    private var lastPanel: KeyboardPanel = initial.derived.panel
+    private var lastOverlayMode: Boolean = initial.isOverlayMode
+    private var lastEngineReady: Boolean = initial.isEngineReady
+
+    fun shouldAbortRecordingOn(uiState: KeyboardUiState): Boolean {
+        val drawerOpened = !lastDrawerOpen && uiState.derived.drawerOpen
+        val leftPrimaryPanel = uiState.derived.panel != lastPanel && uiState.derived.panel != KeyboardPanel.PRIMARY
+        val overlaySwapped = uiState.isOverlayMode != lastOverlayMode
+        val engineReloading = lastEngineReady && !uiState.isEngineReady
+
+        lastDrawerOpen = uiState.derived.drawerOpen
+        lastPanel = uiState.derived.panel
+        lastOverlayMode = uiState.isOverlayMode
+        lastEngineReady = uiState.isEngineReady
+
+        return drawerOpened || leftPrimaryPanel || overlaySwapped || engineReloading
+    }
+}
 
 internal data class VoiceTurnSpec(
     val turnId: Long,
@@ -46,9 +110,9 @@ internal data class VoiceTurnSpec(
 )
 
 /**
- * Single-slot pending-action coordinator that coalesces Send/Newline requests made during capture,
+ * Single-slot pending-action coordinator that coalesces Enter/Newline requests made during capture,
  * recognition, or polishing (giving [GuardedEditorAction.ENTER] precedence and deduplicating
- * repeated Send taps until the turn finishes or aborts).
+ * repeated Enter taps until the turn finishes or aborts).
  */
 internal class VoicePostCommitCoordinator {
     private var pendingAction: GuardedEditorAction? = null
@@ -87,8 +151,6 @@ internal class VoicePostCommitCoordinator {
         cur: VoicePanelState,
         liveSession: Long,
         onStopRecording: () -> Unit,
-        onPreparePreviewCommit: () -> Long,
-        onCommitPreview: (String, Long, GuardedEditorAction) -> Unit,
         onResetIdle: () -> Unit,
         onClearUndoBanner: () -> Unit,
         canDispatchForSession: (Long) -> Boolean,
@@ -98,17 +160,6 @@ internal class VoicePostCommitCoordinator {
             VoicePhase.RECORDING, VoicePhase.TRANSCRIBING, VoicePhase.POLISHING -> {
                 if (pendingAction == null || action == GuardedEditorAction.ENTER) pendingAction = action
                 if (cur.phase == VoicePhase.RECORDING) onStopRecording()
-            }
-            VoicePhase.PREVIEW -> {
-                clear()
-                val text = cur.activePreviewText
-                val session = onPreparePreviewCommit()
-                if (text.isNotBlank()) {
-                    onCommitPreview(text, session, action)
-                } else {
-                    onResetIdle()
-                    if (canDispatchForSession(session)) onDispatchGuarded(action, session)
-                }
             }
             VoicePhase.IDLE, VoicePhase.ERROR -> {
                 clear()
@@ -159,13 +210,11 @@ internal suspend fun runVoicePolishStage(
     settings: DuoImeSettings,
     polisher: VoiceTextPolisher,
     stateFlow: MutableStateFlow<VoicePanelState>,
-    previewCache: VoicePreviewCache,
     submitCoordinator: VoicePostCommitCoordinator,
     controller: KeyboardController,
     callbacks: VoiceSessionCallbacks,
     isTurnActive: () -> Boolean,
-    canOperateOnSession: (Long) -> Boolean,
-    onCommitAndSend: (String, Long, GuardedEditorAction) -> Unit
+    onCommitResolved: (text: String, session: Long, postCommitAction: GuardedEditorAction?) -> Unit
 ) {
     val targetVariant = controller.uiState.value.prefs.variant
     stateFlow.value = stateFlow.value.enteringPolishing(displayRaw)
@@ -181,24 +230,32 @@ internal suspend fun runVoicePolishStage(
     )
     val polishLatencyMs = (callbacks.monotonicClockMs() - polishStartMs).coerceAtLeast(0L)
     if (!isTurnActive()) return
-    val outcome = stateFlow.value.applyPolishOutcome(
-        polishResult,
-        targetVariant,
-        controller.uiState.value.prefs.variant,
-        previewCache,
-        callbacks.s2tTransform
-    )
-    val updatedState = outcome.copy(polishLatencyMs = if (outcome.polishFellBackNotice) null else polishLatencyMs)
-    stateFlow.value = updatedState
-    submitCoordinator.consume()?.let { queued ->
-        val textToCommit = updatedState.activePreviewText
-        if (textToCommit.isNotBlank()) {
-            onCommitAndSend(textToCommit, turn.startSession, queued)
-        } else {
-            stateFlow.value = stateFlow.value.resetAfterCommit(lastAutoInsertedText = null)
-            controller.dispatchGuardedEditorAction(queued) { canOperateOnSession(turn.startSession) }
-        }
+
+    val liveVariant = controller.uiState.value.prefs.variant
+    val cleanedPolished = polishResult?.polishedText
+        ?.let(VoiceTranscriptPostProcessor::cleanRawTranscript)
+        ?.takeIf { it.isNotEmpty() }
+    val resolvedText = if (polishResult != null && !polishResult.fellBackToRaw && cleanedPolished != null) {
+        val skipS2t = polishResult.targetVariantApplied && liveVariant == targetVariant
+        stateFlow.value = stateFlow.value.copy(polishLatencyMs = polishLatencyMs)
+        VoiceTranscriptPostProcessor.applySinglePassVariant(
+            cleanedText = cleanedPolished,
+            targetVariant = liveVariant,
+            alreadyInTargetVariant = skipS2t,
+            s2tTransform = callbacks.s2tTransform
+        )
+    } else {
+        stateFlow.value = stateFlow.value.copy(polishLatencyMs = null)
+        VoiceTranscriptPostProcessor.applySinglePassVariant(
+            cleanedText = canonical,
+            targetVariant = liveVariant,
+            alreadyInTargetVariant = false,
+            s2tTransform = callbacks.s2tTransform
+        )
     }
+
+    val queued = submitCoordinator.consume()
+    onCommitResolved(resolvedText, turn.startSession, queued)
 }
 
 internal interface VoicePermissionHostOps {
@@ -208,10 +265,8 @@ internal interface VoicePermissionHostOps {
     fun liveEditorContext(): EditorContext?
     fun currentLockout(uiState: KeyboardUiState): VoiceLockoutReason
     suspend fun awaitActiveEngineReady()
-    fun openVoicePanel()
-    fun startRecording()
     fun abortForLockout(lockout: VoiceLockoutReason)
-    fun clearStalePermissionError()
+    fun onPermissionGrantedNotice(showReadyHint: Boolean)
     fun showPermissionError(code: VoiceErrorCode)
 }
 
@@ -224,9 +279,9 @@ internal fun createVoicePermissionCoordinator(
     controller: KeyboardController,
     callbacks: VoiceSessionCallbacks,
     currentLockoutReason: (KeyboardUiState) -> VoiceLockoutReason,
-    startRecordingIfAllowed: () -> Unit,
     abortForLockout: (VoiceLockoutReason) -> Unit,
-    updateState: ((VoicePanelState) -> VoicePanelState) -> Unit
+    onPermissionGrantedNotice: (Boolean) -> Unit,
+    showPermissionError: (VoiceErrorCode) -> Unit
 ): VoicePermissionCoordinator = VoicePermissionCoordinator(
     scope = scope,
     mainDispatcher = mainDispatcher,
@@ -241,13 +296,9 @@ internal fun createVoicePermissionCoordinator(
         override suspend fun awaitActiveEngineReady() {
             controller.withActiveEngine { Unit }
         }
-        override fun openVoicePanel() {
-            controller.openPanel(KeyboardPanel.VOICE)
-        }
-        override fun startRecording() = startRecordingIfAllowed()
         override fun abortForLockout(lockout: VoiceLockoutReason) = abortForLockout(lockout)
-        override fun clearStalePermissionError() = updateState { it.clearStalePermissionError() }
-        override fun showPermissionError(code: VoiceErrorCode) = updateState { it.withVoiceError(code) }
+        override fun onPermissionGrantedNotice(showReadyHint: Boolean) = onPermissionGrantedNotice(showReadyHint)
+        override fun showPermissionError(code: VoiceErrorCode) = showPermissionError(code)
     }
 )
 
@@ -323,18 +374,25 @@ internal class VoicePermissionCoordinator(
         }
         if (platform.hasRecordAudioPermission()) {
             tracker.onGranted()
-            host.startRecording()
+            host.onPermissionGrantedNotice(true)
         } else {
             launchPrompt()
         }
     }
 
+    @Suppress("TooGenericExceptionCaught")
     fun scheduleConsume() {
         val startSession = host.currentSession()
         if (!host.isInputViewActive() || startSession <= NO_EDITOR_SESSION) return
         consumeJob?.cancel()
         consumeJob = scope.launch(mainDispatcher) {
-            runCatching { host.awaitActiveEngineReady() }
+            try {
+                host.awaitActiveEngineReady()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                // Best-effort engine readiness wait before consuming permission outcome.
+            }
             if (host.isInputViewActive() && host.currentSession() == startSession) {
                 consumePendingOutcome()
             }
@@ -351,28 +409,20 @@ internal class VoicePermissionCoordinator(
         val outcome = permissionChannel.consumePending() ?: return
         val uiState = host.currentUiState()
         val lockout = host.currentLockout(uiState)
-        val inVoicePanel = uiState.derived.panel == KeyboardPanel.VOICE && !uiState.derived.drawerOpen
         val sameEditor = tracker.consumeTargetMatches(host.liveEditorContext() ?: uiState.editorContext)
         when (outcome) {
             VoicePermissionOutcome.Granted -> {
                 tracker.onGranted()
-                when {
-                    lockout == VoiceLockoutReason.NONE && inVoicePanel -> host.startRecording()
-                    lockout == VoiceLockoutReason.NONE && sameEditor -> {
-                        host.clearStalePermissionError()
-                        host.openVoicePanel()
-                    }
-                    else -> host.clearStalePermissionError()
-                }
+                host.onPermissionGrantedNotice(lockout == VoiceLockoutReason.NONE && sameEditor)
             }
-            VoicePermissionOutcome.Denied -> applyDenied(false, inVoicePanel, lockout)
-            VoicePermissionOutcome.PermanentlyDenied -> applyDenied(true, inVoicePanel, lockout)
+            VoicePermissionOutcome.Denied -> applyDenied(false, sameEditor, lockout)
+            VoicePermissionOutcome.PermanentlyDenied -> applyDenied(true, sameEditor, lockout)
         }
     }
 
-    private fun applyDenied(permanent: Boolean, inVoicePanel: Boolean, lockout: VoiceLockoutReason) {
+    private fun applyDenied(permanent: Boolean, sameEditor: Boolean, lockout: VoiceLockoutReason) {
         tracker.onDenied(permanent)
-        if (inVoicePanel && lockout == VoiceLockoutReason.NONE) {
+        if (sameEditor && lockout == VoiceLockoutReason.NONE) {
             host.showPermissionError(tracker.currentErrorCode())
         }
     }
@@ -388,74 +438,18 @@ internal class VoiceOfflineMutationGate(
 
     suspend fun begin(timeoutMs: Long, abortActiveOfflineTurn: () -> Unit): Boolean {
         depth.incrementAndGet()
-        val unloaded = try {
+        var unloaded = false
+        try {
             withContext(mainDispatcher) { abortActiveOfflineTurn() }
-            runCatching { platform.awaitOfflineSessionUnload(timeoutMs) }.getOrDefault(false)
-        } catch (cancelled: CancellationException) {
-            end()
-            throw cancelled
+            unloaded = runCatching { platform.awaitOfflineSessionUnload(timeoutMs) }.getOrDefault(false)
+            return unloaded
+        } finally {
+            if (!unloaded) end()
         }
-        if (!unloaded) end()
-        return unloaded
     }
 
     fun end() {
         depth.updateAndGet { cur -> (cur - 1).coerceAtLeast(0) }
-    }
-}
-
-internal class VoicePreviewCache {
-    var canonicalRawText: String = ""
-    var canonicalPolishedText: String? = null
-    var polishedTargetVariant: ChineseVariant? = null
-    var polishedAppliedTargetVariant: Boolean = false
-    var previewSessionToken: Long = NO_EDITOR_SESSION
-
-    fun clear() {
-        canonicalRawText = ""
-        canonicalPolishedText = null
-        polishedTargetVariant = null
-        polishedAppliedTargetVariant = false
-        previewSessionToken = NO_EDITOR_SESSION
-    }
-
-    fun recordPolished(
-        cleanedPolished: String,
-        targetVariant: ChineseVariant,
-        appliedTargetVariant: Boolean,
-        liveVariant: ChineseVariant,
-        s2tTransform: (String) -> String
-    ): String {
-        canonicalPolishedText = cleanedPolished
-        polishedTargetVariant = targetVariant
-        polishedAppliedTargetVariant = appliedTargetVariant
-        val skipS2t = appliedTargetVariant && liveVariant == targetVariant
-        return VoiceTranscriptPostProcessor.applySinglePassVariant(
-            cleanedText = cleanedPolished,
-            targetVariant = liveVariant,
-            alreadyInTargetVariant = skipS2t,
-            s2tTransform = s2tTransform
-        )
-    }
-
-    fun recomputeDisplayTexts(variant: ChineseVariant, s2tTransform: (String) -> String): Pair<String, String?>? {
-        if (canonicalRawText.isEmpty()) return null
-        val updatedRaw = VoiceTranscriptPostProcessor.applySinglePassVariant(
-            cleanedText = canonicalRawText,
-            targetVariant = variant,
-            alreadyInTargetVariant = false,
-            s2tTransform = s2tTransform
-        )
-        val updatedPolished = canonicalPolishedText?.let { polished ->
-            val skipS2t = polishedAppliedTargetVariant && variant == polishedTargetVariant
-            VoiceTranscriptPostProcessor.applySinglePassVariant(
-                cleanedText = polished,
-                targetVariant = variant,
-                alreadyInTargetVariant = skipS2t,
-                s2tTransform = s2tTransform
-            )
-        }
-        return updatedRaw to updatedPolished
     }
 }
 
@@ -529,8 +523,10 @@ internal fun resolveVoiceLockoutAcrossContexts(
     }
 }
 
-internal fun VoicePanelState.needsLockoutAbort(lockout: VoiceLockoutReason): Boolean =
-    lockoutReason != lockout || phase != VoicePhase.IDLE || lastAutoInsertedText != null
+internal fun VoicePanelState.needsLockoutAbort(lockout: VoiceLockoutReason): Boolean = lockoutReason != lockout ||
+    phase != VoicePhase.IDLE ||
+    lastAutoInsertedText != null ||
+    permissionGrantedNotice
 
 internal fun VoicePanelState.clearStalePermissionError(): VoicePanelState =
     if (errorCode == VoiceErrorCode.NO_PERMISSION || errorCode == VoiceErrorCode.PERMISSION_PERMANENTLY_DENIED) {
@@ -539,57 +535,11 @@ internal fun VoicePanelState.clearStalePermissionError(): VoicePanelState =
         this
     }
 
-internal fun VoicePanelState.enteringRawPreview(displayRaw: String): VoicePanelState = copy(
-    phase = VoicePhase.PREVIEW,
-    interimText = "",
-    rawText = displayRaw,
-    polishedText = null,
-    showingRaw = true,
-    polishFellBackNotice = false
-)
-
 internal fun VoicePanelState.enteringPolishing(displayRaw: String): VoicePanelState = copy(
     phase = VoicePhase.POLISHING,
     interimText = "",
-    rawText = displayRaw,
-    polishedText = null,
-    showingRaw = false,
-    polishFellBackNotice = false
+    rawText = displayRaw
 )
-
-internal fun VoicePanelState.applyPolishOutcome(
-    polishResult: VoicePolishResult?,
-    targetVariant: ChineseVariant,
-    liveVariant: ChineseVariant,
-    previewCache: VoicePreviewCache,
-    s2tTransform: (String) -> String
-): VoicePanelState {
-    val cleanedPolished = polishResult?.polishedText
-        ?.let(VoiceTranscriptPostProcessor::cleanRawTranscript)
-        ?.takeIf { it.isNotEmpty() }
-    return if (polishResult != null && !polishResult.fellBackToRaw && cleanedPolished != null) {
-        val displayPolished = previewCache.recordPolished(
-            cleanedPolished = cleanedPolished,
-            targetVariant = targetVariant,
-            appliedTargetVariant = polishResult.targetVariantApplied,
-            liveVariant = liveVariant,
-            s2tTransform = s2tTransform
-        )
-        copy(
-            phase = VoicePhase.PREVIEW,
-            polishedText = displayPolished,
-            showingRaw = false,
-            polishFellBackNotice = false
-        )
-    } else {
-        copy(
-            phase = VoicePhase.PREVIEW,
-            polishedText = null,
-            showingRaw = true,
-            polishFellBackNotice = true
-        )
-    }
-}
 
 @Suppress("TooGenericExceptionCaught")
 internal suspend fun executeVoiceRecognition(
@@ -664,11 +614,13 @@ internal fun buildInitialVoicePanelState(
 internal fun VoicePanelState.withVoiceError(code: VoiceErrorCode, detail: String? = null): VoicePanelState = copy(
     phase = VoicePhase.ERROR,
     interimText = "",
+    rawText = "",
     errorCode = code,
     errorDetail = detail,
     recognitionLatencyMs = null,
     polishLatencyMs = null,
-    isPushToTalkActive = false
+    isPushToTalkActive = false,
+    permissionGrantedNotice = false
 )
 
 internal fun VoicePanelState.resetForAbort(clearUndo: Boolean, lockout: VoiceLockoutReason): VoicePanelState {
@@ -682,20 +634,19 @@ internal fun VoicePanelState.resetForAbort(clearUndo: Boolean, lockout: VoiceLoc
         waveformLevels = emptyList(),
         interimText = "",
         rawText = "",
-        polishedText = null,
-        showingRaw = false,
-        polishFellBackNotice = false,
         lastAutoInsertedText = if (keepUndoAndMetrics) lastAutoInsertedText else null,
         recognitionLatencyMs = if (keepUndoAndMetrics) recognitionLatencyMs else null,
         polishLatencyMs = if (keepUndoAndMetrics) polishLatencyMs else null,
-        isPushToTalkActive = false
+        isPushToTalkActive = false,
+        permissionGrantedNotice = false
     )
 }
 
 internal fun VoicePanelState.resetForRecording(
     engineKind: VoiceEngineKind,
     languageHint: VoiceLanguageHint,
-    polishPreset: VoicePolishPreset
+    polishPreset: VoicePolishPreset,
+    pushToTalk: Boolean
 ): VoicePanelState = copy(
     phase = VoicePhase.RECORDING,
     engineKind = engineKind,
@@ -708,13 +659,11 @@ internal fun VoicePanelState.resetForRecording(
     waveformLevels = emptyList(),
     interimText = "",
     rawText = "",
-    polishedText = null,
-    showingRaw = false,
-    polishFellBackNotice = false,
     lastAutoInsertedText = null,
     recognitionLatencyMs = null,
     polishLatencyMs = null,
-    isPushToTalkActive = false
+    isPushToTalkActive = pushToTalk,
+    permissionGrantedNotice = false
 )
 
 internal fun VoicePanelState.resetAfterCommit(lastAutoInsertedText: String?): VoicePanelState = copy(
@@ -725,9 +674,150 @@ internal fun VoicePanelState.resetAfterCommit(lastAutoInsertedText: String?): Vo
     waveformLevels = emptyList(),
     interimText = "",
     rawText = "",
-    polishedText = null,
-    showingRaw = false,
-    polishFellBackNotice = false,
     lastAutoInsertedText = lastAutoInsertedText,
-    isPushToTalkActive = false
+    isPushToTalkActive = false,
+    permissionGrantedNotice = false
 )
+
+internal fun VoiceErrorCode.isTransientNotice(): Boolean = this == VoiceErrorCode.TOO_SHORT ||
+    this == VoiceErrorCode.EMPTY_SPEECH ||
+    this == VoiceErrorCode.LOCKED_OUT
+
+@Suppress("LongParameterList")
+internal suspend fun processCompletedVoiceAudio(
+    turn: VoiceTurnSpec,
+    capture: VoiceCaptureResult.Completed,
+    platform: VoiceSessionPlatform,
+    controller: KeyboardController,
+    callbacks: VoiceSessionCallbacks,
+    stateFlow: MutableStateFlow<VoicePanelState>,
+    submitCoordinator: VoicePostCommitCoordinator,
+    isOfflineMutationBusy: () -> Boolean,
+    canOperateOnSession: (Long) -> Boolean,
+    isTurnActive: () -> Boolean,
+    onAbortInvalidSession: () -> Unit,
+    onEmptyCapture: (VoiceErrorCode, Long?) -> Unit,
+    onRecognitionError: (VoiceErrorCode, String?) -> Unit,
+    onBeginPolishing: (canonical: String, session: Long) -> Unit,
+    onCommitResolved: (text: String, session: Long, postCommitAction: GuardedEditorAction?) -> Unit
+) {
+    if (!canOperateOnSession(turn.startSession)) {
+        onAbortInvalidSession()
+        return
+    }
+    if (capture.durationMs < VoiceImeSessionHelper.MIN_UTTERANCE_MS || capture.pcm16.isEmpty()) {
+        onEmptyCapture(VoiceErrorCode.TOO_SHORT, capture.durationMs)
+        return
+    }
+
+    stateFlow.value = stateFlow.value.copy(
+        phase = VoicePhase.TRANSCRIBING,
+        elapsedMs = capture.durationMs,
+        isPushToTalkActive = false
+    )
+
+    val settings = callbacks.settingsProvider()
+    val recognizer = resolveVoiceRecognizerOrError(
+        turn = turn,
+        settings = settings,
+        platform = platform,
+        isOfflineMutationBusy = isOfflineMutationBusy,
+        computeDispatcher = callbacks.computeDispatcher,
+        isStillValid = { isTurnActive() && canOperateOnSession(turn.startSession) },
+        resolveRecognizer = { kind, cfg ->
+            when (platform.resolveEffectiveEngine(kind)) {
+                VoiceEngineKind.OFFLINE -> platform.offlineRecognizer()
+                VoiceEngineKind.ONLINE -> platform.onlineRecognizer(cfg)
+            }
+        },
+        onError = onRecognitionError
+    ) ?: return
+
+    val recognizeStartMs = callbacks.monotonicClockMs()
+    val recognition = executeVoiceRecognition(
+        recognizer,
+        capture.pcm16,
+        turn.languageHint,
+        controller.uiState.value.prefs.variant,
+        callbacks.computeDispatcher
+    )
+    val recognitionLatencyMs = (callbacks.monotonicClockMs() - recognizeStartMs).coerceAtLeast(0L)
+
+    if (!isTurnActive() || !canOperateOnSession(turn.startSession)) return
+    if (!recognition.isSuccess) {
+        onRecognitionError(
+            recognition.errorCode ?: VoiceErrorCode.RECOGNITION_FAILED,
+            recognition.errorDetail
+        )
+        return
+    }
+
+    val (canonical, displayRaw) = VoiceTranscriptPostProcessor.processRawTranscript(
+        recognition.rawText,
+        controller.uiState.value.prefs.variant,
+        callbacks.s2tTransform
+    )
+    if (canonical.isEmpty()) {
+        onEmptyCapture(VoiceErrorCode.EMPTY_SPEECH, null)
+        return
+    }
+
+    deliverRecognizedVoiceTranscript(
+        turn = turn,
+        canonical = canonical,
+        displayRaw = displayRaw,
+        settings = settings,
+        recognitionLatencyMs = recognitionLatencyMs,
+        platform = platform,
+        controller = controller,
+        callbacks = callbacks,
+        stateFlow = stateFlow,
+        submitCoordinator = submitCoordinator,
+        isTurnActive = { isTurnActive() && canOperateOnSession(turn.startSession) },
+        onBeginPolishing = onBeginPolishing,
+        onCommitResolved = onCommitResolved
+    )
+}
+
+@Suppress("LongParameterList")
+private suspend fun deliverRecognizedVoiceTranscript(
+    turn: VoiceTurnSpec,
+    canonical: String,
+    displayRaw: String,
+    settings: DuoImeSettings,
+    recognitionLatencyMs: Long,
+    platform: VoiceSessionPlatform,
+    controller: KeyboardController,
+    callbacks: VoiceSessionCallbacks,
+    stateFlow: MutableStateFlow<VoicePanelState>,
+    submitCoordinator: VoicePostCommitCoordinator,
+    isTurnActive: () -> Boolean,
+    onBeginPolishing: (canonical: String, session: Long) -> Unit,
+    onCommitResolved: (text: String, session: Long, postCommitAction: GuardedEditorAction?) -> Unit
+) {
+    val polisher = if (platform.isOnlineFlavor && turn.polishPreset != VoicePolishPreset.OFF) {
+        withContext(callbacks.computeDispatcher) { platform.textPolisher(settings) }
+    } else {
+        null
+    }
+    if (!isTurnActive()) return
+    stateFlow.value = stateFlow.value.copy(recognitionLatencyMs = recognitionLatencyMs, polishLatencyMs = null)
+    if (polisher != null) {
+        onBeginPolishing(canonical, turn.startSession)
+        runVoicePolishStage(
+            turn = turn,
+            canonical = canonical,
+            displayRaw = displayRaw,
+            settings = settings,
+            polisher = polisher,
+            stateFlow = stateFlow,
+            submitCoordinator = submitCoordinator,
+            controller = controller,
+            callbacks = callbacks,
+            isTurnActive = isTurnActive,
+            onCommitResolved = onCommitResolved
+        )
+    } else {
+        onCommitResolved(displayRaw, turn.startSession, submitCoordinator.consume())
+    }
+}

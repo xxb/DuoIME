@@ -3,6 +3,7 @@
 package dev.duoime.core.voice
 
 import dev.duoime.core.model.ChineseVariant
+import dev.duoime.core.model.KeyAction
 
 /**
  * Voice recognition backend selected by the user (only [OFFLINE] is available in the `offline`
@@ -25,14 +26,13 @@ public enum class VoiceRecognizerStatus {
 }
 
 /**
- * Lifecycle phase rendered by `DuoVoicePanel`.
+ * Lifecycle phase rendered by the inline voice strip.
  */
 public enum class VoicePhase {
     IDLE,
     RECORDING,
     TRANSCRIBING,
     POLISHING,
-    PREVIEW,
     ERROR
 }
 
@@ -67,7 +67,7 @@ public enum class VoiceLanguageHint {
 }
 
 /**
- * Structured error & actionable inline card codes for `DuoVoicePanel`.
+ * Structured error & actionable inline notice codes for inline voice input.
  */
 public enum class VoiceErrorCode {
     NO_PERMISSION,
@@ -188,7 +188,7 @@ public interface VoiceTextPolisher : AutoCloseable {
 }
 
 /**
- * Immutable UI state snapshot rendered by `DuoVoicePanel` (marked Compose-stable via
+ * Immutable UI state snapshot rendered by the inline voice strip (marked Compose-stable via
  * `config/compose/stability.conf`).
  */
 public data class VoicePanelState(
@@ -207,14 +207,12 @@ public data class VoicePanelState(
     val waveformLevels: List<Float> = emptyList(),
     val interimText: String = "",
     val rawText: String = "",
-    val polishedText: String? = null,
-    val showingRaw: Boolean = false,
-    val polishFellBackNotice: Boolean = false,
     val lastAutoInsertedText: String? = null,
     val recognitionLatencyMs: Long? = null,
     val polishLatencyMs: Long? = null,
     val canOpenSettings: Boolean = false,
-    val isPushToTalkActive: Boolean = false
+    val isPushToTalkActive: Boolean = false,
+    val permissionGrantedNotice: Boolean = false
 ) {
     val isLockedOut: Boolean
         get() = lockoutReason != VoiceLockoutReason.NONE
@@ -222,8 +220,16 @@ public data class VoicePanelState(
     val isNearLimit: Boolean
         get() = phase == VoicePhase.RECORDING && elapsedMs >= warningDurationMs
 
-    val activePreviewText: String
-        get() = if (showingRaw || polishedText.isNullOrBlank()) rawText else polishedText
+    val isBusy: Boolean
+        get() = phase == VoicePhase.RECORDING ||
+            phase == VoicePhase.TRANSCRIBING ||
+            phase == VoicePhase.POLISHING
+
+    val showsInlineStrip: Boolean
+        get() = isBusy ||
+            phase == VoicePhase.ERROR ||
+            !lastAutoInsertedText.isNullOrBlank() ||
+            permissionGrantedNotice
 
     public companion object {
         public const val DEFAULT_MAX_DURATION_MS: Long = 60_000L
@@ -234,18 +240,17 @@ public data class VoicePanelState(
 }
 
 /**
- * Semantic UI actions emitted by `DuoVoicePanel` to the voice session host.
+ * Semantic UI actions emitted by inline voice controls and spacebar push-to-talk to the voice
+ * session host.
  */
 public sealed interface VoiceUiAction {
     public data object StartRecording : VoiceUiAction
 
-    public data object PromoteToPushToTalk : VoiceUiAction
+    public data object StartPushToTalk : VoiceUiAction
 
     public data object StopRecording : VoiceUiAction
 
     public data object Cancel : VoiceUiAction
-
-    public data object InsertActive : VoiceUiAction
 
     public data object InsertRaw : VoiceUiAction
 
@@ -253,25 +258,15 @@ public sealed interface VoiceUiAction {
 
     public data object SubmitNewline : VoiceUiAction
 
-    public data object Redo : VoiceUiAction
-
     public data object UndoLastInsert : VoiceUiAction
 
     public data object ClearUndoBanner : VoiceUiAction
 
-    public data class SelectEngine(val kind: VoiceEngineKind) : VoiceUiAction
-
-    public data class SelectLanguageHint(val hint: VoiceLanguageHint) : VoiceUiAction
-
-    public data class SelectPolishPreset(val preset: VoicePolishPreset) : VoiceUiAction
-
-    public data class SetShowingRaw(val showRaw: Boolean) : VoiceUiAction
+    public data class BufferKeyWhileBusy(val action: KeyAction) : VoiceUiAction
 
     public data object RequestPermission : VoiceUiAction
 
     public data object OpenAppSettings : VoiceUiAction
 
     public data object OpenVoiceSettings : VoiceUiAction
-
-    public data object ClosePanel : VoiceUiAction
 }
