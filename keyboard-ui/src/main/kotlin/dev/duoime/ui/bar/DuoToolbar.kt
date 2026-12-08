@@ -386,15 +386,22 @@ private fun ToolbarMiddleRow(
                         colors = colors,
                         callbacks = extensionCallbacks
                     )
-                    is ToolbarMiddleItem.Pin -> ToolbarPinItem(
-                        pin = item.pin,
-                        state = state,
-                        descriptions = descriptions,
-                        colors = colors,
-                        onAction = onAction,
-                        onKeyPressDown = onKeyPressDown,
-                        onVoiceAction = onVoiceAction
-                    )
+                    is ToolbarMiddleItem.Pin -> Box(
+                        modifier = Modifier
+                            .widthIn(max = item.estimatedWidthDp.dp)
+                            .fillMaxHeight(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        ToolbarPinItem(
+                            pin = item.pin,
+                            state = state,
+                            descriptions = descriptions,
+                            colors = colors,
+                            onAction = onAction,
+                            onKeyPressDown = onKeyPressDown,
+                            onVoiceAction = onVoiceAction
+                        )
+                    }
                 }
             }
         }

@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -407,11 +408,14 @@ internal class DirectionalJoystickController(
         repeatJob?.cancel()
         activeDirectionState.value = direction
         emitSingleStep(direction)
+        val initialButton = dispatch.clusterRef.value.buttonFor(direction) ?: return
+        if (!initialButton.repeatable) return
         val pid = activePointerId ?: return
         repeatJob = scope.launch {
             delay(timing.initialDelayMs)
             while (isActive && activePointerId == pid && activeDirectionState.value == direction) {
                 val button = dispatch.clusterRef.value.buttonFor(direction) ?: break
+                if (!button.repeatable) break
                 val key = FeedbackKey(
                     KeyAction.Custom(button.id),
                     button.label,
@@ -442,6 +446,10 @@ internal fun SemanticsPropertyReceiver.applyDirectionalJoystickSemantics(
 ) {
     role = Role.Button
     contentDescription = spec.description
+    onClick(label = spec.rightLabel) {
+        onStep(CursorDirection.RIGHT)
+        true
+    }
     customActions = listOf(
         CustomAccessibilityAction(label = spec.leftLabel) {
             onStep(CursorDirection.LEFT)
