@@ -452,14 +452,26 @@ public class KeyboardController(
      * `sinkDispatcher` right before every [InputSink] write, and [onResult] reports on
      * `sinkDispatcher` whether the voice transcript commit succeeded.
      */
+    @Suppress("LongParameterList")
     public fun commitVoiceText(
         text: String,
         keepPanelOpen: Boolean = true,
         canExecute: () -> Boolean = { true },
         onResult: (Boolean) -> Unit = {},
-        postCommitAction: GuardedEditorAction? = null
+        postCommitAction: GuardedEditorAction? = null,
+        postCommitKeys: List<KeyAction> = emptyList()
     ) {
-        sendEvent(ControllerEvent.CommitVoiceText(text, keepPanelOpen, canExecute, onResult, postCommitAction))
+        sendEvent(
+            ControllerEvent.CommitVoiceText(text, keepPanelOpen, canExecute, onResult, postCommitAction, postCommitKeys)
+        )
+    }
+
+    /**
+     * Dispatches [action] on the single FIFO actor only if [canExecute] evaluates to `true` on
+     * `sinkDispatcher` at execution time (fencing buffered keystrokes against editor switches).
+     */
+    public fun dispatchGuardedKeyAction(action: KeyAction, canExecute: () -> Boolean = { true }) {
+        sendEvent(ControllerEvent.GuardedKeyAction(action, canExecute))
     }
 
     /**

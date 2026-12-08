@@ -422,8 +422,8 @@ public final class dev/duoime/embed/KeyboardController {
 	public final fun close ()V
 	public final fun closePanel ()V
 	public final fun collapseCandidates ()V
-	public final fun commitVoiceText (Ljava/lang/String;ZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Ldev/duoime/embed/GuardedEditorAction;)V
-	public static synthetic fun commitVoiceText$default (Ldev/duoime/embed/KeyboardController;Ljava/lang/String;ZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Ldev/duoime/embed/GuardedEditorAction;ILjava/lang/Object;)V
+	public final fun commitVoiceText (Ljava/lang/String;ZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Ldev/duoime/embed/GuardedEditorAction;Ljava/util/List;)V
+	public static synthetic fun commitVoiceText$default (Ldev/duoime/embed/KeyboardController;Ljava/lang/String;ZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Ldev/duoime/embed/GuardedEditorAction;Ljava/util/List;ILjava/lang/Object;)V
 	public final fun cycleChineseScheme ()V
 	public final fun detachSink (Ldev/duoime/core/engine/InputSink;)V
 	public final fun dismissEngineError ()V
@@ -434,6 +434,8 @@ public final class dev/duoime/embed/KeyboardController {
 	public final fun dispatchGuardedEditorAction (Ldev/duoime/embed/GuardedEditorAction;Lkotlin/jvm/functions/Function0;)V
 	public final fun dispatchGuardedKey (IILkotlin/jvm/functions/Function0;)V
 	public static synthetic fun dispatchGuardedKey$default (Ldev/duoime/embed/KeyboardController;IILkotlin/jvm/functions/Function0;ILjava/lang/Object;)V
+	public final fun dispatchGuardedKeyAction (Ldev/duoime/core/model/KeyAction;Lkotlin/jvm/functions/Function0;)V
+	public static synthetic fun dispatchGuardedKeyAction$default (Ldev/duoime/embed/KeyboardController;Ldev/duoime/core/model/KeyAction;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)V
 	public final fun dispatchKeyAction (Ldev/duoime/core/model/KeyAction;)V
 	public final fun dispatchNav (Ldev/duoime/core/model/CandidateNavAction;Lkotlin/jvm/functions/Function0;)V
 	public static synthetic fun dispatchNav$default (Ldev/duoime/embed/KeyboardController;Ldev/duoime/core/model/CandidateNavAction;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)V

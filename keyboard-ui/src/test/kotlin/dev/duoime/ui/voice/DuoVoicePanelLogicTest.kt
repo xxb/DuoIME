@@ -91,5 +91,8 @@ class DuoVoicePanelLogicTest {
         assertFalse(idle.copy(chordModifierActive = true).isSpacebarVoiceEligible())
         assertFalse(idle.copy(activePanel = KeyboardPanel.SYMBOL).isSpacebarVoiceEligible())
         assertFalse(idle.copy(drawerOpen = true).isSpacebarVoiceEligible())
+        assertFalse(idle.copy(voiceState = VoicePanelState(phase = VoicePhase.RECORDING)).isSpacebarVoiceEligible())
+        assertFalse(idle.copy(voiceState = VoicePanelState(phase = VoicePhase.TRANSCRIBING)).isSpacebarVoiceEligible())
+        assertFalse(idle.copy(voiceState = VoicePanelState(phase = VoicePhase.POLISHING)).isSpacebarVoiceEligible())
     }
 }

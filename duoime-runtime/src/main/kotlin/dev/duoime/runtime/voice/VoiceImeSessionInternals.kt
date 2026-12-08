@@ -380,12 +380,19 @@ internal class VoicePermissionCoordinator(
         }
     }
 
+    @Suppress("TooGenericExceptionCaught")
     fun scheduleConsume() {
         val startSession = host.currentSession()
         if (!host.isInputViewActive() || startSession <= NO_EDITOR_SESSION) return
         consumeJob?.cancel()
         consumeJob = scope.launch(mainDispatcher) {
-            runCatching { host.awaitActiveEngineReady() }
+            try {
+                host.awaitActiveEngineReady()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                // Best-effort engine readiness wait before consuming permission outcome.
+            }
             if (host.isInputViewActive() && host.currentSession() == startSession) {
                 consumePendingOutcome()
             }
@@ -431,15 +438,14 @@ internal class VoiceOfflineMutationGate(
 
     suspend fun begin(timeoutMs: Long, abortActiveOfflineTurn: () -> Unit): Boolean {
         depth.incrementAndGet()
-        val unloaded = try {
+        var unloaded = false
+        try {
             withContext(mainDispatcher) { abortActiveOfflineTurn() }
-            runCatching { platform.awaitOfflineSessionUnload(timeoutMs) }.getOrDefault(false)
-        } catch (cancelled: CancellationException) {
-            end()
-            throw cancelled
+            unloaded = runCatching { platform.awaitOfflineSessionUnload(timeoutMs) }.getOrDefault(false)
+            return unloaded
+        } finally {
+            if (!unloaded) end()
         }
-        if (!unloaded) end()
-        return unloaded
     }
 
     fun end() {

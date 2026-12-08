@@ -236,6 +236,7 @@ internal fun DuoKeyboardSurfaceState.showsFloatingVoiceOverlay(): Boolean =
 
 internal fun DuoKeyboardSurfaceState.isSpacebarVoiceEligible(): Boolean = canUseVoice &&
     !voiceState.isLockedOut &&
+    !voiceState.isBusy &&
     !snapshot.isComposing &&
     !effectiveChordModifierActive() &&
     activePanel == KeyboardPanel.PRIMARY &&

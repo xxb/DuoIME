@@ -47,17 +47,24 @@ class VoiceImeSessionHelperTest {
     private class RecordingSink : InputSink {
         override val capabilities: SinkCapabilities = SinkCapabilities.STANDARD_IME
         val commits = mutableListOf<String>()
+        val events = mutableListOf<String>()
         override fun commitText(text: CharSequence) {
             commits += text.toString()
+            events += "commit:$text"
         }
         override fun commitTextConfirmed(text: CharSequence): Boolean {
             commits += text.toString()
+            events += "commit:$text"
             return true
         }
         override fun setComposing(text: CharSequence?) = Unit
         override fun deleteBackward(count: Int) = Unit
-        override fun sendKey(keyCode: Int, metaState: Int) = Unit
-        override fun performEditorAction(action: Int) = Unit
+        override fun sendKey(keyCode: Int, metaState: Int) {
+            events += "key:$keyCode:$metaState"
+        }
+        override fun performEditorAction(action: Int) {
+            events += "editorAction:$action"
+        }
     }
 
     private class FakeAudioCapture : VoiceAudioCapture {
@@ -355,6 +362,54 @@ class VoiceImeSessionHelperTest {
         h.controller.openPanel(KeyboardPanel.SYMBOL)
         runCurrent()
         assertEquals(VoicePhase.IDLE, h.helper.state.value.phase)
+
+        h.helper.close()
+        h.controller.close()
+    }
+
+    @Test
+    fun bufferedKeysFlushBeforePendingSubmitEnterAndRespectActorSessionFence() = runTest {
+        val sendCtx = EditorContext(
+            packageName = "dev.example.chat",
+            fieldKind = FieldKind.TEXT,
+            imeOptions = EditorContext.IME_ACTION_SEND
+        )
+        val polishGate = CompletableDeferred<VoicePolishResult>()
+        val h = createHarness(
+            settings = DuoImeSettings(voicePolishPreset = VoicePolishPreset.CLEAN),
+            isOnlineFlavor = true,
+            editorContext = sendCtx,
+            polisher = object : VoiceTextPolisher {
+                override suspend fun polish(request: VoicePolishRequest): VoicePolishResult = polishGate.await()
+            }
+        )
+
+        // Dictate -> type punctuation -> press Send during POLISHING -> commit order is voice, "!", SEND
+        h.helper.onUiAction(VoiceUiAction.StartRecording)
+        runCurrent()
+        h.audio.complete()
+        runCurrent()
+        assertEquals(VoicePhase.POLISHING, h.helper.state.value.phase)
+
+        h.helper.onUiAction(VoiceUiAction.BufferKeyWhileBusy(KeyAction.Text("!")))
+        h.helper.onUiAction(VoiceUiAction.SubmitEnter)
+        polishGate.complete(VoicePolishResult(polishedText = "你好世界", targetVariantApplied = true))
+        runCurrent()
+        assertEquals(
+            listOf("commit:你好世界", "commit:!", "editorAction:${EditorContext.IME_ACTION_SEND}"),
+            h.sink.events
+        )
+
+        // Mutation gate releases depth cleanly even when abort callback throws non-cancellation error
+        val gate = VoiceOfflineMutationGate(h.platform, StandardTestDispatcher(testScheduler))
+        var threw = false
+        try {
+            gate.begin(timeoutMs = 1_000L) { error("boom") }
+        } catch (_: IllegalStateException) {
+            threw = true
+        }
+        assertTrue(threw)
+        assertFalse("Mutation gate must not stay stuck after throw", gate.isInProgress())
 
         h.helper.close()
         h.controller.close()

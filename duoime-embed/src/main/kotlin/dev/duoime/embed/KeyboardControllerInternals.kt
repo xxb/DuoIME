@@ -201,7 +201,13 @@ internal sealed interface ControllerEvent {
         val keepPanelOpen: Boolean = true,
         val canExecute: () -> Boolean = { true },
         val onResult: (Boolean) -> Unit = {},
-        val postCommitAction: GuardedEditorAction? = null
+        val postCommitAction: GuardedEditorAction? = null,
+        val postCommitKeys: List<KeyAction> = emptyList()
+    ) : ControllerEvent
+
+    data class GuardedKeyAction(
+        val action: KeyAction,
+        val canExecute: () -> Boolean = { true }
     ) : ControllerEvent
 
     data class UndoVoiceText(

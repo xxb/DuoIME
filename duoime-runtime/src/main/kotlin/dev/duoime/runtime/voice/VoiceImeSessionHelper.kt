@@ -721,7 +721,7 @@ public class VoiceImeSessionHelper(
         val buffered = queuedTypingKeys.drain()
         if (buffered.isEmpty() || !canOperateOnSession(capturedSession)) return
         for (action in buffered) {
-            controller.dispatchKeyAction(action)
+            controller.dispatchGuardedKeyAction(action) { canOperateOnSession(capturedSession) }
         }
     }
 
@@ -777,13 +777,9 @@ public class VoiceImeSessionHelper(
                     _state.value = _state.value.copy(lastAutoInsertedText = null)
                 }
             },
-            postCommitAction = postCommitAction
+            postCommitAction = postCommitAction,
+            postCommitKeys = bufferedKeys
         )
-        if (postCommitAction == null && bufferedKeys.isNotEmpty() && canOperateOnSession(capturedSession)) {
-            for (action in bufferedKeys) {
-                controller.dispatchKeyAction(action)
-            }
-        }
     }
 
     private fun performUndoLastInsert() {
