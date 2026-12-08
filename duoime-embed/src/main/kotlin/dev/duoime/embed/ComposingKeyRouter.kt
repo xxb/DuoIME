@@ -41,7 +41,7 @@ internal class ComposingKeyRouter(
         engine: InputEngine,
         event: ControllerEvent,
         hostModifiers: HostModifiers,
-        onSendText: suspend (String) -> Unit
+        onSendText: suspend (String) -> Boolean
     ): Boolean = when (event) {
         is ControllerEvent.ExtensionButton -> {
             dispatchExtensionButton(engine, event.button, event.longPress, hostModifiers, onSendText)
@@ -131,7 +131,7 @@ internal class ComposingKeyRouter(
         button: ExtensionToolbarButton,
         longPress: Boolean,
         hostModifiers: HostModifiers,
-        onSendText: suspend (String) -> Unit
+        onSendText: suspend (String) -> Boolean
     ) {
         if (button.actionType == ExtensionActionType.MODIFIER) {
             val updated = extensionModifierTracker.onButton(button.value, longPress)
@@ -156,16 +156,18 @@ internal class ComposingKeyRouter(
         engine: InputEngine,
         button: ExtensionToolbarButton,
         effective: HostModifiers,
-        onSendText: suspend (String) -> Unit
+        onSendText: suspend (String) -> Boolean
     ): Boolean {
         val longAction = button.longPressActionType
         if (longAction != null) {
             return dispatchExtensionAction(engine, button.id, longAction, button.longPressValue, effective, onSendText)
         }
         if (button.actionType == ExtensionActionType.SEND_TEXT && button.longPressSubmit) {
-            dispatchExtensionSendText(engine, button.value, effective, onSendText)
-            dispatchCodeKey(engine, KeyCodes.KEYCODE_ENTER, metaState = 0, effectiveModifiers = HostModifiers.NONE)
-            return true
+            val committed = dispatchExtensionSendText(engine, button.value, effective, onSendText)
+            if (committed) {
+                dispatchCodeKey(engine, KeyCodes.KEYCODE_ENTER, metaState = 0, effectiveModifiers = HostModifiers.NONE)
+            }
+            return committed
         }
         return false
     }
@@ -177,7 +179,7 @@ internal class ComposingKeyRouter(
         actionType: ExtensionActionType,
         value: String,
         effective: HostModifiers,
-        onSendText: suspend (String) -> Unit
+        onSendText: suspend (String) -> Boolean
     ): Boolean = when (actionType) {
         ExtensionActionType.SEND_TEXT -> dispatchExtensionSendText(engine, value, effective, onSendText)
         ExtensionActionType.SEND_KEY -> {
@@ -210,20 +212,20 @@ internal class ComposingKeyRouter(
         engine: InputEngine,
         text: String,
         effective: HostModifiers,
-        onSendText: suspend (String) -> Unit
+        onSendText: suspend (String) -> Boolean
     ): Boolean {
         val modifiedKey = if (effective.hasChordModifier && text.length == 1) {
             resolveHostModifiedKeyEvent(KeyAction.Text(text), effective)
         } else {
             null
         }
-        if (modifiedKey != null) {
+        return if (modifiedKey != null) {
             if (engageChordShortcut(engine)) hooks.publishState(engine)
             hooks.withSink { it.sendKey(modifiedKey.first, modifiedKey.second) }
+            true
         } else {
             onSendText(text)
         }
-        return true
     }
 
     private suspend fun routeKeyWithPolicy(

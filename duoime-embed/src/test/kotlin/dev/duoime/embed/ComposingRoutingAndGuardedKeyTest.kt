@@ -871,7 +871,7 @@ class ComposingRoutingAndGuardedKeyTest {
             ExtensionToolbarButton("ctrl_b", "^B", ExtensionActionType.SEND_KEY, "ctrl+b"),
             longPress = false,
             hostModifiers = HostModifiers.NONE,
-            onSendText = {}
+            onSendText = { true }
         )
         assertFalse(engine.state.value.isComposing)
         assertEquals(listOf("compose:<clear>", "key:${KeyCodes.KEYCODE_B}:${KeyCodes.META_CTRL_ON}"), sink.events)
@@ -897,7 +897,7 @@ class ComposingRoutingAndGuardedKeyTest {
             ExtensionToolbarButton("ctrl", "CTRL", ExtensionActionType.MODIFIER, "ctrl"),
             longPress = false,
             hostModifiers = HostModifiers.NONE,
-            onSendText = {}
+            onSendText = { true }
         )
         assertFalse(engine.state.value.isComposing)
         assertEquals(listOf("compose:<clear>"), sink.events)

@@ -439,6 +439,7 @@ private fun SurfaceHeaderSlot(
                 state = toolbarState,
                 onAction = barrierCallbacks.onKeyAction,
                 onExtensionButton = barrierCallbacks.onExtensionButton,
+                onExtensionButtonLongPress = barrierCallbacks.onExtensionButtonLongPress,
                 onDismissEngineError = barrierCallbacks.onDismissEngineError,
                 onKeyPressDown = barrierCallbacks.onKeyPressDown
             )
