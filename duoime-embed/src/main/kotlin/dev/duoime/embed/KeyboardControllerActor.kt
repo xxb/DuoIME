@@ -136,8 +136,8 @@ internal class KeyboardControllerActor(
         candidateWindow, { prefs }, { prefs = it }, { session }, { session = it },
         { effectiveConstraints() }, ::currentDerived, { editorContext },
         { mergeEffectiveModifiers(hostModifiers, extensionModifierTracker.state).hasChordModifier },
-        handwriting::isShowingCandidates, { block -> withSink(block) }, ::collapseExpanded,
-        ::syncSchemaWithComposingCleanup, ::publishState
+        handwriting::isShowingCandidates, { activeSinkRef.get()?.capabilities?.composing == true },
+        { block -> withSink(block) }, ::collapseExpanded, ::syncSchemaWithComposingCleanup, ::publishState
     )
     private val chordBridge = createActorChordBridge(
         { prefs }, ::currentDerived, { effectiveConstraints() }, candidateNav, handwriting, sketchBoardState,

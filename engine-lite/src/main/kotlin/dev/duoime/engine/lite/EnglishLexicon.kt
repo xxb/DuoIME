@@ -9,6 +9,7 @@ package dev.duoime.engine.lite
 import java.io.BufferedReader
 import java.io.InputStream
 import java.io.InputStreamReader
+import java.util.Locale
 import kotlin.math.abs
 
 /**
@@ -27,6 +28,7 @@ public data class EnglishSuggestionResult(
  */
 public class EnglishLexicon private constructor(
     private val wordFreq: Map<String, Long>,
+    private val canonicalDisplay: Map<String, String>,
     private val wordsByLength: Map<Int, List<WordEntry>>,
     private val prefix2Buckets: Map<String, List<WordEntry>>,
     private val maxFrequency: Long
@@ -34,6 +36,12 @@ public class EnglishLexicon private constructor(
     private data class WordEntry(
         val word: String,
         val frequency: Long
+    )
+
+    private data class ParsedLine(
+        val word: String,
+        val frequency: Long,
+        val canonicalDisplay: String?
     )
 
     private enum class EditKind(val weight: Long) {
@@ -59,31 +67,36 @@ public class EnglishLexicon private constructor(
 
     public fun frequencyOf(word: String): Long = wordFreq[word] ?: 0L
 
+    /**
+     * Returns the canonical display casing for [word] when it is a curated proper noun / brand
+     * (e.g. `"iphone"` -> `"iPhone"`, `"github"` -> `"GitHub"`), or [word] unchanged otherwise.
+     */
+    public fun canonicalDisplayOf(word: String): String = canonicalDisplay[word.lowercase(Locale.ROOT)] ?: word
+
     public fun isProtectedCliToken(word: String): Boolean = word in PROTECTED_CLI_TOKENS
 
     /**
      * Returns strictly longer prefix completions (`entry.startsWith(prefix) && entry.length > prefix.length`)
-     * ordered by descending frequency. Designed for terminal- and Vim-safe passive English prediction
-     * where tapping a completion only appends the remaining suffix without sending backspaces.
+     * ordered by descending frequency, using canonical brand casing where available.
      */
     public fun suggestPrefixCompletions(prefix: String, maxResults: Int = DEFAULT_MAX_RESULTS): List<String> {
         val limit = maxResults.coerceAtLeast(0)
         if (limit == 0 || prefix.length < MIN_SUGGEST_LENGTH || !isLowerAsciiAlpha(prefix)) {
             return emptyList()
         }
-        return collectPrefixEntries(prefix, excludeExact = true, limit = limit).map { it.word }
+        return collectPrefixEntries(prefix, excludeExact = true, limit = limit).map { canonicalDisplayOf(it.word) }
     }
 
     /**
      * Returns exact-length offline English words whose T9 keypad digits (`2`–`9`) match [digits],
-     * ordered by descending frequency (e.g. `"9434"` -> `["wifi"]`, `"277"` -> `["app"]`).
+     * ordered by descending frequency (e.g. `"9434"` -> `["wifi"]`, `"474663"` -> `["iPhone"]`).
      */
     public fun suggestT9Words(digits: String, maxResults: Int = DEFAULT_MAX_RESULTS): List<String> {
         val limit = maxResults.coerceAtLeast(0)
         if (limit == 0 || digits.length < MIN_SUGGEST_LENGTH || !isT9Digits(digits)) {
             return emptyList()
         }
-        return t9Buckets[digits]?.take(limit)?.map { it.word }.orEmpty()
+        return t9Buckets[digits]?.take(limit)?.map { canonicalDisplayOf(it.word) }.orEmpty()
     }
 
     public fun suggest(word: String, maxResults: Int = DEFAULT_MAX_RESULTS): EnglishSuggestionResult {
@@ -458,13 +471,15 @@ public class EnglishLexicon private constructor(
 
         public fun empty(): EnglishLexicon = EnglishLexicon(
             wordFreq = emptyMap(),
+            canonicalDisplay = emptyMap(),
             wordsByLength = emptyMap(),
             prefix2Buckets = emptyMap(),
             maxFrequency = 1L
         )
 
         public fun fromStream(inputStream: InputStream): EnglishLexicon {
-            val wordFreq = HashMap<String, Long>(5_120)
+            val wordFreq = HashMap<String, Long>(INITIAL_WORD_CAPACITY)
+            val canonicalDisplay = HashMap<String, String>(INITIAL_CANONICAL_CAPACITY)
             var maxFrequency = 1L
 
             BufferedReader(InputStreamReader(inputStream, Charsets.UTF_8)).useLines { lines ->
@@ -473,6 +488,9 @@ public class EnglishLexicon private constructor(
                     val prev = wordFreq[parsed.word] ?: 0L
                     val nextFreq = maxOf(prev, parsed.frequency)
                     wordFreq[parsed.word] = nextFreq
+                    if (parsed.canonicalDisplay != null) {
+                        canonicalDisplay[parsed.word] = parsed.canonicalDisplay
+                    }
                     if (nextFreq > maxFrequency) maxFrequency = nextFreq
                 }
             }
@@ -493,21 +511,30 @@ public class EnglishLexicon private constructor(
 
             return EnglishLexicon(
                 wordFreq = wordFreq,
+                canonicalDisplay = canonicalDisplay,
                 wordsByLength = wordsByLength,
                 prefix2Buckets = prefix2Buckets,
                 maxFrequency = maxFrequency
             )
         }
 
-        private fun parseLine(rawLine: String): WordEntry? {
+        private const val INITIAL_WORD_CAPACITY = 48_000
+        private const val INITIAL_CANONICAL_CAPACITY = 256
+
+        private fun parseLine(rawLine: String): ParsedLine? {
             val trimmed = rawLine.trim()
             if (trimmed.isEmpty() || trimmed[0] == '#') return null
             val sep = trimmed.indexOfFirst { it == '\t' || it == ' ' }
             if (sep <= 0) return null
-            val word = trimmed.substring(0, sep).trim().lowercase()
+            val rawWord = trimmed.substring(0, sep).trim()
+            val word = rawWord.lowercase(Locale.ROOT)
             if (word.isEmpty() || !isAsciiLowercaseWord(word)) return null
             val freq = trimmed.substring(sep + 1).trim().toLongOrNull()?.coerceAtLeast(1L) ?: return null
-            return WordEntry(word = word, frequency = freq)
+            return ParsedLine(
+                word = word,
+                frequency = freq,
+                canonicalDisplay = rawWord.takeIf { it != word }
+            )
         }
 
         private fun isAsciiLowercaseWord(word: String): Boolean {

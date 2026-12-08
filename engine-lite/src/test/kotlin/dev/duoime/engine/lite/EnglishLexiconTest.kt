@@ -26,8 +26,8 @@ class EnglishLexiconTest {
                 .openResource(LiteBundledResources.ENGLISH_WORDS_RESOURCE)
                 .use { EnglishLexicon.fromStream(it) }
             assertTrue(
-                "Expected compact lexicon between 3000 and 7000 entries, got ${lexicon.entryCount}",
-                lexicon.entryCount in 3000..7000
+                "Expected expanded lexicon between 35000 and 60000 entries, got ${lexicon.entryCount}",
+                lexicon.entryCount in 35_000..60_000
             )
         }
     }
@@ -294,5 +294,17 @@ class EnglishLexiconTest {
         val shared = LiteBundledResources.defaultEnglishLexicon()
         assertTrue(shared.contains("wifi"))
         assertTrue(shared.contains("app"))
+        assertTrue("Expected expanded lexicon (>= 35k words), got ${shared.entryCount}", shared.entryCount >= 35_000)
+
+        // Canonical brand casing for proper tech/brand terms while CLI commands stay lowercase
+        assertEquals("iPhone", shared.canonicalDisplayOf("iphone"))
+        assertEquals("iPad", shared.canonicalDisplayOf("ipad"))
+        assertEquals("macOS", shared.canonicalDisplayOf("macos"))
+        assertEquals("GitHub", shared.canonicalDisplayOf("github"))
+        assertEquals("ChatGPT", shared.canonicalDisplayOf("chatgpt"))
+        assertEquals("WeChat", shared.canonicalDisplayOf("wechat"))
+        assertEquals("docker", shared.canonicalDisplayOf("docker"))
+        assertEquals("iPhone", shared.suggestPrefixCompletions("iph", maxResults = 5).firstOrNull())
+        assertTrue("iPhone" in shared.suggestT9Words("474663", maxResults = 3))
     }
 }

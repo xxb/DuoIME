@@ -770,4 +770,112 @@ class PassiveEnglishAndT9EnglishTest {
         imeState.close()
         controller.close()
     }
+
+    @Test
+    fun canonicalBrandCasingReplacesPrefixSafelyInStandardFieldsAndStaysZeroBackspaceInTerminal() = runTest {
+        val textBuffer = StringBuilder()
+        var abortTrailingDelete = false
+        val standardSink = object : InputSink {
+            override val capabilities: SinkCapabilities = SinkCapabilities.STANDARD_IME
+            override fun commitText(text: CharSequence) {
+                textBuffer.append(text)
+            }
+            override fun setComposing(text: CharSequence?) = Unit
+            override fun deleteBackward(count: Int) {
+                repeat(count) { if (textBuffer.isNotEmpty()) textBuffer.deleteCharAt(textBuffer.length - 1) }
+            }
+            override fun deleteTrailingText(expectedText: String): dev.duoime.core.engine.TrailingDeleteResult {
+                if (abortTrailingDelete) return dev.duoime.core.engine.TrailingDeleteResult.ABORTED
+                if (!textBuffer.endsWith(expectedText)) return dev.duoime.core.engine.TrailingDeleteResult.ABORTED
+                textBuffer.delete(textBuffer.length - expectedText.length, textBuffer.length)
+                return dev.duoime.core.engine.TrailingDeleteResult.DELETED
+            }
+            override fun sendKey(keyCode: Int, metaState: Int) = Unit
+            override fun performEditorAction(action: Int) = Unit
+        }
+        val controller = KeyboardController(
+            scope = this,
+            config = KeyboardControllerConfig(
+                engineDispatcher = StandardTestDispatcher(testScheduler),
+                sinkDispatcher = StandardTestDispatcher(testScheduler),
+                initialPrefs = KeyboardPrefs(language = Language.ENGLISH)
+            ),
+            engineFactory = { PassThroughEngine() }
+        )
+        controller.attachSink(standardSink)
+        controller.updateEditorContext(EditorContext(fieldKind = FieldKind.TEXT))
+        runCurrent()
+
+        // Typing lowercase "iph" in standard editor suggests canonical "iPhone" and replaces prefix atomically
+        listOf("i", "p", "h").forEach { controller.dispatchKeyAction(KeyAction.Text(it)) }
+        runCurrent()
+        val iphoneIdx = controller.uiState.value.snapshot.candidates.indexOfFirst { it.text == "iPhone" }
+        assertTrue("Expected 'iPhone' suggestion in standard editor", iphoneIdx >= 0)
+        controller.selectCandidate(iphoneIdx)
+        runCurrent()
+        assertEquals("iPhone", textBuffer.toString())
+
+        // Exact lowercase "iphone" also offers canonical "iPhone" replacement in standard editor
+        textBuffer.clear()
+        listOf("i", "p", "h", "o", "n", "e").forEach { controller.dispatchKeyAction(KeyAction.Text(it)) }
+        runCurrent()
+        val exactIdx = controller.uiState.value.snapshot.candidates.indexOfFirst { it.text == "iPhone" }
+        assertTrue("Expected exact canonical 'iPhone' suggestion", exactIdx >= 0)
+        controller.selectCandidate(exactIdx)
+        runCurrent()
+        assertEquals("iPhone", textBuffer.toString())
+
+        // Aborted trailing delete safely leaves text untouched
+        textBuffer.clear()
+        listOf("i", "p", "h").forEach { controller.dispatchKeyAction(KeyAction.Text(it)) }
+        runCurrent()
+        abortTrailingDelete = true
+        controller.selectCandidate(0)
+        runCurrent()
+        assertEquals("iph", textBuffer.toString())
+
+        // Terminal field stays strictly zero-backspace suffix-only
+        val termSink = object : InputSink {
+            override val capabilities: SinkCapabilities = SinkCapabilities.TERMINAL
+            val committed = mutableListOf<String>()
+            var backspaces: Int = 0
+            override fun commitText(text: CharSequence) {
+                committed += text.toString()
+            }
+            override fun setComposing(text: CharSequence?) = Unit
+            override fun deleteBackward(count: Int) {
+                backspaces += count
+            }
+            override fun sendKey(keyCode: Int, metaState: Int) = Unit
+            override fun performEditorAction(action: Int) = Unit
+            fun joinedText(): String = committed.joinToString("")
+        }
+        controller.attachSink(termSink)
+        controller.updateEditorContext(EditorContext(fieldKind = FieldKind.TERMINAL))
+        runCurrent()
+        listOf("i", "p", "h").forEach { controller.dispatchKeyAction(KeyAction.Text(it)) }
+        runCurrent()
+        val lowerIdx = controller.uiState.value.snapshot.candidates.indexOfFirst { it.text == "iphone" }
+        assertTrue("Terminal lowercase 'iph' should show zero-backspace 'iphone'", lowerIdx >= 0)
+        controller.selectCandidate(lowerIdx)
+        runCurrent()
+        assertEquals("iphone", termSink.joinedText())
+        assertEquals(0, termSink.backspaces)
+
+        // Terminal with matching prefix case "iPh" completes to canonical "iPhone" with zero backspaces
+        termSink.committed.clear()
+        controller.dispatchKeyAction(KeyAction.Space)
+        runCurrent()
+        termSink.committed.clear()
+        listOf("i", "P", "h").forEach { controller.dispatchKeyAction(KeyAction.Text(it)) }
+        runCurrent()
+        val mixedIdx = controller.uiState.value.snapshot.candidates.indexOfFirst { it.text == "iPhone" }
+        assertTrue("Terminal mixed 'iPh' should show zero-backspace 'iPhone'", mixedIdx >= 0)
+        controller.selectCandidate(mixedIdx)
+        runCurrent()
+        assertEquals("iPhone", termSink.joinedText())
+        assertEquals(0, termSink.backspaces)
+
+        controller.close()
+    }
 }

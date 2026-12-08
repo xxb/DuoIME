@@ -4,10 +4,12 @@ package dev.duoime.embed
 
 import dev.duoime.core.engine.InputEngine
 import dev.duoime.core.engine.InputSink
+import dev.duoime.core.engine.TrailingDeleteResult
 import dev.duoime.core.layout.KeyCodes
 import dev.duoime.core.model.DerivedKeyboardState
 import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.EngineSnapshot
+import dev.duoime.core.model.FieldKind
 import dev.duoime.core.model.InputConstraints
 import dev.duoime.core.model.InputMode
 import dev.duoime.core.model.KeyAction
@@ -17,6 +19,7 @@ import dev.duoime.core.model.SessionState
 import dev.duoime.core.model.WindowCandidateItem
 import dev.duoime.core.protocol.ExtensionActionType
 import dev.duoime.core.protocol.ExtensionToolbarButton
+import java.util.Locale
 
 @Suppress("LongParameterList")
 internal fun createActorPredictionBridge(
@@ -30,6 +33,7 @@ internal fun createActorPredictionBridge(
     currentEditorContext: () -> EditorContext,
     isChordActive: () -> Boolean,
     isHandwritingShowing: (DerivedKeyboardState) -> Boolean,
+    sinkSupportsComposing: () -> Boolean = { false },
     withSink: suspend ((InputSink) -> Unit) -> Unit,
     collapseExpanded: () -> Unit,
     syncSchemaWithComposingCleanup: suspend (InputEngine, DerivedKeyboardState, DerivedKeyboardState) -> Unit,
@@ -45,6 +49,7 @@ internal fun createActorPredictionBridge(
     currentEditorContext = currentEditorContext,
     isChordActive = isChordActive,
     isHandwritingShowing = isHandwritingShowing,
+    sinkSupportsComposing = sinkSupportsComposing,
     withSink = withSink,
     collapseExpanded = collapseExpanded,
     syncSchemaWithComposingCleanup = syncSchemaWithComposingCleanup,
@@ -69,6 +74,7 @@ internal class ActorPredictionBridge(
     private val currentEditorContext: () -> EditorContext,
     private val isChordActive: () -> Boolean,
     private val isHandwritingShowing: (DerivedKeyboardState) -> Boolean,
+    private val sinkSupportsComposing: () -> Boolean = { false },
     private val withSink: suspend ((InputSink) -> Unit) -> Unit,
     private val collapseExpanded: () -> Unit,
     private val syncSchemaWithComposingCleanup: suspend (
@@ -328,7 +334,8 @@ internal class ActorPredictionBridge(
             prefs = currentPrefs(),
             editorContext = currentEditorContext(),
             chordActive = isChordActive(),
-            handwritingShowing = hwShowing
+            handwritingShowing = hwShowing,
+            allowPrefixReplacement = sinkSupportsComposing() && derived.fieldKind != FieldKind.TERMINAL
         )
 
     private suspend fun exitOneShotEnglishIfActive(engine: InputEngine) {
@@ -354,14 +361,48 @@ internal class ActorPredictionBridge(
             is ControllerEvent.SelectWindowCandidate -> event.globalIndex
             else -> return
         }
-        val suffix = passiveEnglish.consumeSuggestionSuffix(tappedIndex, ctx)
-        if (!suffix.isNullOrEmpty()) {
-            withSink { it.commitText(suffix) }
-            if (sessionProvider().oneShotEnglishFromT9) {
-                t9Overlay.recordOneShotCommittedText(suffix)
+        val commit = passiveEnglish.consumeSuggestion(tappedIndex, ctx)
+        if (commit != null) {
+            var committedText = ""
+            withSink { sink ->
+                committedText = applyPassiveEnglishCommit(sink, commit)
+            }
+            if (committedText.isNotEmpty() && sessionProvider().oneShotEnglishFromT9) {
+                t9Overlay.recordOneShotCommittedText(committedText)
             }
         }
         publishState(engine)
+    }
+
+    private fun applyPassiveEnglishCommit(sink: InputSink, commit: PassiveEnglishCommit): String = when (commit) {
+        is PassiveEnglishCommit.AppendSuffix -> {
+            sink.commitText(commit.suffix)
+            commit.suffix
+        }
+        is PassiveEnglishCommit.ReplacePrefix -> applyPassivePrefixReplacement(sink, commit)
+    }
+
+    private fun applyPassivePrefixReplacement(sink: InputSink, commit: PassiveEnglishCommit.ReplacePrefix): String =
+        when (sink.deleteTrailingText(commit.expectedPrefix)) {
+            TrailingDeleteResult.DELETED -> {
+                sink.commitText(commit.replacement)
+                commit.replacement
+            }
+            TrailingDeleteResult.ABORTED -> ""
+            TrailingDeleteResult.UNSUPPORTED -> {
+                val suffix = resolveUnsupportedReplaceFallbackSuffix(commit)
+                if (suffix.isNotEmpty()) sink.commitText(suffix)
+                suffix
+            }
+        }
+
+    private fun resolveUnsupportedReplaceFallbackSuffix(commit: PassiveEnglishCommit.ReplacePrefix): String {
+        if (commit.replacement.length <= commit.expectedPrefix.length) return ""
+        return if (commit.replacement.startsWith(commit.expectedPrefix)) {
+            commit.replacement.substring(commit.expectedPrefix.length)
+        } else {
+            commit.replacement.lowercase(Locale.ROOT).substring(commit.expectedPrefix.length)
+        }
     }
 
     private suspend fun routeT9OverlaySelection(

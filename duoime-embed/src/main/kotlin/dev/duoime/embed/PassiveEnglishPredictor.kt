@@ -20,8 +20,18 @@ internal data class PassiveEnglishContext(
     val prefs: KeyboardPrefs,
     val editorContext: EditorContext,
     val chordActive: Boolean,
-    val handwritingShowing: Boolean = false
+    val handwritingShowing: Boolean = false,
+    val allowPrefixReplacement: Boolean = false
 )
+
+internal sealed interface PassiveEnglishCommit {
+    data class AppendSuffix(val suffix: String) : PassiveEnglishCommit
+
+    data class ReplacePrefix(
+        val expectedPrefix: String,
+        val replacement: String
+    ) : PassiveEnglishCommit
+}
 
 /**
  * Pure-Kotlin, terminal- and Vim-safe passive English word predictor backed by the bundled
@@ -93,9 +103,27 @@ internal class PassiveEnglishPredictor(
         val raw = rawBuffer.toString()
         val lower = raw.lowercase(Locale.ROOT)
         val lexicon = lexiconProvider() ?: return emptyList()
+        val out = ArrayList<String>(MAX_SUGGESTIONS)
+        val seen = HashSet<String>(MAX_SUGGESTIONS * 2)
+        if (ctx.allowPrefixReplacement) {
+            resolveCanonicalExactSuggestion(lexicon, raw, lower)?.let {
+                if (seen.add(it)) out.add(it)
+            }
+        }
         val completions = lexicon.suggestPrefixCompletions(lower, maxResults = MAX_SUGGESTIONS)
-        if (completions.isEmpty()) return emptyList()
-        return completions.map { formatWithPrefixCase(raw, it) }
+        for (candidate in completions) {
+            if (out.size >= MAX_SUGGESTIONS) break
+            val formatted = formatSuggestion(raw, candidate, ctx.allowPrefixReplacement)
+            if (seen.add(formatted)) out.add(formatted)
+        }
+        return out
+    }
+
+    private fun resolveCanonicalExactSuggestion(lexicon: EnglishLexicon, raw: String, lower: String): String? {
+        if (!lexicon.contains(lower)) return null
+        val canonical = lexicon.canonicalDisplayOf(lower)
+        val isAllUpper = raw.length >= 2 && raw.all { it in 'A'..'Z' }
+        return canonical.takeIf { it != lower && it != raw && !isAllUpper }
     }
 
     fun hasActiveSuggestions(engineSnap: EngineSnapshot, ctx: PassiveEnglishContext): Boolean =
@@ -149,25 +177,47 @@ internal class PassiveEnglishPredictor(
     }
 
     /**
-     * Resolves and consumes the remaining suffix to append when the user explicitly taps suggestion
-     * [index], clearing the tracked buffer immediately so the toolbar returns.
+     * Resolves and consumes the commit operation when the user explicitly taps suggestion [index],
+     * clearing the tracked buffer immediately so the toolbar returns.
      */
-    fun consumeSuggestionSuffix(index: Int, ctx: PassiveEnglishContext): String? {
+    fun consumeSuggestion(index: Int, ctx: PassiveEnglishContext): PassiveEnglishCommit? {
         val suggestions = currentSuggestions(ctx)
         val chosen = suggestions.getOrNull(index) ?: return null
         val raw = rawBuffer.toString()
         clear()
-        if (raw.isEmpty() || chosen.length <= raw.length) return null
-        return chosen.substring(raw.length)
+        if (raw.isEmpty()) return null
+        if (chosen.startsWith(raw) && chosen.length > raw.length) {
+            return PassiveEnglishCommit.AppendSuffix(chosen.substring(raw.length))
+        }
+        if (ctx.allowPrefixReplacement && chosen != raw) {
+            return PassiveEnglishCommit.ReplacePrefix(expectedPrefix = raw, replacement = chosen)
+        }
+        return null
     }
 
-    private fun formatWithPrefixCase(rawPrefix: String, lowerCompletion: String): String {
-        if (lowerCompletion.length <= rawPrefix.length) return rawPrefix
-        val suffix = lowerCompletion.substring(rawPrefix.length)
-        return if (rawPrefix.length >= 2 && rawPrefix.all { it in 'A'..'Z' }) {
-            rawPrefix + suffix.uppercase(Locale.ROOT)
+    private fun formatSuggestion(
+        rawPrefix: String,
+        canonicalCompletion: String,
+        allowPrefixReplacement: Boolean
+    ): String {
+        if (canonicalCompletion.length <= rawPrefix.length) return rawPrefix
+        val isAllUpper = rawPrefix.length >= 2 && rawPrefix.all { it in 'A'..'Z' }
+        val hasCanonicalCase = canonicalCompletion != canonicalCompletion.lowercase(Locale.ROOT)
+        if (allowPrefixReplacement) {
+            return when {
+                isAllUpper -> canonicalCompletion.uppercase(Locale.ROOT)
+                hasCanonicalCase -> canonicalCompletion
+                else -> rawPrefix + canonicalCompletion.substring(rawPrefix.length)
+            }
+        }
+        if (canonicalCompletion.startsWith(rawPrefix)) {
+            return canonicalCompletion
+        }
+        val lowerSuffix = canonicalCompletion.lowercase(Locale.ROOT).substring(rawPrefix.length)
+        return if (isAllUpper) {
+            rawPrefix + lowerSuffix.uppercase(Locale.ROOT)
         } else {
-            rawPrefix + suffix
+            rawPrefix + lowerSuffix
         }
     }
 
