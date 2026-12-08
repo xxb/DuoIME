@@ -95,7 +95,7 @@ public enum class DuoImeSettingOwnership {
  *   [preferredSketchMode], [alwaysIncognito], [hapticEnabled], [hapticStrength], [soundEnabled],
  *   [soundStyle], [soundVolume], [followSystemRingerMode], [customRimeSchemaId],
  *   [clipboardEnabled], [voiceEngineKind], [voiceLanguageHint], [voicePolishPreset],
- *   [voiceAlwaysPreview], [voiceLivePreview], [voiceSilenceAutoStop], [voiceAllowLanHttp],
+ *   [voiceLivePreview], [voiceSilenceAutoStop], [voiceAllowLanHttp],
  *   [voiceSttBaseUrl], [voiceSttModel], [voicePolishReuseStt], [voicePolishBaseUrl],
  *   [voicePolishModel], [voicePolishCustomPrompt].
  * - **Host-owned** ([DuoImeSettingOwnership.HOST]): [themePreset], [appLanguage],
@@ -130,7 +130,6 @@ public data class DuoImeSettings(
     public val voiceEngineKind: VoiceEngineKind = VoiceEngineKind.OFFLINE,
     public val voiceLanguageHint: VoiceLanguageHint = VoiceLanguageHint.AUTO,
     public val voicePolishPreset: VoicePolishPreset = VoicePolishPreset.OFF,
-    public val voiceAlwaysPreview: Boolean = false,
     public val voiceLivePreview: Boolean = true,
     public val voiceSilenceAutoStop: Boolean = true,
     public val voiceAllowLanHttp: Boolean = false,
@@ -453,7 +452,6 @@ public class SharedPreferencesDuoImeSettingsStore(
                 ?: VoiceLanguageHint.AUTO,
             voicePolishPreset = parseEnumOrNull<VoicePolishPreset>(prefs.getString(KEY_VOICE_POLISH_PRESET, null))
                 ?: VoicePolishPreset.OFF,
-            voiceAlwaysPreview = prefs.getBoolean(KEY_VOICE_ALWAYS_PREVIEW, false),
             voiceLivePreview = prefs.getBoolean(KEY_VOICE_LIVE_PREVIEW, true),
             voiceSilenceAutoStop = prefs.getBoolean(KEY_VOICE_SILENCE_AUTO_STOP, true),
             voiceAllowLanHttp = prefs.getBoolean(KEY_VOICE_ALLOW_LAN_HTTP, false),
@@ -517,7 +515,6 @@ public class SharedPreferencesDuoImeSettingsStore(
             .putString(KEY_VOICE_ENGINE_KIND, settings.voiceEngineKind.name)
             .putString(KEY_VOICE_LANGUAGE_HINT, settings.voiceLanguageHint.name)
             .putString(KEY_VOICE_POLISH_PRESET, settings.voicePolishPreset.name)
-            .putBoolean(KEY_VOICE_ALWAYS_PREVIEW, settings.voiceAlwaysPreview)
             .putBoolean(KEY_VOICE_LIVE_PREVIEW, settings.voiceLivePreview)
             .putBoolean(KEY_VOICE_SILENCE_AUTO_STOP, settings.voiceSilenceAutoStop)
             .putBoolean(KEY_VOICE_ALLOW_LAN_HTTP, settings.voiceAllowLanHttp)
@@ -627,7 +624,6 @@ public class SharedPreferencesDuoImeSettingsStore(
         public const val KEY_VOICE_ENGINE_KIND: String = "voice_engine_kind"
         public const val KEY_VOICE_LANGUAGE_HINT: String = "voice_language_hint"
         public const val KEY_VOICE_POLISH_PRESET: String = "voice_polish_preset"
-        public const val KEY_VOICE_ALWAYS_PREVIEW: String = "voice_always_preview"
         public const val KEY_VOICE_LIVE_PREVIEW: String = "voice_live_preview"
         public const val KEY_VOICE_SILENCE_AUTO_STOP: String = "voice_silence_auto_stop"
         public const val KEY_VOICE_ALLOW_LAN_HTTP: String = "voice_allow_lan_http"

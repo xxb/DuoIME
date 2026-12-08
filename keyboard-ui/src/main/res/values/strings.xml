@@ -206,4 +206,8 @@
     <string name="duo_symbol_lock_on">Locked</string>
     <string name="duo_symbol_lock_off">Unlocked</string>
     <string name="duo_ascii_latch_clear">Exit temporary ASCII input</string>
+    <string name="duo_voice_ptt_slide_cancel">Release to insert · Slide up to cancel</string>
+    <string name="duo_voice_ptt_release_cancel">Release to cancel</string>
+    <string name="duo_voice_permission_ready">Mic ready — hold Space to speak</string>
+    <string name="duo_voice_a11y_spacebar_action">Voice input</string>
 </resources>

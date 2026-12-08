@@ -131,8 +131,13 @@
     <string name="duoime_voice_perm_summary">Microphone permission: %1$s</string>
     <string name="duoime_voice_btn_grant_mic">Grant Microphone</string>
     <string name="duoime_voice_btn_open_app_settings">App Settings</string>
-    <string name="duoime_voice_pref_always_preview">Always preview before inserting</string>
-    <string name="duoime_voice_pref_always_preview_desc">OFF auto-inserts immediately with a 1-tap Undo pill when LLM polish is off; ON reviews every utterance before inserting.</string>
+    <string name="duoime_voice_pref_engine_title">Recognition engine</string>
+    <string name="duoime_voice_pref_engine_offline">Offline</string>
+    <string name="duoime_voice_pref_engine_online">Online</string>
+    <string name="duoime_voice_pref_lang_title">Spoken language</string>
+    <string name="duoime_voice_pref_lang_auto">Auto</string>
+    <string name="duoime_voice_pref_lang_zh">Chinese</string>
+    <string name="duoime_voice_pref_lang_en">English</string>
     <string name="duoime_voice_pref_live_preview">Live preview while speaking (Offline)</string>
     <string name="duoime_voice_pref_live_preview_desc">Offline mode only: shows rolling draft text inside the voice panel without touching the target text box. Final full-utterance recognition still runs when you stop.</string>
     <string name="duoime_voice_pref_silence_auto_stop">Auto-stop after 2.5s silence</string>

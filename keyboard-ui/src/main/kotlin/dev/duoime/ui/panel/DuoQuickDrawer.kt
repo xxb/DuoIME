@@ -57,9 +57,11 @@ import dev.duoime.core.model.Language
 import dev.duoime.core.model.QuickPin
 import dev.duoime.core.model.ToolbarMode
 import dev.duoime.core.policy.DisplayPlacementPolicy
+import dev.duoime.core.voice.VoiceUiAction
 import dev.duoime.ui.FeedbackBoundsHolder
 import dev.duoime.ui.R
 import dev.duoime.ui.bar.DEFAULT_TOOLBAR_PINS
+import dev.duoime.ui.bar.VOICE_ENTRY_META_ACTION
 import dev.duoime.ui.theme.DuoColorTokens
 import dev.duoime.ui.theme.DuoThemePreset
 import dev.duoime.ui.theme.LocalDuoColors
@@ -171,7 +173,7 @@ internal object DuoQuickDrawerMeta {
         add(KeyAction.ToggleReverseFlick)
         if (state.showsHostAccessoryToggle()) add(KeyAction.ToggleHostAccessoryBar)
         if (state.showsSketchTile()) add(KeyAction.OpenPanel(KeyboardPanel.SKETCH))
-        if (state.showsVoiceTile()) add(KeyAction.OpenPanel(KeyboardPanel.VOICE))
+        if (state.showsVoiceTile()) add(VOICE_ENTRY_META_ACTION)
         if (state.showsSwapScreenTile()) add(KeyAction.SwapScreen)
         if (state.canSwitchIme) add(KeyAction.SwitchIme)
     }
@@ -189,7 +191,8 @@ internal fun DuoQuickDrawer(
     state: DuoQuickDrawerState,
     onAction: (KeyAction) -> Unit,
     modifier: Modifier = Modifier,
-    onKeyPressDown: (FeedbackKey) -> Unit = {}
+    onKeyPressDown: (FeedbackKey) -> Unit = {},
+    onVoiceAction: (VoiceUiAction) -> Unit = {}
 ) {
     val colors = LocalDuoColors.current
     val dimensions = LocalDuoDimensions.current
@@ -231,6 +234,7 @@ internal fun DuoQuickDrawer(
             state = state,
             onAction = onAction,
             onKeyPressDown = onKeyPressDown,
+            onVoiceAction = onVoiceAction,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
@@ -543,6 +547,7 @@ private fun DrawerUtilityRow(
     state: DuoQuickDrawerState,
     onAction: (KeyAction) -> Unit,
     onKeyPressDown: (FeedbackKey) -> Unit,
+    onVoiceAction: (VoiceUiAction) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val numRowLabel = stringResource(
@@ -613,15 +618,14 @@ private fun DrawerUtilityRow(
             )
         }
         if (state.showsVoiceTile()) {
-            val voiceAction = KeyAction.OpenPanel(KeyboardPanel.VOICE)
             DrawerActionTile(
                 label = voiceLabel,
                 selected = false,
                 enabled = true,
                 modifier = Modifier.weight(1f),
                 onClick = { bounds ->
-                    onKeyPressDown(FeedbackKey(voiceAction, voiceLabel, FeedbackZone.TOOLBAR, bounds))
-                    onAction(voiceAction)
+                    onKeyPressDown(FeedbackKey(VOICE_ENTRY_META_ACTION, voiceLabel, FeedbackZone.TOOLBAR, bounds))
+                    onVoiceAction(VoiceUiAction.StartRecording)
                 }
             )
         }

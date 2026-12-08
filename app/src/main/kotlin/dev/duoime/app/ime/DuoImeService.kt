@@ -379,6 +379,11 @@ class DuoImeService : InputMethodService() {
         if (repeatCount > 0) {
             return keyCode == KeyEvent.KEYCODE_BACK && gamepadKeyTracker.isConsumed(deviceId, keyCode)
         }
+        if (keyCode == KeyEvent.KEYCODE_BACK && ::voiceHelper.isInitialized && voiceHelper.state.value.isBusy) {
+            voiceHelper.abortActiveSession(clearUndo = false)
+            gamepadKeyTracker.recordExternalConsumed(deviceId, keyCode)
+            return true
+        }
         val backAction = resolveBackKeyAction(
             keyCode = keyCode,
             candidatesExpanded = uiState.derived.candidatesExpanded,
@@ -390,10 +395,7 @@ class DuoImeService : InputMethodService() {
         when (backAction) {
             BackKeyAction.COLLAPSE_CANDIDATES -> controller.collapseCandidates()
             BackKeyAction.CLOSE_DRAWER -> controller.toggleDrawer()
-            BackKeyAction.CLOSE_PANEL -> {
-                if (uiState.derived.panel == KeyboardPanel.VOICE) voiceHelper.abortActiveSession(clearUndo = true)
-                controller.closePanel()
-            }
+            BackKeyAction.CLOSE_PANEL -> controller.closePanel()
             BackKeyAction.DISMISS_OVERLAY -> handleDismissRequested()
             BackKeyAction.PASS_THROUGH -> return false
         }

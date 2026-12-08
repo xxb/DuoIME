@@ -605,11 +605,8 @@ class ComposingRoutingAndGuardedKeyTest {
         assertFalse(controller.uiState.value.prefs.incognito)
         assertTrue(controller.uiState.value.derived.effectiveIncognito)
 
-        // Voice stays unlocked under incognito (#80)
-        controller.openPanel(KeyboardPanel.VOICE)
-        advanceUntilIdle()
-        assertEquals(KeyboardPanel.VOICE, controller.uiState.value.derived.panel)
-        controller.closePanel()
+        // Voice runs inline without leaving PRIMARY under editor incognito (#80, #152)
+        assertEquals(KeyboardPanel.PRIMARY, controller.uiState.value.derived.panel)
 
         // Exiting terminal password prompt restores non-incognito and allows Chinese again cleanly
         controller.updateEditorContext(
@@ -903,14 +900,6 @@ class ComposingRoutingAndGuardedKeyTest {
         controller.dispatchExtensionButton(ctrlMod)
         controller.dispatchExtensionButton(ctrlMod)
         advanceUntilIdle()
-
-        controller.openPanel(KeyboardPanel.VOICE)
-        advanceUntilIdle()
-        assertEquals(KeyboardPanel.VOICE, controller.uiState.value.derived.panel)
-        controller.dispatchExtensionButton(ctrlMod)
-        advanceUntilIdle()
-        assertEquals(KeyboardPanel.PRIMARY, controller.uiState.value.derived.panel)
-        assertEquals(Language.CHINESE, controller.uiState.value.derived.effectiveLanguage)
 
         controller.close()
         advanceUntilIdle()

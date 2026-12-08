@@ -131,8 +131,13 @@
     <string name="duoime_voice_perm_summary">麥克風權限：%1$s</string>
     <string name="duoime_voice_btn_grant_mic">授予麥克風權限</string>
     <string name="duoime_voice_btn_open_app_settings">應用程式設定</string>
-    <string name="duoime_voice_pref_always_preview">插入前永遠預覽</string>
-    <string name="duoime_voice_pref_always_preview_desc">關閉時（且未開啟 AI 潤飾）辨識後立即插入並提供一鍵復原；開啟後每次皆先預覽再確認插入。</string>
+    <string name="duoime_voice_pref_engine_title">語音辨識引擎</string>
+    <string name="duoime_voice_pref_engine_offline">離線</string>
+    <string name="duoime_voice_pref_engine_online">線上</string>
+    <string name="duoime_voice_pref_lang_title">口語語種</string>
+    <string name="duoime_voice_pref_lang_auto">自動</string>
+    <string name="duoime_voice_pref_lang_zh">中文</string>
+    <string name="duoime_voice_pref_lang_en">英文</string>
     <string name="duoime_voice_pref_live_preview">離線邊說邊預覽</string>
     <string name="duoime_voice_pref_live_preview_desc">僅離線模式生效：說話時在語音面板內捲動顯示臨時草稿，不修改目標輸入框；停止後仍進行整句最終辨識。</string>
     <string name="duoime_voice_pref_silence_auto_stop">靜音 2.5 秒自動停止</string>

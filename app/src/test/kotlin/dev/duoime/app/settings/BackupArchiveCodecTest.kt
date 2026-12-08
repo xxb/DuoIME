@@ -94,7 +94,6 @@ class BackupArchiveCodecTest {
                 voiceEngineKind = VoiceEngineKind.ONLINE,
                 voiceLanguageHint = VoiceLanguageHint.CHINESE,
                 voicePolishPreset = VoicePolishPreset.CLEAN,
-                voiceAlwaysPreview = true,
                 voiceLivePreview = false,
                 voiceSilenceAutoStop = false,
                 voiceAllowLanHttp = true,

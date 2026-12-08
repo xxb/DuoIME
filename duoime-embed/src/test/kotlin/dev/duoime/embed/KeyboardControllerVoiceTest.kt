@@ -15,6 +15,8 @@ import dev.duoime.core.model.QuickPin
 import dev.duoime.core.model.SinkCapabilities
 import dev.duoime.core.protocol.ExtensionConfig
 import dev.duoime.core.voice.VoicePanelState
+import dev.duoime.core.voice.VoicePhase
+import dev.duoime.core.voice.VoiceUiAction
 import dev.duoime.engine.lite.LiteInputEngine
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -100,18 +102,14 @@ class KeyboardControllerVoiceTest {
         advanceUntilIdle()
         assertTrue(controller.uiState.value.snapshot.isComposing)
 
-        // Open voice panel and commit finalized transcript -> composing MUST flush BEFORE voice text
-        controller.openPanel(KeyboardPanel.VOICE)
-        advanceUntilIdle()
-        assertEquals(KeyboardPanel.VOICE, controller.uiState.value.derived.panel)
-
+        // Commit finalized transcript inline -> composing MUST flush BEFORE voice text
         sink.ops.clear()
         controller.commitVoiceText("你好世界")
         controller.undoVoiceText("你好世界")
         advanceUntilIdle()
 
         assertFalse(controller.uiState.value.snapshot.isComposing)
-        assertEquals(KeyboardPanel.VOICE, controller.uiState.value.derived.panel)
+        assertEquals(KeyboardPanel.PRIMARY, controller.uiState.value.derived.panel)
         val voiceCommitIndex = sink.ops.indexOf("commit:你好世界")
         val clearComposingIndex = sink.ops.indexOf("composing:<null>")
         val deleteIndex = sink.ops.indexOf("delete:4")
@@ -177,7 +175,7 @@ class KeyboardControllerVoiceTest {
 
         // Re-attach sink -> rejected commit (false) or throwing commit reports onResult(false)
         controller.attachSink(sink)
-        controller.openPanel(KeyboardPanel.VOICE)
+        controller.openPanel(KeyboardPanel.SKETCH)
         advanceUntilIdle()
         sink.commitAccepted = false
         commitResult = null
@@ -296,7 +294,7 @@ class KeyboardControllerVoiceTest {
     }
 
     @Test
-    fun newlineAndEnterActionsInVoicePanelKeepPanelAndAdaptToEditorAction() = runTest {
+    fun newlineAndEnterActionsInPrimaryPanelAdaptToEditorAction() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val sink = OrderedVoiceSink()
         val controller = KeyboardController(
@@ -311,16 +309,15 @@ class KeyboardControllerVoiceTest {
                 imeOptions = EditorContext.IME_ACTION_SEND
             )
         )
-        controller.openPanel(KeyboardPanel.VOICE)
         advanceUntilIdle()
-        assertEquals(KeyboardPanel.VOICE, controller.uiState.value.derived.panel)
+        assertEquals(KeyboardPanel.PRIMARY, controller.uiState.value.derived.panel)
         assertTrue(controller.uiState.value.editorContext.supportsNewline())
 
         sink.ops.clear()
         controller.dispatchKeyAction(KeyAction.Newline)
         advanceUntilIdle()
         assertEquals(listOf("commit:\n"), sink.ops)
-        assertEquals(KeyboardPanel.VOICE, controller.uiState.value.derived.panel)
+        assertEquals(KeyboardPanel.PRIMARY, controller.uiState.value.derived.panel)
 
         sink.ops.clear()
         controller.dispatchKeyAction(KeyAction.Enter)
@@ -377,7 +374,6 @@ class KeyboardControllerVoiceTest {
                 imeOptions = EditorContext.IME_ACTION_SEND
             )
         )
-        controller.openPanel(KeyboardPanel.VOICE)
         advanceUntilIdle()
 
         // 1. Backlogged commit + Enter followed immediately by Newline runs strictly commit -> Enter -> Newline
@@ -569,5 +565,39 @@ class KeyboardControllerVoiceTest {
         )
 
         controller.close()
+    }
+
+    @Test
+    fun tryInterceptKeyDuringVoiceRoutesBusyActionsAndClearsIdleBanner() {
+        val events = mutableListOf<VoiceUiAction>()
+        val busyChrome = HostChrome(
+            voiceState = VoicePanelState(phase = VoicePhase.RECORDING),
+            onVoiceEvent = { events += it }
+        )
+
+        assertTrue(tryInterceptKeyDuringVoice(busyChrome, KeyAction.Enter))
+        assertTrue(tryInterceptKeyDuringVoice(busyChrome, KeyAction.Newline))
+        assertTrue(tryInterceptKeyDuringVoice(busyChrome, KeyAction.Backspace))
+        assertTrue(tryInterceptKeyDuringVoice(busyChrome, KeyAction.Text("a")))
+        // Navigation bypasses voice buffering so drawer/panel switch aborts cleanly
+        assertFalse(tryInterceptKeyDuringVoice(busyChrome, KeyAction.ToggleDrawer))
+        assertEquals(
+            listOf(
+                VoiceUiAction.SubmitEnter,
+                VoiceUiAction.SubmitNewline,
+                VoiceUiAction.Cancel,
+                VoiceUiAction.BufferKeyWhileBusy(KeyAction.Text("a"))
+            ),
+            events
+        )
+
+        // Idle post-insert banner dismisses on typing while letting the key dispatch through
+        events.clear()
+        val undoChrome = HostChrome(
+            voiceState = VoicePanelState(phase = VoicePhase.IDLE, lastAutoInsertedText = "你好"),
+            onVoiceEvent = { events += it }
+        )
+        assertFalse(tryInterceptKeyDuringVoice(undoChrome, KeyAction.Text("b")))
+        assertEquals(listOf(VoiceUiAction.ClearUndoBanner), events)
     }
 }

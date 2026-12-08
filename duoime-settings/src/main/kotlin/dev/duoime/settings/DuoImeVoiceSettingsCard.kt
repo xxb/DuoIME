@@ -33,11 +33,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.duoime.core.voice.VoiceEngineKind
+import dev.duoime.core.voice.VoiceLanguageHint
 import dev.duoime.engine.voice.offline.VoiceModelImportFailureReason
 import dev.duoime.engine.voice.offline.VoiceModelLicenseId
 import dev.duoime.runtime.DuoImeRuntime
@@ -121,6 +124,7 @@ public fun DuoImeVoiceSettingsCard(
         )
 
         VoiceBehaviorTogglesSection(
+            runtime = runtime,
             settings = settings,
             isOnlineSupported = isOnlineSupported,
             onSettingsChanged = onSettingsChanged
@@ -179,18 +183,38 @@ private fun VoiceMicPermissionSection(
 
 @Composable
 private fun VoiceBehaviorTogglesSection(
+    runtime: DuoImeRuntime,
     settings: DuoImeSettings,
     isOnlineSupported: Boolean,
     onSettingsChanged: (DuoImeSettings) -> Unit
 ) {
-    DuoImeSettingSwitchRow(
-        title = stringResource(R.string.duoime_voice_pref_always_preview),
-        checked = settings.voiceAlwaysPreview,
-        onCheckedChange = { onSettingsChanged(settings.copy(voiceAlwaysPreview = it)) }
-    )
+    if (isOnlineSupported) {
+        Text(
+            text = stringResource(R.string.duoime_voice_pref_engine_title),
+            style = MaterialTheme.typography.titleSmall
+        )
+        VoiceOptionRow(
+            options = listOf(
+                VoiceEngineKind.OFFLINE to stringResource(R.string.duoime_voice_pref_engine_offline),
+                VoiceEngineKind.ONLINE to stringResource(R.string.duoime_voice_pref_engine_online)
+            ),
+            selected = settings.voiceEngineKind,
+            onSelected = { kind -> runtime.settingsStore.updateVoiceQuickSelection(engineKind = kind) }
+        )
+    }
+
     Text(
-        text = stringResource(R.string.duoime_voice_pref_always_preview_desc),
-        style = MaterialTheme.typography.bodySmall
+        text = stringResource(R.string.duoime_voice_pref_lang_title),
+        style = MaterialTheme.typography.titleSmall
+    )
+    VoiceOptionRow(
+        options = listOf(
+            VoiceLanguageHint.AUTO to stringResource(R.string.duoime_voice_pref_lang_auto),
+            VoiceLanguageHint.CHINESE to stringResource(R.string.duoime_voice_pref_lang_zh),
+            VoiceLanguageHint.ENGLISH to stringResource(R.string.duoime_voice_pref_lang_en)
+        ),
+        selected = settings.voiceLanguageHint,
+        onSelected = { hint -> runtime.settingsStore.updateVoiceQuickSelection(languageHint = hint) }
     )
 
     DuoImeSettingSwitchRow(
@@ -223,6 +247,32 @@ private fun VoiceBehaviorTogglesSection(
             text = stringResource(R.string.duoime_voice_pref_allow_lan_http_desc),
             style = MaterialTheme.typography.bodySmall
         )
+    }
+}
+
+@Composable
+private fun <T> VoiceOptionRow(options: List<Pair<T, String>>, selected: T, onSelected: (T) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        for ((value, label) in options) {
+            if (selected == value) {
+                Button(
+                    onClick = { onSelected(value) },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(text = label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            } else {
+                OutlinedButton(
+                    onClick = { onSelected(value) },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(text = label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
     }
 }
 

@@ -6,12 +6,12 @@ import android.content.ComponentCallbacks2
 import dev.duoime.core.engine.InputSink
 import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.FieldKind
+import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyboardPanel
 import dev.duoime.core.model.SinkCapabilities
 import dev.duoime.core.protocol.ExtensionConfig
 import dev.duoime.core.voice.VoiceEngineKind
 import dev.duoime.core.voice.VoiceErrorCode
-import dev.duoime.core.voice.VoiceLanguageHint
 import dev.duoime.core.voice.VoiceLockoutReason
 import dev.duoime.core.voice.VoicePhase
 import dev.duoime.core.voice.VoicePolishPreset
@@ -31,7 +31,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -62,6 +64,7 @@ class VoiceImeSessionHelperTest {
         var nextCompletion: CompletableDeferred<VoiceCaptureResult>? = null
         var lastPcm: ShortArray? = null
         var recordCalls: Int = 0
+        var lastIsPushToTalk: Boolean = false
 
         override suspend fun record(
             handle: VoiceCaptureHandle,
@@ -70,6 +73,7 @@ class VoiceImeSessionHelperTest {
             onProgress: (VoiceCaptureProgress) -> Unit
         ): VoiceCaptureResult {
             recordCalls++
+            lastIsPushToTalk = isPushToTalk()
             val deferred = CompletableDeferred<VoiceCaptureResult>()
             nextCompletion = deferred
             return deferred.await()
@@ -117,11 +121,6 @@ class VoiceImeSessionHelperTest {
             if (isOnlineFlavor) requested else VoiceEngineKind.OFFLINE
         override fun resolveEffectivePolishPreset(requested: VoicePolishPreset): VoicePolishPreset =
             if (isOnlineFlavor) requested else VoicePolishPreset.OFF
-        override fun persistQuickSelection(
-            engineKind: VoiceEngineKind?,
-            languageHint: VoiceLanguageHint?,
-            polishPreset: VoicePolishPreset?
-        ) = Unit
         override fun offlineRecognizer(): VoiceRecognizer = offline
         override fun onlineRecognizer(settings: DuoImeSettings): VoiceRecognizer? = null
         override fun textPolisher(settings: DuoImeSettings): VoiceTextPolisher? = polisher
@@ -143,7 +142,8 @@ class VoiceImeSessionHelperTest {
         val audio: FakeAudioCapture,
         val platform: FakePlatform,
         val permissionChannel: VoicePermissionChannel,
-        val helper: VoiceImeSessionHelper
+        val helper: VoiceImeSessionHelper,
+        var sessionToken: Long = 1L
     )
 
     private fun TestScope.createHarness(
@@ -165,6 +165,7 @@ class VoiceImeSessionHelperTest {
         val audio = FakeAudioCapture()
         val platform = FakePlatform(isOnlineFlavor = isOnlineFlavor, hasPermission = hasPermission, polisher = polisher)
         val channel = VoicePermissionChannel()
+        var harnessRef: TestHarness? = null
         val helper = VoiceImeSessionHelper(
             scope = this,
             controller = controller,
@@ -173,7 +174,7 @@ class VoiceImeSessionHelperTest {
             callbacks = VoiceSessionCallbacks(
                 settingsProvider = { settings },
                 editorContextProvider = { editorContext },
-                currentEditorSessionProvider = { 1L },
+                currentEditorSessionProvider = { harnessRef?.sessionToken ?: 1L },
                 isInputViewActiveProvider = { true },
                 s2tTransform = { it },
                 computeDispatcher = dispatcher,
@@ -181,23 +182,34 @@ class VoiceImeSessionHelperTest {
             ),
             mainDispatcher = dispatcher
         )
+        val harness = TestHarness(controller, sink, audio, platform, channel, helper)
+        harnessRef = harness
         helper.start()
         advanceUntilIdle()
-        return TestHarness(controller, sink, audio, platform, channel, helper)
+        return harness
     }
 
     @Test
-    fun recordsTranscribesAutoInsertsWipesPcmAndHandlesMutationGate() = runTest {
+    fun recordsInlineTranscribesAutoInsertsWipesPcmAndHandlesMutationGate() = runTest {
         val h = createHarness()
-        h.controller.openPanel(KeyboardPanel.VOICE)
-        advanceUntilIdle()
+        h.helper.onUiAction(VoiceUiAction.StartRecording)
+        runCurrent()
         assertEquals(VoicePhase.RECORDING, h.helper.state.value.phase)
+        assertFalse(h.audio.lastIsPushToTalk)
+        assertEquals(KeyboardPanel.PRIMARY, h.controller.uiState.value.derived.panel)
 
         val pcm = h.audio.complete()
-        advanceUntilIdle()
+        runCurrent()
+        advanceTimeBy(100L)
+        runCurrent()
         assertEquals(listOf("你好世界"), h.sink.commits)
         assertTrue(pcm.all { it == 0.toShort() })
         assertEquals("你好世界", h.helper.state.value.lastAutoInsertedText)
+
+        // Undo banner auto-dismisses after UNDO_BANNER_TIMEOUT_MS
+        advanceTimeBy(VoiceImeSessionHelper.UNDO_BANNER_TIMEOUT_MS)
+        runCurrent()
+        assertNull(h.helper.state.value.lastAutoInsertedText)
 
         // Offline model mutation gate blocks offline recording while active and clears afterward
         assertTrue(h.helper.beginOfflineModelMutation())
@@ -216,7 +228,7 @@ class VoiceImeSessionHelperTest {
 
     @Suppress("DEPRECATION")
     @Test
-    fun lockoutPermissionIsolationPolishFallbackAndTrimMemoryWorkCleanly() = runTest {
+    fun lockoutPermissionIsolationPolishDirectCommitAndTrimMemoryWorkCleanly() = runTest {
         // Host-disabled voice lockout blocks recording
         val locked = createHarness(
             editorContext = EditorContext(
@@ -225,23 +237,36 @@ class VoiceImeSessionHelperTest {
                 extension = ExtensionConfig(allowVoice = false)
             )
         )
-        locked.controller.openPanel(KeyboardPanel.VOICE)
-        advanceUntilIdle()
+        locked.helper.onUiAction(VoiceUiAction.StartRecording)
+        runCurrent()
         assertEquals(VoiceLockoutReason.HOST_DISABLED, locked.helper.state.value.lockoutReason)
         assertEquals(0, locked.audio.recordCalls)
         locked.helper.close()
         locked.controller.close()
 
-        // Two helpers with independent permission channels do not cross-deliver outcomes
+        // Spacebar PTT without permission shows inline error without launching permission prompt mid-hold
+        val pttNoPerm = createHarness(hasPermission = false)
+        pttNoPerm.helper.onUiAction(VoiceUiAction.StartPushToTalk)
+        runCurrent()
+        assertEquals(VoicePhase.ERROR, pttNoPerm.helper.state.value.phase)
+        assertEquals(VoiceErrorCode.NO_PERMISSION, pttNoPerm.helper.state.value.errorCode)
+        assertEquals(0, pttNoPerm.platform.permissionRequests)
+        pttNoPerm.helper.close()
+        pttNoPerm.controller.close()
+
+        // Two helpers with independent permission channels show ready hint on grant without auto-starting
         val h1 = createHarness(hasPermission = false)
         val h2 = createHarness(hasPermission = false)
-        h1.controller.openPanel(KeyboardPanel.VOICE)
-        h2.controller.openPanel(KeyboardPanel.VOICE)
-        advanceUntilIdle()
+        h1.helper.onUiAction(VoiceUiAction.StartRecording)
+        h2.helper.onUiAction(VoiceUiAction.StartRecording)
+        runCurrent()
+        assertEquals(1, h1.platform.permissionRequests)
         h1.platform.hasPermission = true
         h1.permissionChannel.deliver(VoicePermissionOutcome.Granted)
-        advanceUntilIdle()
-        assertEquals(VoicePhase.RECORDING, h1.helper.state.value.phase)
+        runCurrent()
+        assertEquals(VoicePhase.IDLE, h1.helper.state.value.phase)
+        assertTrue(h1.helper.state.value.permissionGrantedNotice)
+        assertEquals(0, h1.audio.recordCalls)
         assertEquals(VoicePhase.ERROR, h2.helper.state.value.phase)
         h1.helper.abortActiveSession(clearUndo = true)
         h1.helper.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
@@ -251,7 +276,7 @@ class VoiceImeSessionHelperTest {
         h1.controller.close()
         h2.controller.close()
 
-        // Online polish fallback delivers raw preview cleanly
+        // Online polish fallback commits raw directly without entering PREVIEW
         val failingPolisher = object : VoiceTextPolisher {
             override suspend fun polish(request: VoicePolishRequest): VoicePolishResult = VoicePolishResult(
                 polishedText = null,
@@ -266,15 +291,72 @@ class VoiceImeSessionHelperTest {
             isOnlineFlavor = true,
             polisher = failingPolisher
         )
-        polished.controller.openPanel(KeyboardPanel.VOICE)
-        advanceUntilIdle()
+        polished.helper.onUiAction(VoiceUiAction.StartRecording)
+        runCurrent()
         polished.audio.complete()
-        advanceUntilIdle()
-        assertEquals(VoicePhase.PREVIEW, polished.helper.state.value.phase)
-        assertEquals("你好世界", polished.helper.state.value.rawText)
-        assertNull(polished.helper.state.value.polishedText)
-        assertTrue(polished.helper.state.value.polishFellBackNotice)
+        runCurrent()
+        assertEquals(VoicePhase.IDLE, polished.helper.state.value.phase)
+        assertEquals(listOf("你好世界"), polished.sink.commits)
+        assertEquals("你好世界", polished.helper.state.value.lastAutoInsertedText)
         polished.helper.close()
         polished.controller.close()
+    }
+
+    @Test
+    fun busyTypingQueuePreservesStrictOrderAndDropsOnSessionChange() = runTest {
+        val h = createHarness()
+        h.helper.onUiAction(VoiceUiAction.StartPushToTalk)
+        runCurrent()
+        assertTrue(h.audio.lastIsPushToTalk)
+        assertTrue(h.helper.state.value.isPushToTalkActive)
+
+        // User types while voice is still recording/transcribing -> stops & buffers keys
+        h.helper.onUiAction(VoiceUiAction.BufferKeyWhileBusy(KeyAction.Text("!")))
+        h.helper.onUiAction(VoiceUiAction.BufferKeyWhileBusy(KeyAction.Text("?")))
+        h.audio.complete()
+        runCurrent()
+        assertEquals(listOf("你好世界", "!", "?"), h.sink.commits)
+        // Undo banner suppressed because user already typed after voice text
+        assertNull(h.helper.state.value.lastAutoInsertedText)
+
+        // Session change drops buffered keys without leaking into new editor
+        h.sink.commits.clear()
+        h.helper.onUiAction(VoiceUiAction.StartRecording)
+        runCurrent()
+        h.helper.onUiAction(VoiceUiAction.BufferKeyWhileBusy(KeyAction.Text("x")))
+        h.sessionToken = 2L
+        h.helper.abortActiveSession(clearUndo = true)
+        runCurrent()
+        assertTrue(h.sink.commits.isEmpty())
+
+        h.helper.close()
+        h.controller.close()
+    }
+
+    @Test
+    fun drawerOpenAndPanelSwitchAbortActiveRecording() = runTest {
+        val h = createHarness()
+        h.helper.onUiAction(VoiceUiAction.StartRecording)
+        runCurrent()
+        assertEquals(VoicePhase.RECORDING, h.helper.state.value.phase)
+
+        h.controller.toggleDrawer()
+        runCurrent()
+        assertEquals(VoicePhase.IDLE, h.helper.state.value.phase)
+
+        // Starting recording while drawer is open closes drawer automatically
+        assertTrue(h.controller.uiState.value.derived.drawerOpen)
+        h.helper.onUiAction(VoiceUiAction.StartRecording)
+        runCurrent()
+        assertFalse(h.controller.uiState.value.derived.drawerOpen)
+        assertEquals(VoicePhase.RECORDING, h.helper.state.value.phase)
+
+        // Switching to SYMBOL panel aborts recording cleanly
+        h.controller.openPanel(KeyboardPanel.SYMBOL)
+        runCurrent()
+        assertEquals(VoicePhase.IDLE, h.helper.state.value.phase)
+
+        h.helper.close()
+        h.controller.close()
     }
 }

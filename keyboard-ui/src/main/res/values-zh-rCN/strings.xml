@@ -206,4 +206,8 @@
     <string name="duo_symbol_lock_on">已锁定</string>
     <string name="duo_symbol_lock_off">未锁定</string>
     <string name="duo_ascii_latch_clear">退出临时英文输入</string>
+    <string name="duo_voice_ptt_slide_cancel">松手输入 · 上滑取消</string>
+    <string name="duo_voice_ptt_release_cancel">松手取消</string>
+    <string name="duo_voice_permission_ready">已授权，长按空格说话</string>
+    <string name="duo_voice_a11y_spacebar_action">语音输入</string>
 </resources>

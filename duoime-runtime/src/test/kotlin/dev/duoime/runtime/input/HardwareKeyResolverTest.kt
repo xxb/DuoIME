@@ -42,7 +42,7 @@ class HardwareKeyResolverTest {
                 KeyEvent.KEYCODE_BACK,
                 HardwareBackKeyState(
                     overlayShowing = true,
-                    activePanel = KeyboardPanel.VOICE
+                    activePanel = KeyboardPanel.SYMBOL
                 )
             )
         )

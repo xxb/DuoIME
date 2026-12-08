@@ -929,7 +929,7 @@ internal fun resolveKeyboardLayout(
     isComposing: Boolean = false,
     chordActive: Boolean = false
 ): LayoutSpec = when (derived.panel) {
-    KeyboardPanel.SYMBOL, KeyboardPanel.CLIPBOARD, KeyboardPanel.SKETCH, KeyboardPanel.VOICE ->
+    KeyboardPanel.SYMBOL, KeyboardPanel.CLIPBOARD, KeyboardPanel.SKETCH ->
         BuiltInLayouts.symbolsV0(mode = derived.activeMode)
     KeyboardPanel.NUMBER -> BuiltInLayouts.numberPad(fieldKind = derived.fieldKind, mode = derived.activeMode)
     KeyboardPanel.PRIMARY -> when {

@@ -16,10 +16,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -39,6 +41,7 @@ import dev.duoime.core.model.EnterBehavior
 import dev.duoime.core.model.ExtensionModifierState
 import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FeedbackKeyBounds
+import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.FieldKind
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyboardPanel
@@ -52,6 +55,7 @@ import dev.duoime.core.model.WindowCandidateItem
 import dev.duoime.core.protocol.ExtensionToolbarButton
 import dev.duoime.core.sketch.SketchMode
 import dev.duoime.core.voice.VoicePanelState
+import dev.duoime.core.voice.VoicePhase
 import dev.duoime.core.voice.VoiceUiAction
 import dev.duoime.ui.bar.CandidateBar
 import dev.duoime.ui.bar.CandidateBarCallbacks
@@ -86,7 +90,7 @@ import dev.duoime.ui.theme.LocalDuoColors
 import dev.duoime.ui.theme.LocalDuoDimensions
 import dev.duoime.ui.theme.resolveAdaptiveDimensions
 import dev.duoime.ui.theme.surfaceBackground
-import dev.duoime.ui.voice.DuoVoicePanel
+import dev.duoime.ui.voice.DuoInlineVoiceStrip
 import kotlin.math.roundToInt
 
 /**
@@ -201,19 +205,44 @@ internal fun DuoKeyboardSurfaceState.resolveSurfaceDimensions(
 internal enum class HeaderSlotMode {
     NONE,
     TOOLBAR,
-    CANDIDATES
+    CANDIDATES,
+    VOICE
+}
+
+private fun DuoKeyboardSurfaceState.hasHeaderCandidates(): Boolean {
+    if (activePanel == KeyboardPanel.SKETCH && sketchMode == SketchMode.WHITEBOARD) return false
+    return snapshot.isComposing || snapshot.candidates.isNotEmpty() || asciiLatchActive
 }
 
 internal fun DuoKeyboardSurfaceState.resolveHeaderSlotMode(): HeaderSlotMode {
-    val suppressCandidates = (activePanel == KeyboardPanel.SKETCH && sketchMode == SketchMode.WHITEBOARD) ||
-        activePanel == KeyboardPanel.VOICE
-    val hasCandidates = !suppressCandidates && (snapshot.isComposing || snapshot.candidates.isNotEmpty() || asciiLatchActive)
+    val hasCandidates = hasHeaderCandidates()
     return when (toolbarMode) {
         ToolbarMode.NONE -> HeaderSlotMode.NONE
         ToolbarMode.CANDIDATE_ONLY -> if (hasCandidates) HeaderSlotMode.CANDIDATES else HeaderSlotMode.NONE
-        ToolbarMode.FULL -> if (!drawerOpen && hasCandidates) HeaderSlotMode.CANDIDATES else HeaderSlotMode.TOOLBAR
+        ToolbarMode.FULL -> when {
+            !drawerOpen && canUseVoice && voiceState.showsInlineStrip -> HeaderSlotMode.VOICE
+            !drawerOpen && hasCandidates -> HeaderSlotMode.CANDIDATES
+            else -> HeaderSlotMode.TOOLBAR
+        }
     }
 }
+
+/**
+ * Pure-JVM predicate controlling the floating top-edge voice overlay used in `CANDIDATE_ONLY` and
+ * `NONE` toolbar modes so `KeyGrid` never resizes mid-touch during spacebar push-to-talk.
+ */
+internal fun DuoKeyboardSurfaceState.showsFloatingVoiceOverlay(): Boolean =
+    toolbarMode != ToolbarMode.FULL && !drawerOpen && canUseVoice && voiceState.showsInlineStrip
+
+internal fun DuoKeyboardSurfaceState.isSpacebarVoiceEligible(): Boolean = canUseVoice &&
+    !voiceState.isLockedOut &&
+    !snapshot.isComposing &&
+    !effectiveChordModifierActive() &&
+    activePanel == KeyboardPanel.PRIMARY &&
+    !drawerOpen
+
+internal fun DuoKeyboardSurfaceState.showsSpacebarVoiceHint(): Boolean =
+    canUseVoice && !voiceState.isLockedOut && activePanel == KeyboardPanel.PRIMARY
 
 /**
  * Pure-JVM mapping from [DuoKeyboardSurfaceState] to [DuoToolbarState], shared by
@@ -238,6 +267,8 @@ internal fun DuoKeyboardSurfaceState.toToolbarState(): DuoToolbarState = DuoTool
     canUseClipboard = canUseClipboard,
     canUseVoice = canUseVoice,
     isVoiceLockedOut = voiceState.isLockedOut,
+    isVoiceRecording = voiceState.phase == VoicePhase.RECORDING,
+    canOpenVoiceSettings = voiceState.canOpenSettings,
     activePanel = activePanel,
     hostOwnsHeight = hostOwnsHeight
 )
@@ -419,6 +450,7 @@ private fun SurfaceHeaderSlot(
     state: DuoKeyboardSurfaceState,
     headerMode: HeaderSlotMode,
     toolbarState: DuoToolbarState,
+    spacebarVoiceCancelling: Boolean,
     candidateCallbacks: CandidateBarCallbacks,
     barrierCallbacks: DuoKeyboardCallbacks
 ) {
@@ -431,6 +463,12 @@ private fun SurfaceHeaderSlot(
             .height(dimensions.toolbarHeight)
     ) {
         when (headerMode) {
+            HeaderSlotMode.VOICE -> DuoInlineVoiceStrip(
+                state = state.voiceState,
+                isPushToTalkCancelling = spacebarVoiceCancelling,
+                onVoiceAction = barrierCallbacks.onVoiceAction,
+                onKeyPressDown = barrierCallbacks.onKeyPressDown
+            )
             HeaderSlotMode.CANDIDATES -> CandidateBar(
                 state = state.toCandidateBarState(),
                 callbacks = candidateCallbacks
@@ -441,7 +479,8 @@ private fun SurfaceHeaderSlot(
                 onExtensionButton = barrierCallbacks.onExtensionButton,
                 onExtensionButtonLongPress = barrierCallbacks.onExtensionButtonLongPress,
                 onDismissEngineError = barrierCallbacks.onDismissEngineError,
-                onKeyPressDown = barrierCallbacks.onKeyPressDown
+                onKeyPressDown = barrierCallbacks.onKeyPressDown,
+                onVoiceAction = barrierCallbacks.onVoiceAction
             )
             HeaderSlotMode.NONE -> Unit
         }
@@ -493,9 +532,26 @@ public fun DuoKeyboardSurface(
     }
 
     val headerMode = state.resolveHeaderSlotMode()
+    var spacebarVoiceCancelling by remember { mutableStateOf(false) }
+    var wasPttRecording by remember { mutableStateOf(false) }
+    val currentOnFlickArmed = rememberUpdatedState(callbacks.onFlickArmed)
+
+    LaunchedEffect(state.voiceState.phase, state.voiceState.isPushToTalkActive) {
+        val isPttRecording = state.voiceState.phase == VoicePhase.RECORDING && state.voiceState.isPushToTalkActive
+        if (isPttRecording && !wasPttRecording) {
+            currentOnFlickArmed.value(
+                FeedbackKey(KeyAction.Custom("voice_ptt_ready"), "", FeedbackZone.SPACE)
+            )
+        }
+        wasPttRecording = isPttRecording
+        if (state.voiceState.phase != VoicePhase.RECORDING) {
+            spacebarVoiceCancelling = false
+        }
+    }
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val resolvedDimensions = if (constraints.hasBoundedHeight) {
+        val hasBoundedHeight = constraints.hasBoundedHeight
+        val resolvedDimensions = if (hasBoundedHeight) {
             state.resolveSurfaceDimensions(
                 availableHeightDp = maxHeight.value,
                 base = baseDimensions,
@@ -504,7 +560,7 @@ public fun DuoKeyboardSurface(
         } else {
             baseDimensions
         }
-        val columnModifier = if (constraints.hasBoundedHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
+        val columnModifier = if (hasBoundedHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
 
         CompositionLocalProvider(LocalDuoDimensions provides resolvedDimensions) {
             Column(modifier = columnModifier.surfaceBackground(colors.keyboardBackground)) {
@@ -515,24 +571,48 @@ public fun DuoKeyboardSurface(
                     showBuiltInAccessoryBar = showBuiltInAccessoryBar,
                     dividerColor = colors.divider
                 )
-                SurfaceHeaderSlot(
-                    state = state,
-                    headerMode = headerMode,
-                    toolbarState = toolbarState,
-                    candidateCallbacks = candidateCallbacks,
-                    barrierCallbacks = barrierCallbacks
-                )
-                SurfaceBody(
-                    state = state,
-                    callbacks = barrierCallbacks,
-                    onGridKeyAction = callbacks.onKeyAction,
-                    orderedDispatcher = orderedDispatcher,
-                    sketchBoardState = sketchBoardState,
-                    sketchCallbacks = sketchCallbacks,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                )
+                Box(
+                    modifier = if (hasBoundedHeight) {
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    } else {
+                        Modifier.fillMaxWidth()
+                    }
+                ) {
+                    Column(modifier = columnModifier) {
+                        SurfaceHeaderSlot(
+                            state = state,
+                            headerMode = headerMode,
+                            toolbarState = toolbarState,
+                            spacebarVoiceCancelling = spacebarVoiceCancelling,
+                            candidateCallbacks = candidateCallbacks,
+                            barrierCallbacks = barrierCallbacks
+                        )
+                        SurfaceBody(
+                            state = state,
+                            callbacks = barrierCallbacks,
+                            onGridKeyAction = callbacks.onKeyAction,
+                            orderedDispatcher = orderedDispatcher,
+                            sketchBoardState = sketchBoardState,
+                            sketchCallbacks = sketchCallbacks,
+                            onSpacebarVoiceCancelZoneChanged = { spacebarVoiceCancelling = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                        )
+                    }
+                    if (state.showsFloatingVoiceOverlay()) {
+                        DuoInlineVoiceStrip(
+                            state = state.voiceState,
+                            isPushToTalkCancelling = spacebarVoiceCancelling,
+                            onVoiceAction = barrierCallbacks.onVoiceAction,
+                            onKeyPressDown = barrierCallbacks.onKeyPressDown,
+                            isFloatingOverlay = true,
+                            modifier = Modifier.align(Alignment.TopCenter)
+                        )
+                    }
+                }
             }
         }
     }
@@ -576,6 +656,7 @@ private fun SurfaceBody(
     orderedDispatcher: OrderedKeyDispatcher,
     sketchBoardState: SketchBoardState?,
     sketchCallbacks: DuoSketchCallbacks,
+    onSpacebarVoiceCancelZoneChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val dimensions = LocalDuoDimensions.current
@@ -585,6 +666,7 @@ private fun SurfaceBody(
             state = state.toQuickDrawerState(),
             onAction = callbacks.onKeyAction,
             onKeyPressDown = callbacks.onKeyPressDown,
+            onVoiceAction = callbacks.onVoiceAction,
             modifier = modifier
         )
         state.activePanel == KeyboardPanel.SYMBOL -> DuoSymbolPanel(
@@ -634,20 +716,12 @@ private fun SurfaceBody(
                 modifier = modifier
             )
         }
-        state.activePanel == KeyboardPanel.VOICE -> DuoVoicePanel(
-            state = state.voiceState,
-            onVoiceAction = callbacks.onVoiceAction,
-            onKeyPressDown = callbacks.onKeyPressDown,
-            onKeyAction = callbacks.onKeyAction,
-            canInsertNewline = state.canInsertNewline,
-            enterBehavior = state.enterBehavior,
-            modifier = modifier
-        )
         else -> PrimaryGridBody(
             state = state,
             callbacks = callbacks,
             onGridKeyAction = onGridKeyAction,
             orderedDispatcher = orderedDispatcher,
+            onSpacebarVoiceCancelZoneChanged = onSpacebarVoiceCancelZoneChanged,
             modifier = modifier.padding(
                 horizontal = dimensions.gridHorizontalPadding,
                 vertical = dimensions.gridVerticalPadding
@@ -663,6 +737,7 @@ private fun PrimaryGridBody(
     callbacks: DuoKeyboardCallbacks,
     onGridKeyAction: (KeyAction) -> Unit,
     orderedDispatcher: OrderedKeyDispatcher,
+    onSpacebarVoiceCancelZoneChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (hasLeftSlot(state.layout)) {
@@ -671,6 +746,7 @@ private fun PrimaryGridBody(
             callbacks = callbacks,
             onGridKeyAction = onGridKeyAction,
             orderedDispatcher = orderedDispatcher,
+            onSpacebarVoiceCancelZoneChanged = onSpacebarVoiceCancelZoneChanged,
             modifier = modifier
         )
     } else {
@@ -692,6 +768,10 @@ private fun PrimaryGridBody(
             onFlickArmed = callbacks.onFlickArmed,
             einkKeycapStampMs = state.einkKeycapStampMs,
             chordModifierActive = state.effectiveChordModifierActive(),
+            spacebarVoiceEligible = state.isSpacebarVoiceEligible(),
+            showSpacebarVoiceHint = state.showsSpacebarVoiceHint(),
+            onVoiceAction = callbacks.onVoiceAction,
+            onSpacebarVoiceCancelZoneChanged = onSpacebarVoiceCancelZoneChanged,
             modifier = modifier
         )
     }
@@ -757,6 +837,7 @@ private fun T9GridWithLeftRail(
     callbacks: DuoKeyboardCallbacks,
     onGridKeyAction: (KeyAction) -> Unit,
     orderedDispatcher: OrderedKeyDispatcher,
+    onSpacebarVoiceCancelZoneChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
@@ -802,6 +883,10 @@ private fun T9GridWithLeftRail(
                 onFlickArmed = callbacks.onFlickArmed,
                 einkKeycapStampMs = state.einkKeycapStampMs,
                 chordModifierActive = state.effectiveChordModifierActive(),
+                spacebarVoiceEligible = state.isSpacebarVoiceEligible(),
+                showSpacebarVoiceHint = state.showsSpacebarVoiceHint(),
+                onVoiceAction = callbacks.onVoiceAction,
+                onSpacebarVoiceCancelZoneChanged = onSpacebarVoiceCancelZoneChanged,
                 modifier = Modifier.fillMaxSize()
             )
             T9LeftRail(

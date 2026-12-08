@@ -56,6 +56,7 @@ import dev.duoime.core.model.FeedbackKeyBounds
 import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyboardPrefs
+import dev.duoime.core.voice.VoiceUiAction
 import dev.duoime.ui.i18n.KeyGridLabels
 import dev.duoime.ui.i18n.rememberKeyGridLabels
 import dev.duoime.ui.theme.DuoColorTokens
@@ -113,12 +114,15 @@ private class GridGeometrySnapshot {
     )
 }
 
+@Suppress("LongParameterList")
 private class GridRenderState(
     val geometry: GridGeometrySnapshot,
     val holdController: KeyHoldController,
     val spacebarScrubController: SpacebarScrubController,
+    val spacebarVoiceController: SpacebarVoiceController,
     val flickSpringAnimator: KeycapFlickSpringAnimator,
-    val stampTracker: KeycapStampTracker
+    val stampTracker: KeycapStampTracker,
+    val flickController: KeyGridFlickController = KeyGridFlickController()
 ) {
     var hitMap: KeyGridHitMap
         get() = geometry.hitMap
@@ -142,7 +146,6 @@ private class GridRenderState(
     var cachedPopupLayouts: List<TextLayoutResult?> = emptyList()
     var cachedTertiaryPopupLayouts: List<TextLayoutResult?> = emptyList()
     val pointerTracker: MultiTouchPointerTracker = MultiTouchPointerTracker()
-    val flickController: KeyGridFlickController = KeyGridFlickController()
     val shiftChordTracker: ShiftChordTracker = ShiftChordTracker()
     private var nextHoldToken: Long = 1L
     private val activeBackspaceHolds = HashMap<Long, Long>(2)
@@ -187,6 +190,13 @@ private class GridHoldDispatch(
     val onEndShiftHoldState: State<(Boolean, Boolean) -> Unit>
 )
 
+private class GridVoiceDispatch(
+    val spacebarVoiceEligibleState: State<Boolean>,
+    val showSpacebarVoiceHintState: State<Boolean>,
+    val onVoiceActionState: State<(VoiceUiAction) -> Unit>,
+    val onCancelZoneChangedState: State<(Boolean) -> Unit>
+)
+
 private class GridActionSink(
     val onKeyActionState: State<(KeyAction) -> Unit>,
     val orderedDispatcherState: State<OrderedKeyDispatcher?>
@@ -209,7 +219,8 @@ private class GridPointerDispatch(
     val actionSink: GridActionSink,
     val onPressDownState: State<(FeedbackKey) -> Unit>,
     val flickDispatch: GridFlickDispatch,
-    val holdDispatch: GridHoldDispatch
+    val holdDispatch: GridHoldDispatch,
+    val voiceDispatch: GridVoiceDispatch
 ) {
     val onKeyActionState: State<(KeyAction) -> Unit>
         get() = actionSink.onKeyActionState
@@ -259,7 +270,11 @@ internal fun KeyGrid(
     onEndShiftHold: (chordUsed: Boolean, cancelled: Boolean) -> Unit = { _, _ -> },
     onFlickArmed: (FeedbackKey) -> Unit = {},
     einkKeycapStampMs: Long = KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS,
-    chordModifierActive: Boolean = false
+    chordModifierActive: Boolean = false,
+    spacebarVoiceEligible: Boolean = false,
+    showSpacebarVoiceHint: Boolean = false,
+    onVoiceAction: (VoiceUiAction) -> Unit = {},
+    onSpacebarVoiceCancelZoneChanged: (Boolean) -> Unit = {}
 ) {
     val colors = LocalDuoColors.current
     val dimensions = LocalDuoDimensions.current
@@ -299,7 +314,11 @@ internal fun KeyGrid(
         onEndShiftHold = onEndShiftHold,
         onFlickArmed = onFlickArmed,
         einkStampMs = effectiveStampMs,
-        isEink = isEink
+        isEink = isEink,
+        spacebarVoiceEligible = spacebarVoiceEligible,
+        showSpacebarVoiceHint = showSpacebarVoiceHint,
+        onVoiceAction = onVoiceAction,
+        onSpacebarVoiceCancelZoneChanged = onSpacebarVoiceCancelZoneChanged
     )
     val renderState = remember(coroutineScope) {
         createGridRenderState(
@@ -320,28 +339,16 @@ internal fun KeyGrid(
         pointerDispatch = pointerDispatch
     )
 
-    if ((
-            renderState.lastLayoutId != layout.id ||
-                renderState.lastLabelsCacheKey != labels.cacheKey ||
-                renderState.lastColors != colors ||
-                renderState.lastIsEink != isEink
-            ) &&
-        renderState.lastSize != IntSize.Zero
-    ) {
-        updateRenderCache(
-            state = renderState,
-            layout = layout,
-            labels = labels,
-            size = renderState.lastSize,
-            metrics = metrics,
-            visualTheme = visualTheme,
-            textMeasurer = textMeasurer,
-            onEndKeyHold = { pointerDispatch.holdDispatch.onEndKeyHoldState.value(it) },
-            onFlushOrderedKeys = { pointerDispatch.orderedDispatcher?.flushBuffered() },
-            onEndShiftHold = pointerDispatch.holdDispatch.onEndShiftHoldState.value
-        )
-        pressDrawTrigger.intValue++
-    }
+    syncRenderCacheIfNeeded(
+        renderState = renderState,
+        layout = layout,
+        labels = labels,
+        metrics = metrics,
+        visualTheme = visualTheme,
+        textMeasurer = textMeasurer,
+        pointerDispatch = pointerDispatch,
+        pressDrawTrigger = pressDrawTrigger
+    )
 
     val containerModifier = buildKeyGridContainerModifier(
         modifier = modifier,
@@ -369,7 +376,11 @@ internal fun KeyGrid(
                     strings = a11yStrings,
                     enterBehavior = enterBehavior,
                     liveDispatch = liveA11yDispatch,
-                    chineseVariant = chineseVariant
+                    chineseVariant = chineseVariant,
+                    spacebarVoiceEligible = spacebarVoiceEligible,
+                    onSpacebarVoiceTrigger = {
+                        pointerDispatch.voiceDispatch.onVoiceActionState.value(VoiceUiAction.StartRecording)
+                    }
                 )
             }
         }
@@ -378,6 +389,38 @@ internal fun KeyGrid(
             resolveOrComputeHitMap(renderState, layout, metrics, width, height, measurableCount)
         }
     }
+}
+
+@Suppress("LongParameterList")
+private fun syncRenderCacheIfNeeded(
+    renderState: GridRenderState,
+    layout: LayoutSpec,
+    labels: KeyGridLabels,
+    metrics: GridLayoutMetrics,
+    visualTheme: GridVisualTheme,
+    textMeasurer: TextMeasurer,
+    pointerDispatch: GridPointerDispatch,
+    pressDrawTrigger: MutableIntState
+) {
+    if (renderState.lastSize == IntSize.Zero) return
+    val changed = renderState.lastLayoutId != layout.id ||
+        renderState.lastLabelsCacheKey != labels.cacheKey ||
+        renderState.lastColors != visualTheme.colors ||
+        renderState.lastIsEink != visualTheme.isEink
+    if (!changed) return
+    updateRenderCache(
+        state = renderState,
+        layout = layout,
+        labels = labels,
+        size = renderState.lastSize,
+        metrics = metrics,
+        visualTheme = visualTheme,
+        textMeasurer = textMeasurer,
+        onEndKeyHold = { pointerDispatch.holdDispatch.onEndKeyHoldState.value(it) },
+        onFlushOrderedKeys = { pointerDispatch.orderedDispatcher?.flushBuffered() },
+        onEndShiftHold = pointerDispatch.holdDispatch.onEndShiftHoldState.value
+    )
+    pressDrawTrigger.intValue++
 }
 
 @Composable
@@ -466,7 +509,8 @@ private fun buildKeyGridContainerModifier(
             cornerRadiusPx = cornerRadiusPx,
             stampBorderWidthPx = computeKeycapStampBorderWidthPx(metrics.hGapPx, metrics.vGapPx, metrics.density),
             enabled = enabled,
-            isEink = activeTheme.isEink
+            isEink = activeTheme.isEink,
+            showSpacebarVoiceHint = pointerDispatch.voiceDispatch.showSpacebarVoiceHintState.value
         )
     }
 
@@ -489,6 +533,7 @@ private fun KeyGridLifecycleEffects(
             renderState.flickSpringAnimator.cancelAll()
             renderState.holdController.cancelAll()
             renderState.spacebarScrubController.cancelAll()
+            renderState.spacebarVoiceController.cancelAll()
             renderState.stampTracker.clearAll()
             pressDrawTrigger.intValue++
         }
@@ -522,6 +567,7 @@ private fun KeyGridLifecycleEffects(
             renderState.flickController.cancelAll()
             renderState.flickSpringAnimator.cancelAll()
             renderState.spacebarScrubController.cancelAll()
+            renderState.spacebarVoiceController.cancelAll()
             renderState.stampTracker.clearAll()
         }
     }
@@ -545,7 +591,11 @@ private fun rememberPointerDispatch(
     onEndShiftHold: (Boolean, Boolean) -> Unit,
     onFlickArmed: (FeedbackKey) -> Unit,
     einkStampMs: Long,
-    isEink: Boolean
+    isEink: Boolean,
+    spacebarVoiceEligible: Boolean,
+    showSpacebarVoiceHint: Boolean,
+    onVoiceAction: (VoiceUiAction) -> Unit,
+    onSpacebarVoiceCancelZoneChanged: (Boolean) -> Unit
 ): GridPointerDispatch {
     val currentEnabled = rememberUpdatedState(enabled)
     val currentOnKeyAction = rememberUpdatedState(onKeyAction)
@@ -563,6 +613,10 @@ private fun rememberPointerDispatch(
     val currentBrakedHoldToken = rememberUpdatedState(brakedHoldToken)
     val currentOnBeginShiftHold = rememberUpdatedState(onBeginShiftHold)
     val currentOnEndShiftHold = rememberUpdatedState(onEndShiftHold)
+    val currentSpacebarVoiceEligible = rememberUpdatedState(spacebarVoiceEligible)
+    val currentShowSpacebarVoiceHint = rememberUpdatedState(showSpacebarVoiceHint)
+    val currentOnVoiceAction = rememberUpdatedState(onVoiceAction)
+    val currentOnCancelZoneChanged = rememberUpdatedState(onSpacebarVoiceCancelZoneChanged)
     return remember {
         GridPointerDispatch(
             enabledState = currentEnabled,
@@ -583,6 +637,12 @@ private fun rememberPointerDispatch(
                 brakedHoldTokenState = currentBrakedHoldToken,
                 onBeginShiftHoldState = currentOnBeginShiftHold,
                 onEndShiftHoldState = currentOnEndShiftHold
+            ),
+            voiceDispatch = GridVoiceDispatch(
+                spacebarVoiceEligibleState = currentSpacebarVoiceEligible,
+                showSpacebarVoiceHintState = currentShowSpacebarVoiceHint,
+                onVoiceActionState = currentOnVoiceAction,
+                onCancelZoneChangedState = currentOnCancelZoneChanged
             )
         )
     }
@@ -623,34 +683,69 @@ private fun createGridRenderState(
     onKeyRepeatState: State<(FeedbackKey) -> Unit>
 ): GridRenderState {
     val geometry = GridGeometrySnapshot()
-    return GridRenderState(
-        geometry = geometry,
-        holdController = KeyHoldController(
-            scope = coroutineScope,
-            onRepeatAction = { action ->
-                dispatch.orderedDispatcher?.flushBuffered()
-                dispatch.onKeyActionState.value(action)
-            },
-            onVisualChanged = { pressDrawTrigger.intValue++ },
-            onRepeatFeedback = { key -> onKeyRepeatState.value(key) },
-            isHoldBraked = { token -> dispatch.holdDispatch.brakedHoldTokenState.value == token },
-            onLongPressed = { pointerId -> dispatch.orderedDispatcher?.markPointerLongPressed(pointerId) }
-        ),
-        spacebarScrubController = SpacebarScrubController { direction ->
-            val action = KeyAction.Code(direction.keyCode)
-            val bounds = geometry.keyBounds(geometry.spacebarScrubKeyIndex)
-            onKeyRepeatState.value(FeedbackKey(action, direction.symbol, FeedbackZone.SPACE, bounds))
+    val flickController = KeyGridFlickController()
+    val holdController = KeyHoldController(
+        scope = coroutineScope,
+        onRepeatAction = { action ->
             dispatch.orderedDispatcher?.flushBuffered()
             dispatch.onKeyActionState.value(action)
         },
-        flickSpringAnimator = KeycapFlickSpringAnimator(
-            scope = coroutineScope,
-            onVisualChanged = { pressDrawTrigger.intValue++ }
-        ),
-        stampTracker = KeycapStampTracker(
-            scope = coroutineScope,
-            onVisualChanged = { pressDrawTrigger.intValue++ }
-        )
+        onVisualChanged = { pressDrawTrigger.intValue++ },
+        onRepeatFeedback = { key -> onKeyRepeatState.value(key) },
+        isHoldBraked = { token -> dispatch.holdDispatch.brakedHoldTokenState.value == token },
+        onLongPressed = { pointerId -> dispatch.orderedDispatcher?.markPointerLongPressed(pointerId) }
+    )
+    val spacebarScrubController = SpacebarScrubController { direction ->
+        val action = KeyAction.Code(direction.keyCode)
+        val bounds = geometry.keyBounds(geometry.spacebarScrubKeyIndex)
+        onKeyRepeatState.value(FeedbackKey(action, direction.symbol, FeedbackZone.SPACE, bounds))
+        dispatch.orderedDispatcher?.flushBuffered()
+        dispatch.onKeyActionState.value(action)
+    }
+    val flickSpringAnimator = KeycapFlickSpringAnimator(
+        scope = coroutineScope,
+        onVisualChanged = { pressDrawTrigger.intValue++ }
+    )
+    val stampTracker = KeycapStampTracker(
+        scope = coroutineScope,
+        onVisualChanged = { pressDrawTrigger.intValue++ }
+    )
+    val spacebarVoiceController = SpacebarVoiceController(
+        scope = coroutineScope,
+        isStillEligible = {
+            dispatch.enabledState.value && dispatch.voiceDispatch.spacebarVoiceEligibleState.value
+        },
+        onActivated = { pointerId, _ ->
+            holdController.cancelPointer(pointerId)
+            flickController.onPointerCancel(pointerId)
+            stampTracker.onPointerCancel(pointerId)
+            spacebarScrubController.onPointerCancel(pointerId)
+            dispatch.orderedDispatcher?.onPointerCancelled(pointerId)
+            dispatch.voiceDispatch.onVoiceActionState.value(VoiceUiAction.StartPushToTalk)
+            pressDrawTrigger.intValue++
+        },
+        onCancelZoneChanged = { cancelling ->
+            dispatch.voiceDispatch.onCancelZoneChangedState.value(cancelling)
+            if (cancelling) {
+                dispatch.flickDispatch.onFlickArmedState.value(
+                    FeedbackKey(KeyAction.Custom("voice_cancel_zone"), "", FeedbackZone.SPACE, null)
+                )
+            }
+            pressDrawTrigger.intValue++
+        },
+        onAborted = {
+            dispatch.voiceDispatch.onVoiceActionState.value(VoiceUiAction.Cancel)
+            pressDrawTrigger.intValue++
+        }
+    )
+    return GridRenderState(
+        geometry = geometry,
+        holdController = holdController,
+        spacebarScrubController = spacebarScrubController,
+        spacebarVoiceController = spacebarVoiceController,
+        flickSpringAnimator = flickSpringAnimator,
+        stampTracker = stampTracker,
+        flickController = flickController
     )
 }
 
@@ -694,11 +789,12 @@ private fun resetDisabledGridState(
     dispatch.orderedDispatcher?.flushBuffered()
     val stampsCleared = renderState.stampTracker.clearAll()
     val scrubCleared = renderState.spacebarScrubController.cancelAll()
+    val voiceCleared = renderState.spacebarVoiceController.cancelAll()
     val springCleared = renderState.flickSpringAnimator.cancelAll()
     val hasActiveTracking = renderState.pointerTracker.activePointerCount > 0 ||
         renderState.flickController.activePointerCount > 0
     if (endedHolds.isNotEmpty() || shiftCancelled || stampsCleared || scrubCleared ||
-        springCleared || hasActiveTracking
+        voiceCleared || springCleared || hasActiveTracking
     ) {
         renderState.pointerTracker.cancelAll()
         renderState.flickController.cancelAll()
@@ -728,9 +824,10 @@ private fun handlePointerCancel(pid: Long, renderState: GridRenderState, dispatc
     dispatch.orderedDispatcher?.onPointerCancelled(pid)
     val stampCleared = renderState.stampTracker.onPointerCancel(pid)
     val scrubCleared = renderState.spacebarScrubController.onPointerCancel(pid)
+    val voiceCleared = renderState.spacebarVoiceController.onPointerCancel(pid)
     val flickCleared = renderState.flickController.onPointerCancel(pid)
     val pressCleared = renderState.pointerTracker.onPointerCancel(pid)
-    return stampCleared || scrubCleared || flickCleared || pressCleared
+    return stampCleared || scrubCleared || voiceCleared || flickCleared || pressCleared
 }
 
 private fun handlePointerDown(
@@ -740,6 +837,10 @@ private fun handlePointerDown(
 ): Boolean {
     val hitMap = renderState.hitMap
     val pid = change.id.value
+    if (renderState.spacebarVoiceController.isActive) {
+        change.consume()
+        return false
+    }
     val idx = renderState.pointerTracker.onPointerDown(pid, change.position.x, change.position.y, hitMap)
     change.consume()
     if (idx < 0) return false
@@ -759,9 +860,17 @@ private fun handlePointerDown(
         renderState.pointerTracker.overrideCapturedKey(pid, effectiveKey)
     }
     val chordActive = dispatch.flickDispatch.chordModifierActiveState.value
+    var armedSpacebarVoice = false
     if (!chordActive && isHorizontalSpacebarKey(effectiveKey)) {
         renderState.geometry.spacebarScrubKeyIndex = idx
         renderState.spacebarScrubController.onPointerDown(pid, idx, change.position.x, change.position.y)
+        armedSpacebarVoice = renderState.spacebarVoiceController.onPointerDown(
+            pointerId = pid,
+            keyIndex = idx,
+            x = change.position.x,
+            y = change.position.y,
+            eligible = dispatch.voiceDispatch.spacebarVoiceEligibleState.value
+        )
     }
     renderState.stampTracker.onPointerDown(pid, effectiveKey.id, dispatch.einkStampMsState.value)
     val labels = dispatch.labelsState.value
@@ -773,14 +882,16 @@ private fun handlePointerDown(
         dispatch = dispatch
     )
     renderState.flickController.onPointerDown(pid, idx, change.position.x, change.position.y, originKey = effectiveKey)
-    renderState.holdController.onKeyDown(
-        pointerId = pid,
-        keyIndex = idx,
-        key = effectiveKey,
-        popupLabel = labels.resolveSecondary(effectiveKey),
-        feedbackBounds = keyBounds,
-        holdToken = holdToken
-    )
+    if (!armedSpacebarVoice) {
+        renderState.holdController.onKeyDown(
+            pointerId = pid,
+            keyIndex = idx,
+            key = effectiveKey,
+            popupLabel = labels.resolveSecondary(effectiveKey),
+            feedbackBounds = keyBounds,
+            holdToken = holdToken
+        )
+    }
     val feedbackLabel = labels.resolvePrimary(effectiveKey)
     dispatch.onPressDownState.value(FeedbackKey(effectiveKey.action, feedbackLabel, effectiveKey.zone, keyBounds))
     return true
@@ -870,6 +981,18 @@ private fun handlePointerMove(
 ): Boolean {
     val pid = change.id.value
     change.consume()
+    if (renderState.spacebarVoiceController.onPointerMove(
+            pid,
+            change.position.x,
+            change.position.y,
+            dispatch.densityState.value
+        )
+    ) {
+        return true
+    }
+    if (renderState.spacebarVoiceController.isActive) {
+        return false
+    }
     if (tryHandleSpacebarScrubMove(change, pid, renderState, dispatch)) {
         return renderState.spacebarScrubController.isScrubbing(pid)
     }
@@ -906,6 +1029,7 @@ private fun tryHandleSpacebarScrubMove(
 ): Boolean {
     if (!renderState.spacebarScrubController.isTracking(pid)) return false
     val allowActivation = !dispatch.flickDispatch.chordModifierActiveState.value &&
+        !renderState.spacebarVoiceController.isActive &&
         renderState.flickController.armedDirectionFor(pid) == KeyFlickDirection.NONE
     val scrubResult = renderState.spacebarScrubController.onPointerMove(
         pointerId = pid,
@@ -916,6 +1040,7 @@ private fun tryHandleSpacebarScrubMove(
     )
     if (!scrubResult.scrubbing) return false
     if (scrubResult.newlyActivated) {
+        renderState.spacebarVoiceController.onPointerCancel(pid)
         renderState.holdController.cancelPointer(pid)
         renderState.flickController.onPointerCancel(pid)
         renderState.stampTracker.onPointerCancel(pid)
@@ -951,12 +1076,47 @@ private fun tryConsumeSpacebarScrubUp(
     return true
 }
 
+private fun tryConsumeSpacebarVoiceUp(
+    change: PointerInputChange,
+    pid: Long,
+    renderState: GridRenderState,
+    dispatch: GridPointerDispatch
+): Boolean {
+    val outcome = renderState.spacebarVoiceController.onPointerUp(pid)
+    if (outcome != SpacebarVoiceUpOutcome.COMMITTED && outcome != SpacebarVoiceUpOutcome.CANCELLED) {
+        return false
+    }
+    renderState.holdController.cancelPointer(pid)
+    renderState.flickController.onPointerCancel(pid)
+    renderState.spacebarScrubController.onPointerCancel(pid)
+    renderState.stampTracker.onPointerUp(pid, dispatch.einkStampMsState.value)
+    renderState.pointerTracker.onPointerUp(pid)
+    renderState.removeBackspaceHold(pid)?.let { dispatch.holdDispatch.onEndKeyHoldState.value(it) }
+    dispatch.orderedDispatcher?.onPointerCancelled(pid)
+    val voiceAction = if (outcome == SpacebarVoiceUpOutcome.COMMITTED) {
+        VoiceUiAction.StopRecording
+    } else {
+        VoiceUiAction.Cancel
+    }
+    dispatch.voiceDispatch.onVoiceActionState.value(voiceAction)
+    change.consume()
+    return true
+}
+
 private fun handlePointerUp(
     change: PointerInputChange,
     renderState: GridRenderState,
     dispatch: GridPointerDispatch
 ): Boolean {
     val pid = change.id.value
+    if (tryConsumeSpacebarVoiceUp(change, pid, renderState, dispatch)) {
+        return true
+    }
+    if (renderState.spacebarVoiceController.isActive) {
+        change.consume()
+        handlePointerCancel(pid, renderState, dispatch)
+        return false
+    }
     renderState.shiftChordTracker.onShiftPointerUp(pid)?.let { chordUsed ->
         change.consume()
         renderState.stampTracker.onPointerUp(pid, dispatch.einkStampMsState.value)
@@ -1205,6 +1365,7 @@ private fun updateRenderCache(
         state.flickSpringAnimator.cancelAll()
         state.holdController.cancelAll()
         state.spacebarScrubController.cancelAll()
+        state.spacebarVoiceController.cancelAll()
     }
 
     val rowCount = layout.rows.size.coerceAtLeast(1)
@@ -1268,14 +1429,15 @@ private fun DrawScope.drawKeyGrid(
     cornerRadiusPx: Float,
     stampBorderWidthPx: Float,
     enabled: Boolean,
-    isEink: Boolean
+    isEink: Boolean,
+    showSpacebarVoiceHint: Boolean
 ) {
     val hitMap = renderState.hitMap
     val radius = CornerRadius(cornerRadiusPx, cornerRadiusPx)
     val stroke = Stroke(width = 1f)
 
     for (i in 0 until hitMap.size) {
-        drawKeyGridCell(renderState, i, colors, radius, stroke, enabled, isEink)
+        drawKeyGridCell(renderState, i, colors, radius, stroke, enabled, isEink, showSpacebarVoiceHint)
     }
     if (enabled) {
         if (renderState.stampTracker.hasActiveStamps) {
@@ -1306,8 +1468,9 @@ private fun shouldAccentKeyCellBorder(
 ): Boolean {
     if (!enabled || !key.enabled) return false
     val scrubbing = renderState.spacebarScrubController.isScrubbingKey(index)
+    val voiceActive = renderState.spacebarVoiceController.isActiveKey(index)
     val flickLocked = (cellMotion?.absProgress ?: 0f) >= 0.99f
-    return scrubbing || flickLocked
+    return scrubbing || voiceActive || flickLocked
 }
 
 private fun resolveCellFlickMotion(renderState: GridRenderState, index: Int, isEink: Boolean): KeyFlickMotionSample? {
@@ -1318,6 +1481,42 @@ private fun resolveCellFlickMotion(renderState: GridRenderState, index: Int, isE
     return if (isEink) null else renderState.flickSpringAnimator.motionFor(index)
 }
 
+private data class ResolvedKeyCellPalette(
+    val bg: Color,
+    val text: Color,
+    val secondary: Color,
+    val border: Color
+)
+
+@Suppress("LongParameterList")
+private fun resolveKeyCellPalette(
+    key: KeySpec,
+    pressed: Boolean,
+    voiceActive: Boolean,
+    voiceCancelling: Boolean,
+    accentBorder: Boolean,
+    colors: DuoColorTokens
+): ResolvedKeyCellPalette = when {
+    voiceCancelling -> ResolvedKeyCellPalette(
+        bg = colors.warningBackground,
+        text = colors.warningText,
+        secondary = colors.warningText.copy(alpha = 0.85f),
+        border = colors.warningText
+    )
+    voiceActive -> ResolvedKeyCellPalette(
+        bg = colors.accentKeyBackground,
+        text = colors.accentKeyText,
+        secondary = colors.accentKeyText.copy(alpha = 0.85f),
+        border = colors.chipSelectedBackground
+    )
+    else -> ResolvedKeyCellPalette(
+        bg = resolveKeyFillColor(key, pressed, colors),
+        text = resolveKeyTextColor(key, colors),
+        secondary = resolveKeySecondaryTextColor(key, colors),
+        border = if (accentBorder) colors.chipSelectedBackground else colors.keyBorder
+    )
+}
+
 @Suppress("LongParameterList")
 private fun DrawScope.drawKeyGridCell(
     renderState: GridRenderState,
@@ -1326,7 +1525,8 @@ private fun DrawScope.drawKeyGridCell(
     radius: CornerRadius,
     stroke: Stroke,
     enabled: Boolean,
-    isEink: Boolean
+    isEink: Boolean,
+    showSpacebarVoiceHint: Boolean
 ) {
     val hitMap = renderState.hitMap
     val key = hitMap.keys[index]
@@ -1335,27 +1535,34 @@ private fun DrawScope.drawKeyGridCell(
     val width = hitMap.right(index) - left
     val height = hitMap.bottom(index) - top
     val pressed = isKeyCellPressed(renderState, key, index, enabled)
+    val voiceActive = enabled && renderState.spacebarVoiceController.isActiveKey(index)
+    val voiceCancelling = voiceActive && renderState.spacebarVoiceController.isCancelling
     val cellMotion = if (enabled && key.enabled) resolveCellFlickMotion(renderState, index, isEink) else null
     val accentBorder = shouldAccentKeyCellBorder(renderState, key, index, cellMotion, enabled)
-
-    val bg = resolveKeyFillColor(key, pressed, colors)
-    val textColor = resolveKeyTextColor(key, colors)
-    val secondaryColor = resolveKeySecondaryTextColor(key, colors)
-    val borderColor = if (accentBorder) colors.chipSelectedBackground else colors.keyBorder
+    val palette = resolveKeyCellPalette(key, pressed, voiceActive, voiceCancelling, accentBorder, colors)
     val borderStroke = if (accentBorder) Stroke(width = 1.75f * density) else stroke
 
-    drawRoundRect(color = bg, topLeft = Offset(left, top), size = Size(width, height), cornerRadius = radius)
+    drawRoundRect(color = palette.bg, topLeft = Offset(left, top), size = Size(width, height), cornerRadius = radius)
     drawRoundRect(
-        color = borderColor,
+        color = palette.border,
         topLeft = Offset(left, top),
         size = Size(width, height),
         cornerRadius = radius,
         style = borderStroke
     )
     if (key.action == KeyAction.Newline) {
-        drawNewlineGlyph(left = left, top = top, width = width, height = height, tint = textColor)
+        drawNewlineGlyph(left = left, top = top, width = width, height = height, tint = palette.text)
     } else {
-        drawKeyLabels(renderState, index, cellMotion, textColor, secondaryColor, colors, isEink)
+        drawKeyLabels(
+            renderState,
+            index,
+            cellMotion,
+            palette.text,
+            palette.secondary,
+            colors,
+            isEink,
+            showSpacebarVoiceHint
+        )
     }
 }
 
@@ -1472,7 +1679,8 @@ private fun DrawScope.drawKeyLabels(
     textColor: Color,
     secondaryColor: Color,
     colors: DuoColorTokens,
-    isEink: Boolean
+    isEink: Boolean,
+    showSpacebarVoiceHint: Boolean
 ) {
     val primary = renderState.cachedPrimaryLayouts.getOrNull(index) ?: return
     val secondary = renderState.cachedSecondaryLayouts.getOrNull(index)
@@ -1520,6 +1728,14 @@ private fun DrawScope.drawKeyLabels(
             height,
             secondaryColor.copy(alpha = secondaryColor.alpha * chevronAlpha)
         )
+        if (showSpacebarVoiceHint) {
+            val micAlpha = if (renderState.spacebarVoiceController.isActiveKey(index)) 0.95f else 0.55f
+            drawSpacebarVoiceMicHint(
+                left = left,
+                top = top,
+                color = secondaryColor.copy(alpha = secondaryColor.alpha * micAlpha)
+            )
+        }
     }
 
     if (cellMotion != null && cellMotion.absProgress > 0.005f) {
@@ -1728,6 +1944,44 @@ private fun DrawScope.drawSpacebarScrubChevrons(left: Float, top: Float, width: 
     val rightTipX = left + width - inset
     drawLine(color, Offset(rightTipX - armW, midY - halfArmH), Offset(rightTipX, midY), strokeW)
     drawLine(color, Offset(rightTipX, midY), Offset(rightTipX - armW, midY + halfArmH), strokeW)
+}
+
+/**
+ * Draws a subtle top-left corner microphone glyph on horizontal spacebars when voice input is
+ * available, keeping clear of T9's top-right `"0"` hint and the centered scrub chevrons.
+ */
+private fun DrawScope.drawSpacebarVoiceMicHint(left: Float, top: Float, color: Color) {
+    val cx = left + 8.5f * density
+    val topY = top + 4.5f * density
+    val strokeW = (1.1f * density).coerceIn(1f, 2.2f)
+    val capW = 3.2f * density
+    val capH = 5.2f * density
+    drawRoundRect(
+        color = color,
+        topLeft = Offset(cx - capW * 0.5f, topY),
+        size = Size(capW, capH),
+        cornerRadius = CornerRadius(capW * 0.5f, capW * 0.5f)
+    )
+    val cupTop = topY + capH * 0.55f
+    val cupBottom = topY + capH + 1.8f * density
+    val cupHalfW = capW * 0.85f
+    val cupPath = Path().apply {
+        moveTo(cx - cupHalfW, cupTop)
+        lineTo(cx - cupHalfW, cupBottom - 1.2f * density)
+        quadraticTo(cx - cupHalfW, cupBottom, cx, cupBottom)
+        quadraticTo(cx + cupHalfW, cupBottom, cx + cupHalfW, cupBottom - 1.2f * density)
+        lineTo(cx + cupHalfW, cupTop)
+    }
+    drawPath(cupPath, color = color, style = Stroke(width = strokeW, cap = StrokeCap.Round))
+    val stemEnd = cupBottom + 1.8f * density
+    drawLine(color, Offset(cx, cupBottom), Offset(cx, stemEnd), strokeW, cap = StrokeCap.Round)
+    drawLine(
+        color,
+        Offset(cx - 1.6f * density, stemEnd),
+        Offset(cx + 1.6f * density, stemEnd),
+        strokeW,
+        cap = StrokeCap.Round
+    )
 }
 
 internal fun resolveKeyFillColor(key: KeySpec, pressed: Boolean, colors: DuoColorTokens): Color {

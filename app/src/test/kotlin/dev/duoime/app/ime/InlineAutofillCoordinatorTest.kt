@@ -105,8 +105,7 @@ class InlineAutofillCoordinatorTest {
         val hiddenPanels = listOf(
             KeyboardPanel.SYMBOL,
             KeyboardPanel.CLIPBOARD,
-            KeyboardPanel.SKETCH,
-            KeyboardPanel.VOICE
+            KeyboardPanel.SKETCH
         )
         for (hiddenPanel in hiddenPanels) {
             assertFalse(
