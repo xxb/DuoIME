@@ -20,6 +20,7 @@
 
 #include "session_handle_table.h"
 #include "user_dict_import.h"
+#include "user_dict_sync.h"
 
 static_assert(sizeof(jint) == sizeof(int32_t), "jint must match int32_t");
 static_assert(sizeof(jlong) == sizeof(int64_t), "jlong must match int64_t");
@@ -483,6 +484,36 @@ Java_dev_duoime_engine_rime_JniRimeNativeBridge_nativeImportUserDict(
         }));
   } catch (...) {
     return static_cast<jint>(duoime::rime::kImportErrNativeFailed);
+  }
+}
+
+DUOIME_JNI_EXPORT jint JNICALL
+Java_dev_duoime_engine_rime_JniRimeNativeBridge_nativeSyncUserData(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/) {
+  try {
+    std::lock_guard<std::mutex> lock(g_rime_mutex);
+    return static_cast<jint>(duoime::rime::executeUserDictSync(
+        g_initialized, !g_session_handles.empty(),
+        []() -> duoime::rime::NativeSyncOutcome {
+          RimeApi* api = rime_get_api();
+          if (api == nullptr || !RIME_API_AVAILABLE(api, sync_user_data)) {
+            return {false, false};
+          }
+          if (RIME_API_AVAILABLE(api, join_maintenance_thread)) {
+            api->join_maintenance_thread();
+          }
+          if (RIME_API_AVAILABLE(api, deployer_initialize)) {
+            api->deployer_initialize(nullptr);
+          }
+          const Bool ok = api->sync_user_data();
+          if (RIME_API_AVAILABLE(api, join_maintenance_thread)) {
+            api->join_maintenance_thread();
+          }
+          return {true, ok != False};
+        }));
+  } catch (...) {
+    return static_cast<jint>(duoime::rime::kSyncErrNativeFailed);
   }
 }
 

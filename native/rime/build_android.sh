@@ -483,6 +483,7 @@ expected_jni = {
     "Java_dev_duoime_engine_rime_JniRimeNativeBridge_nativeFinalize",
     "Java_dev_duoime_engine_rime_JniRimeNativeBridge_nativeDeployWorkspace",
     "Java_dev_duoime_engine_rime_JniRimeNativeBridge_nativeImportUserDict",
+    "Java_dev_duoime_engine_rime_JniRimeNativeBridge_nativeSyncUserData",
     "Java_dev_duoime_engine_rime_JniRimeNativeBridge_nativeCreateSession",
     "Java_dev_duoime_engine_rime_JniRimeNativeBridge_nativeDestroySession",
     "Java_dev_duoime_engine_rime_JniRimeNativeBridge_nativeProcessKey",

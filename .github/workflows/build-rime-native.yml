@@ -67,6 +67,11 @@ jobs:
             native/rime/jni/user_dict_import_test.cc \
             -o "${RUNNER_TEMP}/user_dict_import_test"
           "${RUNNER_TEMP}/user_dict_import_test"
+          "$CXX_BIN" -std=c++17 -Wall -Wextra -Werror \
+            -Inative/rime/jni \
+            native/rime/jni/user_dict_sync_test.cc \
+            -o "${RUNNER_TEMP}/user_dict_sync_test"
+          "${RUNNER_TEMP}/user_dict_sync_test"
 
       - name: Install host build tools (ninja-build)
         run: |
