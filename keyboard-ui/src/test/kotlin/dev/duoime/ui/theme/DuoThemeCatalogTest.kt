@@ -3,6 +3,7 @@
 package dev.duoime.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import dev.duoime.core.protocol.ExtensionThemeHint
 import dev.duoime.ui.sketch.toSketchPalette
 import org.junit.Assert.assertEquals
@@ -161,5 +162,16 @@ class DuoThemeCatalogTest {
         )
         // Sketch canvas stays dark, so primary ink must remain light for readability
         assertEquals(Color(0xFFF5F7FA), darkCanvasLightKeys.sketchPalette.inkPrimary)
+
+        // Background-only white override on dark theme retunes preeditText for >= 4.5:1 contrast on barBackground
+        val bgOnlyLight = DuoThemeCatalog.resolveHostHint(
+            hint = ExtensionThemeHint(backgroundColorArgb = 0xFFFFFFFFL),
+            systemIsDark = true,
+            fallback = customFallback
+        )
+        val preeditLum = bgOnlyLight.colors.preeditText.luminance()
+        val barLum = bgOnlyLight.colors.barBackground.luminance()
+        val contrast = (maxOf(preeditLum, barLum) + 0.05f) / (minOf(preeditLum, barLum) + 0.05f)
+        assertTrue("Expected WCAG AA preedit contrast >= 4.5, got $contrast", contrast >= 4.5f)
     }
 }

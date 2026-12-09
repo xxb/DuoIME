@@ -327,9 +327,8 @@ public object ExtensionConfigParser {
 
     private fun parseSoftThemeHint(element: JsonElement?): ExtensionThemeHint? {
         val obj = element as? JsonObject ?: return null
-        val preset = when (parseSoftString(obj["preset"])) {
-            "dark", "light", "eink" -> parseSoftString(obj["preset"])
-            else -> null
+        val preset = parseSoftString(obj["preset"])?.takeIf {
+            it == "dark" || it == "light" || it == "eink"
         }
         val rawSkin = parseSoftString(obj["skin"]) ?: parseSoftString(obj["skinId"])
         val skinId = rawSkin?.takeIf { safeSkinIdRegex.matches(it) }

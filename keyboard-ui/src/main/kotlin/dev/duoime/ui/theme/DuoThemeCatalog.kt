@@ -306,7 +306,13 @@ public object DuoThemeCatalog {
         var colors = base
         hint.backgroundColorArgb?.let { argb ->
             val bg = Color(argb.toInt()).copy(alpha = 1f)
-            colors = colors.copy(keyboardBackground = bg, barBackground = blendColors(bg, colors.keyBackground, 0.25f))
+            val barBg = blendColors(bg, colors.keyBackground, 0.25f)
+            colors = colors.copy(
+                keyboardBackground = bg,
+                barBackground = barBg,
+                divider = blendColors(barBg, contrastingInk(barBg), 0.16f),
+                preeditText = ensureReadableAccent(colors.preeditText, barBg)
+            )
         }
         hint.surfaceColorArgb?.let { argb ->
             val surface = Color(argb.toInt()).copy(alpha = 1f)
@@ -323,7 +329,8 @@ public object DuoThemeCatalog {
                 chipBackground = chipBg,
                 keyText = ink,
                 chipText = chipInk,
-                keySecondaryText = ink.copy(alpha = 0.72f)
+                keySecondaryText = ink.copy(alpha = 0.72f),
+                keyBorder = blendColors(surface, ink, 0.18f)
             )
         }
         hint.accentColorArgb?.let { argb ->
@@ -358,13 +365,12 @@ public object DuoThemeCatalog {
     }
 
     private fun ensureReadableAccent(accent: Color, barBg: Color): Color {
-        if (contrastRatio(accent, barBg) >= 3.2f) return accent
-        val target = if (contrastRatio(barBg, Color.White) >= contrastRatio(barBg, Color.Black)) {
-            Color.White
-        } else {
-            Color.Black
-        }
-        return blendColors(accent, target, 0.45f)
+        if (contrastRatio(accent, barBg) >= 4.5f) return accent
+        val target = contrastingInk(barBg)
+        val medium = blendColors(accent, target, 0.45f)
+        if (contrastRatio(medium, barBg) >= 4.5f) return medium
+        val strong = blendColors(accent, target, 0.72f)
+        return if (contrastRatio(strong, barBg) >= 4.5f) strong else target
     }
 
     private fun blendColors(a: Color, b: Color, ratio: Float): Color {
