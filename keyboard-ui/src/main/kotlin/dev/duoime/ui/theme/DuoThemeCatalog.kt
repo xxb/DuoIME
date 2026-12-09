@@ -324,15 +324,30 @@ public object DuoThemeCatalog {
         hint.surfaceColorArgb?.let { argb ->
             val surface = Color(argb.toInt()).copy(alpha = 1f)
             val ink = contrastingInk(surface)
-            val actionBg = blendColors(surface, colors.keyboardBackground, 0.25f)
-            val actionInk = contrastingInk(actionBg)
+            val oppositeInk = if (ink == darkInk) lightInk else darkInk
+            val rawActionBg = blendColors(surface, colors.keyboardBackground, 0.25f)
+            val actionBg = ensureReadableFill(rawActionBg, surface, ink, oppositeInk, 0.12f)
+            val keyPressedBg = ensureReadableFill(
+                blendColors(surface, ink, 0.16f),
+                surface,
+                ink,
+                oppositeInk,
+                0.16f
+            )
+            val actionPressedBg = ensureReadableFill(
+                blendColors(actionBg, ink, 0.16f),
+                actionBg,
+                ink,
+                oppositeInk,
+                0.16f
+            )
             val chipBg = blendColors(surface, colors.keyboardBackground, 0.2f)
             val chipInk = contrastingInk(chipBg)
             colors = colors.copy(
                 keyBackground = surface,
-                keyPressedBackground = blendColors(surface, ink, 0.16f),
+                keyPressedBackground = keyPressedBg,
                 actionKeyBackground = actionBg,
-                actionKeyPressedBackground = blendColors(actionBg, actionInk, 0.16f),
+                actionKeyPressedBackground = actionPressedBg,
                 chipBackground = chipBg,
                 keyText = ink,
                 chipText = chipInk,
@@ -355,14 +370,26 @@ public object DuoThemeCatalog {
         return colors
     }
 
-    private fun contrastingInk(background: Color): Color {
-        val darkInk = Color(0xFF14181F)
-        val lightInk = Color(0xFFF5F7FA)
-        return if (contrastRatio(background, darkInk) >= contrastRatio(background, lightInk)) {
+    private val darkInk: Color = Color(0xFF14181F)
+    private val lightInk: Color = Color(0xFFF5F7FA)
+
+    private fun contrastingInk(background: Color): Color =
+        if (contrastRatio(background, darkInk) >= contrastRatio(background, lightInk)) {
             darkInk
         } else {
             lightInk
         }
+
+    private fun ensureReadableFill(
+        candidate: Color,
+        base: Color,
+        ink: Color,
+        oppositeInk: Color,
+        fallbackBlend: Float
+    ): Color = if (contrastRatio(candidate, ink) >= 4.5f) {
+        candidate
+    } else {
+        blendColors(base, oppositeInk, fallbackBlend)
     }
 
     private fun contrastRatio(a: Color, b: Color): Float {

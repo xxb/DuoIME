@@ -192,5 +192,23 @@ class DuoThemeCatalogTest {
             val strokeContrast = (maxOf(lum, canvasLum) + 0.05f) / (minOf(lum, canvasLum) + 0.05f)
             assertTrue("Expected sketch stroke contrast >= 4.5, got $strokeContrast", strokeContrast >= 4.5f)
         }
+
+        // Mid-gray #808080 surface on dark fallback keeps action and pressed fills >= 4.5:1 against shared keyText
+        val midGraySurface = DuoThemeCatalog.resolveHostHint(
+            hint = ExtensionThemeHint(surfaceColorArgb = 0xFF808080L),
+            systemIsDark = true,
+            fallback = customFallback
+        )
+        val keyInkLum = midGraySurface.colors.keyText.luminance()
+        for (fill in listOf(
+            midGraySurface.colors.keyBackground,
+            midGraySurface.colors.keyPressedBackground,
+            midGraySurface.colors.actionKeyBackground,
+            midGraySurface.colors.actionKeyPressedBackground
+        )) {
+            val fillLum = fill.luminance()
+            val fillContrast = (maxOf(keyInkLum, fillLum) + 0.05f) / (minOf(keyInkLum, fillLum) + 0.05f)
+            assertTrue("Expected key/action fill contrast >= 4.5, got $fillContrast", fillContrast >= 4.5f)
+        }
     }
 }
