@@ -295,10 +295,17 @@ public object DuoThemeCatalog {
     private fun deriveSketchPalette(preset: DuoThemePreset, colors: DuoColorTokens): DuoSketchPalette {
         val base = preset.toSketchPalette()
         if (preset == DuoThemePreset.EINK) return base
+        val canvas = colors.keyboardBackground
+        val ink = contrastingInk(canvas)
         return base.copy(
-            canvasBackground = colors.keyboardBackground,
-            toolOverlayAccent = colors.preeditText,
-            inkPrimary = contrastingInk(colors.keyboardBackground)
+            canvasBackground = canvas,
+            gridLine = ink.copy(alpha = 0.14f),
+            contentFrameBorder = ink.copy(alpha = 0.30f),
+            toolOverlayAccent = ensureReadableAccent(colors.preeditText, canvas),
+            inkPrimary = ink,
+            accentCyan = ensureReadableAccent(base.accentCyan, canvas),
+            accentRed = ensureReadableAccent(base.accentRed, canvas),
+            accentAmber = ensureReadableAccent(base.accentAmber, canvas)
         )
     }
 

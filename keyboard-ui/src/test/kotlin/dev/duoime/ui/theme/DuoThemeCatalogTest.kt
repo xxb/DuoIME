@@ -173,5 +173,24 @@ class DuoThemeCatalogTest {
         val barLum = bgOnlyLight.colors.barBackground.luminance()
         val contrast = (maxOf(preeditLum, barLum) + 0.05f) / (minOf(preeditLum, barLum) + 0.05f)
         assertTrue("Expected WCAG AA preedit contrast >= 4.5, got $contrast", contrast >= 4.5f)
+
+        // Background matching default cyan ink retunes all sketch accent inks to stay visible on canvas
+        val cyanCanvas = DuoThemeCatalog.resolveHostHint(
+            hint = ExtensionThemeHint(backgroundColorArgb = 0xFF7CC4FAL),
+            systemIsDark = true,
+            fallback = customFallback
+        )
+        val canvasLum = cyanCanvas.sketchPalette.canvasBackground.luminance()
+        for (strokeColor in listOf(
+            cyanCanvas.sketchPalette.inkPrimary,
+            cyanCanvas.sketchPalette.accentCyan,
+            cyanCanvas.sketchPalette.accentRed,
+            cyanCanvas.sketchPalette.accentAmber,
+            cyanCanvas.sketchPalette.toolOverlayAccent
+        )) {
+            val lum = strokeColor.luminance()
+            val strokeContrast = (maxOf(lum, canvasLum) + 0.05f) / (minOf(lum, canvasLum) + 0.05f)
+            assertTrue("Expected sketch stroke contrast >= 4.5, got $strokeContrast", strokeContrast >= 4.5f)
+        }
     }
 }
