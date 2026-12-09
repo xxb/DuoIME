@@ -164,7 +164,12 @@ internal data class CandidateBarCallbacks(
  *   [dev.duoime.ui.panel.DuoCandidatePanel]'s bottom bar).
  */
 @Composable
-internal fun CandidateBar(state: CandidateBarState, callbacks: CandidateBarCallbacks, modifier: Modifier = Modifier) {
+internal fun CandidateBar(
+    state: CandidateBarState,
+    callbacks: CandidateBarCallbacks,
+    modifier: Modifier = Modifier,
+    drawBackground: Boolean = true
+) {
     val colors = LocalDuoColors.current
     val dimensions = LocalDuoDimensions.current
     val snapshot = state.snapshot
@@ -175,7 +180,7 @@ internal fun CandidateBar(state: CandidateBarState, callbacks: CandidateBarCallb
         modifier = modifier
             .fillMaxWidth()
             .height(dimensions.candidateBarHeight)
-            .background(colors.barBackground)
+            .then(if (drawBackground) Modifier.background(colors.barBackground) else Modifier)
             .padding(
                 horizontal = CandidateBarLayout.OUTER_HORIZONTAL_PADDING_DP.dp,
                 vertical = CandidateBarLayout.OUTER_VERTICAL_PADDING_DP.dp

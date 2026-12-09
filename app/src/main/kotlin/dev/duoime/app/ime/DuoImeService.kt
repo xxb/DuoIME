@@ -553,26 +553,16 @@ class DuoImeService : InputMethodService() {
         clearInlineAutofill()
         inlineAutofillCoordinator = null
         stopClipboardMonitoring()
-        sessionController.onDestroy()
         inlineInputView = null
-        feedbackController.release()
-        displayManager?.unregisterDisplayListener(displayListener)
-        runCatching { pinObserverHandle?.close() }
+        teardownDuoImeService(
+            sessionController, feedbackController, displayManager, displayListener,
+            pinObserverHandle, prefsObserverHandle, runtime, controller,
+            if (::sketchHelper.isInitialized) sketchHelper else null,
+            if (::voiceHelper.isInitialized) voiceHelper else null,
+            serviceScope, engineExecutor, composeOwner
+        )
         pinObserverHandle = null
-        runCatching { prefsObserverHandle?.close() }
         prefsObserverHandle = null
-        runtime.detachController(controller, resetEngineStatus = true)
-        if (::sketchHelper.isInitialized) sketchHelper.onDestroy()
-        if (::voiceHelper.isInitialized) {
-            runtime.detachVoiceHelper(voiceHelper)
-            voiceHelper.onDestroy()
-        }
-        controller.close()
-        serviceScope.coroutineContext[Job]?.invokeOnCompletion {
-            engineExecutor.shutdown()
-        }
-        serviceScope.cancel()
-        composeOwner.onDestroy()
         super.onDestroy()
     }
 
@@ -582,9 +572,18 @@ class DuoImeService : InputMethodService() {
         )
     }
 
+    private var quickSoundPreviewStep: Int = 0
     private fun handleSwapScreenRequested() {
         runtime.settingsStore.toggleSwapToSameScreen()
     }
+    private fun handleToggleHapticRequested() = toggleServiceHaptic(runtime, feedbackController, ::applyLiveSettings)
+    private fun handleToggleSoundRequested() = toggleServiceSound(
+        runtime,
+        feedbackController,
+        quickSoundPreviewStep++,
+        ::voiceHelper.isInitialized && voiceHelper.isRecording,
+        ::applyLiveSettings
+    )
 
     private fun syncLocalSettingsFlowPrefs(updatedPrefs: KeyboardPrefs) {
         val current = settingsFlow.value
@@ -598,12 +597,7 @@ class DuoImeService : InputMethodService() {
         configuration: Configuration = resources.configuration
     ): String {
         val dm = resources.displayMetrics
-        return resolveStandalonePostureKey(
-            isOverlay = isOverlay,
-            orientation = configuration.orientation,
-            widthPx = dm.widthPixels,
-            heightPx = dm.heightPixels
-        )
+        return resolveStandalonePostureKey(isOverlay, configuration.orientation, dm.widthPixels, dm.heightPixels)
     }
 
     private fun syncStandalonePosture(isOverlay: Boolean, configuration: Configuration = resources.configuration) {
@@ -627,10 +621,12 @@ class DuoImeService : InputMethodService() {
     private fun buildHostChrome(
         hasEligiblePeerDisplay: Boolean,
         canCommitSketchImage: Boolean = canCommitSketchImageFlow.value,
-        voiceState: VoicePanelState = voiceHelper.state.value
+        voiceState: VoicePanelState = voiceHelper.state.value,
+        settings: DuoImeSettings = settingsFlow.value
     ): HostChrome = buildDuoImeHostChrome(
         hasEligiblePeerDisplay, canCommitSketchImage, ::handleSwapScreenRequested, ::showImePicker,
-        ::handleDismissRequested, ::openSettingsActivity, sketchHelper, voiceState, voiceHelper::onUiAction
+        ::handleDismissRequested, ::openSettingsActivity, sketchHelper, voiceState, voiceHelper::onUiAction,
+        settings.hapticEnabled, ::handleToggleHapticRequested, settings.soundEnabled, ::handleToggleSoundRequested
     )
 
     private fun currentEditorSessionToken(): Long =
@@ -678,15 +674,17 @@ class DuoImeService : InputMethodService() {
     private fun handleDisplayChanged(changedDisplayId: Int) {
         refreshEligiblePeerDisplay()
         if (!sessionController.isInputViewActive) return
-        val shouldReevaluate = shouldReevaluateDuoImeDisplayChange(
-            changedDisplayId = changedDisplayId,
-            displayManager = displayManager,
-            lastActiveStates = lastDisplayActiveStates,
-            lastSourceDisplayId = lastSourceDisplayId,
-            overlayHost = overlayHost,
-            pairedPeerDisplayId = settingsFlow.value.pairedPeerDisplayId
-        )
-        if (shouldReevaluate) sessionController.onRelevantEnvironmentChanged()
+        if (shouldReevaluateDuoImeDisplayChange(
+                changedDisplayId,
+                displayManager,
+                lastDisplayActiveStates,
+                lastSourceDisplayId,
+                overlayHost,
+                settingsFlow.value.pairedPeerDisplayId
+            )
+        ) {
+            sessionController.onRelevantEnvironmentChanged()
+        }
     }
 
     private fun buildPlacementEvaluationSnapshot(): PlacementEvaluationSnapshot {
@@ -997,7 +995,10 @@ private fun launchDuoImeStateCollectors(
                 }
         }
         scope.launch {
-            voiceStateFlow.collect { voiceState ->
+            combine(
+                voiceStateFlow,
+                settingsFlow.map { it.hapticEnabled to it.soundEnabled }.distinctUntilChanged()
+            ) { voiceState, _ -> voiceState }.collect { voiceState ->
                 overlayHostProvider()?.updateHostChrome(overlayHostChromeProvider(voiceState))
             }
         }
@@ -1063,6 +1064,70 @@ private fun resolveInlineHeightAndDensity(
 }
 
 @Suppress("LongParameterList")
+private fun teardownDuoImeService(
+    sessionController: DualScreenSessionController,
+    feedbackController: KeyFeedbackController,
+    displayManager: DisplayManager?,
+    displayListener: DisplayManager.DisplayListener,
+    pinObserverHandle: AutoCloseable?,
+    prefsObserverHandle: AutoCloseable?,
+    runtime: DuoImeRuntime,
+    controller: KeyboardController,
+    sketchHelper: SketchImeSessionHelper?,
+    voiceHelper: VoiceImeSessionHelper?,
+    serviceScope: CoroutineScope,
+    engineExecutor: ExecutorService,
+    composeOwner: ImeComposeOwner
+) {
+    sessionController.onDestroy()
+    feedbackController.release()
+    displayManager?.unregisterDisplayListener(displayListener)
+    runCatching { pinObserverHandle?.close() }
+    runCatching { prefsObserverHandle?.close() }
+    runtime.detachController(controller, resetEngineStatus = true)
+    sketchHelper?.onDestroy()
+    if (voiceHelper != null) {
+        runtime.detachVoiceHelper(voiceHelper)
+        voiceHelper.onDestroy()
+    }
+    controller.close()
+    serviceScope.coroutineContext[Job]?.invokeOnCompletion { engineExecutor.shutdown() }
+    serviceScope.cancel()
+    composeOwner.onDestroy()
+}
+
+private fun toggleServiceHaptic(
+    runtime: DuoImeRuntime,
+    feedbackController: KeyFeedbackController,
+    onApplied: (DuoImeSettings) -> Unit
+) {
+    val updated = runtime.settingsStore.toggleHapticEnabled()
+    onApplied(updated)
+    if (updated.hapticEnabled) {
+        feedbackController.previewHapticStrength(updated.hapticStrength)
+    }
+}
+
+private fun toggleServiceSound(
+    runtime: DuoImeRuntime,
+    feedbackController: KeyFeedbackController,
+    previewStep: Int,
+    suppressSoundPreview: Boolean,
+    onApplied: (DuoImeSettings) -> Unit
+) {
+    val updated = runtime.settingsStore.toggleSoundEnabled()
+    onApplied(updated)
+    if (updated.soundEnabled && !suppressSoundPreview) {
+        feedbackController.playPreview(
+            style = updated.soundStyle,
+            volume = updated.soundVolume,
+            previewStep = previewStep,
+            followSystemRingerMode = updated.followSystemRingerMode
+        )
+    }
+}
+
+@Suppress("LongParameterList")
 private fun buildDuoImeHostChrome(
     hasEligiblePeerDisplay: Boolean,
     canCommitSketchImage: Boolean,
@@ -1072,7 +1137,11 @@ private fun buildDuoImeHostChrome(
     onOpenSettings: () -> Unit,
     sketchHelper: SketchImeSessionHelper,
     voiceState: VoicePanelState,
-    onVoiceEvent: (VoiceUiAction) -> Unit
+    onVoiceEvent: (VoiceUiAction) -> Unit,
+    hapticEnabled: Boolean,
+    onToggleHaptic: () -> Unit,
+    soundEnabled: Boolean,
+    onToggleSound: () -> Unit
 ): HostChrome = HostChrome(
     onSwapScreen = if (hasEligiblePeerDisplay) onSwapScreen else null,
     onSwitchIme = onSwitchIme,
@@ -1085,7 +1154,11 @@ private fun buildDuoImeHostChrome(
     canCommitSketchImage = canCommitSketchImage,
     allowSketchSendFallback = true,
     voiceState = voiceState,
-    onVoiceEvent = onVoiceEvent
+    onVoiceEvent = onVoiceEvent,
+    hapticEnabled = hapticEnabled,
+    onToggleHaptic = onToggleHaptic,
+    soundEnabled = soundEnabled,
+    onToggleSound = onToggleSound
 )
 
 @Suppress("LongParameterList")
@@ -1232,7 +1305,7 @@ private fun RenderInlineImeContainer(
     inlineAutofillCoordinator: InlineAutofillCoordinator?,
     dialogProvider: () -> Dialog?,
     sink: InputSink,
-    hostChromeProvider: (Boolean, Boolean, VoicePanelState) -> HostChrome,
+    hostChromeProvider: (Boolean, Boolean, VoicePanelState, DuoImeSettings) -> HostChrome,
     onOpenSettings: () -> Unit
 ) {
     val settings by settingsFlow.collectAsState()
@@ -1278,7 +1351,7 @@ private fun RenderInlineImeContainer(
         physicalDensity = physicalDensity,
         controller = controller,
         sink = sink,
-        hostChrome = hostChromeProvider(hasEligiblePeerDisplay, canCommitSketchImage, voiceState),
+        hostChrome = hostChromeProvider(hasEligiblePeerDisplay, canCommitSketchImage, voiceState, settings),
         onOpenSettings = onOpenSettings
     )
 }

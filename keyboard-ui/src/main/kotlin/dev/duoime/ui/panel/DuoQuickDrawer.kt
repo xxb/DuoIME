@@ -11,8 +11,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -128,8 +128,19 @@ internal data class DuoQuickDrawerState(
     val canUseVoice: Boolean = false,
     val hostOwnsHeight: Boolean = false,
     val hasHostAccessoryButtons: Boolean = false,
-    val showHostAccessoryBar: Boolean = true
+    val showHostAccessoryBar: Boolean = true,
+    val hapticEnabled: Boolean = true,
+    val canToggleHaptic: Boolean = false,
+    val soundEnabled: Boolean = false,
+    val canToggleSound: Boolean = false
 )
+
+internal fun <T> chunkDrawerUtilityTiles(tiles: List<T>): List<List<T>> {
+    if (tiles.isEmpty()) return emptyList()
+    if (tiles.size <= 3) return listOf(tiles)
+    val firstRowCount = (tiles.size + 1) / 2
+    return listOf(tiles.subList(0, firstRowCount), tiles.subList(firstRowCount, tiles.size))
+}
 
 internal fun DuoQuickDrawerState.showsLanguageControls(): Boolean = langKeyPlacement != LangKeyPlacement.TOOLBAR
 
@@ -177,6 +188,8 @@ internal object DuoQuickDrawerMeta {
         }
         add(KeyAction.ToggleNumberRow)
         add(KeyAction.ToggleReverseFlick)
+        if (state.canToggleHaptic) add(KeyAction.ToggleHaptic)
+        if (state.canToggleSound) add(KeyAction.ToggleSound)
         if (state.showsHostAccessoryToggle()) add(KeyAction.ToggleHostAccessoryBar)
         if (state.showsSketchTile()) add(KeyAction.OpenPanel(KeyboardPanel.SKETCH))
         if (state.showsVoiceTile()) add(VOICE_ENTRY_META_ACTION)
@@ -236,14 +249,11 @@ internal fun DuoQuickDrawer(
             )
         }
 
-        DrawerUtilityRow(
+        DrawerUtilityGrid(
             state = state,
             onAction = onAction,
             onKeyPressDown = onKeyPressDown,
-            onVoiceAction = onVoiceAction,
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
+            onVoiceAction = onVoiceAction
         )
     }
 }
@@ -548,145 +558,193 @@ private fun HeightStepButton(
     }
 }
 
-@Composable
-private fun DrawerUtilityRow(
-    state: DuoQuickDrawerState,
-    onAction: (KeyAction) -> Unit,
-    onKeyPressDown: (FeedbackKey) -> Unit,
-    onVoiceAction: (VoiceUiAction) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val numRowLabel = stringResource(
-        if (state.includeNumberRow) R.string.duo_drawer_number_row_on else R.string.duo_drawer_number_row_off
-    )
-    val revFlickLabel = stringResource(
-        if (state.reverseFlickDirection) R.string.duo_drawer_reverse_flick_on else R.string.duo_drawer_reverse_flick_off
-    )
-    val variantLabel = stringResource(
-        if (state.variant == ChineseVariant.TRADITIONAL) R.string.duo_drawer_variant_trad else R.string.duo_drawer_variant_simp
-    )
-    val accessoryBarLabel = stringResource(
-        if (state.showHostAccessoryBar) R.string.duo_drawer_accessory_bar_on else R.string.duo_drawer_accessory_bar_off
-    )
-
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        DrawerActionTile(
-            label = numRowLabel,
-            selected = state.includeNumberRow,
-            enabled = true,
-            modifier = Modifier.weight(1f),
-            onClick = { bounds ->
-                onKeyPressDown(FeedbackKey(KeyAction.ToggleNumberRow, numRowLabel, FeedbackZone.TOOLBAR, bounds))
-                onAction(KeyAction.ToggleNumberRow)
-            }
-        )
-        DrawerActionTile(
-            label = revFlickLabel,
-            selected = state.reverseFlickDirection,
-            enabled = true,
-            modifier = Modifier.weight(1f),
-            onClick = { bounds ->
-                onKeyPressDown(FeedbackKey(KeyAction.ToggleReverseFlick, revFlickLabel, FeedbackZone.TOOLBAR, bounds))
-                onAction(KeyAction.ToggleReverseFlick)
-            }
-        )
-        if (state.showsToolbarVariantTile()) {
-            DrawerActionTile(
-                label = variantLabel,
-                selected = state.variant == ChineseVariant.TRADITIONAL,
-                enabled = state.canToggleLanguage,
-                modifier = Modifier.weight(1f),
-                onClick = { bounds ->
-                    onKeyPressDown(FeedbackKey(KeyAction.SwitchVariant, variantLabel, FeedbackZone.TOOLBAR, bounds))
-                    onAction(KeyAction.SwitchVariant)
-                }
-            )
-        }
-        if (state.showsHostAccessoryToggle()) {
-            DrawerActionTile(
-                label = accessoryBarLabel,
-                selected = state.showHostAccessoryBar,
-                enabled = true,
-                modifier = Modifier.weight(1f),
-                onClick = { bounds ->
-                    onKeyPressDown(
-                        FeedbackKey(KeyAction.ToggleHostAccessoryBar, accessoryBarLabel, FeedbackZone.TOOLBAR, bounds)
-                    )
-                    onAction(KeyAction.ToggleHostAccessoryBar)
-                }
-            )
-        }
-        DrawerUtilityCapabilityTiles(
-            state = state,
-            onAction = onAction,
-            onKeyPressDown = onKeyPressDown,
-            onVoiceAction = onVoiceAction
-        )
-    }
-}
+private data class DrawerUtilityTileSpec(
+    val label: String,
+    val selected: Boolean,
+    val enabled: Boolean = true,
+    val onClick: (FeedbackKeyBounds?) -> Unit
+)
 
 @Composable
-private fun RowScope.DrawerUtilityCapabilityTiles(
+private fun ColumnScope.DrawerUtilityGrid(
     state: DuoQuickDrawerState,
     onAction: (KeyAction) -> Unit,
     onKeyPressDown: (FeedbackKey) -> Unit,
     onVoiceAction: (VoiceUiAction) -> Unit
 ) {
-    val swapLabel = stringResource(
-        if (state.isOverlayMode) R.string.duo_drawer_swap_overlay else R.string.duo_drawer_swap_inline
+    val tiles = buildDrawerUtilityTileSpecs(
+        state = state,
+        onAction = onAction,
+        onKeyPressDown = onKeyPressDown,
+        onVoiceAction = onVoiceAction
     )
-    val sketchLabel = stringResource(R.string.duo_drawer_sketch)
-    val voiceLabel = stringResource(R.string.duo_drawer_voice)
-    val switchImeLabel = stringResource(R.string.duo_drawer_switch_ime)
+    for (rowTiles in chunkDrawerUtilityTiles(tiles)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            for (tile in rowTiles) {
+                DrawerActionTile(
+                    label = tile.label,
+                    selected = tile.selected,
+                    enabled = tile.enabled,
+                    modifier = Modifier.weight(1f),
+                    onClick = tile.onClick
+                )
+            }
+        }
+    }
+}
 
+private data class DrawerUtilityLabels(
+    val numRow: String,
+    val revFlick: String,
+    val haptic: String,
+    val sound: String,
+    val variant: String,
+    val accessoryBar: String,
+    val swap: String,
+    val sketch: String,
+    val voice: String,
+    val switchIme: String
+)
+
+@Composable
+private fun rememberDrawerUtilityLabels(state: DuoQuickDrawerState): DrawerUtilityLabels = DrawerUtilityLabels(
+    numRow = stringResource(
+        if (state.includeNumberRow) R.string.duo_drawer_number_row_on else R.string.duo_drawer_number_row_off
+    ),
+    revFlick = stringResource(
+        if (state.reverseFlickDirection) R.string.duo_drawer_reverse_flick_on else R.string.duo_drawer_reverse_flick_off
+    ),
+    haptic = stringResource(
+        if (state.hapticEnabled) R.string.duo_drawer_haptic_on else R.string.duo_drawer_haptic_off
+    ),
+    sound = stringResource(
+        if (state.soundEnabled) R.string.duo_drawer_sound_on else R.string.duo_drawer_sound_off
+    ),
+    variant = stringResource(
+        if (state.variant == ChineseVariant.TRADITIONAL) R.string.duo_drawer_variant_trad else R.string.duo_drawer_variant_simp
+    ),
+    accessoryBar = stringResource(
+        if (state.showHostAccessoryBar) R.string.duo_drawer_accessory_bar_on else R.string.duo_drawer_accessory_bar_off
+    ),
+    swap = stringResource(
+        if (state.isOverlayMode) R.string.duo_drawer_swap_overlay else R.string.duo_drawer_swap_inline
+    ),
+    sketch = stringResource(R.string.duo_drawer_sketch),
+    voice = stringResource(R.string.duo_drawer_voice),
+    switchIme = stringResource(R.string.duo_drawer_switch_ime)
+)
+
+@Composable
+private fun buildDrawerUtilityTileSpecs(
+    state: DuoQuickDrawerState,
+    onAction: (KeyAction) -> Unit,
+    onKeyPressDown: (FeedbackKey) -> Unit,
+    onVoiceAction: (VoiceUiAction) -> Unit
+): List<DrawerUtilityTileSpec> {
+    val labels = rememberDrawerUtilityLabels(state)
+    return buildList {
+        appendCoreDrawerTiles(state, labels, onAction, onKeyPressDown)
+        appendCapabilityDrawerTiles(state, labels, onAction, onKeyPressDown, onVoiceAction)
+    }
+}
+
+private fun MutableList<DrawerUtilityTileSpec>.appendCoreDrawerTiles(
+    state: DuoQuickDrawerState,
+    labels: DrawerUtilityLabels,
+    onAction: (KeyAction) -> Unit,
+    onKeyPressDown: (FeedbackKey) -> Unit
+) {
+    add(
+        DrawerUtilityTileSpec(label = labels.numRow, selected = state.includeNumberRow) { bounds ->
+            onKeyPressDown(FeedbackKey(KeyAction.ToggleNumberRow, labels.numRow, FeedbackZone.TOOLBAR, bounds))
+            onAction(KeyAction.ToggleNumberRow)
+        }
+    )
+    add(
+        DrawerUtilityTileSpec(label = labels.revFlick, selected = state.reverseFlickDirection) { bounds ->
+            onKeyPressDown(FeedbackKey(KeyAction.ToggleReverseFlick, labels.revFlick, FeedbackZone.TOOLBAR, bounds))
+            onAction(KeyAction.ToggleReverseFlick)
+        }
+    )
+    if (state.canToggleHaptic) {
+        add(
+            DrawerUtilityTileSpec(label = labels.haptic, selected = state.hapticEnabled) {
+                onAction(KeyAction.ToggleHaptic)
+            }
+        )
+    }
+    if (state.canToggleSound) {
+        add(
+            DrawerUtilityTileSpec(label = labels.sound, selected = state.soundEnabled) {
+                onAction(KeyAction.ToggleSound)
+            }
+        )
+    }
+    if (state.showsToolbarVariantTile()) {
+        add(
+            DrawerUtilityTileSpec(
+                label = labels.variant,
+                selected = state.variant == ChineseVariant.TRADITIONAL,
+                enabled = state.canToggleLanguage
+            ) { bounds ->
+                onKeyPressDown(FeedbackKey(KeyAction.SwitchVariant, labels.variant, FeedbackZone.TOOLBAR, bounds))
+                onAction(KeyAction.SwitchVariant)
+            }
+        )
+    }
+    if (state.showsHostAccessoryToggle()) {
+        add(
+            DrawerUtilityTileSpec(label = labels.accessoryBar, selected = state.showHostAccessoryBar) { bounds ->
+                onKeyPressDown(
+                    FeedbackKey(KeyAction.ToggleHostAccessoryBar, labels.accessoryBar, FeedbackZone.TOOLBAR, bounds)
+                )
+                onAction(KeyAction.ToggleHostAccessoryBar)
+            }
+        )
+    }
+}
+
+private fun MutableList<DrawerUtilityTileSpec>.appendCapabilityDrawerTiles(
+    state: DuoQuickDrawerState,
+    labels: DrawerUtilityLabels,
+    onAction: (KeyAction) -> Unit,
+    onKeyPressDown: (FeedbackKey) -> Unit,
+    onVoiceAction: (VoiceUiAction) -> Unit
+) {
     if (state.showsSketchTile()) {
         val sketchAction = KeyAction.OpenPanel(KeyboardPanel.SKETCH)
-        DrawerActionTile(
-            label = sketchLabel,
-            selected = false,
-            enabled = true,
-            modifier = Modifier.weight(1f),
-            onClick = { bounds ->
-                onKeyPressDown(FeedbackKey(sketchAction, sketchLabel, FeedbackZone.TOOLBAR, bounds))
+        add(
+            DrawerUtilityTileSpec(label = labels.sketch, selected = false) { bounds ->
+                onKeyPressDown(FeedbackKey(sketchAction, labels.sketch, FeedbackZone.TOOLBAR, bounds))
                 onAction(sketchAction)
             }
         )
     }
     if (state.showsVoiceTile()) {
-        DrawerActionTile(
-            label = voiceLabel,
-            selected = false,
-            enabled = true,
-            modifier = Modifier.weight(1f),
-            onClick = { bounds ->
-                onKeyPressDown(FeedbackKey(VOICE_ENTRY_META_ACTION, voiceLabel, FeedbackZone.TOOLBAR, bounds))
+        add(
+            DrawerUtilityTileSpec(label = labels.voice, selected = false) { bounds ->
+                onKeyPressDown(FeedbackKey(VOICE_ENTRY_META_ACTION, labels.voice, FeedbackZone.TOOLBAR, bounds))
                 onVoiceAction(VoiceUiAction.StartRecording)
             }
         )
     }
     if (state.showsSwapScreenTile()) {
-        DrawerActionTile(
-            label = swapLabel,
-            selected = state.isOverlayMode,
-            enabled = true,
-            modifier = Modifier.weight(1f),
-            onClick = { bounds ->
-                onKeyPressDown(FeedbackKey(KeyAction.SwapScreen, swapLabel, FeedbackZone.TOOLBAR, bounds))
+        add(
+            DrawerUtilityTileSpec(label = labels.swap, selected = state.isOverlayMode) { bounds ->
+                onKeyPressDown(FeedbackKey(KeyAction.SwapScreen, labels.swap, FeedbackZone.TOOLBAR, bounds))
                 onAction(KeyAction.SwapScreen)
             }
         )
     }
     if (state.canSwitchIme) {
-        DrawerActionTile(
-            label = switchImeLabel,
-            selected = false,
-            enabled = true,
-            modifier = Modifier.weight(1f),
-            onClick = { bounds ->
-                onKeyPressDown(FeedbackKey(KeyAction.SwitchIme, switchImeLabel, FeedbackZone.TOOLBAR, bounds))
+        add(
+            DrawerUtilityTileSpec(label = labels.switchIme, selected = false) { bounds ->
+                onKeyPressDown(FeedbackKey(KeyAction.SwitchIme, labels.switchIme, FeedbackZone.TOOLBAR, bounds))
                 onAction(KeyAction.SwitchIme)
             }
         )

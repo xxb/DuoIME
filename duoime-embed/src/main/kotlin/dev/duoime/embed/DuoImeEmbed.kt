@@ -348,7 +348,11 @@ internal fun buildSurfaceState(
         asciiLatchActive = state.asciiLatchActive,
         symbolUsageCounts = state.symbolUsageCounts,
         chordModifierActive = mergeEffectiveModifiers(state.hostModifiers, state.extensionModifiers).hasChordModifier ||
-            prefixEnglishActive
+            prefixEnglishActive,
+        hapticEnabled = hostChrome.hapticEnabled,
+        canToggleHaptic = hostChrome.canToggleHaptic,
+        soundEnabled = hostChrome.soundEnabled,
+        canToggleSound = hostChrome.canToggleSound
     )
 }
 
@@ -496,6 +500,8 @@ private fun dispatchKeyActionWithSync(
         KeyAction.SwapScreen -> hostChrome.onSwapScreen?.invoke()
         KeyAction.SwitchIme -> hostChrome.onSwitchIme?.invoke()
         KeyAction.Dismiss -> hostChrome.onDismiss?.invoke()
+        KeyAction.ToggleHaptic -> hostChrome.onToggleHaptic?.invoke()
+        KeyAction.ToggleSound -> hostChrome.onToggleSound?.invoke()
         else -> {
             val reset = preDispatch.syncIfComposing()
             if (!isSyllableAction(action)) {

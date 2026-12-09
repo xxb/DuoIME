@@ -1422,6 +1422,8 @@ public abstract interface class dev/duoime/runtime/settings/DuoImeSettingsStore 
 	public abstract fun recordSymbolUsage (Ljava/lang/String;)Ldev/duoime/runtime/settings/DuoImeSettings;
 	public abstract fun save (Ldev/duoime/runtime/settings/DuoImeSettings;)V
 	public abstract fun saveGeneralSettingsPreservingKeyboardPrefs (Ldev/duoime/runtime/settings/DuoImeSettings;)Ldev/duoime/runtime/settings/DuoImeSettings;
+	public abstract fun toggleHapticEnabled ()Ldev/duoime/runtime/settings/DuoImeSettings;
+	public abstract fun toggleSoundEnabled ()Ldev/duoime/runtime/settings/DuoImeSettings;
 	public abstract fun toggleSwapToSameScreen ()Ldev/duoime/runtime/settings/DuoImeSettings;
 	public abstract fun updateHeightFraction (F)Ldev/duoime/runtime/settings/DuoImeSettings;
 	public abstract fun updateKeyboardPrefs (Ldev/duoime/core/model/KeyboardPrefs;)Ldev/duoime/runtime/settings/DuoImeSettings;
@@ -1437,6 +1439,8 @@ public final class dev/duoime/runtime/settings/DuoImeSettingsStore$DefaultImpls 
 	public static fun recordRimeSyncTimestamp (Ldev/duoime/runtime/settings/DuoImeSettingsStore;J)Ldev/duoime/runtime/settings/DuoImeSettings;
 	public static fun recordSymbolUsage (Ldev/duoime/runtime/settings/DuoImeSettingsStore;Ljava/lang/String;)Ldev/duoime/runtime/settings/DuoImeSettings;
 	public static fun saveGeneralSettingsPreservingKeyboardPrefs (Ldev/duoime/runtime/settings/DuoImeSettingsStore;Ldev/duoime/runtime/settings/DuoImeSettings;)Ldev/duoime/runtime/settings/DuoImeSettings;
+	public static fun toggleHapticEnabled (Ldev/duoime/runtime/settings/DuoImeSettingsStore;)Ldev/duoime/runtime/settings/DuoImeSettings;
+	public static fun toggleSoundEnabled (Ldev/duoime/runtime/settings/DuoImeSettingsStore;)Ldev/duoime/runtime/settings/DuoImeSettings;
 	public static fun toggleSwapToSameScreen (Ldev/duoime/runtime/settings/DuoImeSettingsStore;)Ldev/duoime/runtime/settings/DuoImeSettings;
 	public static fun updateHeightFraction (Ldev/duoime/runtime/settings/DuoImeSettingsStore;F)Ldev/duoime/runtime/settings/DuoImeSettings;
 	public static fun updateKeyboardPrefs (Ldev/duoime/runtime/settings/DuoImeSettingsStore;Ldev/duoime/core/model/KeyboardPrefs;)Ldev/duoime/runtime/settings/DuoImeSettings;
@@ -1553,6 +1557,8 @@ public final class dev/duoime/runtime/settings/SharedPreferencesDuoImeSettingsSt
 	public fun recordSymbolUsage (Ljava/lang/String;)Ldev/duoime/runtime/settings/DuoImeSettings;
 	public fun save (Ldev/duoime/runtime/settings/DuoImeSettings;)V
 	public fun saveGeneralSettingsPreservingKeyboardPrefs (Ldev/duoime/runtime/settings/DuoImeSettings;)Ldev/duoime/runtime/settings/DuoImeSettings;
+	public fun toggleHapticEnabled ()Ldev/duoime/runtime/settings/DuoImeSettings;
+	public fun toggleSoundEnabled ()Ldev/duoime/runtime/settings/DuoImeSettings;
 	public fun toggleSwapToSameScreen ()Ldev/duoime/runtime/settings/DuoImeSettings;
 	public fun updateHeightFraction (F)Ldev/duoime/runtime/settings/DuoImeSettings;
 	public fun updateKeyboardPrefs (Ldev/duoime/core/model/KeyboardPrefs;)Ldev/duoime/runtime/settings/DuoImeSettings;

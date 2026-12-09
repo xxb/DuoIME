@@ -963,4 +963,93 @@ class DuoToolbarGestureTest {
             distributeSquareWidths(listOf(42f, 44f), listOf(60f, 60f), Float.POSITIVE_INFINITY)
         )
     }
+
+    @Test
+    fun splitCandidateTrailingPlannerLocksArrowWidthsFoldsWhenNarrowAndChunksDrawerRows() {
+        val left = ExtensionToolbarButton(
+            "left",
+            "←",
+            ExtensionActionType.SEND_KEY,
+            "${KeyCodes.KEYCODE_DPAD_LEFT}",
+            repeatable = true
+        )
+        val up = ExtensionToolbarButton(
+            "up",
+            "↑",
+            ExtensionActionType.SEND_KEY,
+            "${KeyCodes.KEYCODE_DPAD_UP}",
+            repeatable = true
+        )
+        val down = ExtensionToolbarButton(
+            "down",
+            "↓",
+            ExtensionActionType.SEND_KEY,
+            "${KeyCodes.KEYCODE_DPAD_DOWN}",
+            repeatable = true
+        )
+        val right = ExtensionToolbarButton(
+            "right",
+            "→",
+            ExtensionActionType.SEND_KEY,
+            "${KeyCodes.KEYCODE_DPAD_RIGHT}",
+            repeatable = true
+        )
+        val state = DuoToolbarState(
+            extensionButtons = listOf(left, up, down, right),
+            pins = listOf(QuickPin.SKETCH, QuickPin.VOICE, QuickPin.CLIPBOARD),
+            canUseVoice = true,
+            canUseClipboard = true,
+            showDismiss = true
+        )
+
+        // Wide surface (600dp, height 64dp): exact same 4 arrow widths as idle DuoToolbar (0px shift)
+        val idleWide = planDuoToolbarLayout(surfaceWidthDp = 600f, toolbarHeightDp = 64f, state = state)
+        val splitWide = planSplitCandidateTrailingToolbar(surfaceWidthDp = 600f, toolbarHeightDp = 64f, state = state)!!
+        val idleArrows = idleWide.middleItems.filterIsInstance<ToolbarMiddleItem.Extension>()
+        val splitArrows = splitWide.directionalItems.filterIsInstance<ToolbarMiddleItem.Extension>()
+        assertEquals(4, splitArrows.size)
+        for (i in idleArrows.indices) {
+            assertEquals(idleArrows[i].estimatedWidthDp, splitArrows[i].estimatedWidthDp, 0.01f)
+        }
+        assertTrue(splitWide.showDismiss)
+        assertEquals(idleWide.dismissWidthDp, splitWide.dismissWidthDp, 0.01f)
+
+        // Narrow surface (360dp, no pins): folds expanded arrows into joystick to keep candidate budget healthy
+        val narrowNoPinState = state.copy(
+            pins = emptyList(),
+            langKeyPlacement = dev.duoime.core.model.LangKeyPlacement.GRID
+        )
+        val splitNarrow = planSplitCandidateTrailingToolbar(
+            surfaceWidthDp = 360f,
+            toolbarHeightDp = 50f,
+            state = narrowNoPinState
+        )!!
+        assertEquals(1, splitNarrow.directionalItems.filterIsInstance<ToolbarMiddleItem.DirectionalJoystick>().size)
+
+        // No-arrow host returns null -> full-width CandidateBar
+        assertNull(
+            planSplitCandidateTrailingToolbar(
+                surfaceWidthDp = 600f,
+                toolbarHeightDp = 60f,
+                state = state.copy(extensionButtons = emptyList())
+            )
+        )
+        // Pathological tiny surface returns null -> safe fallback to full-width CandidateBar
+        assertNull(planSplitCandidateTrailingToolbar(surfaceWidthDp = 80f, toolbarHeightDp = 48f, state = state))
+
+        // Quick Drawer balanced 1-or-2-row utility grid chunking
+        assertEquals(listOf(listOf(1, 2, 3)), dev.duoime.ui.panel.chunkDrawerUtilityTiles(listOf(1, 2, 3)))
+        assertEquals(
+            listOf(listOf(1, 2), listOf(3, 4)),
+            dev.duoime.ui.panel.chunkDrawerUtilityTiles(listOf(1, 2, 3, 4))
+        )
+        assertEquals(
+            listOf(listOf(1, 2, 3), listOf(4, 5, 6)),
+            dev.duoime.ui.panel.chunkDrawerUtilityTiles(listOf(1, 2, 3, 4, 5, 6))
+        )
+        assertEquals(
+            listOf(listOf(1, 2, 3, 4), listOf(5, 6, 7)),
+            dev.duoime.ui.panel.chunkDrawerUtilityTiles(listOf(1, 2, 3, 4, 5, 6, 7))
+        )
+    }
 }

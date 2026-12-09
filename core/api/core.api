@@ -1507,6 +1507,13 @@ public final class dev/duoime/core/model/KeyAction$ToggleDrawer : dev/duoime/cor
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class dev/duoime/core/model/KeyAction$ToggleHaptic : dev/duoime/core/model/KeyAction {
+	public static final field INSTANCE Ldev/duoime/core/model/KeyAction$ToggleHaptic;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class dev/duoime/core/model/KeyAction$ToggleHostAccessoryBar : dev/duoime/core/model/KeyAction {
 	public static final field INSTANCE Ldev/duoime/core/model/KeyAction$ToggleHostAccessoryBar;
 	public fun equals (Ljava/lang/Object;)Z
@@ -1558,6 +1565,13 @@ public final class dev/duoime/core/model/KeyAction$ToggleSketchExpand : dev/duoi
 	public static synthetic fun copy$default (Ldev/duoime/core/model/KeyAction$ToggleSketchExpand;Ljava/lang/Boolean;ILjava/lang/Object;)Ldev/duoime/core/model/KeyAction$ToggleSketchExpand;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getExpanded ()Ljava/lang/Boolean;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/core/model/KeyAction$ToggleSound : dev/duoime/core/model/KeyAction {
+	public static final field INSTANCE Ldev/duoime/core/model/KeyAction$ToggleSound;
+	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

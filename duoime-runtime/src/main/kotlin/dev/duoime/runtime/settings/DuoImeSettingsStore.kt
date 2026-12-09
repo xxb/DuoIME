@@ -389,6 +389,20 @@ public interface DuoImeSettingsStore {
         save(updated)
         return updated
     }
+
+    public fun toggleHapticEnabled(): DuoImeSettings {
+        val current = load()
+        val updated = current.copy(hapticEnabled = !current.hapticEnabled)
+        save(updated)
+        return updated
+    }
+
+    public fun toggleSoundEnabled(): DuoImeSettings {
+        val current = load()
+        val updated = current.copy(soundEnabled = !current.soundEnabled)
+        save(updated)
+        return updated
+    }
 }
 
 /**

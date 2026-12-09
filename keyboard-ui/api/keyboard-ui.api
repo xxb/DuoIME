@@ -56,8 +56,8 @@ public final class dev/duoime/ui/DuoKeyboardSurfaceKt {
 public final class dev/duoime/ui/DuoKeyboardSurfaceState {
 	public static final field $stable I
 	public static final field Companion Ldev/duoime/ui/DuoKeyboardSurfaceState$Companion;
-	public fun <init> (Ldev/duoime/core/model/EngineSnapshot;Ldev/duoime/core/layout/LayoutSpec;ZFZLjava/util/List;Ljava/lang/String;ZLdev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/FieldKind;ZZZZZZZLdev/duoime/core/model/CandidatePaging;Ljava/util/List;ZLjava/util/List;Ldev/duoime/core/model/ToolbarMode;Ldev/duoime/core/model/LangKeyPlacement;ZZLdev/duoime/core/model/ClipboardState;ZLdev/duoime/core/sketch/SketchMode;ZLdev/duoime/core/handwriting/HandwritingStatus;ZLdev/duoime/core/voice/VoicePanelState;ZLdev/duoime/core/model/EnterBehavior;ZZLjava/util/List;ZLdev/duoime/core/model/ExtensionModifierState;Ljava/lang/Long;JZLjava/util/Map;Z)V
-	public synthetic fun <init> (Ldev/duoime/core/model/EngineSnapshot;Ldev/duoime/core/layout/LayoutSpec;ZFZLjava/util/List;Ljava/lang/String;ZLdev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/FieldKind;ZZZZZZZLdev/duoime/core/model/CandidatePaging;Ljava/util/List;ZLjava/util/List;Ldev/duoime/core/model/ToolbarMode;Ldev/duoime/core/model/LangKeyPlacement;ZZLdev/duoime/core/model/ClipboardState;ZLdev/duoime/core/sketch/SketchMode;ZLdev/duoime/core/handwriting/HandwritingStatus;ZLdev/duoime/core/voice/VoicePanelState;ZLdev/duoime/core/model/EnterBehavior;ZZLjava/util/List;ZLdev/duoime/core/model/ExtensionModifierState;Ljava/lang/Long;JZLjava/util/Map;ZIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ldev/duoime/core/model/EngineSnapshot;Ldev/duoime/core/layout/LayoutSpec;ZFZLjava/util/List;Ljava/lang/String;ZLdev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/FieldKind;ZZZZZZZLdev/duoime/core/model/CandidatePaging;Ljava/util/List;ZLjava/util/List;Ldev/duoime/core/model/ToolbarMode;Ldev/duoime/core/model/LangKeyPlacement;ZZLdev/duoime/core/model/ClipboardState;ZLdev/duoime/core/sketch/SketchMode;ZLdev/duoime/core/handwriting/HandwritingStatus;ZLdev/duoime/core/voice/VoicePanelState;ZLdev/duoime/core/model/EnterBehavior;ZZLjava/util/List;ZLdev/duoime/core/model/ExtensionModifierState;Ljava/lang/Long;JZLjava/util/Map;ZZZZZ)V
+	public synthetic fun <init> (Ldev/duoime/core/model/EngineSnapshot;Ldev/duoime/core/layout/LayoutSpec;ZFZLjava/util/List;Ljava/lang/String;ZLdev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/FieldKind;ZZZZZZZLdev/duoime/core/model/CandidatePaging;Ljava/util/List;ZLjava/util/List;Ldev/duoime/core/model/ToolbarMode;Ldev/duoime/core/model/LangKeyPlacement;ZZLdev/duoime/core/model/ClipboardState;ZLdev/duoime/core/sketch/SketchMode;ZLdev/duoime/core/handwriting/HandwritingStatus;ZLdev/duoime/core/voice/VoicePanelState;ZLdev/duoime/core/model/EnterBehavior;ZZLjava/util/List;ZLdev/duoime/core/model/ExtensionModifierState;Ljava/lang/Long;JZLjava/util/Map;ZZZZZIILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ldev/duoime/core/model/EngineSnapshot;
 	public final fun component10 ()Ldev/duoime/core/model/Language;
 	public final fun component11 ()Ldev/duoime/core/model/KeyboardPanel;
@@ -101,13 +101,17 @@ public final class dev/duoime/ui/DuoKeyboardSurfaceState {
 	public final fun component46 ()Z
 	public final fun component47 ()Ljava/util/Map;
 	public final fun component48 ()Z
+	public final fun component49 ()Z
 	public final fun component5 ()Z
+	public final fun component50 ()Z
+	public final fun component51 ()Z
+	public final fun component52 ()Z
 	public final fun component6 ()Ljava/util/List;
 	public final fun component7 ()Ljava/lang/String;
 	public final fun component8 ()Z
 	public final fun component9 ()Ldev/duoime/core/model/ChineseScheme;
-	public final fun copy (Ldev/duoime/core/model/EngineSnapshot;Ldev/duoime/core/layout/LayoutSpec;ZFZLjava/util/List;Ljava/lang/String;ZLdev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/FieldKind;ZZZZZZZLdev/duoime/core/model/CandidatePaging;Ljava/util/List;ZLjava/util/List;Ldev/duoime/core/model/ToolbarMode;Ldev/duoime/core/model/LangKeyPlacement;ZZLdev/duoime/core/model/ClipboardState;ZLdev/duoime/core/sketch/SketchMode;ZLdev/duoime/core/handwriting/HandwritingStatus;ZLdev/duoime/core/voice/VoicePanelState;ZLdev/duoime/core/model/EnterBehavior;ZZLjava/util/List;ZLdev/duoime/core/model/ExtensionModifierState;Ljava/lang/Long;JZLjava/util/Map;Z)Ldev/duoime/ui/DuoKeyboardSurfaceState;
-	public static synthetic fun copy$default (Ldev/duoime/ui/DuoKeyboardSurfaceState;Ldev/duoime/core/model/EngineSnapshot;Ldev/duoime/core/layout/LayoutSpec;ZFZLjava/util/List;Ljava/lang/String;ZLdev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/FieldKind;ZZZZZZZLdev/duoime/core/model/CandidatePaging;Ljava/util/List;ZLjava/util/List;Ldev/duoime/core/model/ToolbarMode;Ldev/duoime/core/model/LangKeyPlacement;ZZLdev/duoime/core/model/ClipboardState;ZLdev/duoime/core/sketch/SketchMode;ZLdev/duoime/core/handwriting/HandwritingStatus;ZLdev/duoime/core/voice/VoicePanelState;ZLdev/duoime/core/model/EnterBehavior;ZZLjava/util/List;ZLdev/duoime/core/model/ExtensionModifierState;Ljava/lang/Long;JZLjava/util/Map;ZIILjava/lang/Object;)Ldev/duoime/ui/DuoKeyboardSurfaceState;
+	public final fun copy (Ldev/duoime/core/model/EngineSnapshot;Ldev/duoime/core/layout/LayoutSpec;ZFZLjava/util/List;Ljava/lang/String;ZLdev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/FieldKind;ZZZZZZZLdev/duoime/core/model/CandidatePaging;Ljava/util/List;ZLjava/util/List;Ldev/duoime/core/model/ToolbarMode;Ldev/duoime/core/model/LangKeyPlacement;ZZLdev/duoime/core/model/ClipboardState;ZLdev/duoime/core/sketch/SketchMode;ZLdev/duoime/core/handwriting/HandwritingStatus;ZLdev/duoime/core/voice/VoicePanelState;ZLdev/duoime/core/model/EnterBehavior;ZZLjava/util/List;ZLdev/duoime/core/model/ExtensionModifierState;Ljava/lang/Long;JZLjava/util/Map;ZZZZZ)Ldev/duoime/ui/DuoKeyboardSurfaceState;
+	public static synthetic fun copy$default (Ldev/duoime/ui/DuoKeyboardSurfaceState;Ldev/duoime/core/model/EngineSnapshot;Ldev/duoime/core/layout/LayoutSpec;ZFZLjava/util/List;Ljava/lang/String;ZLdev/duoime/core/model/ChineseScheme;Ldev/duoime/core/model/Language;Ldev/duoime/core/model/KeyboardPanel;ZLdev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/FieldKind;ZZZZZZZLdev/duoime/core/model/CandidatePaging;Ljava/util/List;ZLjava/util/List;Ldev/duoime/core/model/ToolbarMode;Ldev/duoime/core/model/LangKeyPlacement;ZZLdev/duoime/core/model/ClipboardState;ZLdev/duoime/core/sketch/SketchMode;ZLdev/duoime/core/handwriting/HandwritingStatus;ZLdev/duoime/core/voice/VoicePanelState;ZLdev/duoime/core/model/EnterBehavior;ZZLjava/util/List;ZLdev/duoime/core/model/ExtensionModifierState;Ljava/lang/Long;JZLjava/util/Map;ZZZZZIILjava/lang/Object;)Ldev/duoime/ui/DuoKeyboardSurfaceState;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAccessoryButtons ()Ljava/util/List;
 	public final fun getActiveChineseScheme ()Ldev/duoime/core/model/ChineseScheme;
@@ -117,8 +121,10 @@ public final class dev/duoime/ui/DuoKeyboardSurfaceState {
 	public final fun getCanInsertNewline ()Z
 	public final fun getCanSwapScreen ()Z
 	public final fun getCanSwitchIme ()Z
+	public final fun getCanToggleHaptic ()Z
 	public final fun getCanToggleIncognito ()Z
 	public final fun getCanToggleLanguage ()Z
+	public final fun getCanToggleSound ()Z
 	public final fun getCanUseClipboard ()Z
 	public final fun getCanUseVoice ()Z
 	public final fun getCandidatePaging ()Ldev/duoime/core/model/CandidatePaging;
@@ -134,6 +140,7 @@ public final class dev/duoime/ui/DuoKeyboardSurfaceState {
 	public final fun getExtensionModifiers ()Ldev/duoime/core/model/ExtensionModifierState;
 	public final fun getFieldKind ()Ldev/duoime/core/model/FieldKind;
 	public final fun getHandwritingStatus ()Ldev/duoime/core/handwriting/HandwritingStatus;
+	public final fun getHapticEnabled ()Z
 	public final fun getHasMoreWindowCandidates ()Z
 	public final fun getHeightFraction ()F
 	public final fun getHostOwnsHeight ()Z
@@ -148,6 +155,7 @@ public final class dev/duoime/ui/DuoKeyboardSurfaceState {
 	public final fun getSketchInputEnabled ()Z
 	public final fun getSketchMode ()Ldev/duoime/core/sketch/SketchMode;
 	public final fun getSnapshot ()Ldev/duoime/core/model/EngineSnapshot;
+	public final fun getSoundEnabled ()Z
 	public final fun getSymbolTab ()Ldev/duoime/core/model/SymbolTabId;
 	public final fun getSymbolUsageCounts ()Ljava/util/Map;
 	public final fun getToolbarMode ()Ldev/duoime/core/model/ToolbarMode;
@@ -174,6 +182,7 @@ public final class dev/duoime/ui/bar/ComposableSingletons$DuoToolbarKt {
 	public static field lambda-5 Lkotlin/jvm/functions/Function3;
 	public static field lambda-6 Lkotlin/jvm/functions/Function3;
 	public static field lambda-7 Lkotlin/jvm/functions/Function3;
+	public static field lambda-8 Lkotlin/jvm/functions/Function3;
 	public fun <init> ()V
 	public final fun getLambda-1$keyboard_ui_release ()Lkotlin/jvm/functions/Function3;
 	public final fun getLambda-2$keyboard_ui_release ()Lkotlin/jvm/functions/Function3;
@@ -182,6 +191,7 @@ public final class dev/duoime/ui/bar/ComposableSingletons$DuoToolbarKt {
 	public final fun getLambda-5$keyboard_ui_release ()Lkotlin/jvm/functions/Function3;
 	public final fun getLambda-6$keyboard_ui_release ()Lkotlin/jvm/functions/Function3;
 	public final fun getLambda-7$keyboard_ui_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda-8$keyboard_ui_release ()Lkotlin/jvm/functions/Function3;
 }
 
 public final class dev/duoime/ui/feedback/BandInstrumentConfig {

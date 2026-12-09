@@ -4,6 +4,7 @@ package dev.duoime.ui
 
 import dev.duoime.core.layout.BuiltInLayouts
 import dev.duoime.core.layout.LayoutSpec
+import dev.duoime.core.model.CandidateItem
 import dev.duoime.core.model.ChineseScheme
 import dev.duoime.core.model.ChineseVariant
 import dev.duoime.core.model.DerivedKeyboardState
@@ -23,10 +24,13 @@ import dev.duoime.core.model.allowsNewline
 import dev.duoime.core.model.deriveKeyboardState
 import dev.duoime.core.model.resolveEffectiveLangKeyPlacement
 import dev.duoime.core.model.toInputConstraints
+import dev.duoime.core.protocol.ExtensionActionType
+import dev.duoime.core.protocol.ExtensionToolbarButton
 import dev.duoime.core.sketch.SketchMode
 import dev.duoime.ui.bar.CandidateBarMeta
 import dev.duoime.ui.bar.DEFAULT_TOOLBAR_PINS
 import dev.duoime.ui.bar.DuoToolbarMeta
+import dev.duoime.ui.bar.SplitCandidateHeaderMeta
 import dev.duoime.ui.bar.VOICE_ENTRY_META_ACTION
 import dev.duoime.ui.panel.DuoCandidatePanelMeta
 import dev.duoime.ui.panel.DuoClipboardPanelMeta
@@ -63,6 +67,8 @@ class ZeroDuplicationInvariantTest {
         TOGGLE_NUMBER_ROW,
         TOGGLE_REVERSE_FLICK,
         TOGGLE_HOST_ACCESSORY_BAR,
+        TOGGLE_HAPTIC,
+        TOGGLE_SOUND,
         TOGGLE_INCOGNITO,
         SWAP_SCREEN,
         SWITCH_IME,
@@ -183,6 +189,100 @@ class ZeroDuplicationInvariantTest {
         assertTrue(KeyAction.CycleHeight in DuoToolbarMeta.visibleActions(selfOwned.toToolbarState()))
         assertTrue(
             DuoQuickDrawerMeta.visibleActions(selfOwned.toQuickDrawerState()).any { it is KeyAction.SetHeightFraction }
+        )
+    }
+
+    @Test
+    fun feedbackTogglesAppearOnlyInQuickDrawerWhenHostCapable() {
+        val base = DuoKeyboardSurfaceState(
+            snapshot = EngineSnapshot.EMPTY,
+            layout = BuiltInLayouts.qwerty(),
+            isReady = true,
+            heightFraction = 0.75f,
+            isOverlayMode = false,
+            drawerOpen = true
+        )
+        val hiddenActions = DuoQuickDrawerMeta.visibleActions(base.toQuickDrawerState())
+        assertFalse(KeyAction.ToggleHaptic in hiddenActions)
+        assertFalse(KeyAction.ToggleSound in hiddenActions)
+
+        val capable = base.copy(canToggleHaptic = true, canToggleSound = true)
+        val capableActions = DuoQuickDrawerMeta.visibleActions(capable.toQuickDrawerState())
+        assertEquals(1, capableActions.count { it == KeyAction.ToggleHaptic })
+        assertEquals(1, capableActions.count { it == KeyAction.ToggleSound })
+        assertFalse(KeyAction.ToggleHaptic in DuoToolbarMeta.visibleActions(capable.toToolbarState()))
+        assertFalse(KeyAction.ToggleSound in DuoToolbarMeta.visibleActions(capable.toToolbarState()))
+    }
+
+    @Test
+    fun splitCandidatesPreservesDirectionalToolbarWithoutDuplicatingActions() {
+        val arrows = listOf(
+            ExtensionToolbarButton("left", "←", ExtensionActionType.SEND_KEY, "21", repeatable = true),
+            ExtensionToolbarButton("up", "↑", ExtensionActionType.SEND_KEY, "19", repeatable = true),
+            ExtensionToolbarButton("down", "↓", ExtensionActionType.SEND_KEY, "20", repeatable = true),
+            ExtensionToolbarButton("right", "→", ExtensionActionType.SEND_KEY, "22", repeatable = true)
+        )
+        val englishSuggestions = EngineSnapshot(
+            mode = InputMode.ENGLISH,
+            isComposing = false,
+            candidates = listOf(CandidateItem("git", indexOnPage = 0), CandidateItem("give", indexOnPage = 1)),
+            highlightedIndex = -1
+        )
+        val englishSplit = DuoKeyboardSurfaceState(
+            snapshot = englishSuggestions,
+            layout = BuiltInLayouts.qwerty(englishMode = true, langKeyPlacement = LangKeyPlacement.TOOLBAR),
+            isReady = true,
+            heightFraction = 0.75f,
+            isOverlayMode = false,
+            extensionButtons = arrows,
+            effectiveLanguage = Language.ENGLISH,
+            showDismiss = true,
+            toolbarMode = ToolbarMode.FULL,
+            langKeyPlacement = LangKeyPlacement.TOOLBAR
+        )
+        assertEquals(HeaderSlotMode.SPLIT_CANDIDATES, englishSplit.resolveHeaderSlotMode())
+        assertEquals(listOf(KeyAction.Dismiss), SplitCandidateHeaderMeta.visibleActions(englishSplit.toToolbarState()))
+        assertTrue(
+            SplitCandidateHeaderMeta.visibleActions(englishSplit.copy(showDismiss = false).toToolbarState()).isEmpty()
+        )
+
+        // ASCII latch in Chinese mode also splits so terminal path autosuggestions keep arrows
+        val asciiLatchSplit = englishSplit.copy(
+            snapshot = EngineSnapshot.EMPTY,
+            effectiveLanguage = Language.CHINESE,
+            asciiLatchActive = true
+        )
+        assertEquals(HeaderSlotMode.SPLIT_CANDIDATES, asciiLatchSplit.resolveHeaderSlotMode())
+
+        // Active Pinyin composition remains full-width CANDIDATES
+        val pinyinComposing = englishSplit.copy(
+            snapshot = EngineSnapshot(
+                mode = InputMode.PINYIN_26,
+                isComposing = true,
+                preedit = "ni",
+                candidates = listOf(CandidateItem("你", indexOnPage = 0))
+            ),
+            effectiveLanguage = Language.CHINESE
+        )
+        assertEquals(HeaderSlotMode.CANDIDATES, pinyinComposing.resolveHeaderSlotMode())
+
+        // Handwriting candidates remain full-width CANDIDATES
+        val handwriting = englishSplit.copy(
+            activePanel = KeyboardPanel.SKETCH,
+            sketchMode = SketchMode.HANDWRITING,
+            snapshot = EngineSnapshot(
+                mode = InputMode.PINYIN_26,
+                isComposing = false,
+                candidates = listOf(CandidateItem("中", indexOnPage = 0)),
+                highlightedIndex = 0
+            )
+        )
+        assertEquals(HeaderSlotMode.CANDIDATES, handwriting.resolveHeaderSlotMode())
+
+        // Host without directional buttons keeps full-width CANDIDATES
+        assertEquals(
+            HeaderSlotMode.CANDIDATES,
+            englishSplit.copy(extensionButtons = emptyList()).resolveHeaderSlotMode()
         )
     }
 
@@ -320,6 +420,10 @@ class ZeroDuplicationInvariantTest {
                 recordActionsList(DuoToolbarMeta.visibleActions(surfaceState.toToolbarState()), ::record)
             HeaderSlotMode.CANDIDATES ->
                 recordActionsList(CandidateBarMeta.visibleActions(surfaceState.toCandidateBarState()), ::record)
+            HeaderSlotMode.SPLIT_CANDIDATES -> {
+                recordActionsList(CandidateBarMeta.visibleActions(surfaceState.toCandidateBarState()), ::record)
+                recordActionsList(SplitCandidateHeaderMeta.visibleActions(surfaceState.toToolbarState()), ::record)
+            }
             HeaderSlotMode.VOICE, HeaderSlotMode.NONE -> Unit
         }
 
@@ -337,14 +441,18 @@ class ZeroDuplicationInvariantTest {
             val count = counts[bucket.ordinal]
             assertTrue("Duplicate $bucket ($count occurrences) in $label", count <= 1)
         }
-        if (headerMode == HeaderSlotMode.CANDIDATES && surfaceState.langKeyPlacement == LangKeyPlacement.TOOLBAR) {
+        if ((headerMode == HeaderSlotMode.CANDIDATES || headerMode == HeaderSlotMode.SPLIT_CANDIDATES) &&
+            surfaceState.langKeyPlacement == LangKeyPlacement.TOOLBAR
+        ) {
             assertEquals(
                 "Distraction-free CandidateBar must omit ToggleLanguage under TOOLBAR placement in $label",
                 0,
                 counts[NavBucket.TOGGLE_LANGUAGE.ordinal]
             )
         }
-        if (headerMode == HeaderSlotMode.CANDIDATES && !surfaceState.drawerOpen) {
+        if ((headerMode == HeaderSlotMode.CANDIDATES || headerMode == HeaderSlotMode.SPLIT_CANDIDATES) &&
+            !surfaceState.drawerOpen
+        ) {
             assertEquals(
                 "Distraction-free CandidateBar must omit SwapScreen during composition in $label",
                 0,
@@ -583,6 +691,8 @@ class ZeroDuplicationInvariantTest {
                 KeyAction.ToggleNumberRow -> record(NavBucket.TOGGLE_NUMBER_ROW)
                 KeyAction.ToggleReverseFlick -> record(NavBucket.TOGGLE_REVERSE_FLICK)
                 KeyAction.ToggleHostAccessoryBar -> record(NavBucket.TOGGLE_HOST_ACCESSORY_BAR)
+                KeyAction.ToggleHaptic -> record(NavBucket.TOGGLE_HAPTIC)
+                KeyAction.ToggleSound -> record(NavBucket.TOGGLE_SOUND)
                 KeyAction.ToggleIncognito -> record(NavBucket.TOGGLE_INCOGNITO)
                 KeyAction.SwapScreen -> record(NavBucket.SWAP_SCREEN)
                 KeyAction.SwitchIme -> record(NavBucket.SWITCH_IME)

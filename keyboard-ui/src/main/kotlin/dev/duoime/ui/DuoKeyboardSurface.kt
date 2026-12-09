@@ -43,6 +43,7 @@ import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FeedbackKeyBounds
 import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.FieldKind
+import dev.duoime.core.model.InputMode
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyboardPanel
 import dev.duoime.core.model.KeyboardPrefs
@@ -66,6 +67,9 @@ import dev.duoime.ui.bar.DuoHostAccessoryBarCallbacks
 import dev.duoime.ui.bar.DuoHostAccessoryBarState
 import dev.duoime.ui.bar.DuoToolbar
 import dev.duoime.ui.bar.DuoToolbarState
+import dev.duoime.ui.bar.SplitCandidateToolbarRow
+import dev.duoime.ui.bar.hasDirectionalButtons
+import dev.duoime.ui.bar.planSplitCandidateTrailingToolbar
 import dev.duoime.ui.bar.resolveFittedToolbarPins
 import dev.duoime.ui.grid.KeyGrid
 import dev.duoime.ui.grid.KeyGridGeometry
@@ -148,7 +152,11 @@ public data class DuoKeyboardSurfaceState(
     public val einkKeycapStampMs: Long = KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS,
     public val asciiLatchActive: Boolean = false,
     public val symbolUsageCounts: Map<String, Int> = emptyMap(),
-    public val chordModifierActive: Boolean = false
+    public val chordModifierActive: Boolean = false,
+    public val hapticEnabled: Boolean = true,
+    public val canToggleHaptic: Boolean = false,
+    public val soundEnabled: Boolean = false,
+    public val canToggleSound: Boolean = false
 ) {
     public companion object {
         public val DEFAULT_SURFACE_TOOLBAR_PINS: List<QuickPin> = DEFAULT_TOOLBAR_PINS
@@ -209,6 +217,7 @@ internal enum class HeaderSlotMode {
     NONE,
     TOOLBAR,
     CANDIDATES,
+    SPLIT_CANDIDATES,
     VOICE
 }
 
@@ -217,6 +226,12 @@ private fun DuoKeyboardSurfaceState.hasHeaderCandidates(): Boolean {
     return snapshot.isComposing || snapshot.candidates.isNotEmpty() || asciiLatchActive
 }
 
+internal fun DuoKeyboardSurfaceState.isEnglishOrAsciiHeaderCandidates(): Boolean =
+    activePanel == KeyboardPanel.PRIMARY &&
+        !snapshot.isComposing &&
+        !showsExpandedCandidates() &&
+        (snapshot.mode == InputMode.ENGLISH || effectiveLanguage == Language.ENGLISH || asciiLatchActive)
+
 internal fun DuoKeyboardSurfaceState.resolveHeaderSlotMode(): HeaderSlotMode {
     val hasCandidates = hasHeaderCandidates()
     return when (toolbarMode) {
@@ -224,7 +239,13 @@ internal fun DuoKeyboardSurfaceState.resolveHeaderSlotMode(): HeaderSlotMode {
         ToolbarMode.CANDIDATE_ONLY -> if (hasCandidates) HeaderSlotMode.CANDIDATES else HeaderSlotMode.NONE
         ToolbarMode.FULL -> when {
             !drawerOpen && canUseVoice && voiceState.showsInlineStrip -> HeaderSlotMode.VOICE
-            !drawerOpen && hasCandidates -> HeaderSlotMode.CANDIDATES
+            !drawerOpen && hasCandidates -> if (
+                isEnglishOrAsciiHeaderCandidates() && toToolbarState().hasDirectionalButtons()
+            ) {
+                HeaderSlotMode.SPLIT_CANDIDATES
+            } else {
+                HeaderSlotMode.CANDIDATES
+            }
             else -> HeaderSlotMode.TOOLBAR
         }
     }
@@ -332,7 +353,11 @@ internal fun DuoKeyboardSurfaceState.toQuickDrawerState(
     canUseVoice = canUseVoice,
     hostOwnsHeight = hostOwnsHeight,
     hasHostAccessoryButtons = accessoryButtons.isNotEmpty(),
-    showHostAccessoryBar = showHostAccessoryBar
+    showHostAccessoryBar = showHostAccessoryBar,
+    hapticEnabled = hapticEnabled,
+    canToggleHaptic = canToggleHaptic,
+    soundEnabled = soundEnabled,
+    canToggleSound = canToggleSound
 )
 
 /**
@@ -464,6 +489,7 @@ private fun rememberSurfaceOrderedDispatcher(
 private fun SurfaceHeaderSlot(
     state: DuoKeyboardSurfaceState,
     headerMode: HeaderSlotMode,
+    surfaceWidthDp: Float,
     toolbarState: DuoToolbarState,
     spacebarVoiceCancelling: Boolean,
     candidateCallbacks: CandidateBarCallbacks,
@@ -488,6 +514,31 @@ private fun SurfaceHeaderSlot(
                 state = state.toCandidateBarState(),
                 callbacks = candidateCallbacks
             )
+            HeaderSlotMode.SPLIT_CANDIDATES -> {
+                val splitPlan = planSplitCandidateTrailingToolbar(
+                    surfaceWidthDp = surfaceWidthDp,
+                    toolbarHeightDp = dimensions.toolbarHeight.value,
+                    state = toolbarState
+                )
+                if (splitPlan != null) {
+                    SplitCandidateToolbarRow(
+                        candidateState = state.toCandidateBarState(),
+                        candidateCallbacks = candidateCallbacks,
+                        toolbarState = toolbarState,
+                        splitPlan = splitPlan,
+                        onAction = barrierCallbacks.onKeyAction,
+                        onExtensionButton = barrierCallbacks.onExtensionButton,
+                        onExtensionButtonLongPress = barrierCallbacks.onExtensionButtonLongPress,
+                        onKeyPressDown = barrierCallbacks.onKeyPressDown,
+                        onKeyRepeat = barrierCallbacks.onKeyRepeat
+                    )
+                } else {
+                    CandidateBar(
+                        state = state.toCandidateBarState(),
+                        callbacks = candidateCallbacks
+                    )
+                }
+            }
             HeaderSlotMode.TOOLBAR -> DuoToolbar(
                 state = toolbarState,
                 onAction = barrierCallbacks.onKeyAction,
@@ -567,6 +618,7 @@ public fun DuoKeyboardSurface(
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val hasBoundedHeight = constraints.hasBoundedHeight
+        val surfaceWidthDp = if (constraints.hasBoundedWidth) maxWidth.value else Float.POSITIVE_INFINITY
         val fittedToolbarPins = if (constraints.hasBoundedWidth) {
             resolveFittedToolbarPins(maxWidth.value, toolbarState)
         } else {
@@ -605,6 +657,7 @@ public fun DuoKeyboardSurface(
                         SurfaceHeaderSlot(
                             state = state,
                             headerMode = headerMode,
+                            surfaceWidthDp = surfaceWidthDp,
                             toolbarState = toolbarState,
                             spacebarVoiceCancelling = spacebarVoiceCancelling,
                             candidateCallbacks = candidateCallbacks,

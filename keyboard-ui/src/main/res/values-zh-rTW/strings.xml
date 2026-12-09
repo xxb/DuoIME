@@ -49,6 +49,10 @@
     <string name="duo_drawer_number_row_off">數字行 · 關</string>
     <string name="duo_drawer_reverse_flick_on">反滑 · 開</string>
     <string name="duo_drawer_reverse_flick_off">反滑 · 關</string>
+    <string name="duo_drawer_haptic_on">震動 · 開</string>
+    <string name="duo_drawer_haptic_off">震動 · 關</string>
+    <string name="duo_drawer_sound_on">音效 · 開</string>
+    <string name="duo_drawer_sound_off">音效 · 關</string>
     <string name="duo_drawer_swap_overlay">換屏 · 對屏</string>
     <string name="duo_drawer_swap_inline">換屏 · 同屏</string>
     <string name="duo_drawer_switch_ime">切換輸入法</string>

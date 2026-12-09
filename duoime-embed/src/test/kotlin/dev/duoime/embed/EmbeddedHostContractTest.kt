@@ -30,6 +30,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -195,6 +196,58 @@ class EmbeddedHostContractTest {
 
         assertSame(externalBoard, controller.whiteboardBoardState)
         assertEquals(1, externalBoard.strokes.size)
+
+        controller.close()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun hostChromeFeedbackTogglesProjectIntoSurfaceStateAndDispatchSynchronously() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val controller = KeyboardController(
+            scope = this,
+            config = KeyboardControllerConfig(engineDispatcher = dispatcher, sinkDispatcher = dispatcher),
+            engineFactory = { LiteInputEngine.createDefault() }
+        )
+        advanceUntilIdle()
+
+        val disabledSurface = buildSurfaceState(
+            state = controller.uiState.value,
+            chromePolicy = ChromePolicy.EMBED_DEFAULT,
+            hostChrome = HostChrome.NONE,
+            effectiveHostLangPlacement = dev.duoime.core.model.LangKeyPlacement.TOOLBAR
+        )
+        assertFalse(disabledSurface.canToggleHaptic)
+        assertFalse(disabledSurface.canToggleSound)
+
+        var hapticToggles = 0
+        var soundToggles = 0
+        val chrome = HostChrome(
+            hapticEnabled = false,
+            onToggleHaptic = { hapticToggles++ },
+            soundEnabled = true,
+            onToggleSound = { soundToggles++ }
+        )
+        val enabledSurface = buildSurfaceState(
+            state = controller.uiState.value,
+            chromePolicy = ChromePolicy.EMBED_DEFAULT,
+            hostChrome = chrome,
+            effectiveHostLangPlacement = dev.duoime.core.model.LangKeyPlacement.TOOLBAR
+        )
+        assertTrue(enabledSurface.canToggleHaptic)
+        assertFalse(enabledSurface.hapticEnabled)
+        assertTrue(enabledSurface.canToggleSound)
+        assertTrue(enabledSurface.soundEnabled)
+
+        val callbacks = buildKeyboardCallbacks(
+            controller = controller,
+            hostChromeState = androidx.compose.runtime.mutableStateOf(chrome),
+            preDispatchState = androidx.compose.runtime.mutableStateOf(SessionPreDispatch.NONE)
+        )
+        callbacks.onKeyAction(dev.duoime.core.model.KeyAction.ToggleHaptic)
+        callbacks.onKeyAction(dev.duoime.core.model.KeyAction.ToggleSound)
+        assertEquals(1, hapticToggles)
+        assertEquals(1, soundToggles)
 
         controller.close()
         advanceUntilIdle()
