@@ -10,6 +10,7 @@ import dev.duoime.core.model.InputMode
 import dev.duoime.core.model.WindowCandidateItem
 import dev.duoime.engine.lite.EnglishLexicon
 import dev.duoime.engine.lite.LiteBundledResources
+import java.util.Locale
 
 internal sealed interface T9OverlaySelection {
     data class CommitInjectedWord(val word: String) : T9OverlaySelection
@@ -195,8 +196,8 @@ internal class T9EnglishOverlay(
         val lexicon = lexiconProvider() ?: return emptyList()
         val matches = lexicon.suggestT9Words(rawDigits.toString(), maxResults = MAX_INJECTED_WORDS)
         if (matches.isEmpty()) return emptyList()
-        val existingSet = existingTexts.toHashSet()
-        return matches.filter { it !in existingSet }
+        val existingSet = existingTexts.mapTo(HashSet(existingTexts.size)) { it.lowercase(Locale.ROOT) }
+        return matches.filter { it.lowercase(Locale.ROOT) !in existingSet }
     }
 
     private fun hasConfirmedPrefixSegment(engineSnap: EngineSnapshot): Boolean =

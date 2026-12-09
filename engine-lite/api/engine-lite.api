@@ -71,7 +71,8 @@ public final class dev/duoime/engine/lite/ChineseConverter$Companion {
 
 public final class dev/duoime/engine/lite/EnglishLexicon {
 	public static final field Companion Ldev/duoime/engine/lite/EnglishLexicon$Companion;
-	public synthetic fun <init> (Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun canonicalDisplayOf (Ljava/lang/String;)Ljava/lang/String;
 	public final fun contains (Ljava/lang/String;)Z
 	public final fun frequencyOf (Ljava/lang/String;)J
 	public final fun getEntryCount ()I
