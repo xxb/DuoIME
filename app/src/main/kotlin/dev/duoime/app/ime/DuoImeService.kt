@@ -242,7 +242,7 @@ class DuoImeService : InputMethodService() {
             scope = serviceScope,
             controller = controller,
             callbacks = VoiceSessionCallbacks(
-                settingsProvider = { settingsFlow.value },
+                settingsProvider = { settingsFlow.value.copy(themePreset = resolvedThemeFlow.value.preset) },
                 editorContextProvider = { currentEditorContext },
                 currentEditorSessionProvider = ::currentEditorSessionToken,
                 isInputViewActiveProvider = { isClipboardViewActive },

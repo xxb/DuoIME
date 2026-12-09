@@ -11,8 +11,10 @@ import dev.duoime.core.voice.VoiceLanguageHint
 import dev.duoime.core.voice.VoicePolishPreset
 import dev.duoime.runtime.settings.AppLanguage
 import dev.duoime.runtime.settings.DuoImeSettings
+import dev.duoime.runtime.settings.DuoThemeFollowMode
 import dev.duoime.runtime.settings.EngineBackend
 import dev.duoime.ui.feedback.KeySoundStyle
+import dev.duoime.ui.theme.DuoThemeCatalog
 import dev.duoime.ui.theme.DuoThemePreset
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -62,6 +64,15 @@ class BackupArchiveCodecTest {
             val original = DuoImeSettings(
                 engineBackend = EngineBackend.LITE,
                 themePreset = DuoThemePreset.EINK,
+                themeFollowMode = DuoThemeFollowMode.FOLLOW_SYSTEM,
+                selectedSkinId = DuoThemeCatalog.SKIN_NORD,
+                darkSkinId = DuoThemeCatalog.SKIN_FOREST_NIGHT,
+                lightSkinId = DuoThemeCatalog.SKIN_MATCHA_MIST,
+                allowHostThemeOverride = false,
+                perAppSkinIds = mapOf(
+                    "dev.shelldeck.app" to DuoThemeCatalog.SKIN_NEON_GLASS,
+                    "org.readera" to DuoThemeCatalog.SKIN_EINK_MONO
+                ),
                 appLanguage = AppLanguage.ZH_TW,
                 includeNumberRow = true,
                 reverseFlickDirection = true,
