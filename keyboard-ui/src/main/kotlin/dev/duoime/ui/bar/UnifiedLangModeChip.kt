@@ -3,7 +3,6 @@
 package dev.duoime.ui.bar
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -489,7 +488,7 @@ internal fun UnifiedLangModeChip(
             .fillMaxHeight()
             .clip(shape)
             .background(palette.background)
-            .border(width = 1.dp, color = colors.keyBorder, shape = shape)
+            .einkBorder(isEink, colors.keyBorder, shape)
             .focusable(enabled = state.canToggleLanguage)
             .semantics(mergeDescendants = true) {
                 applyUnifiedLangSemantics(

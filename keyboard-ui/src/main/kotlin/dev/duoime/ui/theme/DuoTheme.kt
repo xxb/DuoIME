@@ -102,7 +102,7 @@ public data class DuoDimensionTokens(
     public val toolbarHeight: Dp = 52.dp,
     public val candidateBarHeight: Dp = 52.dp,
     public val syllableBarHeight: Dp = 50.dp,
-    public val accessoryBarHeight: Dp = 52.dp
+    public val accessoryBarHeight: Dp = 40.dp
 ) {
     public val candidateFontSp: Float
         get() = (candidateBarHeight.value * 0.35f).coerceIn(16f, 25f)
@@ -116,15 +116,21 @@ public data class DuoDimensionTokens(
     public val toolbarFontSp: Float
         get() = (toolbarHeight.value * 0.25f).coerceIn(12f, 18f)
 
+    internal val accessoryFontSp: Float
+        get() = (accessoryBarHeight.value * 0.31f).coerceIn(12f, 15.5f)
+
     public val syllableFontSp: Float
         get() = (syllableBarHeight.value * 0.32f).coerceIn(14f, 21f)
 }
 
 private const val MIN_ADAPTIVE_HEADER_HEIGHT_DP: Float = 40f
 private const val MIN_ADAPTIVE_SYLLABLE_HEIGHT_DP: Float = 34f
+private const val MIN_ADAPTIVE_ACCESSORY_HEIGHT_DP: Float = 34f
 private const val MAX_ADAPTIVE_HEADER_HEIGHT_DP: Float = 76f
 private const val MAX_ADAPTIVE_SYLLABLE_HEIGHT_DP: Float = 64f
+private const val MAX_ADAPTIVE_ACCESSORY_HEIGHT_DP: Float = 54f
 private const val ADAPTIVE_SYLLABLE_ROW_RATIO: Float = 0.85f
+internal const val ADAPTIVE_ACCESSORY_ROW_RATIO: Float = 0.78f
 
 /**
  * Scales the top header ([DuoDimensionTokens.toolbarHeight] == [DuoDimensionTokens.candidateBarHeight])
@@ -157,18 +163,21 @@ internal fun resolveAdaptiveDimensions(
         base.keyVerticalGap.value * (safeRows - 1)
     val rowUnits = safeRows.toFloat() +
         (if (hasHeader) 1f else 0f) +
-        (if (hasAccessoryBar) 1f else 0f) +
+        (if (hasAccessoryBar) ADAPTIVE_ACCESSORY_ROW_RATIO else 0f) +
         (if (hasSyllableRail) ADAPTIVE_SYLLABLE_ROW_RATIO else 0f)
     val targetRowDp = (safeHeight - overheadDp).coerceAtLeast(1f) / rowUnits
     val headerHeight = targetRowDp.coerceIn(MIN_ADAPTIVE_HEADER_HEIGHT_DP, MAX_ADAPTIVE_HEADER_HEIGHT_DP).dp
     val syllableHeight = (targetRowDp * ADAPTIVE_SYLLABLE_ROW_RATIO)
         .coerceIn(MIN_ADAPTIVE_SYLLABLE_HEIGHT_DP, MAX_ADAPTIVE_SYLLABLE_HEIGHT_DP)
         .dp
+    val accessoryHeight = (targetRowDp * ADAPTIVE_ACCESSORY_ROW_RATIO)
+        .coerceIn(MIN_ADAPTIVE_ACCESSORY_HEIGHT_DP, MAX_ADAPTIVE_ACCESSORY_HEIGHT_DP)
+        .dp
     return base.copy(
         toolbarHeight = headerHeight,
         candidateBarHeight = headerHeight,
         syllableBarHeight = syllableHeight,
-        accessoryBarHeight = headerHeight
+        accessoryBarHeight = accessoryHeight
     )
 }
 

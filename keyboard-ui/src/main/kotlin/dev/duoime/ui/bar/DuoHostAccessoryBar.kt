@@ -16,12 +16,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -34,6 +37,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
@@ -121,40 +126,77 @@ internal fun DuoHostAccessoryBar(
 ) {
     val colors = LocalDuoColors.current
     val dimensions = LocalDuoDimensions.current
+    val isEink = LocalDuoThemePreset.current == DuoThemePreset.EINK
+    val listState = rememberLazyListState()
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(dimensions.accessoryBarHeight)
             .surfaceBackground(colors.barBackground)
-            .padding(horizontal = 6.dp, vertical = 3.dp),
+            .padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        LazyRow(
+        Box(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxHeight(),
-            contentPadding = PaddingValues(horizontal = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .fillMaxHeight()
         ) {
-            items(
-                items = state.buttons,
-                key = { button -> "acc:${button.id}" }
-            ) { button ->
-                AccessoryButtonChip(
-                    button = button,
-                    modifierLatch = if (button.actionType == ExtensionActionType.MODIFIER) {
-                        state.modifierState.latchOf(button.value)
-                    } else {
-                        ExtensionModifierLatch.OFF
-                    },
-                    colors = colors,
-                    callbacks = callbacks
+            LazyRow(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items(
+                    items = state.buttons,
+                    key = { button -> "acc:${button.id}" }
+                ) { button ->
+                    AccessoryButtonChip(
+                        button = button,
+                        modifierLatch = if (button.actionType == ExtensionActionType.MODIFIER) {
+                            state.modifierState.latchOf(button.value)
+                        } else {
+                            ExtensionModifierLatch.OFF
+                        },
+                        colors = colors,
+                        callbacks = callbacks
+                    )
+                }
+            }
+            if (!isEink && colors.barBackground.alpha > 0f && listState.canScrollForward) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .width(20.dp)
+                        .fillMaxHeight()
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(Color.Transparent, colors.barBackground)
+                            )
+                        )
                 )
             }
         }
     }
+}
+
+private fun resolveChipBorderModifier(
+    inToolbar: Boolean,
+    isEink: Boolean,
+    colors: DuoColorTokens,
+    shape: RoundedCornerShape,
+    locked: Boolean = false
+): Modifier = when {
+    locked -> Modifier.border(width = 1.5.dp, color = colors.accentKeyBackground, shape = shape)
+    isEink -> Modifier.border(width = 1.dp, color = colors.keyBorder, shape = shape)
+    inToolbar -> Modifier
+    else -> Modifier.border(
+        width = 0.5.dp,
+        color = colors.keyBorder.copy(alpha = colors.keyBorder.alpha * 0.35f),
+        shape = shape
+    )
 }
 
 @Suppress("LongParameterList")
@@ -165,7 +207,8 @@ internal fun AccessoryButtonChip(
     colors: DuoColorTokens,
     callbacks: DuoHostAccessoryBarCallbacks,
     modifier: Modifier = Modifier,
-    constrainLabelToBounds: Boolean = false
+    constrainLabelToBounds: Boolean = false,
+    inToolbar: Boolean = false
 ) {
     when {
         button.actionType == ExtensionActionType.MODIFIER -> ModifierAccessoryChip(
@@ -173,52 +216,59 @@ internal fun AccessoryButtonChip(
             latch = modifierLatch,
             colors = colors,
             callbacks = callbacks,
-            modifier = modifier
+            modifier = modifier,
+            inToolbar = inToolbar
         )
         button.repeatable -> RepeatableAccessoryChip(
             button = button,
             colors = colors,
             callbacks = callbacks,
-            modifier = modifier
+            modifier = modifier,
+            inToolbar = inToolbar
         )
         else -> StandardAccessoryChip(
             button = button,
             colors = colors,
             callbacks = callbacks,
             modifier = modifier,
-            constrainLabelToBounds = constrainLabelToBounds
+            constrainLabelToBounds = constrainLabelToBounds,
+            inToolbar = inToolbar
         )
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
+@Suppress("LongParameterList")
 @Composable
 private fun ModifierAccessoryChip(
     button: ExtensionToolbarButton,
     latch: ExtensionModifierLatch,
     colors: DuoColorTokens,
     callbacks: DuoHostAccessoryBarCallbacks,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    inToolbar: Boolean = false
 ) {
+    val dimensions = LocalDuoDimensions.current
+    val isEink = LocalDuoThemePreset.current == DuoThemePreset.EINK
     val active = latch != ExtensionModifierLatch.OFF
     val locked = latch == ExtensionModifierLatch.LOCKED
     val bg = if (active) colors.chipSelectedBackground else colors.chipBackground
     val fg = if (active) colors.chipSelectedText else colors.chipText
-    val borderColor = if (locked) colors.accentKeyBackground else colors.keyBorder
-    val borderWidth = if (locked) 1.5.dp else 1.dp
-    val shape = RoundedCornerShape(LocalDuoDimensions.current.keyCornerRadius)
-    val indication = if (LocalDuoThemePreset.current == DuoThemePreset.EINK) null else LocalIndication.current
+    val cornerRadius = if (inToolbar) 8.dp else (dimensions.keyCornerRadius - 2.dp).coerceAtLeast(4.dp)
+    val shape = RoundedCornerShape(cornerRadius)
+    val borderModifier = resolveChipBorderModifier(inToolbar, isEink, colors, shape, locked = locked)
+    val indication = if (isEink) null else LocalIndication.current
     val boundsHolder = remember { FeedbackBoundsHolder() }
-    val fontSizeSp = LocalDuoDimensions.current.toolbarFontSp
+    val fontSizeSp = if (inToolbar) dimensions.toolbarFontSp else dimensions.accessoryFontSp
 
     Row(
         modifier = modifier
-            .defaultMinSize(minWidth = 34.dp)
+            .defaultMinSize(minWidth = 36.dp)
             .fillMaxHeight()
             .onGloballyPositioned { coords -> boundsHolder.bounds = coords.toFeedbackKeyBounds() }
             .clip(shape)
             .background(bg)
-            .border(width = borderWidth, color = borderColor, shape = shape)
+            .then(borderModifier)
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = indication,
@@ -245,7 +295,7 @@ private fun ModifierAccessoryChip(
                     callbacks.onButtonLongPress(button)
                 }
             )
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = if (inToolbar) 8.dp else 10.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -270,28 +320,62 @@ private fun ModifierAccessoryChip(
     }
 }
 
+private data class RepeatableChipMetrics(
+    val shape: RoundedCornerShape,
+    val borderModifier: Modifier,
+    val fontSizeSp: Float,
+    val minWidthDp: androidx.compose.ui.unit.Dp,
+    val hPaddingDp: androidx.compose.ui.unit.Dp
+)
+
+private fun resolveRepeatableChipMetrics(
+    button: ExtensionToolbarButton,
+    colors: DuoColorTokens,
+    dimensions: dev.duoime.ui.theme.DuoDimensionTokens,
+    isEink: Boolean,
+    inToolbar: Boolean
+): RepeatableChipMetrics {
+    val cornerRadius = if (inToolbar) 8.dp else (dimensions.keyCornerRadius - 2.dp).coerceAtLeast(4.dp)
+    val shape = RoundedCornerShape(cornerRadius)
+    val isSingleGlyph = button.label.codePointCount(0, button.label.length) == 1
+    val fontSizeSp = when {
+        inToolbar && isSingleGlyph -> dimensions.toolbarFontSp + 2f
+        inToolbar -> dimensions.toolbarFontSp
+        else -> dimensions.accessoryFontSp
+    }
+    return RepeatableChipMetrics(
+        shape = shape,
+        borderModifier = resolveChipBorderModifier(inToolbar, isEink, colors, shape),
+        fontSizeSp = fontSizeSp,
+        minWidthDp = if (inToolbar) DIRECTIONAL_ARROW_WIDTH_DP.dp else 36.dp,
+        hPaddingDp = if (inToolbar) 8.dp else 10.dp
+    )
+}
+
 @Composable
 private fun RepeatableAccessoryChip(
     button: ExtensionToolbarButton,
     colors: DuoColorTokens,
     callbacks: DuoHostAccessoryBarCallbacks,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    inToolbar: Boolean = false
 ) {
-    val shape = RoundedCornerShape(LocalDuoDimensions.current.keyCornerRadius)
+    val dimensions = LocalDuoDimensions.current
+    val isEink = LocalDuoThemePreset.current == DuoThemePreset.EINK
+    val metrics = resolveRepeatableChipMetrics(button, colors, dimensions, isEink, inToolbar)
     val boundsHolder = remember { FeedbackBoundsHolder() }
     val scope = rememberCoroutineScope()
     val currentButton by rememberUpdatedState(button)
     val currentCallbacks by rememberUpdatedState(callbacks)
-    val fontSizeSp = LocalDuoDimensions.current.toolbarFontSp
 
     Box(
         modifier = modifier
-            .defaultMinSize(minWidth = 30.dp)
+            .defaultMinSize(minWidth = metrics.minWidthDp)
             .fillMaxHeight()
             .onGloballyPositioned { coords -> boundsHolder.bounds = coords.toFeedbackKeyBounds() }
-            .clip(shape)
+            .clip(metrics.shape)
             .background(colors.chipBackground)
-            .border(width = 1.dp, color = colors.keyBorder, shape = shape)
+            .then(metrics.borderModifier)
             .semantics(mergeDescendants = true) {
                 role = Role.Button
                 contentDescription = button.label
@@ -359,7 +443,7 @@ private fun RepeatableAccessoryChip(
                     }
                 }
             }
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = metrics.hPaddingDp),
         contentAlignment = Alignment.Center
     ) {
         BasicText(
@@ -368,7 +452,7 @@ private fun RepeatableAccessoryChip(
             overflow = TextOverflow.Ellipsis,
             style = TextStyle(
                 color = colors.chipText,
-                fontSize = fontSizeSp.sp,
+                fontSize = metrics.fontSizeSp.sp,
                 fontWeight = FontWeight.Medium
             )
         )
@@ -376,32 +460,36 @@ private fun RepeatableAccessoryChip(
 }
 
 @OptIn(ExperimentalFoundationApi::class)
+@Suppress("LongParameterList")
 @Composable
 private fun StandardAccessoryChip(
     button: ExtensionToolbarButton,
     colors: DuoColorTokens,
     callbacks: DuoHostAccessoryBarCallbacks,
     modifier: Modifier = Modifier,
-    constrainLabelToBounds: Boolean = false
+    constrainLabelToBounds: Boolean = false,
+    inToolbar: Boolean = false
 ) {
     val dimensions = LocalDuoDimensions.current
     val isEink = LocalDuoThemePreset.current == DuoThemePreset.EINK
-    val shape = RoundedCornerShape(dimensions.keyCornerRadius)
+    val cornerRadius = if (inToolbar) 8.dp else (dimensions.keyCornerRadius - 2.dp).coerceAtLeast(4.dp)
+    val shape = RoundedCornerShape(cornerRadius)
+    val borderModifier = resolveChipBorderModifier(inToolbar, isEink, colors, shape)
     val indication = if (isEink) null else LocalIndication.current
     val boundsHolder = remember { FeedbackBoundsHolder() }
-    val fontSizeSp = dimensions.toolbarFontSp
+    val fontSizeSp = if (inToolbar) dimensions.toolbarFontSp else dimensions.accessoryFontSp
     val longPressBadge = button.resolveLongPressBadge()
     val hasLongPress = longPressBadge != null
     val badgePlacement = longPressBadge?.let { resolveAccessoryBadgePlacement(it, button) }
 
     Row(
         modifier = modifier
-            .defaultMinSize(minWidth = 34.dp)
+            .defaultMinSize(minWidth = 36.dp)
             .fillMaxHeight()
             .onGloballyPositioned { coords -> boundsHolder.bounds = coords.toFeedbackKeyBounds() }
             .clip(shape)
             .background(colors.chipBackground)
-            .border(width = 1.dp, color = colors.keyBorder, shape = shape)
+            .then(borderModifier)
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = indication,
@@ -432,8 +520,8 @@ private fun StandardAccessoryChip(
                     null
                 }
             )
-            .padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
+            .padding(horizontal = if (inToolbar) 8.dp else 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (longPressBadge != null && badgePlacement == AccessoryBadgePlacement.LEADING) {
@@ -462,9 +550,9 @@ private fun AccessoryBadgeText(badge: String, colors: DuoColorTokens, isEink: Bo
         text = badge,
         maxLines = 1,
         style = TextStyle(
-            color = if (isEink) colors.keyText else colors.keySecondaryText,
+            color = if (isEink) colors.keyText else colors.keySecondaryText.copy(alpha = 0.78f),
             fontSize = 10.sp,
-            fontWeight = if (isEink) FontWeight.Bold else FontWeight.SemiBold
+            fontWeight = if (isEink) FontWeight.Bold else FontWeight.Medium
         )
     )
 }

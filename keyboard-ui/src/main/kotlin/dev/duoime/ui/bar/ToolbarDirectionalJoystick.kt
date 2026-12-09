@@ -3,7 +3,6 @@
 package dev.duoime.ui.bar
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -55,7 +54,9 @@ import dev.duoime.ui.R
 import dev.duoime.ui.grid.CursorDirection
 import dev.duoime.ui.icon.DirectionalPadIcon
 import dev.duoime.ui.theme.DuoColorTokens
+import dev.duoime.ui.theme.DuoThemePreset
 import dev.duoime.ui.theme.LocalDuoDimensions
+import dev.duoime.ui.theme.LocalDuoThemePreset
 import dev.duoime.ui.toFeedbackKeyBounds
 import kotlin.math.abs
 import kotlin.math.max
@@ -66,6 +67,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 internal const val JOYSTICK_CHIP_WIDTH_DP: Float = 44f
+internal const val DIRECTIONAL_ARROW_WIDTH_DP: Float = 44f
 internal const val JOYSTICK_ACTIVATION_THRESHOLD_DP: Float = 14f
 internal const val JOYSTICK_RELEASE_HYSTERESIS_RATIO: Float = 0.55f
 internal const val JOYSTICK_REPEAT_INITIAL_DELAY_MS: Long = 350L
@@ -171,6 +173,9 @@ internal fun resolveFittedToolbarPins(surfaceWidthDp: Float, state: DuoToolbarSt
 }
 
 internal fun estimateExtensionButtonWidthDp(button: ExtensionToolbarButton): Float {
+    if (resolveDirectionalKeyDirection(button) != null) {
+        return DIRECTIONAL_ARROW_WIDTH_DP
+    }
     val chars = button.label.codePointCount(0, button.label.length).coerceAtLeast(1)
     val badgeWidth = button.resolveLongPressBadge()?.let { badge ->
         badge.codePointCount(0, badge.length) * EXT_BADGE_CHAR_WIDTH_DP + EXT_BADGE_GAP_DP
@@ -515,6 +520,7 @@ internal fun DirectionalJoystickChip(
         downLabel = stringResource(R.string.duo_toolbar_direction_down),
         rightLabel = stringResource(R.string.duo_toolbar_direction_right)
     )
+    val isEink = LocalDuoThemePreset.current == DuoThemePreset.EINK
     val activeDir = activeDirectionState.value
     val isEngaged = activeDir != CursorDirection.NONE
     val shape = RoundedCornerShape(8.dp)
@@ -524,7 +530,6 @@ internal fun DirectionalJoystickChip(
         else -> colors.chipBackground
     }
     val fg = if (isEngaged) colors.chipSelectedText else colors.chipText
-
     Box(
         modifier = modifier
             .width(JOYSTICK_CHIP_WIDTH_DP.dp)
@@ -532,7 +537,7 @@ internal fun DirectionalJoystickChip(
             .onGloballyPositioned { coords -> boundsHolder.bounds = coords.toFeedbackKeyBounds() }
             .clip(shape)
             .background(bg)
-            .border(width = 1.dp, color = colors.keyBorder, shape = shape)
+            .einkBorder(isEink, colors.keyBorder, shape)
             .focusable()
             .semantics(mergeDescendants = true) {
                 applyDirectionalJoystickSemantics(a11ySpec, controller::emitSingleStep)
