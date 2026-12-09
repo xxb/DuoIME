@@ -251,6 +251,15 @@ internal fun DuoKeyboardSurfaceState.showsSpacebarVoiceHint(): Boolean =
  * Pure-JVM mapping from [DuoKeyboardSurfaceState] to [DuoToolbarState], shared by
  * [DuoKeyboardSurface] and invariant tests to prevent drift between UI and test state wiring.
  */
+internal fun resolveEffectiveToolbarExtensionButtons(
+    extensionButtons: List<ExtensionToolbarButton>,
+    accessoryButtons: List<ExtensionToolbarButton>
+): List<ExtensionToolbarButton> {
+    if (accessoryButtons.isEmpty() || extensionButtons.isEmpty()) return extensionButtons
+    val accessoryIds = accessoryButtons.mapTo(HashSet(accessoryButtons.size)) { it.id }
+    return extensionButtons.filterNot { it.id in accessoryIds }
+}
+
 internal fun DuoKeyboardSurfaceState.toToolbarState(): DuoToolbarState = DuoToolbarState(
     activeChineseScheme = activeChineseScheme,
     effectiveLanguage = effectiveLanguage,
@@ -264,7 +273,7 @@ internal fun DuoKeyboardSurfaceState.toToolbarState(): DuoToolbarState = DuoTool
     showDismiss = showDismiss,
     includeNumberRow = includeNumberRow,
     pins = toolbarPins,
-    extensionButtons = if (accessoryButtons.isNotEmpty()) emptyList() else extensionButtons,
+    extensionButtons = resolveEffectiveToolbarExtensionButtons(extensionButtons, accessoryButtons),
     engineIssueTag = engineIssueTag,
     langKeyPlacement = langKeyPlacement,
     canUseClipboard = canUseClipboard,

@@ -80,6 +80,8 @@ private const val VARIANT_PIN_WIDTH_DP: Float = 44f
 private const val EXT_BUTTON_MIN_WIDTH_DP: Float = 36f
 private const val EXT_BUTTON_CHAR_WIDTH_DP: Float = 8f
 private const val EXT_BUTTON_HORIZONTAL_PADDING_DP: Float = 18f
+private const val EXT_BADGE_CHAR_WIDTH_DP: Float = 6f
+private const val EXT_BADGE_GAP_DP: Float = 4f
 private const val EXT_BUTTON_MAX_WIDTH_DP: Float = 92f
 
 /**
@@ -170,7 +172,10 @@ internal fun resolveFittedToolbarPins(surfaceWidthDp: Float, state: DuoToolbarSt
 
 internal fun estimateExtensionButtonWidthDp(button: ExtensionToolbarButton): Float {
     val chars = button.label.codePointCount(0, button.label.length).coerceAtLeast(1)
-    return (EXT_BUTTON_HORIZONTAL_PADDING_DP + chars * EXT_BUTTON_CHAR_WIDTH_DP)
+    val badgeWidth = button.resolveLongPressBadge()?.let { badge ->
+        badge.codePointCount(0, badge.length) * EXT_BADGE_CHAR_WIDTH_DP + EXT_BADGE_GAP_DP
+    } ?: 0f
+    return (EXT_BUTTON_HORIZONTAL_PADDING_DP + chars * EXT_BUTTON_CHAR_WIDTH_DP + badgeWidth)
         .coerceIn(EXT_BUTTON_MIN_WIDTH_DP, EXT_BUTTON_MAX_WIDTH_DP)
 }
 

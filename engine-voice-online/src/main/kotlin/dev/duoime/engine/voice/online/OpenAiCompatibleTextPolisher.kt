@@ -175,7 +175,7 @@ public class OpenAiCompatibleTextPolisher(
                 }
             }
         }
-        return "$taskRule $variantRule Output ONLY the final text with zero explanations, quotes, or preamble."
+        return "$taskRule $variantRule Do not add a trailing period at the end. Output ONLY the final text with zero explanations, quotes, or preamble."
     }
 
     private fun buildChatPayload(model: String, systemPrompt: String, userText: String, maxTokens: Int): String =

@@ -199,8 +199,9 @@ class OpenAiOnlineClientsTest {
             )
             assertFalse(ok.fellBackToRaw)
             assertTrue(ok.targetVariantApplied)
-            assertEquals("干擾測試，你好。", ok.polishedText)
+            assertEquals("干擾測試，你好", ok.polishedText)
             assertTrue(lastRequestBody.get().contains("Traditional Chinese"))
+            assertTrue(lastRequestBody.get().contains("Do not add a trailing period"))
 
             // Sanity guard: > 3x expansion in CLEAN mode must fall back cleanly to raw
             val bloated = "A".repeat(200)

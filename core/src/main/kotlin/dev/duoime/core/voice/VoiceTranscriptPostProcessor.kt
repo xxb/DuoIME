@@ -20,14 +20,32 @@ public object VoiceTranscriptPostProcessor {
     /**
      * Defensively strips ASR metadata tags (such as SenseVoice `<|zh|>`, `<|NEUTRAL|>`,
      * `<|Speech|>`, `<|withitn|>`), strips invisible bidi/format characters (`\p{Cf}`), replaces
-     * control characters with single ASCII spaces, and trims leading/trailing whitespace.
+     * control characters with single ASCII spaces, trims leading/trailing whitespace, and removes
+     * auto-appended sentence-final periods (`。` / standalone `.`) while preserving internal
+     * punctuation, ellipses (`...` / `……`), initialisms (`U.S.`), `?`/`？`, and `!`/`！`.
      */
     public fun cleanRawTranscript(raw: String): String {
         if (raw.isEmpty()) return ""
         val withoutTags = SPECIAL_TAG_REGEX.replace(raw, "")
         val withoutFormat = FORMAT_CHAR_REGEX.replace(withoutTags, "")
         val withoutControls = CONTROL_CHAR_REGEX.replace(withoutFormat, " ")
-        return MULTI_SPACE_REGEX.replace(withoutControls, " ").trim()
+        val normalized = MULTI_SPACE_REGEX.replace(withoutControls, " ").trim()
+        return stripTrailingPeriod(normalized)
+    }
+
+    private fun stripTrailingPeriod(text: String): String {
+        if (text.isEmpty()) return ""
+        return when (text.last()) {
+            '。', '｡' -> text.dropLast(1).trimEnd()
+            '.' -> {
+                val prevIsDot = text.length >= 2 && text[text.lastIndex - 1] == '.'
+                val isInitialism = text.length >= 3 &&
+                    text[text.lastIndex - 1].isLetter() &&
+                    text[text.lastIndex - 2] == '.'
+                if (prevIsDot || isInitialism) text else text.dropLast(1).trimEnd()
+            }
+            else -> text
+        }
     }
 
     /**
