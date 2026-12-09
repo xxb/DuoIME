@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -339,6 +340,25 @@ internal fun DuoToolbar(
     }
 }
 
+internal data class ToolbarMiddleSplit(
+    val leftItems: List<ToolbarMiddleItem>,
+    val rightItems: List<ToolbarMiddleItem>
+)
+
+internal fun splitToolbarMiddleSides(plannedItems: List<ToolbarMiddleItem>): ToolbarMiddleSplit {
+    val left = ArrayList<ToolbarMiddleItem>(plannedItems.size)
+    val right = ArrayList<ToolbarMiddleItem>(plannedItems.size)
+    for (item in plannedItems) {
+        when (item) {
+            is ToolbarMiddleItem.EngineIssue,
+            is ToolbarMiddleItem.Pin -> left.add(item)
+            is ToolbarMiddleItem.Extension,
+            is ToolbarMiddleItem.DirectionalJoystick -> right.add(item)
+        }
+    }
+    return ToolbarMiddleSplit(leftItems = left, rightItems = right)
+}
+
 @Suppress("LongParameterList")
 @Composable
 private fun ToolbarMiddleRow(
@@ -359,53 +379,122 @@ private fun ToolbarMiddleRow(
             state = state,
             spacingDp = TOOLBAR_ITEM_SPACING_DP
         )
+        val split = splitToolbarMiddleSides(plannedItems)
         Row(
             modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.spacedBy(TOOLBAR_ITEM_SPACING_DP.dp),
+            horizontalArrangement = if (split.leftItems.isEmpty() && split.rightItems.isNotEmpty()) {
+                Arrangement.End
+            } else {
+                Arrangement.SpaceBetween
+            },
             verticalAlignment = Alignment.CenterVertically
         ) {
-            for (item in plannedItems) {
-                when (item) {
-                    is ToolbarMiddleItem.EngineIssue -> EngineIssueChip(
-                        tag = item.tag,
-                        colors = colors,
-                        onDismiss = onDismissEngineError
-                    )
-                    is ToolbarMiddleItem.Extension -> AccessoryButtonChip(
-                        button = item.button,
-                        modifierLatch = if (item.button.actionType == ExtensionActionType.MODIFIER) {
-                            state.extensionModifiers.latchOf(item.button.value)
-                        } else {
-                            ExtensionModifierLatch.OFF
-                        },
-                        colors = colors,
-                        callbacks = extensionCallbacks,
-                        modifier = Modifier.widthIn(max = item.estimatedWidthDp.dp),
-                        constrainLabelToBounds = true
-                    )
-                    is ToolbarMiddleItem.DirectionalJoystick -> DirectionalJoystickChip(
-                        cluster = item.cluster,
-                        colors = colors,
-                        callbacks = extensionCallbacks
-                    )
-                    is ToolbarMiddleItem.Pin -> Box(
-                        modifier = Modifier
-                            .widthIn(max = item.estimatedWidthDp.dp)
-                            .fillMaxHeight(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        ToolbarPinItem(
-                            pin = item.pin,
+            if (split.leftItems.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxHeight(),
+                    horizontalArrangement = Arrangement.spacedBy(TOOLBAR_ITEM_SPACING_DP.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    for (item in split.leftItems) {
+                        ToolbarMiddleItemView(
+                            item = item,
                             state = state,
                             descriptions = descriptions,
                             colors = colors,
+                            extensionCallbacks = extensionCallbacks,
                             onAction = onAction,
+                            onDismissEngineError = onDismissEngineError,
                             onKeyPressDown = onKeyPressDown,
                             onVoiceAction = onVoiceAction
                         )
                     }
                 }
             }
+            if (split.rightItems.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxHeight(),
+                    horizontalArrangement = Arrangement.spacedBy(TOOLBAR_ITEM_SPACING_DP.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    for (item in split.rightItems) {
+                        ToolbarMiddleItemView(
+                            item = item,
+                            state = state,
+                            descriptions = descriptions,
+                            colors = colors,
+                            extensionCallbacks = extensionCallbacks,
+                            onAction = onAction,
+                            onDismissEngineError = onDismissEngineError,
+                            onKeyPressDown = onKeyPressDown,
+                            onVoiceAction = onVoiceAction
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun ToolbarMiddleItemView(
+    item: ToolbarMiddleItem,
+    state: DuoToolbarState,
+    descriptions: ToolbarIconDescriptions,
+    colors: DuoColorTokens,
+    extensionCallbacks: DuoHostAccessoryBarCallbacks,
+    onAction: (KeyAction) -> Unit,
+    onDismissEngineError: () -> Unit,
+    onKeyPressDown: (FeedbackKey) -> Unit,
+    onVoiceAction: (VoiceUiAction) -> Unit
+) {
+    when (item) {
+        is ToolbarMiddleItem.EngineIssue -> EngineIssueChip(
+            tag = item.tag,
+            colors = colors,
+            onDismiss = onDismissEngineError
+        )
+        is ToolbarMiddleItem.Extension -> {
+            val isDirectional = resolveDirectionalKeyDirection(item.button) != null
+            val widthModifier = if (isDirectional) {
+                Modifier.width(item.estimatedWidthDp.dp)
+            } else {
+                Modifier.widthIn(max = item.estimatedWidthDp.dp)
+            }
+            AccessoryButtonChip(
+                button = item.button,
+                modifierLatch = if (item.button.actionType == ExtensionActionType.MODIFIER) {
+                    state.extensionModifiers.latchOf(item.button.value)
+                } else {
+                    ExtensionModifierLatch.OFF
+                },
+                colors = colors,
+                callbacks = extensionCallbacks,
+                modifier = widthModifier,
+                constrainLabelToBounds = true,
+                inToolbar = true
+            )
+        }
+        is ToolbarMiddleItem.DirectionalJoystick -> DirectionalJoystickChip(
+            cluster = item.cluster,
+            colors = colors,
+            callbacks = extensionCallbacks
+        )
+        is ToolbarMiddleItem.Pin -> Box(
+            modifier = Modifier
+                .widthIn(max = item.estimatedWidthDp.dp)
+                .fillMaxHeight(),
+            contentAlignment = Alignment.Center
+        ) {
+            ToolbarPinItem(
+                pin = item.pin,
+                state = state,
+                descriptions = descriptions,
+                colors = colors,
+                onAction = onAction,
+                onKeyPressDown = onKeyPressDown,
+                onVoiceAction = onVoiceAction
+            )
         }
     }
 }
@@ -582,6 +671,9 @@ private fun ToolbarUtilityPinItem(
     }
 }
 
+internal fun Modifier.einkBorder(isEink: Boolean, color: Color, shape: Shape): Modifier =
+    if (isEink) border(width = 1.dp, color = color, shape = shape) else this
+
 @Composable
 private fun SchemePillChip(
     activeScheme: ChineseScheme,
@@ -595,6 +687,7 @@ private fun SchemePillChip(
     } else {
         ChineseScheme.PINYIN_26
     }
+    val isEink = LocalDuoThemePreset.current == DuoThemePreset.EINK
     val shape = RoundedCornerShape(8.dp)
     Row(
         modifier = Modifier
@@ -602,7 +695,7 @@ private fun SchemePillChip(
             .fillMaxHeight()
             .clip(shape)
             .background(colors.chipBackground)
-            .border(width = 1.dp, color = colors.keyBorder, shape = shape)
+            .einkBorder(isEink, colors.keyBorder, shape)
             .padding(2.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically

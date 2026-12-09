@@ -670,13 +670,20 @@ class DuoToolbarGestureTest {
             canSwapScreen = true
         )
 
-        // Wide toolbar fits all 4 expanded arrows + ESC + pins
+        // Wide toolbar fits all 4 expanded arrows + ESC + pins; arrows are widened to 44dp and split to right side
         val widePlan = planNonScrollingToolbarItems(availableWidthDp = 420f, state = state)
         assertEquals(5, widePlan.filterIsInstance<ToolbarMiddleItem.Extension>().size)
         assertTrue(widePlan.none { it is ToolbarMiddleItem.DirectionalJoystick })
         assertEquals(3, widePlan.filterIsInstance<ToolbarMiddleItem.Pin>().size)
+        assertEquals(DIRECTIONAL_ARROW_WIDTH_DP, estimateExtensionButtonWidthDp(left), 0.01f)
+        assertEquals(DIRECTIONAL_ARROW_WIDTH_DP, estimateExtensionButtonWidthDp(right), 0.01f)
+        val wideSplit = splitToolbarMiddleSides(widePlan)
+        assertEquals(3, wideSplit.leftItems.size)
+        assertTrue(wideSplit.leftItems.all { it is ToolbarMiddleItem.Pin })
+        assertEquals(5, wideSplit.rightItems.size)
+        assertTrue(wideSplit.rightItems.all { it is ToolbarMiddleItem.Extension })
 
-        // Narrow toolbar folds 4 arrows into 1 stationary joystick while keeping ESC + pins
+        // Narrow toolbar folds 4 arrows into 1 stationary joystick on the right side while keeping pins on left
         val narrowPlan = planNonScrollingToolbarItems(availableWidthDp = 240f, state = state)
         val joysticks = narrowPlan.filterIsInstance<ToolbarMiddleItem.DirectionalJoystick>()
         assertEquals(1, joysticks.size)
@@ -686,6 +693,9 @@ class DuoToolbarGestureTest {
         assertEquals(right, joysticks.single().cluster.right)
         assertEquals(listOf(esc), narrowPlan.filterIsInstance<ToolbarMiddleItem.Extension>().map { it.button })
         assertTrue(narrowPlan.filterIsInstance<ToolbarMiddleItem.Pin>().size >= 2)
+        val narrowSplit = splitToolbarMiddleSides(narrowPlan)
+        assertTrue(narrowSplit.leftItems.all { it is ToolbarMiddleItem.Pin })
+        assertTrue(narrowSplit.rightItems.any { it is ToolbarMiddleItem.DirectionalJoystick })
 
         // Very tight width strictly obeys budget without overflow (engineIssue > ext > pins)
         val tightState = state.copy(engineIssueTag = "Lite")

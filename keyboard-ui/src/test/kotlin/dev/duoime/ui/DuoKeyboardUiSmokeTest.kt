@@ -723,9 +723,12 @@ class DuoKeyboardUiSmokeTest {
             availableHeightDp = 360f,
             hasAccessoryBar = true
         )
-        assertEquals(withAccessory.toolbarHeight, withAccessory.accessoryBarHeight)
         assertTrue(
-            "Expected keycap-height accessory bar to shrink per-row budget (${withAccessory.toolbarHeight} vs ${withoutAccessory.toolbarHeight})",
+            "Expected slimmer accessory bar (${withAccessory.accessoryBarHeight}) than toolbar (${withAccessory.toolbarHeight})",
+            withAccessory.accessoryBarHeight < withAccessory.toolbarHeight
+        )
+        assertTrue(
+            "Expected accessory bar to shrink per-row budget (${withAccessory.toolbarHeight} vs ${withoutAccessory.toolbarHeight})",
             withAccessory.toolbarHeight < withoutAccessory.toolbarHeight
         )
         val gridHeight = 360f -
@@ -741,8 +744,8 @@ class DuoKeyboardUiSmokeTest {
         )
         val renderedRowHeight = hitMap.bottom(0) - hitMap.top(0)
         assertTrue(
-            "Expected accessoryBarHeight (${withAccessory.accessoryBarHeight.value}) to match rendered key row ($renderedRowHeight)",
-            abs(withAccessory.accessoryBarHeight.value - renderedRowHeight) < 0.05f
+            "Expected toolbarHeight (${withAccessory.toolbarHeight.value}) to match rendered key row ($renderedRowHeight)",
+            abs(withAccessory.toolbarHeight.value - renderedRowHeight) < 0.05f
         )
     }
 

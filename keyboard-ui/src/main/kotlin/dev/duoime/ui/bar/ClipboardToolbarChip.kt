@@ -3,7 +3,6 @@
 package dev.duoime.ui.bar
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
@@ -45,6 +44,8 @@ import dev.duoime.core.model.KeyboardPanel
 import dev.duoime.ui.R
 import dev.duoime.ui.icon.ClipboardIcon
 import dev.duoime.ui.theme.DuoColorTokens
+import dev.duoime.ui.theme.DuoThemePreset
+import dev.duoime.ui.theme.LocalDuoThemePreset
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -334,6 +335,7 @@ internal fun ClipboardToolbarChip(
             historyActionLabel = if (isPanelOpen) closeLabel else historyLabel
         )
     }
+    val isEink = LocalDuoThemePreset.current == DuoThemePreset.EINK
     val shape = RoundedCornerShape(8.dp)
     val bg = when {
         pressedState.value ->
@@ -342,14 +344,13 @@ internal fun ClipboardToolbarChip(
         else -> colors.chipBackground
     }
     val fg = if (isPanelOpen) colors.chipSelectedText else colors.chipText
-
     Box(
         modifier = Modifier
             .defaultMinSize(minWidth = 42.dp)
             .fillMaxHeight()
             .clip(shape)
             .background(bg)
-            .border(width = 1.dp, color = colors.keyBorder, shape = shape)
+            .einkBorder(isEink, colors.keyBorder, shape)
             .focusable()
             .semantics(mergeDescendants = true) {
                 applyClipboardChipSemantics(

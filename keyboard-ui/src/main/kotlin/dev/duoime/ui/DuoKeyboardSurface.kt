@@ -87,8 +87,10 @@ import dev.duoime.ui.sketch.DuoSketchPanelState
 import dev.duoime.ui.sketch.SketchBoardState
 import dev.duoime.ui.theme.DuoDefaultDimensions
 import dev.duoime.ui.theme.DuoDimensionTokens
+import dev.duoime.ui.theme.DuoThemePreset
 import dev.duoime.ui.theme.LocalDuoColors
 import dev.duoime.ui.theme.LocalDuoDimensions
+import dev.duoime.ui.theme.LocalDuoThemePreset
 import dev.duoime.ui.theme.resolveAdaptiveDimensions
 import dev.duoime.ui.theme.surfaceBackground
 import dev.duoime.ui.voice.DuoInlineVoiceStrip
@@ -659,11 +661,13 @@ private fun AccessoryBarSlotRow(
             callbacks = callbacks
         )
     }
+    val isEink = LocalDuoThemePreset.current == DuoThemePreset.EINK
+    val effectiveDivider = if (isEink) dividerColor else dividerColor.copy(alpha = dividerColor.alpha * 0.55f)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(1.dp)
-            .background(dividerColor)
+            .background(effectiveDivider)
     )
 }
 
