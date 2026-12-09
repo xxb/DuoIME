@@ -13,9 +13,11 @@ import dev.duoime.core.voice.VoiceLanguageHint
 import dev.duoime.core.voice.VoicePolishPreset
 import dev.duoime.runtime.settings.AppLanguage
 import dev.duoime.runtime.settings.DuoImeSettings
+import dev.duoime.runtime.settings.DuoThemeFollowMode
 import dev.duoime.runtime.settings.EngineBackend
 import dev.duoime.ui.feedback.KeyFeedbackOptions
 import dev.duoime.ui.feedback.KeySoundStyle
+import dev.duoime.ui.theme.DuoThemeCatalog
 import dev.duoime.ui.theme.DuoThemePreset
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -94,11 +96,23 @@ internal data class DuoImeSettingsBackup(
     val chineseSwipeDownLowercaseAscii: Boolean = false,
     val einkKeycapStampMs: Long = KeyboardPrefs.DEFAULT_EINK_KEYCAP_STAMP_MS,
     val showHostAccessoryBar: Boolean = true,
-    val rimeSyncAutoEnabled: Boolean = true
+    val rimeSyncAutoEnabled: Boolean = true,
+    val themeFollowMode: String = DuoThemeFollowMode.MANUAL.name,
+    val selectedSkinId: String = "",
+    val darkSkinId: String = DuoThemeCatalog.SKIN_MIDNIGHT,
+    val lightSkinId: String = DuoThemeCatalog.SKIN_PARCHMENT,
+    val allowHostThemeOverride: Boolean = true,
+    val perAppSkinIds: Map<String, String> = emptyMap()
 ) {
     fun toSettings(): DuoImeSettings = DuoImeSettings(
         engineBackend = parseEnumOrDefault(engineBackend, EngineBackend.RIME),
         themePreset = parseEnumOrDefault(themePreset, DuoThemePreset.DARK),
+        themeFollowMode = parseEnumOrDefault(themeFollowMode, DuoThemeFollowMode.MANUAL),
+        selectedSkinId = selectedSkinId.trim().takeIf { DuoThemeCatalog.skinById(it) != null }.orEmpty(),
+        darkSkinId = DuoThemeCatalog.skinById(darkSkinId.trim())?.id ?: DuoThemeCatalog.SKIN_MIDNIGHT,
+        lightSkinId = DuoThemeCatalog.skinById(lightSkinId.trim())?.id ?: DuoThemeCatalog.SKIN_PARCHMENT,
+        allowHostThemeOverride = allowHostThemeOverride,
+        perAppSkinIds = sanitizeBackupPerAppSkinIds(perAppSkinIds),
         appLanguage = parseEnumOrDefault(appLanguage, AppLanguage.SYSTEM),
         includeNumberRow = includeNumberRow,
         reverseFlickDirection = reverseFlickDirection,
@@ -178,8 +192,27 @@ internal fun DuoImeSettings.toBackup(): DuoImeSettingsBackup = DuoImeSettingsBac
     voicePolishCustomPrompt = voicePolishCustomPrompt,
     chineseSwipeDownLowercaseAscii = chineseSwipeDownLowercaseAscii,
     einkKeycapStampMs = KeyboardPrefs.clampEinkKeycapStampMs(einkKeycapStampMs),
-    rimeSyncAutoEnabled = rimeSyncAutoEnabled
+    rimeSyncAutoEnabled = rimeSyncAutoEnabled,
+    themeFollowMode = themeFollowMode.name,
+    selectedSkinId = selectedSkinId.trim().takeIf { DuoThemeCatalog.skinById(it) != null }.orEmpty(),
+    darkSkinId = DuoThemeCatalog.skinById(darkSkinId.trim())?.id ?: DuoThemeCatalog.SKIN_MIDNIGHT,
+    lightSkinId = DuoThemeCatalog.skinById(lightSkinId.trim())?.id ?: DuoThemeCatalog.SKIN_PARCHMENT,
+    allowHostThemeOverride = allowHostThemeOverride,
+    perAppSkinIds = sanitizeBackupPerAppSkinIds(perAppSkinIds).toSortedMap()
 )
+
+private fun sanitizeBackupPerAppSkinIds(raw: Map<String, String>): Map<String, String> =
+    raw.entries.mapNotNull { (pkg, skinId) ->
+        val cleanPkg = pkg.trim()
+        val cleanSkin = DuoThemeCatalog.skinById(skinId.trim())?.id
+        if (cleanPkg.isEmpty() || cleanPkg.contains('=') || cleanPkg.contains('\n') || cleanPkg.contains('\r') ||
+            cleanSkin == null
+        ) {
+            null
+        } else {
+            cleanPkg to cleanSkin
+        }
+    }.toMap()
 
 private inline fun <reified T : Enum<T>> parseEnumOrDefault(raw: String?, default: T): T {
     val normalized = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return default

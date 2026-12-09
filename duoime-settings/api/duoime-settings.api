@@ -114,6 +114,13 @@ public final class dev/duoime/settings/ComposableSingletons$DuoImeRimeSyncCardKt
 	public final fun getLambda-2$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
 }
 
+public final class dev/duoime/settings/ComposableSingletons$DuoImeThemeSettingsSectionKt {
+	public static final field INSTANCE Ldev/duoime/settings/ComposableSingletons$DuoImeThemeSettingsSectionKt;
+	public static field lambda-1 Lkotlin/jvm/functions/Function3;
+	public fun <init> ()V
+	public final fun getLambda-1$duoime_settings_release ()Lkotlin/jvm/functions/Function3;
+}
+
 public final class dev/duoime/settings/ComposableSingletons$DuoImeVoiceSettingsCardKt {
 	public static final field INSTANCE Ldev/duoime/settings/ComposableSingletons$DuoImeVoiceSettingsCardKt;
 	public static field lambda-1 Lkotlin/jvm/functions/Function3;

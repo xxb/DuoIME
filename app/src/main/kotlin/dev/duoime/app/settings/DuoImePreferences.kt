@@ -18,12 +18,21 @@ enum class LiveSettingsPlacementAction {
     RELEVANT_ENVIRONMENT_CHANGED
 }
 
+private fun hasThemeSettingsChanged(previous: DuoImeSettings, updated: DuoImeSettings): Boolean =
+    updated.themePreset != previous.themePreset ||
+        updated.themeFollowMode != previous.themeFollowMode ||
+        updated.selectedSkinId != previous.selectedSkinId ||
+        updated.darkSkinId != previous.darkSkinId ||
+        updated.lightSkinId != previous.lightSkinId ||
+        updated.allowHostThemeOverride != previous.allowHostThemeOverride ||
+        updated.perAppSkinIds != previous.perAppSkinIds
+
 internal fun resolveLiveSettingsAction(previous: DuoImeSettings, updated: DuoImeSettings): LiveSettingsPlacementAction =
     when {
         updated == previous -> LiveSettingsPlacementAction.NONE
         updated.swapToSameScreen != previous.swapToSameScreen -> LiveSettingsPlacementAction.SWAP_TOGGLED
         updated.heightFraction != previous.heightFraction ||
-            updated.themePreset != previous.themePreset ||
+            hasThemeSettingsChanged(previous, updated) ||
             updated.pairedPeerDisplayId != previous.pairedPeerDisplayId ||
             updated.manualSystemImePin != previous.manualSystemImePin ||
             updated.perAppInlinePackages != previous.perAppInlinePackages ->

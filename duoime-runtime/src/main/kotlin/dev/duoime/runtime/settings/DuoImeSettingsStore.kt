@@ -19,6 +19,7 @@ import dev.duoime.core.voice.VoiceLanguageHint
 import dev.duoime.core.voice.VoicePolishPreset
 import dev.duoime.ui.feedback.KeyFeedbackOptions
 import dev.duoime.ui.feedback.KeySoundStyle
+import dev.duoime.ui.theme.DuoThemeCatalog
 import dev.duoime.ui.theme.DuoThemePreset
 import java.util.Locale
 
@@ -148,10 +149,24 @@ public data class DuoImeSettings(
     public val rimeSyncFolderLabel: String? = null,
     public val rimeSyncAutoEnabled: Boolean = true,
     public val rimeSyncInstallationId: String? = null,
-    public val rimeLastSyncEpochMs: Long = 0L
+    public val rimeLastSyncEpochMs: Long = 0L,
+    public val themeFollowMode: DuoThemeFollowMode = DuoThemeFollowMode.MANUAL,
+    public val selectedSkinId: String = "",
+    public val darkSkinId: String = DuoThemeCatalog.SKIN_MIDNIGHT,
+    public val lightSkinId: String = DuoThemeCatalog.SKIN_PARCHMENT,
+    public val allowHostThemeOverride: Boolean = true,
+    public val perAppSkinIds: Map<String, String> = emptyMap(),
+    public val recentHostPackages: List<String> = emptyList()
 ) {
     public val darkTheme: Boolean
         get() = themePreset == DuoThemePreset.DARK
+
+    /**
+     * Resolves the active manual skin ID, migrating legacy installs (where [selectedSkinId] is
+     * blank) cleanly from [themePreset].
+     */
+    public fun effectiveManualSkinId(): String =
+        DuoThemeCatalog.skinById(selectedSkinId)?.id ?: DuoThemeCatalog.defaultSkinIdForPreset(themePreset)
 
     public fun toKeyboardPrefs(): KeyboardPrefs = KeyboardPrefs(
         language = preferredLanguage,
@@ -249,10 +264,24 @@ public interface DuoImeSettingsStore {
             rimeSyncFolderLabel = live.rimeSyncFolderLabel,
             rimeSyncAutoEnabled = live.rimeSyncAutoEnabled,
             rimeSyncInstallationId = live.rimeSyncInstallationId,
-            rimeLastSyncEpochMs = live.rimeLastSyncEpochMs
+            rimeLastSyncEpochMs = live.rimeLastSyncEpochMs,
+            recentHostPackages = live.recentHostPackages
         )
         save(merged)
         return merged
+    }
+
+    /**
+     * Records a foreground host app package into bounded MRU storage so DuoIME Settings can offer
+     * quick per-app theme overrides without manual package-name typing.
+     */
+    public fun recordRecentHostPackage(packageName: String): DuoImeSettings {
+        val current = load()
+        val updatedRecent = putRecentHostPackage(current.recentHostPackages, packageName)
+        if (updatedRecent == current.recentHostPackages) return current
+        val updated = current.copy(recentHostPackages = updatedRecent)
+        save(updated)
+        return updated
     }
 
     public fun updateRimeSyncConfig(
@@ -472,7 +501,16 @@ public class SharedPreferencesDuoImeSettingsStore(
             rimeSyncInstallationId = prefs.getString(KEY_RIME_SYNC_INSTALLATION_ID, null)
                 ?.trim()
                 ?.takeIf { it.isNotEmpty() },
-            rimeLastSyncEpochMs = prefs.getLong(KEY_RIME_LAST_SYNC_EPOCH_MS, 0L).coerceAtLeast(0L)
+            rimeLastSyncEpochMs = prefs.getLong(KEY_RIME_LAST_SYNC_EPOCH_MS, 0L).coerceAtLeast(0L),
+            themeFollowMode = DuoThemeFollowMode.fromNameOrDefault(prefs.getString(KEY_THEME_FOLLOW_MODE, null)),
+            selectedSkinId = DuoThemeCatalog.skinById(prefs.getString(KEY_THEME_SKIN_ID, null))?.id.orEmpty(),
+            darkSkinId = DuoThemeCatalog.skinById(prefs.getString(KEY_THEME_DARK_SKIN_ID, null))?.id
+                ?: DuoThemeCatalog.SKIN_MIDNIGHT,
+            lightSkinId = DuoThemeCatalog.skinById(prefs.getString(KEY_THEME_LIGHT_SKIN_ID, null))?.id
+                ?: DuoThemeCatalog.SKIN_PARCHMENT,
+            allowHostThemeOverride = prefs.getBoolean(KEY_ALLOW_HOST_THEME_OVERRIDE, true),
+            perAppSkinIds = decodePerAppSkinIds(prefs.getString(KEY_PER_APP_SKIN_IDS, null)),
+            recentHostPackages = decodeRecentHostPackages(prefs.getString(KEY_RECENT_HOST_PACKAGES, null))
         )
     }
 
@@ -484,9 +522,21 @@ public class SharedPreferencesDuoImeSettingsStore(
         val sanitizedCustomSchema = settings.customRimeSchemaId?.trim()?.takeIf { it.isNotEmpty() }
         val encodedPostureSchemes = encodePostureSchemes(settings.postureSchemes)
         val encodedSymbolCounts = encodeSymbolUsageCounts(settings.symbolUsageCounts)
+        val encodedPerAppSkins = encodePerAppSkinIds(settings.perAppSkinIds)
+        val encodedRecentHosts = encodeRecentHostPackages(settings.recentHostPackages)
+        val sanitizedSkinId = DuoThemeCatalog.skinById(settings.selectedSkinId)?.id.orEmpty()
+        val sanitizedDarkSkinId = DuoThemeCatalog.skinById(settings.darkSkinId)?.id
+            ?: DuoThemeCatalog.SKIN_MIDNIGHT
+        val sanitizedLightSkinId = DuoThemeCatalog.skinById(settings.lightSkinId)?.id
+            ?: DuoThemeCatalog.SKIN_PARCHMENT
         val editor = prefs.edit()
             .putString(KEY_ENGINE_BACKEND, settings.engineBackend.name)
             .putString(KEY_THEME_PRESET, settings.themePreset.name)
+            .putString(KEY_THEME_FOLLOW_MODE, settings.themeFollowMode.name)
+            .putString(KEY_THEME_SKIN_ID, sanitizedSkinId)
+            .putString(KEY_THEME_DARK_SKIN_ID, sanitizedDarkSkinId)
+            .putString(KEY_THEME_LIGHT_SKIN_ID, sanitizedLightSkinId)
+            .putBoolean(KEY_ALLOW_HOST_THEME_OVERRIDE, settings.allowHostThemeOverride)
             .putString(KEY_APP_LANGUAGE, settings.appLanguage.name)
             .putBoolean(KEY_DARK_THEME, settings.darkTheme)
             .putBoolean(KEY_NUMBER_ROW, settings.includeNumberRow)
@@ -559,6 +609,16 @@ public class SharedPreferencesDuoImeSettingsStore(
         } else {
             editor.putString(KEY_SYMBOL_USAGE_COUNTS, encodedSymbolCounts)
         }
+        if (encodedPerAppSkins == null) {
+            editor.remove(KEY_PER_APP_SKIN_IDS)
+        } else {
+            editor.putString(KEY_PER_APP_SKIN_IDS, encodedPerAppSkins)
+        }
+        if (encodedRecentHosts == null) {
+            editor.remove(KEY_RECENT_HOST_PACKAGES)
+        } else {
+            editor.putString(KEY_RECENT_HOST_PACKAGES, encodedRecentHosts)
+        }
         editor.apply()
     }
 
@@ -590,6 +650,15 @@ public class SharedPreferencesDuoImeSettingsStore(
         public const val DEFAULT_PREFS_NAME: String = "duoime_settings"
         public const val KEY_ENGINE_BACKEND: String = "engine_backend"
         public const val KEY_THEME_PRESET: String = "theme_preset"
+        public const val KEY_THEME_FOLLOW_MODE: String = "theme_follow_mode"
+        public const val KEY_THEME_SKIN_ID: String = "theme_skin_id"
+        public const val KEY_THEME_DARK_SKIN_ID: String = "theme_dark_skin_id"
+        public const val KEY_THEME_LIGHT_SKIN_ID: String = "theme_light_skin_id"
+        public const val KEY_ALLOW_HOST_THEME_OVERRIDE: String = "allow_host_theme_override"
+        public const val KEY_PER_APP_SKIN_IDS: String = "per_app_skin_ids"
+        public const val KEY_RECENT_HOST_PACKAGES: String = "recent_host_packages"
+        public const val MAX_PER_APP_SKINS: Int = 32
+        public const val MAX_RECENT_HOST_PACKAGES: Int = 12
         public const val KEY_APP_LANGUAGE: String = "app_language"
         public const val KEY_DARK_THEME: String = "dark_theme"
         public const val KEY_NUMBER_ROW: String = "include_number_row"
@@ -836,3 +905,86 @@ internal fun decodeSymbolUsageCounts(raw: String?): Map<String, Int> {
 
 private const val HEX_UTF16_WIDTH: Int = 4
 private const val HEX_UTF16_MAX_LEN: Int = 8
+
+internal fun sanitizePerAppSkinIds(
+    skins: Map<String, String>,
+    maxEntries: Int = SharedPreferencesDuoImeSettingsStore.MAX_PER_APP_SKINS
+): Map<String, String> {
+    if (skins.isEmpty()) return emptyMap()
+    val safeMax = maxEntries.coerceAtLeast(1)
+    val clean = LinkedHashMap<String, String>(minOf(skins.size, safeMax) + 1)
+    for ((rawPkg, rawSkin) in skins) {
+        val pkg = normalizePostureSchemeKey(rawPkg) ?: continue
+        val skinId = DuoThemeCatalog.skinById(rawSkin)?.id ?: continue
+        clean[pkg] = skinId
+        if (clean.size >= safeMax) break
+    }
+    return clean
+}
+
+internal fun encodePerAppSkinIds(skins: Map<String, String>): String? {
+    val clean = sanitizePerAppSkinIds(skins)
+    if (clean.isEmpty()) return null
+    return clean.entries.joinToString(separator = "\n") { (pkg, skinId) -> "$pkg=$skinId" }
+}
+
+internal fun decodePerAppSkinIds(raw: String?): Map<String, String> {
+    if (raw.isNullOrBlank()) return emptyMap()
+    val parsed = LinkedHashMap<String, String>()
+    for (line in raw.lineSequence()) {
+        val sep = line.indexOf('=')
+        if (sep <= 0 || sep >= line.lastIndex) continue
+        val pkg = normalizePostureSchemeKey(line.substring(0, sep)) ?: continue
+        val skinId = DuoThemeCatalog.skinById(line.substring(sep + 1))?.id ?: continue
+        parsed[pkg] = skinId
+        if (parsed.size >= SharedPreferencesDuoImeSettingsStore.MAX_PER_APP_SKINS) break
+    }
+    return parsed
+}
+
+internal fun putRecentHostPackage(
+    existing: List<String>,
+    rawPackage: String,
+    maxEntries: Int = SharedPreferencesDuoImeSettingsStore.MAX_RECENT_HOST_PACKAGES
+): List<String> {
+    val pkg = normalizePostureSchemeKey(rawPackage) ?: return sanitizeRecentHostPackages(existing, maxEntries)
+    val safeMax = maxEntries.coerceAtLeast(1)
+    val out = ArrayList<String>(safeMax)
+    out.add(pkg)
+    for (item in existing) {
+        val clean = normalizePostureSchemeKey(item) ?: continue
+        if (clean != pkg && clean !in out) {
+            out.add(clean)
+            if (out.size >= safeMax) break
+        }
+    }
+    return out
+}
+
+internal fun sanitizeRecentHostPackages(
+    packages: List<String>,
+    maxEntries: Int = SharedPreferencesDuoImeSettingsStore.MAX_RECENT_HOST_PACKAGES
+): List<String> {
+    if (packages.isEmpty()) return emptyList()
+    val safeMax = maxEntries.coerceAtLeast(1)
+    val out = ArrayList<String>(minOf(packages.size, safeMax))
+    for (item in packages) {
+        val clean = normalizePostureSchemeKey(item) ?: continue
+        if (clean !in out) {
+            out.add(clean)
+            if (out.size >= safeMax) break
+        }
+    }
+    return out
+}
+
+internal fun encodeRecentHostPackages(packages: List<String>): String? {
+    val clean = sanitizeRecentHostPackages(packages)
+    if (clean.isEmpty()) return null
+    return clean.joinToString(separator = "\n")
+}
+
+internal fun decodeRecentHostPackages(raw: String?): List<String> {
+    if (raw.isNullOrBlank()) return emptyList()
+    return sanitizeRecentHostPackages(raw.lineSequence().toList())
+}

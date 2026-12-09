@@ -16,6 +16,7 @@ import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -62,11 +63,14 @@ import dev.duoime.app.settings.OverlayPermissionCard
 import dev.duoime.app.settings.PerAppInlineOverridesCard
 import dev.duoime.app.settings.SystemPinImeCard
 import dev.duoime.runtime.DuoImeRuntime
+import dev.duoime.runtime.settings.DuoThemePolicyResolver
 import dev.duoime.settings.DuoImeCollapsibleCard
 import dev.duoime.settings.DuoImeKeyboardPrefsCardOptions
 import dev.duoime.settings.DuoImeSettingsSections
 import dev.duoime.settings.DuoImeSettingsSectionsConfig
 import dev.duoime.settings.formatDuoImeEngineStatusLabel
+import dev.duoime.ui.theme.DuoDynamicColorResolver
+import dev.duoime.ui.theme.DuoThemePreset
 
 /**
  * Onboarding, dual-screen calibration, live typing testbed, and thin host shell delegating
@@ -101,7 +105,15 @@ class MainActivity : ComponentActivity() {
                 }
                 onDispose { handle.close() }
             }
-            val scheme = if (settings.darkTheme) darkColorScheme() else lightColorScheme()
+            val systemDark = isSystemInDarkTheme()
+            val resolvedTheme = remember(settings, systemDark) {
+                DuoThemePolicyResolver.resolveEffectiveTheme(
+                    settings = settings,
+                    systemIsDark = systemDark,
+                    dynamicColorsProvider = { isDark -> DuoDynamicColorResolver.resolveColors(this, isDark) }
+                )
+            }
+            val scheme = if (resolvedTheme.preset == DuoThemePreset.DARK) darkColorScheme() else lightColorScheme()
             MaterialTheme(colorScheme = scheme) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     DuoImeSettingsScreen(
