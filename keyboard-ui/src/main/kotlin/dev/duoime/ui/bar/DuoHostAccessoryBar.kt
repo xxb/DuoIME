@@ -295,7 +295,7 @@ private fun ModifierAccessoryChip(
                     callbacks.onButtonLongPress(button)
                 }
             )
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = if (inToolbar) 8.dp else 10.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -520,7 +520,7 @@ private fun StandardAccessoryChip(
                     null
                 }
             )
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = if (inToolbar) 8.dp else 10.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
     ) {
