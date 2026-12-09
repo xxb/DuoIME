@@ -5,9 +5,9 @@ package dev.duoime.ui.bar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FeedbackZone
@@ -287,7 +288,8 @@ internal fun ClipboardToolbarChip(
     state: DuoToolbarState,
     colors: DuoColorTokens,
     onAction: (KeyAction) -> Unit,
-    onKeyPressDown: (FeedbackKey) -> Unit
+    onKeyPressDown: (FeedbackKey) -> Unit,
+    widthDp: Dp = ICON_PIN_WIDTH_DP.dp
 ) {
     val density = LocalDensity.current
     val touchSlopPx = LocalViewConfiguration.current.touchSlop
@@ -346,7 +348,7 @@ internal fun ClipboardToolbarChip(
     val fg = if (isPanelOpen) colors.chipSelectedText else colors.chipText
     Box(
         modifier = Modifier
-            .defaultMinSize(minWidth = 42.dp)
+            .width(widthDp)
             .fillMaxHeight()
             .clip(shape)
             .background(bg)
@@ -378,7 +380,7 @@ internal fun ClipboardToolbarChip(
                     gestureController.cancel()
                 }
             }
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         ClipboardIcon(tint = fg)

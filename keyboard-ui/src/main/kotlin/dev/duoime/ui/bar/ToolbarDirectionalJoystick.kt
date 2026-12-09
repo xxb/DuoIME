@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.duoime.core.layout.KeyCodes
@@ -75,10 +76,12 @@ internal const val JOYSTICK_REPEAT_INTERVAL_MS: Long = 55L
 
 internal const val TOOLBAR_ITEM_SPACING_DP: Float = 6f
 internal const val TOOLBAR_HORIZONTAL_PADDING_DP: Float = 6f
+internal const val TOOLBAR_VERTICAL_PADDING_DP: Float = 2f
+internal const val DISMISS_CHIP_WIDTH_DP: Float = 36f
 internal const val ISSUE_CHIP_ESTIMATED_WIDTH_DP: Float = 96f
-private const val ICON_PIN_WIDTH_DP: Float = 42f
+internal const val ICON_PIN_WIDTH_DP: Float = 42f
 internal const val SCHEME_PIN_WIDTH_DP: Float = 72f
-private const val VARIANT_PIN_WIDTH_DP: Float = 44f
+internal const val VARIANT_PIN_WIDTH_DP: Float = 44f
 private const val EXT_BUTTON_MIN_WIDTH_DP: Float = 36f
 private const val EXT_BUTTON_CHAR_WIDTH_DP: Float = 8f
 private const val EXT_BUTTON_HORIZONTAL_PADDING_DP: Float = 18f
@@ -116,17 +119,20 @@ internal sealed interface ToolbarMiddleItem {
         override val estimatedWidthDp: Float = ISSUE_CHIP_ESTIMATED_WIDTH_DP
     }
 
-    data class Extension(val button: ExtensionToolbarButton) : ToolbarMiddleItem {
+    data class Extension(
+        val button: ExtensionToolbarButton,
         override val estimatedWidthDp: Float = estimateExtensionButtonWidthDp(button)
-    }
+    ) : ToolbarMiddleItem
 
-    data class DirectionalJoystick(val cluster: ToolbarDirectionalCluster) : ToolbarMiddleItem {
+    data class DirectionalJoystick(
+        val cluster: ToolbarDirectionalCluster,
         override val estimatedWidthDp: Float = JOYSTICK_CHIP_WIDTH_DP
-    }
+    ) : ToolbarMiddleItem
 
-    data class Pin(val pin: QuickPin) : ToolbarMiddleItem {
+    data class Pin(
+        val pin: QuickPin,
         override val estimatedWidthDp: Float = estimatePinWidthDp(pin)
-    }
+    ) : ToolbarMiddleItem
 }
 
 internal fun resolveDirectionalKeyDirection(button: ExtensionToolbarButton): CursorDirection? {
@@ -154,7 +160,7 @@ internal fun resolveToolbarMiddleWidthDp(surfaceWidthDp: Float, state: DuoToolba
         fixed += UNIFIED_LANG_CHIP_WIDTH_DP + TOOLBAR_ITEM_SPACING_DP
     }
     if (state.showDismiss) {
-        fixed += ICON_PIN_WIDTH_DP + TOOLBAR_ITEM_SPACING_DP
+        fixed += DISMISS_CHIP_WIDTH_DP + TOOLBAR_ITEM_SPACING_DP
     }
     return (surfaceWidthDp - fixed).coerceAtLeast(0f)
 }
@@ -302,6 +308,182 @@ private fun packFittingItems(
             add(item)
         }
     }
+}
+
+/**
+ * Resolved full-row width plan for [DuoToolbar]:
+ * - Primary icon/directional/short chips expand uniformly toward [targetSquareWidthDp] (matching
+ *   the rendered inner chip height) via water-filling whenever horizontal budget allows, without
+ *   dropping pins or collapsing expanded directional arrows prematurely.
+ * - The trailing dismiss button stays slimmer at [DISMISS_CHIP_WIDTH_DP].
+ */
+internal data class DuoToolbarLayoutPlan(
+    val drawerWidthDp: Float,
+    val dismissWidthDp: Float,
+    val middleItems: List<ToolbarMiddleItem>,
+    val targetSquareWidthDp: Float
+)
+
+internal fun resolveToolbarTargetSquareWidthDp(toolbarHeightDp: Float): Float {
+    if (!toolbarHeightDp.isFinite()) return ICON_PIN_WIDTH_DP
+    return (toolbarHeightDp - TOOLBAR_VERTICAL_PADDING_DP * 2f).coerceAtLeast(ICON_PIN_WIDTH_DP)
+}
+
+private fun sumAtWaterLevel(mins: List<Float>, targets: List<Float>, level: Float): Float {
+    var sum = 0f
+    for (i in mins.indices) {
+        sum += level.coerceIn(mins[i], targets[i])
+    }
+    return sum
+}
+
+private fun solveWaterLevel(mins: List<Float>, targets: List<Float>, totalBudget: Float): Float {
+    val breakpoints = (mins + targets).distinct().sorted()
+    var waterLevel = breakpoints.first()
+    for (idx in 0 until breakpoints.lastIndex) {
+        val low = breakpoints[idx]
+        val high = breakpoints[idx + 1]
+        if (sumAtWaterLevel(mins, targets, high) < totalBudget) {
+            waterLevel = high
+            continue
+        }
+        val activeCount = mins.indices.count { i -> mins[i] <= low && targets[i] >= high }
+        val sumLow = sumAtWaterLevel(mins, targets, low)
+        return if (activeCount > 0) low + (totalBudget - sumLow) / activeCount else low
+    }
+    return waterLevel
+}
+
+/**
+ * Distributes [extraWidthDp] across items with `(mins[i], targets[i])` via water-filling so
+ * narrower chips catch up to wider ones first and every flexible chip expands uniformly toward
+ * its square target without ever shrinking below `mins[i]` or exceeding `targets[i]`.
+ */
+internal fun distributeSquareWidths(mins: List<Float>, targets: List<Float>, extraWidthDp: Float): List<Float> {
+    if (mins.isEmpty()) return emptyList()
+    val normalizedTargets = List(mins.size) { i -> max(mins[i], targets[i]) }
+    if (extraWidthDp.isInfinite() && extraWidthDp > 0f) return normalizedTargets
+    if (!extraWidthDp.isFinite() || extraWidthDp <= 0f) return mins
+
+    val totalBudget = mins.sum() + extraWidthDp
+    if (normalizedTargets.sum() <= totalBudget) return normalizedTargets
+
+    val waterLevel = solveWaterLevel(mins, normalizedTargets, totalBudget)
+    return List(mins.size) { i -> waterLevel.coerceIn(mins[i], normalizedTargets[i]) }
+}
+
+private fun ToolbarMiddleItem.targetWidthDp(targetSquareDp: Float): Float = when (this) {
+    is ToolbarMiddleItem.EngineIssue -> estimatedWidthDp
+    is ToolbarMiddleItem.Pin ->
+        if (pin == QuickPin.SCHEME_SWITCH) estimatedWidthDp else max(estimatedWidthDp, targetSquareDp)
+    is ToolbarMiddleItem.DirectionalJoystick -> max(estimatedWidthDp, targetSquareDp)
+    is ToolbarMiddleItem.Extension -> max(estimatedWidthDp, targetSquareDp)
+}
+
+private fun ToolbarMiddleItem.withWidthDp(widthDp: Float): ToolbarMiddleItem = when (this) {
+    is ToolbarMiddleItem.EngineIssue -> this
+    is ToolbarMiddleItem.Pin -> copy(estimatedWidthDp = widthDp)
+    is ToolbarMiddleItem.DirectionalJoystick -> copy(estimatedWidthDp = widthDp)
+    is ToolbarMiddleItem.Extension -> copy(estimatedWidthDp = widthDp)
+}
+
+private fun planClosedToolbarLayout(
+    surfaceWidthDp: Float,
+    targetSquareDp: Float,
+    state: DuoToolbarState,
+    spacingDp: Float
+): DuoToolbarLayoutPlan {
+    val showUnifiedLang = state.langKeyPlacement == LangKeyPlacement.TOOLBAR
+    var fixedWithoutDrawer = TOOLBAR_HORIZONTAL_PADDING_DP * 2f + spacingDp
+    if (showUnifiedLang) {
+        fixedWithoutDrawer += UNIFIED_LANG_CHIP_WIDTH_DP + spacingDp
+    }
+    if (state.showDismiss) {
+        fixedWithoutDrawer += DISMISS_CHIP_WIDTH_DP + spacingDp
+    }
+    val minMiddleAvailable = when {
+        surfaceWidthDp.isInfinite() && surfaceWidthDp > 0f -> Float.POSITIVE_INFINITY
+        !surfaceWidthDp.isFinite() || surfaceWidthDp <= 0f -> 0f
+        else -> (surfaceWidthDp - fixedWithoutDrawer - ICON_PIN_WIDTH_DP).coerceAtLeast(0f)
+    }
+    val baseMiddle = planNonScrollingToolbarItems(minMiddleAvailable, state, spacingDp)
+    val mins = ArrayList<Float>(1 + baseMiddle.size)
+    val targets = ArrayList<Float>(1 + baseMiddle.size)
+    mins.add(ICON_PIN_WIDTH_DP)
+    targets.add(max(ICON_PIN_WIDTH_DP, targetSquareDp))
+    for (item in baseMiddle) {
+        mins.add(item.estimatedWidthDp)
+        targets.add(item.targetWidthDp(targetSquareDp))
+    }
+    val extraWidth = when {
+        surfaceWidthDp.isInfinite() && surfaceWidthDp > 0f -> Float.POSITIVE_INFINITY
+        !surfaceWidthDp.isFinite() || surfaceWidthDp <= 0f -> 0f
+        else -> (surfaceWidthDp - fixedWithoutDrawer - ICON_PIN_WIDTH_DP - totalWidthDp(baseMiddle, spacingDp))
+            .coerceAtLeast(0f)
+    }
+    val allocated = distributeSquareWidths(mins = mins, targets = targets, extraWidthDp = extraWidth)
+    val expandedMiddle = List(baseMiddle.size) { index ->
+        baseMiddle[index].withWidthDp(allocated[index + 1])
+    }
+    return DuoToolbarLayoutPlan(
+        drawerWidthDp = allocated[0],
+        dismissWidthDp = DISMISS_CHIP_WIDTH_DP,
+        middleItems = expandedMiddle,
+        targetSquareWidthDp = targetSquareDp
+    )
+}
+
+/**
+ * Pure-JVM full-row width planner for [DuoToolbar].
+ *
+ * Keeps the `Drawer` button width locked to the closed-toolbar plan when the quick drawer toggles
+ * open so tapping the drawer button never shifts horizontally under the user's thumb.
+ */
+internal fun planDuoToolbarLayout(
+    surfaceWidthDp: Float,
+    toolbarHeightDp: Float,
+    state: DuoToolbarState,
+    spacingDp: Float = TOOLBAR_ITEM_SPACING_DP
+): DuoToolbarLayoutPlan {
+    val targetSquareDp = resolveToolbarTargetSquareWidthDp(toolbarHeightDp)
+    if (!state.drawerOpen) {
+        return planClosedToolbarLayout(surfaceWidthDp, targetSquareDp, state, spacingDp)
+    }
+    val closedPlan = planClosedToolbarLayout(
+        surfaceWidthDp = surfaceWidthDp,
+        targetSquareDp = targetSquareDp,
+        state = state.copy(drawerOpen = false),
+        spacingDp = spacingDp
+    )
+    var fixedOpen = TOOLBAR_HORIZONTAL_PADDING_DP * 2f + closedPlan.drawerWidthDp + spacingDp
+    if (state.showDismiss) {
+        fixedOpen += DISMISS_CHIP_WIDTH_DP + spacingDp
+    }
+    val openMiddleAvailable = when {
+        surfaceWidthDp.isInfinite() && surfaceWidthDp > 0f -> Float.POSITIVE_INFINITY
+        !surfaceWidthDp.isFinite() || surfaceWidthDp <= 0f -> 0f
+        else -> (surfaceWidthDp - fixedOpen).coerceAtLeast(0f)
+    }
+    val baseMiddle = planNonScrollingToolbarItems(openMiddleAvailable, state, spacingDp)
+    val extraWidth = when {
+        openMiddleAvailable.isInfinite() && openMiddleAvailable > 0f -> Float.POSITIVE_INFINITY
+        !openMiddleAvailable.isFinite() || openMiddleAvailable <= 0f -> 0f
+        else -> (openMiddleAvailable - totalWidthDp(baseMiddle, spacingDp)).coerceAtLeast(0f)
+    }
+    val allocatedMiddle = distributeSquareWidths(
+        mins = baseMiddle.map { it.estimatedWidthDp },
+        targets = baseMiddle.map { it.targetWidthDp(targetSquareDp) },
+        extraWidthDp = extraWidth
+    )
+    val expandedMiddle = List(baseMiddle.size) { index ->
+        baseMiddle[index].withWidthDp(allocatedMiddle[index])
+    }
+    return DuoToolbarLayoutPlan(
+        drawerWidthDp = closedPlan.drawerWidthDp,
+        dismissWidthDp = DISMISS_CHIP_WIDTH_DP,
+        middleItems = expandedMiddle,
+        targetSquareWidthDp = targetSquareDp
+    )
 }
 
 /**
@@ -485,7 +667,8 @@ internal fun DirectionalJoystickChip(
     cluster: ToolbarDirectionalCluster,
     colors: DuoColorTokens,
     callbacks: DuoHostAccessoryBarCallbacks,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    widthDp: Dp = JOYSTICK_CHIP_WIDTH_DP.dp
 ) {
     val density = LocalDensity.current
     val dimensions = LocalDuoDimensions.current
@@ -532,7 +715,7 @@ internal fun DirectionalJoystickChip(
     val fg = if (isEngaged) colors.chipSelectedText else colors.chipText
     Box(
         modifier = modifier
-            .width(JOYSTICK_CHIP_WIDTH_DP.dp)
+            .width(widthDp)
             .fillMaxHeight()
             .onGloballyPositioned { coords -> boundsHolder.bounds = coords.toFeedbackKeyBounds() }
             .clip(shape)

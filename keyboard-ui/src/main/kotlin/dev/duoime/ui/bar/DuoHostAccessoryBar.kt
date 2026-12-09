@@ -296,7 +296,7 @@ private fun ModifierAccessoryChip(
                 }
             )
             .padding(horizontal = if (inToolbar) 8.dp else 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
     ) {
         BasicText(
@@ -347,7 +347,11 @@ private fun resolveRepeatableChipMetrics(
         shape = shape,
         borderModifier = resolveChipBorderModifier(inToolbar, isEink, colors, shape),
         fontSizeSp = fontSizeSp,
-        minWidthDp = if (inToolbar) DIRECTIONAL_ARROW_WIDTH_DP.dp else 36.dp,
+        minWidthDp = if (inToolbar && resolveDirectionalKeyDirection(button) != null) {
+            DIRECTIONAL_ARROW_WIDTH_DP.dp
+        } else {
+            36.dp
+        },
         hPaddingDp = if (inToolbar) 8.dp else 10.dp
     )
 }
