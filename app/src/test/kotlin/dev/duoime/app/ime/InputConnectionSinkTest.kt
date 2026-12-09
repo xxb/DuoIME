@@ -19,6 +19,7 @@ class InputConnectionSinkTest {
         var afterCursor: CharSequence? = null
         var acceptSetSelection: Boolean = true
         var acceptDeleteSurrounding: Boolean = true
+        var acceptTextAsKeyEvents: Boolean = true
         var collapsedSelection: Boolean = false
 
         override fun getCursorTextWindow(maxAround: Int): CursorTextWindow? = window
@@ -57,6 +58,11 @@ class InputConnectionSinkTest {
         override fun sendDownUpKeyEvent(keyCode: Int, metaState: Int): Boolean {
             log.add("key:$keyCode:$metaState")
             return true
+        }
+
+        override fun sendTextAsKeyEvents(text: CharSequence): Boolean {
+            log.add("keyText:$text")
+            return acceptTextAsKeyEvents
         }
 
         override fun performEditorAction(editorAction: Int): Boolean {
@@ -355,29 +361,42 @@ class InputConnectionSinkTest {
     }
 
     @Test
-    fun replaceBackwardAndCommitUsesOrderedDeleteSurroundingBeforeKeyEventFallback() {
+    fun replaceBackwardAndCommitKeepsTerminalDeletesAndReplacementOnSameKeyEventQueue() {
         val bridge = FakeBridge()
         val sink = InputConnectionSink(connectionProvider = { bridge })
         sink.updateCapabilities(SinkCapabilities.TERMINAL)
 
-        // When deleteSurroundingText succeeds, no async KEYCODE_DEL key events are emitted before commitText
-        assertTrue(sink.replaceBackwardAndCommit(deleteCount = 5, replacement = "NixOS"))
-        assertEquals(
-            listOf("deleteSurrounding:5:0", "commit:NixOS:1"),
-            bridge.log
-        )
-
-        // When deleteSurroundingText returns false, falls back to KEYCODE_DEL followed by commitText
-        bridge.log.clear()
-        bridge.acceptDeleteSurrounding = false
+        // In TYPE_NULL terminals, deletes and printable ASCII replacement both travel on the KeyEvent queue
         assertTrue(sink.replaceBackwardAndCommit(deleteCount = 2, replacement = "iOS"))
         assertEquals(
             listOf(
-                "deleteSurrounding:2:0",
                 "key:${KeyCodes.KEYCODE_DEL}:0",
                 "key:${KeyCodes.KEYCODE_DEL}:0",
-                "commit:iOS:1"
+                "keyText:iOS"
             ),
+            bridge.log
+        )
+
+        // When sendTextAsKeyEvents returns false (e.g. non-ASCII), falls back to commitText after deletes
+        bridge.log.clear()
+        bridge.acceptTextAsKeyEvents = false
+        assertTrue(sink.replaceBackwardAndCommit(deleteCount = 2, replacement = "NixOS"))
+        assertEquals(
+            listOf(
+                "key:${KeyCodes.KEYCODE_DEL}:0",
+                "key:${KeyCodes.KEYCODE_DEL}:0",
+                "keyText:NixOS",
+                "commit:NixOS:1"
+            ),
+            bridge.log
+        )
+
+        // In standard composing editors, uses deleteSurroundingText + commitText on the InputConnection queue
+        bridge.log.clear()
+        sink.updateCapabilities(SinkCapabilities.STANDARD_IME)
+        assertTrue(sink.replaceBackwardAndCommit(deleteCount = 5, replacement = "NixOS"))
+        assertEquals(
+            listOf("deleteSurrounding:5:0", "commit:NixOS:1"),
             bridge.log
         )
     }

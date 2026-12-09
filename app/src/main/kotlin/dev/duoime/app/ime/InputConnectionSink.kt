@@ -24,6 +24,7 @@ import dev.duoime.embed.SelectionUpdateOutcome
 import dev.duoime.embed.extractSurroundingTextFromWindow
 import dev.duoime.embed.readInputConnectionCursorWindow
 import dev.duoime.embed.readInputConnectionHasCollapsedSelection
+import dev.duoime.embed.sendPrintableAsciiTextAsKeyEvents
 
 /**
  * Thin, JVM-testable bridge over Android's [InputConnection].
@@ -36,6 +37,8 @@ interface ImeConnectionBridge : CursorNavigationBridge {
     fun finishComposingText(): Boolean
 
     fun sendDownUpKeyEvent(keyCode: Int, metaState: Int): Boolean
+
+    fun sendTextAsKeyEvents(text: CharSequence): Boolean = false
 
     fun performEditorAction(editorAction: Int): Boolean
 
@@ -80,6 +83,8 @@ class AndroidInputConnectionBridge @JvmOverloads constructor(
             sendUp = { ic.sendKeyEvent(upEvent) }
         )
     }
+
+    override fun sendTextAsKeyEvents(text: CharSequence): Boolean = sendPrintableAsciiTextAsKeyEvents(ic, text)
 
     override fun performEditorAction(editorAction: Int): Boolean = ic.performEditorAction(editorAction)
 
@@ -257,18 +262,34 @@ class InputConnectionSink(
 
     override fun replaceBackwardAndCommit(deleteCount: Int, replacement: CharSequence): Boolean {
         val ic = connectionProvider() ?: return false
-        if (deleteCount > 0) {
-            val deleted = ic.deleteSurroundingText(deleteCount, 0)
-            if (deleted) {
-                selectionTracker.recordUnpredictableEdit()
-            } else {
-                repeat(deleteCount) {
-                    ic.sendDownUpKeyEvent(KeyCodes.KEYCODE_DEL, 0)
+        if (capabilities.composing) {
+            if (deleteCount > 0) {
+                val deleted = ic.deleteSurroundingText(deleteCount, 0)
+                if (deleted) {
                     selectionTracker.recordUnpredictableEdit()
+                } else {
+                    deleteBackwardOnConnection(ic, deleteCount)
                 }
             }
+            return if (replacement.isEmpty()) true else commitTextConfirmed(replacement)
         }
-        return if (replacement.isEmpty()) true else commitTextConfirmed(replacement)
+        if (deleteCount > 0) {
+            deleteBackwardOnConnection(ic, deleteCount)
+        }
+        if (replacement.isEmpty()) return true
+        if (ic.sendTextAsKeyEvents(replacement)) {
+            hasActiveComposing = false
+            selectionTracker.recordUnpredictableEdit()
+            return true
+        }
+        return commitTextConfirmed(replacement)
+    }
+
+    private fun deleteBackwardOnConnection(ic: ImeConnectionBridge, deleteCount: Int) {
+        repeat(deleteCount) {
+            ic.sendDownUpKeyEvent(KeyCodes.KEYCODE_DEL, 0)
+            selectionTracker.recordUnpredictableEdit()
+        }
     }
 
     override fun deleteTrailingText(expectedText: String): TrailingDeleteResult {

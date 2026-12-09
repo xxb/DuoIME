@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
@@ -44,6 +45,8 @@ public interface EmbedConnectionBridge : CursorNavigationBridge {
     public fun finishComposingText(): Boolean
 
     public fun sendDownUpKeyEvent(keyCode: Int, metaState: Int): Boolean
+
+    public fun sendTextAsKeyEvents(text: CharSequence): Boolean = false
 
     public fun performEditorAction(editorAction: Int): Boolean
 
@@ -115,6 +118,33 @@ public fun readInputConnectionHasCollapsedSelection(ic: InputConnection): Boolea
 }
 
 /**
+ * Dispatches printable ASCII [text] as virtual-keyboard [KeyEvent]s through [ic] without
+ * short-circuiting so replacement text stays strictly ordered on the same key-event FIFO queue
+ * as preceding `KEYCODE_DEL` events in non-composing / `TYPE_NULL` terminals.
+ */
+@Suppress("TooGenericExceptionCaught")
+public fun sendPrintableAsciiTextAsKeyEvents(ic: InputConnection, text: CharSequence): Boolean {
+    if (text.isEmpty()) return true
+    val raw = text.toString()
+    if (!raw.all { it in ' '..'~' }) return false
+    val events = runCatching {
+        KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(raw.toCharArray())
+    }.getOrNull() ?: return false
+    if (events.isEmpty()) return false
+    var allSent = true
+    for (event in events) {
+        val flagged = KeyEvent.changeFlags(
+            event,
+            event.flags or KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE
+        )
+        if (!ic.sendKeyEvent(flagged)) {
+            allSent = false
+        }
+    }
+    return allSent
+}
+
+/**
  * Android [InputConnection] implementation of [EmbedConnectionBridge] dispatching paired
  * `ACTION_DOWN` and `ACTION_UP` key events without short-circuiting.
  */
@@ -139,6 +169,8 @@ public class AndroidEmbedConnectionBridge @JvmOverloads public constructor(
         val upSent = ic.sendKeyEvent(upEvent)
         return downSent && upSent
     }
+
+    public override fun sendTextAsKeyEvents(text: CharSequence): Boolean = sendPrintableAsciiTextAsKeyEvents(ic, text)
 
     public override fun performEditorAction(editorAction: Int): Boolean = ic.performEditorAction(editorAction)
 
@@ -401,22 +433,40 @@ public class EmbedInputConnectionSink(
 
     public override fun replaceBackwardAndCommit(deleteCount: Int, replacement: CharSequence): Boolean {
         val ic = connectionProvider() ?: return false
-        if (deleteCount > 0) {
-            val deleted = ic.deleteSurroundingText(deleteCount, 0)
-            if (deleted) {
-                synchronized(stateLock) {
-                    selectionTracker.recordUnpredictableEdit()
-                }
-            } else {
-                repeat(deleteCount) {
+        if (capabilities.composing) {
+            if (deleteCount > 0) {
+                val deleted = ic.deleteSurroundingText(deleteCount, 0)
+                if (deleted) {
                     synchronized(stateLock) {
                         selectionTracker.recordUnpredictableEdit()
                     }
-                    ic.sendDownUpKeyEvent(KeyCodes.KEYCODE_DEL, 0)
+                } else {
+                    deleteBackwardOnConnection(ic, deleteCount)
                 }
             }
+            return if (replacement.isEmpty()) true else commitTextConfirmed(replacement)
         }
-        return if (replacement.isEmpty()) true else commitTextConfirmed(replacement)
+        if (deleteCount > 0) {
+            deleteBackwardOnConnection(ic, deleteCount)
+        }
+        if (replacement.isEmpty()) return true
+        if (ic.sendTextAsKeyEvents(replacement)) {
+            synchronized(stateLock) {
+                activeComposing = false
+                selectionTracker.recordUnpredictableEdit()
+            }
+            return true
+        }
+        return commitTextConfirmed(replacement)
+    }
+
+    private fun deleteBackwardOnConnection(ic: EmbedConnectionBridge, deleteCount: Int) {
+        repeat(deleteCount) {
+            synchronized(stateLock) {
+                selectionTracker.recordUnpredictableEdit()
+            }
+            ic.sendDownUpKeyEvent(KeyCodes.KEYCODE_DEL, 0)
+        }
     }
 
     public override fun deleteTrailingText(expectedText: String): TrailingDeleteResult {
