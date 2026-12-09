@@ -74,13 +74,26 @@ public data class ExtensionToolbarButton(
 }
 
 /**
+ * Optional sandboxed visual theme hint supplied by a host application via `dev.duoime.ext.v1`
+ * under `"theme"`. All fields are optional and soft-validated so unrecognized values fall back
+ * cleanly without invalidating the rest of [ExtensionConfig].
+ */
+public data class ExtensionThemeHint(
+    val preset: String? = null,
+    val skinId: String? = null,
+    val accentColorArgb: Long? = null,
+    val backgroundColorArgb: Long? = null,
+    val surfaceColorArgb: Long? = null
+)
+
+/**
  * Sandboxed configuration parsed from `EditorInfo.extras["dev.duoime.ext.v1"]` or, as a fallback
  * when `EditorInfo.extras` is unavailable, from `EditorInfo.privateImeOptions`.
  *
  * Additive v1 fields (`fieldKind`, `initialLanguage`, `defaultSymbolTab`, `langKeyPlacement`,
- * `candidatePaging`, `noLearning`, `allowVoice`, `gamepadPassthrough`, `accessoryButtons`) fall
- * back per-field when unrecognized or wrong-typed, while unknown top-level keys are ignored and
- * unsupported `"version"` values fail closed to `null`.
+ * `candidatePaging`, `noLearning`, `allowVoice`, `gamepadPassthrough`, `accessoryButtons`, `theme`)
+ * fall back per-field when unrecognized or wrong-typed, while unknown top-level keys are ignored
+ * and unsupported `"version"` values fail closed to `null`.
  */
 public data class ExtensionConfig(
     val schemaVersion: Int = SUPPORTED_SCHEMA_VERSION,
@@ -96,7 +109,8 @@ public data class ExtensionConfig(
     val noLearning: Boolean? = null,
     val allowVoice: Boolean? = null,
     val gamepadPassthrough: Boolean? = null,
-    val accessoryButtons: List<ExtensionToolbarButton> = emptyList()
+    val accessoryButtons: List<ExtensionToolbarButton> = emptyList(),
+    val theme: ExtensionThemeHint? = null
 ) {
     public companion object {
         public const val SUPPORTED_SCHEMA_VERSION: Int = 1
@@ -130,6 +144,8 @@ public object ExtensionConfigParser {
     private const val BASE64_VALUE_PREFIX: String = "base64:"
 
     private val safeIdRegex = Regex("""^[A-Za-z0-9._-]{1,48}$""")
+    private val safeSkinIdRegex = Regex("""^[a-z0-9_-]{1,32}$""")
+    private val hexColorRegex = Regex("""^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$""")
     private val imageMimeRegex = Regex("""^image/[a-z0-9.+-]{1,48}$""")
     private val controlCharRegex = Regex("""[\p{Cc}\p{Cf}]""")
     private val base64TokenRegex = Regex("""^[A-Za-z0-9+/_-]+={0,2}$""")
@@ -226,7 +242,8 @@ public object ExtensionConfigParser {
             noLearning = parseSoftBoolean(root["noLearning"]),
             allowVoice = parseSoftBoolean(root["allowVoice"]),
             gamepadPassthrough = parseSoftBoolean(root["gamepadPassthrough"]),
-            accessoryButtons = sanitizeButtons(accessoryArray, MAX_ACCESSORY_BUTTONS)
+            accessoryButtons = sanitizeButtons(accessoryArray, MAX_ACCESSORY_BUTTONS),
+            theme = parseSoftThemeHint(root["theme"])
         )
     }
 
@@ -306,6 +323,36 @@ public object ExtensionConfigParser {
         "scroll" -> CandidatePaging.SCROLL
         "paged" -> CandidatePaging.PAGED
         else -> null
+    }
+
+    private fun parseSoftThemeHint(element: JsonElement?): ExtensionThemeHint? {
+        val obj = element as? JsonObject ?: return null
+        val preset = parseSoftString(obj["preset"])?.takeIf {
+            it == "dark" || it == "light" || it == "eink"
+        }
+        val rawSkin = parseSoftString(obj["skin"]) ?: parseSoftString(obj["skinId"])
+        val skinId = rawSkin?.takeIf { safeSkinIdRegex.matches(it) }
+        val accent = parseSoftHexArgb(obj["accentColor"])
+        val background = parseSoftHexArgb(obj["backgroundColor"])
+        val surface = parseSoftHexArgb(obj["surfaceColor"])
+        if (preset == null && skinId == null && accent == null && background == null && surface == null) {
+            return null
+        }
+        return ExtensionThemeHint(
+            preset = preset,
+            skinId = skinId,
+            accentColorArgb = accent,
+            backgroundColorArgb = background,
+            surfaceColorArgb = surface
+        )
+    }
+
+    private fun parseSoftHexArgb(element: JsonElement?): Long? {
+        val raw = (element as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim() ?: return null
+        if (!hexColorRegex.matches(raw)) return null
+        val hex = raw.substring(1)
+        val parsed = hex.toLongOrNull(16) ?: return null
+        return if (hex.length == 6) 0xFF000000L or parsed else parsed
     }
 
     private fun sanitizeButtons(rawButtons: JsonArray, maxButtons: Int): List<ExtensionToolbarButton> {

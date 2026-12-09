@@ -475,6 +475,55 @@ class ExtensionConfigTest {
         )
     }
 
+    @Test
+    fun parsesAndSanitizesOptionalThemeHintSoftlyWithoutInvalidatingPayload() {
+        val full = ExtensionConfigParser.parse(
+            """{
+                "version": 1,
+                "hostName": "ShellDeck",
+                "theme": {
+                    "preset": "DARK",
+                    "skin": "Neon_Glass",
+                    "accentColor": "#1CE8FF",
+                    "backgroundColor": "#FF0C0A1A",
+                    "surfaceColor": "#2A1B44"
+                }
+            }"""
+        )
+        requireNotNull(full)
+        assertEquals(
+            ExtensionThemeHint(
+                preset = "dark",
+                skinId = "neon_glass",
+                accentColorArgb = 0xFF1CE8FFL,
+                backgroundColorArgb = 0xFF0C0A1AL,
+                surfaceColorArgb = 0xFF2A1B44L
+            ),
+            full.theme
+        )
+
+        val aliasSkin = ExtensionConfigParser.parse(
+            """{"version":1,"theme":{"skinId":"parchment","accentColor":"invalid","preset":"unknown"}}"""
+        )
+        requireNotNull(aliasSkin)
+        assertEquals(
+            ExtensionThemeHint(preset = null, skinId = "parchment"),
+            aliasSkin.theme
+        )
+
+        val emptyOrInvalid = ExtensionConfigParser.parse(
+            """{"version":1,"hostName":"Safe","theme":{"preset":"neon","skin":"bad id!","accentColor":"#123"}}"""
+        )
+        requireNotNull(emptyOrInvalid)
+        assertEquals("Safe", emptyOrInvalid.hostName)
+        assertNull(emptyOrInvalid.theme)
+
+        val wrongType = ExtensionConfigParser.parse("""{"version":1,"hostName":"Safe","theme":"dark"}""")
+        requireNotNull(wrongType)
+        assertEquals("Safe", wrongType.hostName)
+        assertNull(wrongType.theme)
+    }
+
     private fun assertNoLoneSurrogates(text: String) {
         var idx = 0
         while (idx < text.length) {
