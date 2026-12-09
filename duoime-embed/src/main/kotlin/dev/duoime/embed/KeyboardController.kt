@@ -121,6 +121,9 @@ public class KeyboardController(
     public val isSelectionActive: StateFlow<Boolean>
         get() = actor.isSelectionActive
 
+    internal val prefixEnglishActive: StateFlow<Boolean>
+        get() = actor.prefixEnglishActive
+
     /** Currently configured composing-only [GamepadKeymap] for hardware/gamepad navigation. */
     public val gamepadKeymap: GamepadKeymap
         get() = gamepadKeymapRef.get()

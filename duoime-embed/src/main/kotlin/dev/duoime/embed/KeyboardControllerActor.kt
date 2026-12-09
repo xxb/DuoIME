@@ -134,7 +134,7 @@ internal class KeyboardControllerActor(
     private val predictionBridge = createActorPredictionBridge(
         candidateWindow, { prefs }, { prefs = it }, { session }, { session = it },
         { effectiveConstraints() }, ::currentDerived, { editorContext },
-        { mergeEffectiveModifiers(hostModifiers, extensionModifierTracker.state).hasChordModifier },
+        { extensionModifierTracker.hasTransientEnglish(hostModifiers) },
         handwriting::isShowingCandidates, { activeSinkRef.get()?.capabilities?.composing == true },
         { block -> withSink(block) }, ::collapseExpanded, ::syncSchemaWithComposingCleanup, ::publishState
     )
@@ -147,7 +147,8 @@ internal class KeyboardControllerActor(
         sinkDispatcher, config.sinkDispatcher, activeSinkRef::get, handwriting, sketchBoardState,
         asciiLatch, hostCallbacks, hostState, candidateNav, shiftHoldTracker, { prefs }, ::currentDerived,
         { effectiveConstraints() }, { session }, { session = it }, ::collapseExpanded, ::publishState,
-        predictionBridge::onDirectTextCommitted
+        predictionBridge::onDirectTextCommitted,
+        extensionModifierTracker::clearPrefixEnglish
     ) { engine -> handleNavCommand(engine, NavCommand.OpenPanel(KeyboardPanel.CLIPBOARD, null)) }
     private val composingKeyRouter = createActorComposingKeyRouter(
         candidateNav, sinkDispatcher, extensionModifierTracker, config.sinkDispatcher,
@@ -162,6 +163,9 @@ internal class KeyboardControllerActor(
 
     private val _isSelectionActive = MutableStateFlow(false)
     val isSelectionActive: StateFlow<Boolean> = _isSelectionActive.asStateFlow()
+
+    private val _prefixEnglishActive = MutableStateFlow(false)
+    val prefixEnglishActive: StateFlow<Boolean> = _prefixEnglishActive.asStateFlow()
 
     init {
         handwriting.attachBoardListener(sketchBoardState) { eventChannel.trySend(it) }
@@ -290,6 +294,7 @@ internal class KeyboardControllerActor(
                 val wasChordActive = hostModifiers.hasChordModifier
                 hostModifiers = event.modifiers
                 if (!wasChordActive && event.modifiers.hasChordModifier) {
+                    extensionModifierTracker.clearPrefixEnglish()
                     chordBridge.onChordModifierEngaged(engine)
                 }
                 publishState(engine)
@@ -357,6 +362,7 @@ internal class KeyboardControllerActor(
             is ControllerEvent.Reset -> {
                 backspaceHoldBrake.clear()
                 shiftHoldTracker.reset()
+                extensionModifierTracker.clearPrefixEnglish()
                 asciiLatch.clear()
                 predictionBridge.clearOverlays()
                 session = session.copy(shiftHeld = false)
@@ -414,7 +420,7 @@ internal class KeyboardControllerActor(
         prefs = updated.prefs
         session = updated.session
         val after = currentDerived()
-        if (!restarting) asciiLatch.clear() else asciiLatch.onStateTransition(before, after)
+        syncTransientTrackersForConstraintsTransition(restarting, before, after, asciiLatch, extensionModifierTracker)
         predictionBridge.onConstraintsTransition(before, after, restarting)
         syncActorPostConstraintsTransition(
             engine, sinkDispatcher, prefs, effective, editorContext, before, after, restarting,
@@ -444,6 +450,7 @@ internal class KeyboardControllerActor(
         syncSketchBoardTransition(sketchBoardState, before, after, config.sinkDispatcher)
         syncHandwritingTransition(engine, before, after)
         asciiLatch.onStateTransition(before, after)
+        extensionModifierTracker.onStateTransition(before, after)
         predictionBridge.onPrefsChanged(before, after, prefs.incognito != previousPrefs.incognito)
         if (updatedPrefs.variant != previousPrefs.variant) retriggerHandwritingForVariant(after)
         if (privacyChanged) sinkDispatcher.syncComposingOnly(engine.state.value)
@@ -530,6 +537,7 @@ internal class KeyboardControllerActor(
         syncSketchBoardTransition(sketchBoardState, before, after, config.sinkDispatcher)
         syncHandwritingTransition(engine, before, after)
         asciiLatch.onStateTransition(before, after)
+        extensionModifierTracker.onStateTransition(before, after, includePanels = true)
         predictionBridge.onNavTransitionComplete(command, engine.state.value.isComposing)
         if (reduced.outcome.recordMemory && !prefs.incognito && LanguageMemoryStore.isEligibleForMemory(effective, editorContext)) {
             languageMemory.put(hostState.resolveMemoryKey(editorContext), after.effectiveLanguage)
@@ -537,22 +545,11 @@ internal class KeyboardControllerActor(
         return reduced.postureSchemeChange
     }
 
-    private suspend fun applyIncognitoUpdate(engine: InputEngine, update: KeyboardNavUpdate) {
-        val previousPrefs = prefs
-        val prevSnap = engine.state.value
-        prefs = update.prefs
-        session = update.session
-        if (prefs.incognito) predictionBridge.onIncognitoEnabled()
-        applyActorIncognitoPrivacy(
-            engine,
-            sinkDispatcher,
-            previousPrefs,
-            prevSnap,
-            prefs,
-            effectiveConstraints(),
-            editorContext
+    private suspend fun applyIncognitoUpdate(engine: InputEngine, update: KeyboardNavUpdate) =
+        applyActorIncognitoUpdate(
+            engine, update, sinkDispatcher, predictionBridge, effectiveConstraints(), editorContext,
+            { prefs }, { prefs = it }, { session = it }
         )
-    }
 
     private suspend fun syncSchemaWithComposingCleanup(
         engine: InputEngine,
@@ -577,14 +574,17 @@ internal class KeyboardControllerActor(
             predictionBridge.onPostModifiedOrCodeAction(engine, action)
             return
         }
-        resolveDirectOrLatchedText(action, currentDerived(), asciiLatch)?.let { (text, keepPanelOpen) ->
-            val committed = handleDirectText(engine, text, DirectTextOptions(keepPanelOpen = keepPanelOpen))
-            if (committed && shouldTrackSymbolUsage(action, text, currentDerived().effectiveIncognito)) {
-                symbolUsageCounts = recordSymbolUsageInMap(symbolUsageCounts, text)
-                publishState(engine)
-                withContext(config.sinkDispatcher) { hostCallbacks.onSymbolUsed(text) }
-            }
-            return
+        resolveDirectOrLatchedText(
+            action,
+            currentDerived(),
+            asciiLatch,
+            extensionModifierTracker.prefixEnglishActive
+        )?.let { (text, keepPanelOpen) ->
+            return commitActorDirectTextAndTrackSymbol(
+                engine, action, text, keepPanelOpen, currentDerived().effectiveIncognito,
+                ::handleDirectText, { symbolUsageCounts }, { symbolUsageCounts = it },
+                ::publishState, config.sinkDispatcher, hostCallbacks.onSymbolUsed
+            )
         }
         val hwOutcome = handwriting.handleKeyAction(
             action,
@@ -600,7 +600,7 @@ internal class KeyboardControllerActor(
         val ctx = EngineActionContext(engine, sinkDispatcher, constraints, editorContext)
         dispatchActorPrimaryEngineKeyAction(
             engine, action, ctx, candidateWindow, candidateNav, predictionBridge,
-            backspaceHoldBrake, asciiLatch, currentDerived().panel == KeyboardPanel.PRIMARY,
+            backspaceHoldBrake, asciiLatch, extensionModifierTracker, currentDerived().panel == KeyboardPanel.PRIMARY,
             { block -> withSink(block) }, { publishState(engine) }, { handleSecondaryKeyAction(engine, action) }
         )
     }
@@ -676,6 +676,7 @@ internal class KeyboardControllerActor(
         val nextState = buildUiState(isEngineReady = true, snapshot = finalSnapshot, rawEngineSnap = rawEngineSnap)
         _uiState.value = nextState
         _isSelectionActive.value = nextState.isSelectionActive
+        _prefixEnglishActive.value = extensionModifierTracker.prefixEnglishActive
     }
 
     private fun buildUiState(
@@ -693,8 +694,74 @@ internal class KeyboardControllerActor(
             hasMoreWindow, hostState.clipboardEntries, hostState.clipboardRecordingEnabled,
             handwriting.status, hostState.ownsHeight, hostModifiers, extensionModifierTracker.state,
             backspaceHoldBrake.brakedHoldToken, asciiLatch.active, postureTracker.activePostureKey,
-            symbolUsageCounts
+            symbolUsageCounts, extensionModifierTracker.prefixEnglishActive
         )
+    }
+}
+
+@Suppress("LongParameterList")
+private suspend fun applyActorIncognitoUpdate(
+    engine: InputEngine,
+    update: KeyboardNavUpdate,
+    sinkDispatcher: EngineSinkDispatcher,
+    predictionBridge: ActorPredictionBridge,
+    effectiveConstraints: InputConstraints,
+    editorContext: EditorContext,
+    currentPrefs: () -> KeyboardPrefs,
+    updatePrefs: (KeyboardPrefs) -> Unit,
+    updateSession: (SessionState) -> Unit
+) {
+    val previousPrefs = currentPrefs()
+    val prevSnap = engine.state.value
+    updatePrefs(update.prefs)
+    updateSession(update.session)
+    if (update.prefs.incognito) predictionBridge.onIncognitoEnabled()
+    applyActorIncognitoPrivacy(
+        engine,
+        sinkDispatcher,
+        previousPrefs,
+        prevSnap,
+        update.prefs,
+        effectiveConstraints,
+        editorContext
+    )
+}
+
+@Suppress("LongParameterList")
+private suspend fun commitActorDirectTextAndTrackSymbol(
+    engine: InputEngine,
+    action: KeyAction,
+    text: String,
+    keepPanelOpen: Boolean,
+    effectiveIncognito: Boolean,
+    handleDirectText: suspend (InputEngine, String, DirectTextOptions) -> Boolean,
+    symbolUsageCounts: () -> Map<String, Int>,
+    updateSymbolUsageCounts: (Map<String, Int>) -> Unit,
+    publishState: (InputEngine) -> Unit,
+    sinkDispatcher: CoroutineDispatcher,
+    onSymbolUsed: (String) -> Unit
+) {
+    val committed = handleDirectText(engine, text, DirectTextOptions(keepPanelOpen = keepPanelOpen))
+    if (committed && shouldTrackSymbolUsage(action, text, effectiveIncognito)) {
+        updateSymbolUsageCounts(recordSymbolUsageInMap(symbolUsageCounts(), text))
+        publishState(engine)
+        withContext(sinkDispatcher) { onSymbolUsed(text) }
+    }
+}
+
+private fun syncTransientTrackersForConstraintsTransition(
+    restarting: Boolean,
+    before: DerivedKeyboardState,
+    after: DerivedKeyboardState,
+    asciiLatch: AsciiLatchTracker,
+    extensionModifierTracker: ExtensionModifierTracker
+) {
+    if (!restarting) {
+        asciiLatch.clear()
+        extensionModifierTracker.clearPrefixEnglish()
+    } else {
+        asciiLatch.onStateTransition(before, after)
+        extensionModifierTracker.onStateTransition(before, after)
     }
 }
 
@@ -708,11 +775,13 @@ private suspend fun dispatchActorPrimaryEngineKeyAction(
     predictionBridge: ActorPredictionBridge,
     backspaceHoldBrake: BackspaceHoldBrakeTracker,
     asciiLatch: AsciiLatchTracker,
+    extensionModifierTracker: ExtensionModifierTracker,
     isPrimaryPanel: Boolean,
     withSink: suspend ((InputSink) -> Unit) -> Unit,
     publishState: () -> Unit,
     handleSecondary: suspend () -> Unit
 ) {
+    val prefixCleared = shouldClearPrefixEnglishOnPrimaryAction(action) && extensionModifierTracker.clearPrefixEnglish()
     if (shouldClearAsciiLatchOnEngineAction(action)) asciiLatch.clear()
     if (action is KeyAction.Space && candidateWindow.hasLocalHighlight) {
         predictionBridge.onSpaceWithLocalHighlight()
@@ -735,8 +804,10 @@ private suspend fun dispatchActorPrimaryEngineKeyAction(
     val handledByEngine = dispatchEngineKeyAction(ctx, action, withSink, publishState)
     if (handledByEngine) {
         predictionBridge.maybeExitOneShotAfterEngineAction(engine, action)
+        if (prefixCleared) publishState()
     } else {
         handleSecondary()
+        if (prefixCleared) publishState()
     }
 }
 
@@ -846,6 +917,15 @@ private suspend fun commitDirectTextGuarded(
     return committed
 }
 
+private fun shouldClearPrefixEnglishOnPrimaryAction(action: KeyAction): Boolean = when (action) {
+    is KeyAction.Space,
+    is KeyAction.Enter,
+    is KeyAction.Backspace,
+    is KeyAction.ClearPreedit,
+    is KeyAction.Engine -> true
+    else -> false
+}
+
 @Suppress("LongParameterList")
 private fun createActorDirectActionBridge(
     sinkDispatcher: EngineSinkDispatcher,
@@ -866,11 +946,13 @@ private fun createActorDirectActionBridge(
     collapseExpanded: () -> Unit,
     publishState: (InputEngine) -> Unit,
     onDirectTextCommitted: (String) -> Unit,
+    consumePrefixEnglish: () -> Boolean,
     openClipboardPanel: suspend (InputEngine) -> Unit
 ): ActorDirectActionBridge = ActorDirectActionBridge(
     sinkDispatcher, sinkCoroutineDispatcher, activeSinkProvider, handwriting, sketchBoardState, asciiLatch,
     hostCallbacks, hostState, candidateNav, shiftHoldTracker, currentPrefs, currentDerived, effectiveConstraints,
-    sessionProvider, updateSession, collapseExpanded, publishState, onDirectTextCommitted, openClipboardPanel
+    sessionProvider, updateSession, collapseExpanded, publishState, onDirectTextCommitted, consumePrefixEnglish,
+    openClipboardPanel
 )
 
 @Suppress("LongParameterList")
@@ -893,6 +975,7 @@ private class ActorDirectActionBridge(
     private val collapseExpanded: () -> Unit,
     private val publishState: (InputEngine) -> Unit,
     private val onDirectTextCommitted: (String) -> Unit,
+    private val consumePrefixEnglish: () -> Boolean,
     private val openClipboardPanel: suspend (InputEngine) -> Unit
 ) {
     suspend fun dispatchSecondaryAction(engine: InputEngine, action: KeyAction) {
@@ -972,13 +1055,16 @@ private class ActorDirectActionBridge(
             shiftHoldTracker.reset()
         }
         val afterDerived = currentDerived()
-        updateAsciiLatchAfterDirectText(
-            asciiLatch,
-            effectiveText,
-            afterDerived,
-            sinkCoroutineDispatcher,
-            hostCallbacks.shouldStartAsciiLatch
-        )
+        val consumedPrefixEnglish = consumePrefixEnglish()
+        if (!consumedPrefixEnglish) {
+            updateAsciiLatchAfterDirectText(
+                asciiLatch,
+                effectiveText,
+                afterDerived,
+                sinkCoroutineDispatcher,
+                hostCallbacks.shouldStartAsciiLatch
+            )
+        }
         syncSketchBoardTransition(sketchBoardState, beforeDerived, afterDerived, sinkCoroutineDispatcher)
         onDirectTextCommitted(effectiveText)
         publishState(engine)

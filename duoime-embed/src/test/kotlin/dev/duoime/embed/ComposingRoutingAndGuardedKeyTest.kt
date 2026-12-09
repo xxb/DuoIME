@@ -793,27 +793,147 @@ class ComposingRoutingAndGuardedKeyTest {
         advanceUntilIdle()
         assertEquals(ExtensionModifierLatch.OFF, controller.uiState.value.extensionModifiers.shift)
 
-        // 4) Direct SEND_KEY "ctrl+b" (^B) while composing in T9 discards pre-edit and emits Ctrl+B
-        //    without mutating language, layout, or schema; follow-up key resumes Chinese composition.
+        // 4a) Direct SEND_KEY "ctrl+b" (^B) while composing in T9 discards pre-edit, emits Ctrl+B,
+        //     transiently projects English QWERTY without mutating language/schema, and restores T9
+        //     automatically after the follow-up tmux command key (without adding META_CTRL_ON).
         startComposing(controller, "64")
         advanceUntilIdle()
+        engine.selectedSchemas.clear()
         sink.events.clear()
         controller.dispatchExtensionButton(ctrlBBtn)
         advanceUntilIdle()
         assertFalse(controller.uiState.value.snapshot.isComposing)
         assertEquals(Language.CHINESE, controller.uiState.value.derived.effectiveLanguage)
-        assertEquals(InputMode.PINYIN_T9, controller.uiState.value.activeLayout.mode)
+        assertEquals(InputMode.PINYIN_T9, controller.uiState.value.derived.activeMode)
+        assertEquals(InputMode.ENGLISH, controller.uiState.value.activeLayout.mode)
+        assertTrue(engine.selectedSchemas.isEmpty())
         assertEquals(
             listOf("compose:<clear>", "key:${KeyCodes.KEYCODE_B}:${KeyCodes.META_CTRL_ON}"),
             sink.events
         )
+        // Follow-up command key commits plain ASCII "c" and restores T9 immediately
+        sink.events.clear()
+        controller.dispatchKeyAction(KeyAction.Text("c"))
+        advanceUntilIdle()
+        assertEquals(listOf("commit:c"), sink.events)
+        assertEquals(Language.CHINESE, controller.uiState.value.derived.effectiveLanguage)
+        assertEquals(InputMode.PINYIN_T9, controller.uiState.value.activeLayout.mode)
+
+        // 4b) In Chinese 26-key, ^B -> Shift -> "%" keeps transient English across Shift, emits "%"
+        //     without triggering asciiLatch, restores Chinese 26-key, and subsequent key composes Chinese.
         controller.setChineseScheme(ChineseScheme.PINYIN_26)
         advanceUntilIdle()
+        sink.events.clear()
+        controller.dispatchExtensionButton(ctrlBBtn)
+        advanceUntilIdle()
+        assertEquals(InputMode.ENGLISH, controller.uiState.value.activeLayout.mode)
+        controller.dispatchKeyAction(KeyAction.Shift)
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.derived.shifted)
+        assertEquals(InputMode.ENGLISH, controller.uiState.value.activeLayout.mode)
+        sink.events.clear()
+        controller.dispatchKeyAction(KeyAction.Text("%"))
+        advanceUntilIdle()
+        assertEquals(listOf("commit:%"), sink.events)
+        assertFalse(controller.uiState.value.derived.shifted)
+        assertFalse(controller.uiState.value.asciiLatchActive)
+        assertEquals(InputMode.PINYIN_26, controller.uiState.value.activeLayout.mode)
+
+        // Next key resumes Chinese composition cleanly
         sink.events.clear()
         controller.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar('n')))
         advanceUntilIdle()
         assertTrue(controller.uiState.value.snapshot.isComposing)
         assertEquals(Language.CHINESE, controller.uiState.value.derived.effectiveLanguage)
+
+        // 4c) Nested ^B -> ^B keeps transient English; ^B -> "/" does not trigger asciiLatch;
+        //     ^B -> SYMBOL panel keeps panel and transient English until symbol commits;
+        //     non-prefix SEND_KEY ("ctrl+c") does NOT project English.
+        controller.dispatchExtensionButton(ctrlBBtn)
+        controller.dispatchExtensionButton(ctrlBBtn)
+        advanceUntilIdle()
+        assertEquals(InputMode.ENGLISH, controller.uiState.value.activeLayout.mode)
+        sink.events.clear()
+        controller.dispatchKeyAction(KeyAction.Text("/"))
+        advanceUntilIdle()
+        assertEquals(listOf("commit:/"), sink.events)
+        assertFalse(controller.uiState.value.asciiLatchActive)
+        assertEquals(InputMode.PINYIN_26, controller.uiState.value.activeLayout.mode)
+
+        controller.dispatchExtensionButton(ctrlBBtn)
+        advanceUntilIdle()
+        assertEquals(InputMode.ENGLISH, controller.uiState.value.activeLayout.mode)
+        controller.openPanel(KeyboardPanel.SYMBOL)
+        advanceUntilIdle()
+        assertEquals(KeyboardPanel.SYMBOL, controller.uiState.value.derived.panel)
+        sink.events.clear()
+        controller.dispatchKeyAction(KeyAction.CommitPanelSymbol("[", keepOpen = false))
+        advanceUntilIdle()
+        assertEquals(listOf("commit:["), sink.events)
+        assertEquals(KeyboardPanel.PRIMARY, controller.uiState.value.derived.panel)
+        assertEquals(InputMode.PINYIN_26, controller.uiState.value.activeLayout.mode)
+
+        // ^B followed by Space or Escape exits transient English cleanly
+        controller.dispatchExtensionButton(ctrlBBtn)
+        advanceUntilIdle()
+        assertEquals(InputMode.ENGLISH, controller.uiState.value.activeLayout.mode)
+        assertTrue(controller.prefixEnglishActive.value)
+        controller.dispatchKeyAction(KeyAction.Space)
+        advanceUntilIdle()
+        assertEquals(InputMode.PINYIN_26, controller.uiState.value.activeLayout.mode)
+        assertFalse(controller.prefixEnglishActive.value)
+
+        // ^B while logical language is ALREADY English still propagates prefixEnglishActive -> chordModifierActive
+        // so spacebar voice hold and spacebar cursor scrubbing stay suppressed until the follow-up command key.
+        controller.setLanguage(Language.ENGLISH)
+        advanceUntilIdle()
+        assertEquals(Language.ENGLISH, controller.uiState.value.derived.effectiveLanguage)
+        controller.dispatchExtensionButton(ctrlBBtn)
+        advanceUntilIdle()
+        assertTrue(controller.prefixEnglishActive.value)
+        val englishPrefixSurface = buildSurfaceState(
+            state = controller.uiState.value,
+            chromePolicy = ChromePolicy.EMBED_DEFAULT,
+            hostChrome = HostChrome.NONE,
+            effectiveHostLangPlacement = dev.duoime.core.model.LangKeyPlacement.TOOLBAR,
+            prefixEnglishActive = controller.prefixEnglishActive.value
+        )
+        assertTrue(englishPrefixSurface.chordModifierActive)
+        controller.dispatchKeyAction(KeyAction.Space)
+        advanceUntilIdle()
+        assertFalse(controller.prefixEnglishActive.value)
+        val englishClearedSurface = buildSurfaceState(
+            state = controller.uiState.value,
+            chromePolicy = ChromePolicy.EMBED_DEFAULT,
+            hostChrome = HostChrome.NONE,
+            effectiveHostLangPlacement = dev.duoime.core.model.LangKeyPlacement.TOOLBAR,
+            prefixEnglishActive = controller.prefixEnglishActive.value
+        )
+        assertFalse(englishClearedSurface.chordModifierActive)
+        controller.setLanguage(Language.CHINESE)
+        advanceUntilIdle()
+
+        val escBtn = ExtensionToolbarButton("esc", "ESC", ExtensionActionType.SEND_KEY, "${KeyCodes.KEYCODE_ESCAPE}")
+        controller.dispatchExtensionButton(ctrlBBtn)
+        advanceUntilIdle()
+        assertEquals(InputMode.ENGLISH, controller.uiState.value.activeLayout.mode)
+        controller.dispatchExtensionButton(escBtn)
+        advanceUntilIdle()
+        assertEquals(InputMode.PINYIN_26, controller.uiState.value.activeLayout.mode)
+
+        // Non-prefix SEND_KEY "ctrl+c" discards composing and emits Ctrl+C WITHOUT projecting English
+        val ctrlCBtn = ExtensionToolbarButton("ctrl_c", "^C", ExtensionActionType.SEND_KEY, "ctrl+c")
+        startComposing(controller, "ni")
+        advanceUntilIdle()
+        sink.events.clear()
+        controller.dispatchExtensionButton(ctrlCBtn)
+        advanceUntilIdle()
+        assertFalse(controller.uiState.value.snapshot.isComposing)
+        assertEquals(InputMode.PINYIN_26, controller.uiState.value.activeLayout.mode)
+        assertEquals(
+            listOf("compose:<clear>", "key:${KeyCodes.KEYCODE_C}:${KeyCodes.META_CTRL_ON}"),
+            sink.events
+        )
 
         // 5) CTRL + Shift + c consumes one-shot Shift regardless of tap order while keeping Chinese
         controller.dispatchExtensionButton(ctrlMod)
@@ -858,8 +978,9 @@ class ComposingRoutingAndGuardedKeyTest {
         assertEquals(KeyboardPanel.PRIMARY, controller.uiState.value.derived.panel)
         assertEquals(Language.CHINESE, controller.uiState.value.derived.effectiveLanguage)
 
-        // 7) Handwriting SKETCH panel: direct SEND_KEY "ctrl+b" preserves SKETCH panel, whereas
-        //    latching CTRL closes SKETCH to PRIMARY, clears strokes, and keeps CHINESE.
+        // 7) Handwriting SKETCH panel: non-prefix direct SEND_KEY "ctrl+c" preserves SKETCH panel,
+        //    whereas both "^B" ("ctrl+b") and latching CTRL close SKETCH to PRIMARY, clear strokes,
+        //    project transient English QWERTY, and keep logical CHINESE.
         controller.openPanel(KeyboardPanel.SKETCH)
         controller.dispatchKeyAction(KeyAction.SetSketchMode(SketchMode.HANDWRITING))
         advanceUntilIdle()
@@ -869,13 +990,31 @@ class ComposingRoutingAndGuardedKeyTest {
         assertTrue(controller.sketchBoardState.hasHandwritingStrokes)
 
         sink.events.clear()
-        controller.dispatchExtensionButton(ctrlBBtn)
+        controller.dispatchExtensionButton(ctrlCBtn)
         advanceUntilIdle()
         assertFalse(controller.sketchBoardState.hasHandwritingStrokes)
         assertEquals(KeyboardPanel.SKETCH, controller.uiState.value.derived.panel)
         assertEquals(Language.CHINESE, controller.uiState.value.derived.effectiveLanguage)
-        assertEquals(listOf("key:${KeyCodes.KEYCODE_B}:${KeyCodes.META_CTRL_ON}"), sink.events)
+        assertEquals(listOf("key:${KeyCodes.KEYCODE_C}:${KeyCodes.META_CTRL_ON}"), sink.events)
 
+        controller.sketchBoardState.beginStroke(SketchPoint(0.15f, 0.15f))
+        controller.sketchBoardState.finishStroke()
+        advanceUntilIdle()
+        sink.events.clear()
+        controller.dispatchExtensionButton(ctrlBBtn)
+        advanceUntilIdle()
+        assertFalse(controller.sketchBoardState.hasHandwritingStrokes)
+        assertEquals(KeyboardPanel.PRIMARY, controller.uiState.value.derived.panel)
+        assertEquals(Language.CHINESE, controller.uiState.value.derived.effectiveLanguage)
+        assertEquals(InputMode.ENGLISH, controller.uiState.value.activeLayout.mode)
+        assertEquals(listOf("key:${KeyCodes.KEYCODE_B}:${KeyCodes.META_CTRL_ON}"), sink.events)
+        controller.dispatchKeyAction(KeyAction.Text("n"))
+        advanceUntilIdle()
+        assertEquals(InputMode.PINYIN_26, controller.uiState.value.activeLayout.mode)
+
+        controller.openPanel(KeyboardPanel.SKETCH)
+        controller.dispatchKeyAction(KeyAction.SetSketchMode(SketchMode.HANDWRITING))
+        advanceUntilIdle()
         controller.sketchBoardState.beginStroke(SketchPoint(0.2f, 0.2f))
         controller.sketchBoardState.finishStroke()
         advanceUntilIdle()
@@ -1006,9 +1145,9 @@ class ComposingRoutingAndGuardedKeyTest {
         controller.dispatchKeyAction(KeyAction.SetSketchMode(SketchMode.HANDWRITING))
         advanceUntilIdle()
 
-        val ctrlBBtn = ExtensionToolbarButton("ctrl_b", "^B", ExtensionActionType.SEND_KEY, "ctrl+b")
+        val ctrlCBtn = ExtensionToolbarButton("ctrl_c", "^C", ExtensionActionType.SEND_KEY, "ctrl+c")
 
-        // 1) Direct SEND_KEY "ctrl+b" while handwriting recognition is pending (before debounce elapses)
+        // 1) Direct non-prefix SEND_KEY "ctrl+c" while handwriting recognition is pending (before debounce elapses)
         controller.sketchBoardState.beginStroke(SketchPoint(0.1f, 0.5f))
         controller.sketchBoardState.finishStroke()
         runCurrent()
@@ -1016,13 +1155,13 @@ class ComposingRoutingAndGuardedKeyTest {
         assertTrue(controller.uiState.value.snapshot.candidates.isEmpty())
 
         sink.events.clear()
-        controller.dispatchExtensionButton(ctrlBBtn)
+        controller.dispatchExtensionButton(ctrlCBtn)
         advanceUntilIdle()
         assertFalse(controller.sketchBoardState.hasHandwritingStrokes)
         assertTrue(controller.uiState.value.snapshot.candidates.isEmpty())
         assertEquals(KeyboardPanel.SKETCH, controller.uiState.value.derived.panel)
         assertEquals(Language.CHINESE, controller.uiState.value.derived.effectiveLanguage)
-        assertEquals(listOf("key:${KeyCodes.KEYCODE_B}:${KeyCodes.META_CTRL_ON}"), sink.events)
+        assertEquals(listOf("key:${KeyCodes.KEYCODE_C}:${KeyCodes.META_CTRL_ON}"), sink.events)
 
         // 2) Guarded hardware Ctrl+C while handwriting recognition is pending also invalidates stale work
         controller.sketchBoardState.beginStroke(SketchPoint(0.2f, 0.5f))

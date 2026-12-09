@@ -191,6 +191,7 @@ private fun DuoImeKeyboardContent(
     }
 
     val state by controller.uiState.collectAsState()
+    val prefixEnglishActive by controller.prefixEnglishActive.collectAsState()
     val currentHostChrome = rememberUpdatedState(hostChrome)
     val currentPreDispatch = rememberUpdatedState(preDispatch)
     val callbacks = remember(controller) {
@@ -259,7 +260,8 @@ private fun DuoImeKeyboardContent(
         state = state,
         chromePolicy = chromePolicy,
         hostChrome = hostChrome,
-        effectiveHostLangPlacement = effectiveHostLangPlacement
+        effectiveHostLangPlacement = effectiveHostLangPlacement,
+        prefixEnglishActive = prefixEnglishActive
     )
 
     ProvideDuoLocale(locale = chromePolicy.uiLocale) {
@@ -285,7 +287,8 @@ internal fun buildSurfaceState(
     state: KeyboardUiState,
     chromePolicy: ChromePolicy,
     hostChrome: HostChrome,
-    effectiveHostLangPlacement: dev.duoime.core.model.LangKeyPlacement
+    effectiveHostLangPlacement: dev.duoime.core.model.LangKeyPlacement,
+    prefixEnglishActive: Boolean = false
 ): DuoKeyboardSurfaceState {
     val derived = state.derived
     val surfaceLangPlacement = resolveEffectiveLangKeyPlacement(
@@ -344,7 +347,8 @@ internal fun buildSurfaceState(
         einkKeycapStampMs = chromePolicy.resolvedEinkKeycapStampMs(derived.einkKeycapStampMs),
         asciiLatchActive = state.asciiLatchActive,
         symbolUsageCounts = state.symbolUsageCounts,
-        chordModifierActive = mergeEffectiveModifiers(state.hostModifiers, state.extensionModifiers).hasChordModifier
+        chordModifierActive = mergeEffectiveModifiers(state.hostModifiers, state.extensionModifiers).hasChordModifier ||
+            prefixEnglishActive
     )
 }
 

@@ -144,10 +144,12 @@ internal class AsciiLatchTracker {
 internal fun resolveDirectOrLatchedText(
     action: KeyAction,
     derived: DerivedKeyboardState,
-    asciiLatch: AsciiLatchTracker
+    asciiLatch: AsciiLatchTracker,
+    prefixEnglishActive: Boolean = false
 ): Pair<String, Boolean>? {
     resolveDirectOrChineseUppercaseText(action, derived)?.let { return it }
-    if (!asciiLatch.active || !asciiLatch.isEligible(derived)) return null
+    val transientAscii = prefixEnglishActive || (asciiLatch.active && asciiLatch.isEligible(derived))
+    if (!transientAscii) return null
     if (action !is KeyAction.Engine || action.mask != 0) return null
     val code = action.keysym
     return if (code in PRINTABLE_NON_SPACE_ASCII_MIN..PRINTABLE_NON_SPACE_ASCII_MAX) {

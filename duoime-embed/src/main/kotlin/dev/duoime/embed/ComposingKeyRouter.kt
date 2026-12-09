@@ -79,15 +79,17 @@ internal class ComposingKeyRouter(
         val isChord = modifiers.hasChordModifier || (action.metaState and CHORD_META_MASK) != 0
         dispatchCodeKey(engine, action.keyCode, action.metaState, modifiers)
         val oneShotsCleared = if (modifiers.anyActive) extensionModifierTracker.clearOneShots() else false
+        val prefixCleared = extensionModifierTracker.clearPrefixEnglish()
         val postChanged = if (modifiers.anyActive || isChord) hooks.onPostModifiedKeyAction(action) else false
-        if (oneShotsCleared || postChanged) hooks.publishState(engine)
+        if (oneShotsCleared || prefixCleared || postChanged) hooks.publishState(engine)
     }
 
     private suspend fun finalizeHostModifiedAction(engine: InputEngine, action: KeyAction, modifiers: HostModifiers) {
         val chordChanged = if (modifiers.hasChordModifier) fireChordShortcut(engine) else false
         val postChanged = hooks.onPostModifiedKeyAction(action)
         val oneShotsCleared = extensionModifierTracker.clearOneShots()
-        if (chordChanged || postChanged || oneShotsCleared) {
+        val prefixCleared = extensionModifierTracker.clearPrefixEnglish()
+        if (chordChanged || postChanged || oneShotsCleared || prefixCleared) {
             hooks.publishState(engine)
         }
     }
@@ -141,7 +143,9 @@ internal class ComposingKeyRouter(
                 withContext(hooks.sinkCoroutineDispatcher) { onPassThrough() }
             }
         }
-        if (applyExtensionModifiers && extensionModifierTracker.clearOneShots()) {
+        val oneShotsCleared = applyExtensionModifiers && extensionModifierTracker.clearOneShots()
+        val prefixCleared = extensionModifierTracker.clearPrefixEnglish()
+        if (oneShotsCleared || prefixCleared) {
             hooks.publishState(engine)
         }
     }
@@ -156,18 +160,27 @@ internal class ComposingKeyRouter(
         if (button.actionType == ExtensionActionType.MODIFIER) {
             val updated = extensionModifierTracker.onButton(button.value, longPress)
             if (isChordModifierName(button.value) && updated.latchOf(button.value).isActive) {
+                extensionModifierTracker.clearPrefixEnglish()
                 engageChordModifier(engine)
             }
             hooks.publishState(engine)
             return
         }
         val effective = mergeEffectiveModifiers(hostModifiers, extensionModifierTracker.state)
-        val consumedOneShots = if (longPress) {
+        val outcome = if (longPress) {
             dispatchExtensionLongPress(engine, button, effective, onSendText)
         } else {
             dispatchExtensionAction(engine, button.id, button.actionType, button.value, effective, onSendText)
         }
-        if (consumedOneShots && extensionModifierTracker.clearOneShots()) {
+        val prefixChanged = if (outcome.engagedPrefixEnglish) {
+            val engaged = extensionModifierTracker.engagePrefixEnglish()
+            val surfaceChanged = engageChordModifier(engine)
+            engaged || surfaceChanged
+        } else {
+            extensionModifierTracker.clearPrefixEnglish()
+        }
+        val oneShotsCleared = outcome.consumedOneShots && extensionModifierTracker.clearOneShots()
+        if (prefixChanged || oneShotsCleared) {
             hooks.publishState(engine)
         }
     }
@@ -177,7 +190,7 @@ internal class ComposingKeyRouter(
         button: ExtensionToolbarButton,
         effective: HostModifiers,
         onSendText: suspend (String) -> Boolean
-    ): Boolean {
+    ): ExtensionDispatchOutcome {
         val longAction = button.longPressActionType
         if (longAction != null) {
             return dispatchExtensionAction(engine, button.id, longAction, button.longPressValue, effective, onSendText)
@@ -187,9 +200,9 @@ internal class ComposingKeyRouter(
             if (committed) {
                 dispatchCodeKey(engine, KeyCodes.KEYCODE_ENTER, metaState = 0, effectiveModifiers = HostModifiers.NONE)
             }
-            return committed
+            return ExtensionDispatchOutcome(consumedOneShots = committed)
         }
-        return false
+        return ExtensionDispatchOutcome(consumedOneShots = false)
     }
 
     @Suppress("LongParameterList")
@@ -200,15 +213,24 @@ internal class ComposingKeyRouter(
         value: String,
         effective: HostModifiers,
         onSendText: suspend (String) -> Boolean
-    ): Boolean = when (actionType) {
-        ExtensionActionType.SEND_TEXT -> dispatchExtensionSendText(engine, value, effective, onSendText)
+    ): ExtensionDispatchOutcome = when (actionType) {
+        ExtensionActionType.SEND_TEXT -> ExtensionDispatchOutcome(
+            consumedOneShots = dispatchExtensionSendText(engine, value, effective, onSendText)
+        )
         ExtensionActionType.SEND_KEY -> {
-            val (code, keyMeta) = parseExtensionSendKeySpec(value) ?: return false
+            val (code, keyMeta) = parseExtensionSendKeySpec(value)
+                ?: return ExtensionDispatchOutcome(consumedOneShots = false)
+            val combinedMeta = keyMeta or effective.toAndroidMetaState()
             dispatchCodeKey(engine, code, metaState = keyMeta, effectiveModifiers = effective)
-            true
+            ExtensionDispatchOutcome(
+                consumedOneShots = true,
+                engagedPrefixEnglish = isPrefixEnglishChordKey(code, combinedMeta)
+            )
         }
-        ExtensionActionType.HOST_COMMAND -> dispatchExtensionHostCommand(engine, buttonId, value, effective)
-        ExtensionActionType.MODIFIER -> false
+        ExtensionActionType.HOST_COMMAND -> ExtensionDispatchOutcome(
+            consumedOneShots = dispatchExtensionHostCommand(engine, buttonId, value, effective)
+        )
+        ExtensionActionType.MODIFIER -> ExtensionDispatchOutcome(consumedOneShots = false)
     }
 
     private suspend fun dispatchExtensionHostCommand(
@@ -393,6 +415,14 @@ internal fun isChordModifierName(modifier: String): Boolean = when (modifier.tri
     "ctrl", "alt", "meta" -> true
     else -> false
 }
+
+internal fun isPrefixEnglishChordKey(keyCode: Int, combinedMeta: Int): Boolean =
+    keyCode == KeyCodes.KEYCODE_B && combinedMeta == KeyCodes.META_CTRL_ON
+
+private data class ExtensionDispatchOutcome(
+    val consumedOneShots: Boolean,
+    val engagedPrefixEnglish: Boolean = false
+)
 
 /**
  * Parses an `ExtensionActionType.SEND_KEY` value into `(keyCode, metaState)`.

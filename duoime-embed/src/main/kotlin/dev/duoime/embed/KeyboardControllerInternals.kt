@@ -831,6 +831,8 @@ internal class ExtensionModifierTracker(
 ) {
     var state: ExtensionModifierState = ExtensionModifierState.NONE
         private set
+    var prefixEnglishActive: Boolean = false
+        private set
     private var lastTapKey: String? = null
     private var lastTapMs: Long = 0L
 
@@ -853,6 +855,37 @@ internal class ExtensionModifierTracker(
         return state
     }
 
+    fun engagePrefixEnglish(): Boolean {
+        if (prefixEnglishActive) return false
+        prefixEnglishActive = true
+        return true
+    }
+
+    fun clearPrefixEnglish(): Boolean {
+        if (!prefixEnglishActive) return false
+        prefixEnglishActive = false
+        return true
+    }
+
+    fun onStateTransition(
+        before: DerivedKeyboardState,
+        after: DerivedKeyboardState,
+        includePanels: Boolean = false
+    ): Boolean {
+        if (!prefixEnglishActive) return false
+        val langOrSchemeChanged = before.effectiveLanguage != after.effectiveLanguage ||
+            before.effectiveChineseScheme != after.effectiveChineseScheme
+        val panelOrDrawerBlocked = includePanels && (
+            after.panel == KeyboardPanel.SKETCH ||
+                after.panel == KeyboardPanel.CLIPBOARD ||
+                after.drawerOpen
+            )
+        return if (langOrSchemeChanged || panelOrDrawerBlocked) clearPrefixEnglish() else false
+    }
+
+    fun hasTransientEnglish(hostModifiers: HostModifiers): Boolean =
+        mergeEffectiveModifiers(hostModifiers, state).hasChordModifier || prefixEnglishActive
+
     fun clearOneShots(): Boolean {
         val cleared = state.clearOneShots()
         if (cleared == state) return false
@@ -863,6 +896,7 @@ internal class ExtensionModifierTracker(
 
     fun reset() {
         state = ExtensionModifierState.NONE
+        prefixEnglishActive = false
         lastTapKey = null
     }
 
@@ -1329,7 +1363,8 @@ internal fun buildControllerUiState(
     brakedHoldToken: Long? = null,
     asciiLatchActive: Boolean = false,
     activePostureKey: String? = null,
-    symbolUsageCounts: Map<String, Int> = emptyMap()
+    symbolUsageCounts: Map<String, Int> = emptyMap(),
+    prefixEnglishActive: Boolean = false
 ): KeyboardUiState = KeyboardUiState(
     isEngineReady = isEngineReady,
     engineIssue = engineIssue,
@@ -1339,7 +1374,7 @@ internal fun buildControllerUiState(
         derived = derived,
         prefs = prefs,
         isComposing = snapshot.isComposing,
-        chordActive = mergeEffectiveModifiers(hostModifiers, extensionModifiers).hasChordModifier
+        chordActive = mergeEffectiveModifiers(hostModifiers, extensionModifiers).hasChordModifier || prefixEnglishActive
     ),
     shifted = derived.shifted,
     includeNumberRow = derived.includeNumberRow,
