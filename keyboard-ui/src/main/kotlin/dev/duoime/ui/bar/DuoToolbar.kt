@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.duoime.core.model.ChineseScheme
@@ -240,7 +240,11 @@ private data class ToolbarIconDescriptions(
  * `[DrawerIcon]` + optional stationary `88.dp` [UnifiedLangModeChip] (when
  * `langKeyPlacement == TOOLBAR` and drawer closed) + stationary width-planned middle `Row`
  * (`engineIssue` -> `extensionButtons` with adaptive 4-way [DirectionalJoystickChip] when tight ->
- * capability-gated language-neutral `pins`) + optional `[DismissKeyboardIcon]`.
+ * capability-gated language-neutral `pins`) + optional slimmer `[DismissKeyboardIcon]`.
+ *
+ * Primary icon/directional chips expand uniformly toward square proportions (`toolbarHeight - 4.dp`)
+ * via [planDuoToolbarLayout] whenever horizontal room permits, while the trailing dismiss key stays
+ * compact at `36.dp`.
  */
 @Suppress("LongParameterList")
 @Composable
@@ -280,61 +284,84 @@ internal fun DuoToolbar(
     }
     val showUnifiedLangChip = !state.drawerOpen && state.langKeyPlacement == LangKeyPlacement.TOOLBAR
 
-    Row(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .height(dimensions.toolbarHeight)
             .surfaceBackground(colors.barBackground)
-            .padding(horizontal = TOOLBAR_HORIZONTAL_PADDING_DP.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(TOOLBAR_ITEM_SPACING_DP.dp)
     ) {
-        ToolbarIconChip(
-            description = descriptions.drawer,
-            selected = state.drawerOpen,
-            colors = colors,
-            onClick = { bounds ->
-                onKeyPressDown(FeedbackKey(KeyAction.ToggleDrawer, descriptions.drawer, FeedbackZone.TOOLBAR, bounds))
-                onAction(KeyAction.ToggleDrawer)
-            }
-        ) { tint ->
-            DrawerIcon(tint = tint)
-        }
-
-        if (showUnifiedLangChip) {
-            UnifiedLangModeChip(
-                state = state,
-                colors = colors,
-                onAction = onAction,
-                onKeyPressDown = onKeyPressDown
-            )
-        }
-
-        ToolbarMiddleRow(
+        val surfaceWidthDp = if (constraints.hasBoundedWidth) maxWidth.value else Float.POSITIVE_INFINITY
+        val layoutPlan = planDuoToolbarLayout(
+            surfaceWidthDp = surfaceWidthDp,
+            toolbarHeightDp = dimensions.toolbarHeight.value,
             state = state,
-            descriptions = descriptions,
-            colors = colors,
-            extensionCallbacks = extensionCallbacks,
-            onAction = onAction,
-            onDismissEngineError = onDismissEngineError,
-            onKeyPressDown = onKeyPressDown,
-            onVoiceAction = onVoiceAction,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
+            spacingDp = TOOLBAR_ITEM_SPACING_DP
         )
-
-        if (state.showDismiss) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(
+                    horizontal = TOOLBAR_HORIZONTAL_PADDING_DP.dp,
+                    vertical = TOOLBAR_VERTICAL_PADDING_DP.dp
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(TOOLBAR_ITEM_SPACING_DP.dp)
+        ) {
             ToolbarIconChip(
-                description = descriptions.dismiss,
-                selected = false,
+                description = descriptions.drawer,
+                selected = state.drawerOpen,
                 colors = colors,
+                widthDp = layoutPlan.drawerWidthDp.dp,
                 onClick = { bounds ->
-                    onKeyPressDown(FeedbackKey(KeyAction.Dismiss, descriptions.dismiss, FeedbackZone.TOOLBAR, bounds))
-                    onAction(KeyAction.Dismiss)
+                    onKeyPressDown(
+                        FeedbackKey(KeyAction.ToggleDrawer, descriptions.drawer, FeedbackZone.TOOLBAR, bounds)
+                    )
+                    onAction(KeyAction.ToggleDrawer)
                 }
             ) { tint ->
-                DismissKeyboardIcon(tint = tint)
+                DrawerIcon(tint = tint)
+            }
+
+            if (showUnifiedLangChip) {
+                UnifiedLangModeChip(
+                    state = state,
+                    colors = colors,
+                    onAction = onAction,
+                    onKeyPressDown = onKeyPressDown
+                )
+            }
+
+            ToolbarMiddleRow(
+                plannedItems = layoutPlan.middleItems,
+                targetSquareWidthDp = layoutPlan.targetSquareWidthDp,
+                state = state,
+                descriptions = descriptions,
+                colors = colors,
+                extensionCallbacks = extensionCallbacks,
+                onAction = onAction,
+                onDismissEngineError = onDismissEngineError,
+                onKeyPressDown = onKeyPressDown,
+                onVoiceAction = onVoiceAction,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            )
+
+            if (state.showDismiss) {
+                ToolbarIconChip(
+                    description = descriptions.dismiss,
+                    selected = false,
+                    colors = colors,
+                    widthDp = layoutPlan.dismissWidthDp.dp,
+                    onClick = { bounds ->
+                        onKeyPressDown(
+                            FeedbackKey(KeyAction.Dismiss, descriptions.dismiss, FeedbackZone.TOOLBAR, bounds)
+                        )
+                        onAction(KeyAction.Dismiss)
+                    }
+                ) { tint ->
+                    DismissKeyboardIcon(tint = tint)
+                }
             }
         }
     }
@@ -362,6 +389,8 @@ internal fun splitToolbarMiddleSides(plannedItems: List<ToolbarMiddleItem>): Too
 @Suppress("LongParameterList")
 @Composable
 private fun ToolbarMiddleRow(
+    plannedItems: List<ToolbarMiddleItem>,
+    targetSquareWidthDp: Float,
     state: DuoToolbarState,
     descriptions: ToolbarIconDescriptions,
     colors: DuoColorTokens,
@@ -372,63 +401,57 @@ private fun ToolbarMiddleRow(
     onVoiceAction: (VoiceUiAction) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    BoxWithConstraints(modifier = modifier) {
-        val availableWidthDp = if (constraints.hasBoundedWidth) maxWidth.value else Float.POSITIVE_INFINITY
-        val plannedItems = planNonScrollingToolbarItems(
-            availableWidthDp = availableWidthDp,
-            state = state,
-            spacingDp = TOOLBAR_ITEM_SPACING_DP
-        )
-        val split = splitToolbarMiddleSides(plannedItems)
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = if (split.leftItems.isEmpty() && split.rightItems.isNotEmpty()) {
-                Arrangement.End
-            } else {
-                Arrangement.SpaceBetween
-            },
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (split.leftItems.isNotEmpty()) {
-                Row(
-                    modifier = Modifier.fillMaxHeight(),
-                    horizontalArrangement = Arrangement.spacedBy(TOOLBAR_ITEM_SPACING_DP.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    for (item in split.leftItems) {
-                        ToolbarMiddleItemView(
-                            item = item,
-                            state = state,
-                            descriptions = descriptions,
-                            colors = colors,
-                            extensionCallbacks = extensionCallbacks,
-                            onAction = onAction,
-                            onDismissEngineError = onDismissEngineError,
-                            onKeyPressDown = onKeyPressDown,
-                            onVoiceAction = onVoiceAction
-                        )
-                    }
+    val split = splitToolbarMiddleSides(plannedItems)
+    Row(
+        modifier = modifier,
+        horizontalArrangement = if (split.leftItems.isEmpty() && split.rightItems.isNotEmpty()) {
+            Arrangement.End
+        } else {
+            Arrangement.SpaceBetween
+        },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (split.leftItems.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxHeight(),
+                horizontalArrangement = Arrangement.spacedBy(TOOLBAR_ITEM_SPACING_DP.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                for (item in split.leftItems) {
+                    ToolbarMiddleItemView(
+                        item = item,
+                        targetSquareWidthDp = targetSquareWidthDp,
+                        state = state,
+                        descriptions = descriptions,
+                        colors = colors,
+                        extensionCallbacks = extensionCallbacks,
+                        onAction = onAction,
+                        onDismissEngineError = onDismissEngineError,
+                        onKeyPressDown = onKeyPressDown,
+                        onVoiceAction = onVoiceAction
+                    )
                 }
             }
-            if (split.rightItems.isNotEmpty()) {
-                Row(
-                    modifier = Modifier.fillMaxHeight(),
-                    horizontalArrangement = Arrangement.spacedBy(TOOLBAR_ITEM_SPACING_DP.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    for (item in split.rightItems) {
-                        ToolbarMiddleItemView(
-                            item = item,
-                            state = state,
-                            descriptions = descriptions,
-                            colors = colors,
-                            extensionCallbacks = extensionCallbacks,
-                            onAction = onAction,
-                            onDismissEngineError = onDismissEngineError,
-                            onKeyPressDown = onKeyPressDown,
-                            onVoiceAction = onVoiceAction
-                        )
-                    }
+        }
+        if (split.rightItems.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxHeight(),
+                horizontalArrangement = Arrangement.spacedBy(TOOLBAR_ITEM_SPACING_DP.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                for (item in split.rightItems) {
+                    ToolbarMiddleItemView(
+                        item = item,
+                        targetSquareWidthDp = targetSquareWidthDp,
+                        state = state,
+                        descriptions = descriptions,
+                        colors = colors,
+                        extensionCallbacks = extensionCallbacks,
+                        onAction = onAction,
+                        onDismissEngineError = onDismissEngineError,
+                        onKeyPressDown = onKeyPressDown,
+                        onVoiceAction = onVoiceAction
+                    )
                 }
             }
         }
@@ -439,6 +462,7 @@ private fun ToolbarMiddleRow(
 @Composable
 private fun ToolbarMiddleItemView(
     item: ToolbarMiddleItem,
+    targetSquareWidthDp: Float,
     state: DuoToolbarState,
     descriptions: ToolbarIconDescriptions,
     colors: DuoColorTokens,
@@ -459,7 +483,8 @@ private fun ToolbarMiddleItemView(
             val widthModifier = if (isDirectional) {
                 Modifier.width(item.estimatedWidthDp.dp)
             } else {
-                Modifier.widthIn(max = item.estimatedWidthDp.dp)
+                val minWidthDp = item.estimatedWidthDp.coerceAtMost(targetSquareWidthDp)
+                Modifier.widthIn(min = minWidthDp.dp, max = item.estimatedWidthDp.dp)
             }
             AccessoryButtonChip(
                 button = item.button,
@@ -478,24 +503,19 @@ private fun ToolbarMiddleItemView(
         is ToolbarMiddleItem.DirectionalJoystick -> DirectionalJoystickChip(
             cluster = item.cluster,
             colors = colors,
-            callbacks = extensionCallbacks
+            callbacks = extensionCallbacks,
+            widthDp = item.estimatedWidthDp.dp
         )
-        is ToolbarMiddleItem.Pin -> Box(
-            modifier = Modifier
-                .widthIn(max = item.estimatedWidthDp.dp)
-                .fillMaxHeight(),
-            contentAlignment = Alignment.Center
-        ) {
-            ToolbarPinItem(
-                pin = item.pin,
-                state = state,
-                descriptions = descriptions,
-                colors = colors,
-                onAction = onAction,
-                onKeyPressDown = onKeyPressDown,
-                onVoiceAction = onVoiceAction
-            )
-        }
+        is ToolbarMiddleItem.Pin -> ToolbarPinItem(
+            pin = item.pin,
+            widthDp = item.estimatedWidthDp.dp,
+            state = state,
+            descriptions = descriptions,
+            colors = colors,
+            onAction = onAction,
+            onKeyPressDown = onKeyPressDown,
+            onVoiceAction = onVoiceAction
+        )
     }
 }
 
@@ -503,6 +523,7 @@ private fun ToolbarMiddleItemView(
 @Composable
 private fun ToolbarPinItem(
     pin: QuickPin,
+    widthDp: Dp,
     state: DuoToolbarState,
     descriptions: ToolbarIconDescriptions,
     colors: DuoColorTokens,
@@ -517,6 +538,7 @@ private fun ToolbarPinItem(
                 description = descriptions.sketch,
                 selected = state.activePanel == KeyboardPanel.SKETCH,
                 colors = colors,
+                widthDp = widthDp,
                 onClick = { bounds ->
                     onKeyPressDown(FeedbackKey(action, descriptions.sketch, FeedbackZone.TOOLBAR, bounds))
                     onAction(action)
@@ -530,6 +552,7 @@ private fun ToolbarPinItem(
                 description = descriptions.voice,
                 selected = state.isVoiceRecording,
                 colors = colors,
+                widthDp = widthDp,
                 onClick = { bounds ->
                     onKeyPressDown(
                         FeedbackKey(VOICE_ENTRY_META_ACTION, descriptions.voice, FeedbackZone.TOOLBAR, bounds)
@@ -575,10 +598,11 @@ private fun ToolbarPinItem(
                 state = state,
                 colors = colors,
                 onAction = onAction,
-                onKeyPressDown = onKeyPressDown
+                onKeyPressDown = onKeyPressDown,
+                widthDp = widthDp
             )
         }
-        else -> ToolbarUtilityPinItem(pin, state, descriptions, colors, onAction, onKeyPressDown)
+        else -> ToolbarUtilityPinItem(pin, widthDp, state, descriptions, colors, onAction, onKeyPressDown)
     }
 }
 
@@ -586,6 +610,7 @@ private fun ToolbarPinItem(
 @Composable
 private fun ToolbarUtilityPinItem(
     pin: QuickPin,
+    widthDp: Dp,
     state: DuoToolbarState,
     descriptions: ToolbarIconDescriptions,
     colors: DuoColorTokens,
@@ -599,6 +624,7 @@ private fun ToolbarUtilityPinItem(
                 description = desc,
                 selected = false,
                 colors = colors,
+                widthDp = widthDp,
                 onClick = { bounds ->
                     onKeyPressDown(FeedbackKey(KeyAction.SwapScreen, desc, FeedbackZone.TOOLBAR, bounds))
                     onAction(KeyAction.SwapScreen)
@@ -618,6 +644,7 @@ private fun ToolbarUtilityPinItem(
                 selected = state.variant == ChineseVariant.TRADITIONAL,
                 colors = colors,
                 enabled = state.canToggleLanguage,
+                widthDp = widthDp,
                 onClick = { bounds ->
                     onKeyPressDown(FeedbackKey(KeyAction.SwitchVariant, label, FeedbackZone.TOOLBAR, bounds))
                     onAction(KeyAction.SwitchVariant)
@@ -628,6 +655,7 @@ private fun ToolbarUtilityPinItem(
             description = descriptions.numberRow,
             selected = state.includeNumberRow,
             colors = colors,
+            widthDp = widthDp,
             onClick = { bounds ->
                 onKeyPressDown(
                     FeedbackKey(KeyAction.ToggleNumberRow, descriptions.numberRow, FeedbackZone.TOOLBAR, bounds)
@@ -642,6 +670,7 @@ private fun ToolbarUtilityPinItem(
                 description = descriptions.height,
                 selected = false,
                 colors = colors,
+                widthDp = widthDp,
                 onClick = { bounds ->
                     onKeyPressDown(
                         FeedbackKey(KeyAction.CycleHeight, descriptions.height, FeedbackZone.TOOLBAR, bounds)
@@ -657,6 +686,7 @@ private fun ToolbarUtilityPinItem(
                 description = descriptions.switchIme,
                 selected = false,
                 colors = colors,
+                widthDp = widthDp,
                 onClick = { bounds ->
                     onKeyPressDown(
                         FeedbackKey(KeyAction.SwitchIme, descriptions.switchIme, FeedbackZone.TOOLBAR, bounds)
@@ -813,6 +843,7 @@ private fun ToolbarIconChip(
     selected: Boolean,
     colors: DuoColorTokens,
     onClick: (FeedbackKeyBounds?) -> Unit,
+    widthDp: Dp = ICON_PIN_WIDTH_DP.dp,
     onLongClick: ((FeedbackKeyBounds?) -> Unit)? = null,
     icon: @Composable (Color) -> Unit
 ) {
@@ -836,7 +867,7 @@ private fun ToolbarIconChip(
     }
     Box(
         modifier = Modifier
-            .defaultMinSize(minWidth = 42.dp)
+            .width(widthDp)
             .fillMaxHeight()
             .onGloballyPositioned { coords -> boundsHolder.bounds = coords.toFeedbackKeyBounds() }
             .clip(RoundedCornerShape(8.dp))
@@ -846,7 +877,7 @@ private fun ToolbarIconChip(
                 contentDescription = description
             }
             .then(clickModifier)
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         icon(fg)
@@ -862,6 +893,7 @@ private fun ToolbarChip(
     colors: DuoColorTokens,
     onClick: (FeedbackKeyBounds?) -> Unit,
     enabled: Boolean = true,
+    widthDp: Dp = VARIANT_PIN_WIDTH_DP.dp,
     onLongClick: ((FeedbackKeyBounds?) -> Unit)? = null
 ) {
     val fontSizeSp = LocalDuoDimensions.current.toolbarFontSp
@@ -875,7 +907,7 @@ private fun ToolbarChip(
     val boundsHolder = remember { FeedbackBoundsHolder() }
     Box(
         modifier = Modifier
-            .defaultMinSize(minWidth = 44.dp)
+            .width(widthDp)
             .fillMaxHeight()
             .onGloballyPositioned { coords -> boundsHolder.bounds = coords.toFeedbackKeyBounds() }
             .clip(RoundedCornerShape(8.dp))
@@ -887,7 +919,7 @@ private fun ToolbarChip(
                 onClick = { onClick(boundsHolder.bounds) },
                 onLongClick = onLongClick?.let { cb -> { cb(boundsHolder.bounds) } }
             )
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         BasicText(

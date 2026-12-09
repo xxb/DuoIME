@@ -728,7 +728,7 @@ class DuoToolbarGestureTest {
             showDismiss = true,
             drawerOpen = true
         )
-        // 320dp surface -> middle width = 118dp -> fits EngineIssue (96dp), drops SKETCH & SWAP_SCREEN
+        // 320dp surface -> middle width = 124dp -> fits EngineIssue (96dp), drops SKETCH & SWAP_SCREEN
         val fittedPins = resolveFittedToolbarPins(surfaceWidthDp = 320f, state = narrowSurface.toToolbarState())
         assertTrue(QuickPin.SWAP_SCREEN !in fittedPins)
         val drawerActions = DuoQuickDrawerMeta.visibleActions(
@@ -863,5 +863,104 @@ class DuoToolbarGestureTest {
         assertEquals(4, a11y[SemanticsActions.CustomActions].size)
         a11y[SemanticsActions.CustomActions].forEach { assertTrue(it.action()) }
         assertEquals(listOf("left", "up", "down", "right"), dispatched)
+    }
+
+    @Test
+    fun toolbarLayoutExpandsChipsTowardSquareWithSlimmerDismissAndStableDrawerWidth() {
+        val arrows = listOf(
+            ExtensionToolbarButton("left", "←", ExtensionActionType.SEND_KEY, "${KeyCodes.KEYCODE_DPAD_LEFT}", true),
+            ExtensionToolbarButton("up", "↑", ExtensionActionType.SEND_KEY, "${KeyCodes.KEYCODE_DPAD_UP}", true),
+            ExtensionToolbarButton("down", "↓", ExtensionActionType.SEND_KEY, "${KeyCodes.KEYCODE_DPAD_DOWN}", true),
+            ExtensionToolbarButton("right", "→", ExtensionActionType.SEND_KEY, "${KeyCodes.KEYCODE_DPAD_RIGHT}", true)
+        )
+        val state = DuoToolbarState(
+            extensionButtons = arrows,
+            pins = listOf(QuickPin.SKETCH, QuickPin.CLIPBOARD, QuickPin.SWAP_SCREEN),
+            canUseClipboard = true,
+            canSwapScreen = true,
+            showDismiss = true
+        )
+
+        fun totalRowWidth(plan: DuoToolbarLayoutPlan, toolbarState: DuoToolbarState): Float {
+            val showLang = !toolbarState.drawerOpen &&
+                toolbarState.langKeyPlacement == dev.duoime.core.model.LangKeyPlacement.TOOLBAR
+            val middleSum = plan.middleItems.sumOf { it.estimatedWidthDp.toDouble() }.toFloat() +
+                (plan.middleItems.size - 1).coerceAtLeast(0) * TOOLBAR_ITEM_SPACING_DP
+            var total = TOOLBAR_HORIZONTAL_PADDING_DP * 2f + plan.drawerWidthDp + TOOLBAR_ITEM_SPACING_DP + middleSum
+            if (showLang) total += UNIFIED_LANG_CHIP_WIDTH_DP + TOOLBAR_ITEM_SPACING_DP
+            if (toolbarState.showDismiss) total += plan.dismissWidthDp + TOOLBAR_ITEM_SPACING_DP
+            return total
+        }
+
+        // 1) Wide toolbar (720dp, height 64dp -> target square = 60dp): all flexible buttons reach exact 60dp square,
+        // while dismiss stays slimmer at 36dp
+        val widePlan = planDuoToolbarLayout(surfaceWidthDp = 720f, toolbarHeightDp = 64f, state = state)
+        assertEquals(60f, widePlan.targetSquareWidthDp, 0.01f)
+        assertEquals(60f, widePlan.drawerWidthDp, 0.01f)
+        assertEquals(DISMISS_CHIP_WIDTH_DP, widePlan.dismissWidthDp, 0.01f)
+        assertTrue(widePlan.dismissWidthDp < widePlan.drawerWidthDp)
+        assertEquals(7, widePlan.middleItems.size)
+        assertTrue(widePlan.middleItems.all { kotlin.math.abs(it.estimatedWidthDp - 60f) < 0.01f })
+        assertTrue(totalRowWidth(widePlan, state) <= 720.01f)
+
+        // 2) Medium toolbar (600dp, height 64dp -> target square 60dp): 8 flexible buttons cannot all reach 60dp
+        // (would need 670dp), so water-filling widens all 8 uniformly to ~51.25dp WITHOUT dropping pins or folding arrows!
+        val mediumPlan = planDuoToolbarLayout(surfaceWidthDp = 600f, toolbarHeightDp = 64f, state = state)
+        assertEquals(3, mediumPlan.middleItems.filterIsInstance<ToolbarMiddleItem.Pin>().size)
+        assertEquals(4, mediumPlan.middleItems.filterIsInstance<ToolbarMiddleItem.Extension>().size)
+        assertTrue(mediumPlan.middleItems.none { it is ToolbarMiddleItem.DirectionalJoystick })
+        assertEquals(51.25f, mediumPlan.drawerWidthDp, 0.05f)
+        assertTrue(mediumPlan.middleItems.all { kotlin.math.abs(it.estimatedWidthDp - 51.25f) < 0.05f })
+        assertEquals(DISMISS_CHIP_WIDTH_DP, mediumPlan.dismissWidthDp, 0.01f)
+        assertEquals(600f, totalRowWidth(mediumPlan, state), 0.05f)
+
+        // 3) Opening quick drawer locks Drawer button width to closed plan (0px thumb shift)
+        val openMediumPlan = planDuoToolbarLayout(
+            surfaceWidthDp = 600f,
+            toolbarHeightDp = 64f,
+            state = state.copy(drawerOpen = true)
+        )
+        assertEquals(mediumPlan.drawerWidthDp, openMediumPlan.drawerWidthDp, 0.01f)
+        assertTrue(totalRowWidth(openMediumPlan, state.copy(drawerOpen = true)) <= 600.01f)
+
+        // 4) Standard portrait phone without arrows (390dp, height 54dp -> target square 50dp):
+        // Drawer + 3 icon pins all become 50x50 squares while dismiss remains 36dp
+        val noArrowState = state.copy(extensionButtons = emptyList())
+        val phonePlan = planDuoToolbarLayout(surfaceWidthDp = 390f, toolbarHeightDp = 54f, state = noArrowState)
+        assertEquals(50f, phonePlan.drawerWidthDp, 0.01f)
+        assertEquals(3, phonePlan.middleItems.size)
+        assertTrue(phonePlan.middleItems.all { kotlin.math.abs(it.estimatedWidthDp - 50f) < 0.01f })
+        assertEquals(DISMISS_CHIP_WIDTH_DP, phonePlan.dismissWidthDp, 0.01f)
+        assertTrue(totalRowWidth(phonePlan, noArrowState) <= 390.01f)
+
+        // 5) Compact height (40dp -> inner 36dp): never shrinks icon pins below 42dp or arrows below 44dp
+        val compactPlan = planDuoToolbarLayout(surfaceWidthDp = 600f, toolbarHeightDp = 40f, state = state)
+        assertEquals(ICON_PIN_WIDTH_DP, compactPlan.drawerWidthDp, 0.01f)
+        assertEquals(DISMISS_CHIP_WIDTH_DP, compactPlan.dismissWidthDp, 0.01f)
+        assertTrue(
+            compactPlan.middleItems.filterIsInstance<ToolbarMiddleItem.Pin>()
+                .all { it.estimatedWidthDp == ICON_PIN_WIDTH_DP }
+        )
+        assertTrue(
+            compactPlan.middleItems.filterIsInstance<ToolbarMiddleItem.Extension>()
+                .all { it.estimatedWidthDp == DIRECTIONAL_ARROW_WIDTH_DP }
+        )
+
+        // 6) Narrow surface (340dp) collapses arrows to joystick and expands remaining chips within budget
+        val narrowPlan = planDuoToolbarLayout(surfaceWidthDp = 340f, toolbarHeightDp = 60f, state = state)
+        assertEquals(1, narrowPlan.middleItems.filterIsInstance<ToolbarMiddleItem.DirectionalJoystick>().size)
+        assertTrue(totalRowWidth(narrowPlan, state) <= 340.01f)
+        assertTrue(narrowPlan.drawerWidthDp >= ICON_PIN_WIDTH_DP)
+
+        // 7) Water-filling unit checks: step-wise catch-up, empty, zero, and infinite extra
+        assertTrue(distributeSquareWidths(emptyList(), emptyList(), 100f).isEmpty())
+        assertEquals(listOf(42f, 44f), distributeSquareWidths(listOf(42f, 44f), listOf(60f, 60f), 0f))
+        assertEquals(listOf(43f, 44f), distributeSquareWidths(listOf(42f, 44f), listOf(60f, 60f), 1f))
+        val level = distributeSquareWidths(listOf(42f, 42f, 44f, 44f), listOf(60f, 60f, 60f, 60f), 20f)
+        assertTrue(level.all { kotlin.math.abs(it - 48f) < 0.01f })
+        assertEquals(
+            listOf(60f, 60f),
+            distributeSquareWidths(listOf(42f, 44f), listOf(60f, 60f), Float.POSITIVE_INFINITY)
+        )
     }
 }
