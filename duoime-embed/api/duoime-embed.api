@@ -206,6 +206,8 @@ public final class dev/duoime/embed/EmbedInputConnectionSink : dev/duoime/core/e
 	public final fun markComposingExternallyCleared ()V
 	public final fun onStartInput (II)V
 	public fun performEditorAction (I)V
+	public fun readSurroundingText (I)Ldev/duoime/core/engine/EditorSurroundingText;
+	public fun replaceSelectedText (Ljava/lang/String;Ljava/lang/String;)Z
 	public final fun seedInitialSelection (II)V
 	public static synthetic fun seedInitialSelection$default (Ldev/duoime/embed/EmbedInputConnectionSink;IIILjava/lang/Object;)V
 	public fun sendHostCommand (Ljava/lang/String;Ljava/lang/String;)Z
@@ -449,6 +451,7 @@ public final class dev/duoime/embed/KeyboardController {
 	public final fun getWhiteboardBoardState ()Ldev/duoime/ui/sketch/SketchBoardState;
 	public final fun isSelectionActive ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun loadMoreCandidates ()V
+	public final fun onExternalSelectionChanged ()V
 	public final fun onFlickArmed (Ldev/duoime/core/model/FeedbackKey;)V
 	public final fun onKeyPressDown (Ldev/duoime/core/model/FeedbackKey;)V
 	public final fun onKeyRepeat (Ldev/duoime/core/model/FeedbackKey;)V
@@ -657,6 +660,10 @@ public final class dev/duoime/embed/KeyboardUiState {
 	public final fun isSelectionActive ()Z
 	public final fun isUsingFallbackEngine ()Z
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/embed/PostCommitPinyinRevisionKt {
+	public static final fun extractSurroundingTextFromWindow (Ldev/duoime/core/engine/CursorTextWindow;I)Ldev/duoime/core/engine/EditorSurroundingText;
 }
 
 public final class dev/duoime/embed/SelectionState {

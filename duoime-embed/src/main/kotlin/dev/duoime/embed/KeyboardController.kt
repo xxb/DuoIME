@@ -487,6 +487,15 @@ public class KeyboardController(
         sendEvent(ControllerEvent.Reset)
     }
 
+    /**
+     * Notifies the actor of an external editor cursor/selection change while not resetting active
+     * composition: clears transient passive English/undo state and refreshes post-commit Chinese
+     * reconversion candidates in standard composing editors.
+     */
+    public fun onExternalSelectionChanged() {
+        sendEvent(ControllerEvent.ExternalSelectionChanged)
+    }
+
     public fun reloadEngine(
         engineFactory: suspend () -> InputEngine,
         fallbackEngineFactory: (suspend () -> InputEngine)? = this.fallbackEngineFactory,

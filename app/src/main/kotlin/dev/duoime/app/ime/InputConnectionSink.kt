@@ -15,11 +15,13 @@ import dev.duoime.core.engine.CursorDispatchOutcome
 import dev.duoime.core.engine.CursorNavigation
 import dev.duoime.core.engine.CursorNavigationBridge
 import dev.duoime.core.engine.CursorTextWindow
+import dev.duoime.core.engine.EditorSurroundingText
 import dev.duoime.core.engine.InputSink
 import dev.duoime.core.engine.TrailingDeleteResult
 import dev.duoime.core.layout.KeyCodes
 import dev.duoime.core.model.SinkCapabilities
 import dev.duoime.embed.SelectionUpdateOutcome
+import dev.duoime.embed.extractSurroundingTextFromWindow
 import dev.duoime.embed.readInputConnectionCursorWindow
 import dev.duoime.embed.readInputConnectionHasCollapsedSelection
 
@@ -265,6 +267,33 @@ class InputConnectionSink(
         if (!deleted) return TrailingDeleteResult.ABORTED
         selectionTracker.recordUnpredictableEdit()
         return TrailingDeleteResult.DELETED
+    }
+
+    override fun readSurroundingText(maxAround: Int): EditorSurroundingText? {
+        if (!capabilities.composing) return null
+        val ic = connectionProvider() ?: return null
+        val safeAround = maxAround.coerceAtLeast(1)
+        ic.getCursorTextWindow(safeAround)?.let { win ->
+            return extractSurroundingTextFromWindow(win, safeAround)
+        }
+        if (!ic.hasCollapsedSelection()) return null
+        val before = ic.getTextBeforeCursor(safeAround)?.toString().orEmpty()
+        val after = ic.getTextAfterCursor(safeAround)?.toString().orEmpty()
+        return EditorSurroundingText(textBeforeCursor = before, selectedText = "", textAfterCursor = after)
+    }
+
+    override fun replaceSelectedText(expectedSelected: String, replacement: String): Boolean {
+        if (!capabilities.composing || expectedSelected.isEmpty()) return false
+        val ic = connectionProvider() ?: return false
+        val win = ic.getCursorTextWindow(expectedSelected.length.coerceAtLeast(InputSink.DEFAULT_SURROUNDING_CHARS))
+            ?: return false
+        val currentSelected = extractSurroundingTextFromWindow(win, 0).selectedText
+        if (currentSelected != expectedSelected) return false
+        val accepted = ic.commitText(replacement, 1)
+        if (!accepted) return false
+        hasActiveComposing = false
+        selectionTracker.recordUnpredictableEdit()
+        return true
     }
 
     override fun sendKey(keyCode: Int, metaState: Int) {

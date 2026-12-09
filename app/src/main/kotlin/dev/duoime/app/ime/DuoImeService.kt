@@ -474,7 +474,7 @@ class DuoImeService : InputMethodService() {
             candidatesStart = candidatesStart,
             candidatesEnd = candidatesEnd
         )
-        applyServiceSelectionOutcome(outcome, uiState, inputSink, controller)
+        applyServiceSelectionOutcome(outcome, inputSink, controller)
         if (outcome.isExternalSelectionChange && ::voiceHelper.isInitialized) {
             voiceHelper.onSelectionExternallyChanged()
         }
@@ -1335,16 +1335,13 @@ private fun SystemImePinBanner(themePreset: DuoThemePreset, onClick: () -> Unit)
 
 private fun applyServiceSelectionOutcome(
     outcome: dev.duoime.embed.SelectionUpdateOutcome,
-    uiState: dev.duoime.embed.KeyboardUiState,
     inputSink: InputConnectionSink,
     controller: KeyboardController
 ) {
-    val isPassiveEnglish = uiState.derived.activeMode == dev.duoime.core.model.InputMode.ENGLISH &&
-        !uiState.snapshot.isComposing
     if (outcome.shouldResetComposing) {
         inputSink.markComposingExternallyCleared()
         controller.reset()
-    } else if (outcome.isExternalSelectionChange && isPassiveEnglish) {
-        controller.reset()
+    } else if (outcome.isExternalSelectionChange) {
+        controller.onExternalSelectionChanged()
     }
 }
