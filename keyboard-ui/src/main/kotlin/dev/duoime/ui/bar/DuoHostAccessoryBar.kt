@@ -439,6 +439,7 @@ private fun StandardAccessoryChip(
             text = button.label,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
             style = TextStyle(
                 color = colors.chipText,
                 fontSize = fontSizeSp.sp,
