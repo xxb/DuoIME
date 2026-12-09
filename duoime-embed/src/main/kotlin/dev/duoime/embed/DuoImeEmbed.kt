@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import dev.duoime.core.engine.InputSink
+import dev.duoime.core.model.InputMode
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.resolveEffectiveLangKeyPlacement
 import dev.duoime.core.policy.DisplayPlacementPolicy
@@ -344,7 +345,8 @@ internal fun buildSurfaceState(
         einkKeycapStampMs = chromePolicy.resolvedEinkKeycapStampMs(derived.einkKeycapStampMs),
         asciiLatchActive = state.asciiLatchActive,
         symbolUsageCounts = state.symbolUsageCounts,
-        chordModifierActive = mergeEffectiveModifiers(state.hostModifiers, state.extensionModifiers).hasChordModifier
+        chordModifierActive = mergeEffectiveModifiers(state.hostModifiers, state.extensionModifiers).hasChordModifier ||
+            (state.activeLayout.mode == InputMode.ENGLISH && state.derived.activeMode != InputMode.ENGLISH)
     )
 }
 
