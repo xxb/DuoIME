@@ -18,6 +18,7 @@ public final class dev/duoime/embed/AndroidEmbedConnectionBridge : dev/duoime/em
 	public fun performPrivateCommand (Ljava/lang/String;Ljava/lang/String;)Z
 	public fun readSelectionSnapshot ()Ldev/duoime/embed/EmbedSelectionSnapshot;
 	public fun sendDownUpKeyEvent (II)Z
+	public fun sendTextAsKeyEvents (Ljava/lang/CharSequence;)Z
 	public fun setComposingText (Ljava/lang/CharSequence;I)Z
 	public fun setSelection (II)Z
 }
@@ -132,6 +133,7 @@ public abstract interface class dev/duoime/embed/EmbedConnectionBridge : dev/duo
 	public abstract fun performPrivateCommand (Ljava/lang/String;Ljava/lang/String;)Z
 	public abstract fun readSelectionSnapshot ()Ldev/duoime/embed/EmbedSelectionSnapshot;
 	public abstract fun sendDownUpKeyEvent (II)Z
+	public abstract fun sendTextAsKeyEvents (Ljava/lang/CharSequence;)Z
 	public abstract fun setComposingText (Ljava/lang/CharSequence;I)Z
 }
 
@@ -143,6 +145,7 @@ public final class dev/duoime/embed/EmbedConnectionBridge$DefaultImpls {
 	public static fun getTextBeforeCursor (Ldev/duoime/embed/EmbedConnectionBridge;I)Ljava/lang/CharSequence;
 	public static fun hasCollapsedSelection (Ldev/duoime/embed/EmbedConnectionBridge;)Z
 	public static fun readSelectionSnapshot (Ldev/duoime/embed/EmbedConnectionBridge;)Ldev/duoime/embed/EmbedSelectionSnapshot;
+	public static fun sendTextAsKeyEvents (Ldev/duoime/embed/EmbedConnectionBridge;Ljava/lang/CharSequence;)Z
 	public static fun setSelection (Ldev/duoime/embed/EmbedConnectionBridge;II)Z
 }
 
@@ -207,6 +210,7 @@ public final class dev/duoime/embed/EmbedInputConnectionSink : dev/duoime/core/e
 	public final fun onStartInput (II)V
 	public fun performEditorAction (I)V
 	public fun readSurroundingText (I)Ldev/duoime/core/engine/EditorSurroundingText;
+	public fun replaceBackwardAndCommit (ILjava/lang/CharSequence;)Z
 	public fun replaceSelectedText (Ljava/lang/String;Ljava/lang/String;)Z
 	public final fun seedInitialSelection (II)V
 	public static synthetic fun seedInitialSelection$default (Ldev/duoime/embed/EmbedInputConnectionSink;IIILjava/lang/Object;)V
@@ -225,6 +229,7 @@ public final class dev/duoime/embed/EmbedInputConnectionSinkKt {
 	public static final fun readInputConnectionCursorWindow (Landroid/view/inputmethod/InputConnection;I)Ldev/duoime/core/engine/CursorTextWindow;
 	public static synthetic fun readInputConnectionCursorWindow$default (Landroid/view/inputmethod/InputConnection;IILjava/lang/Object;)Ldev/duoime/core/engine/CursorTextWindow;
 	public static final fun readInputConnectionHasCollapsedSelection (Landroid/view/inputmethod/InputConnection;)Z
+	public static final fun sendPrintableAsciiTextAsKeyEvents (Landroid/view/inputmethod/InputConnection;Ljava/lang/CharSequence;)Z
 }
 
 public final class dev/duoime/embed/EmbedSelectionSnapshot {

@@ -55,6 +55,17 @@ public interface InputSink {
     public fun deleteBackward(count: Int = 1)
 
     /**
+     * Deletes [deleteCount] trailing characters and immediately commits [replacement] in strict
+     * order. Sinks backed by Android `InputConnection` should prefer `deleteSurroundingText` on
+     * the same IPC queue as `commitText` so asynchronous `KEYCODE_DEL` events cannot race ahead
+     * of or behind the committed replacement text.
+     */
+    public fun replaceBackwardAndCommit(deleteCount: Int, replacement: CharSequence): Boolean {
+        if (deleteCount > 0) deleteBackward(deleteCount)
+        return if (replacement.isEmpty()) true else commitTextConfirmed(replacement)
+    }
+
+    /**
      * Atomically verifies and deletes [expectedText] immediately before the cursor when supported
      * by the host sink.
      */
