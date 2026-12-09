@@ -3,10 +3,8 @@
 package dev.duoime.settings
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -20,7 +18,6 @@ import androidx.compose.ui.unit.dp
 import dev.duoime.core.model.KeyboardPrefs
 import dev.duoime.runtime.DuoImeRuntime
 import dev.duoime.runtime.settings.DuoImeSettings
-import dev.duoime.ui.theme.DuoThemePreset
 
 /**
  * Presentation options for [DuoImeKeyboardPreferencesCard].
@@ -59,11 +56,7 @@ public fun DuoImeKeyboardPreferencesCard(
         clipboardEntries.size,
         clipboardEntries.count { it.pinned }
     )
-    val themeSummary = when (settings.themePreset) {
-        DuoThemePreset.DARK -> stringResource(R.string.duoime_theme_preset_dark)
-        DuoThemePreset.LIGHT -> stringResource(R.string.duoime_theme_preset_light)
-        DuoThemePreset.EINK -> stringResource(R.string.duoime_theme_preset_eink)
-    }
+    val themeSummary = localizedThemeSummary(settings)
     val cardSummary = if (options.showThemePresetSelector) {
         "$themeSummary · $clipSummary"
     } else {
@@ -79,9 +72,9 @@ public fun DuoImeKeyboardPreferencesCard(
         contentSpacing = 12.dp
     ) {
         if (options.showThemePresetSelector) {
-            ThemePresetSelector(
-                selected = settings.themePreset,
-                onSelected = { preset -> onSettingsChanged(settings.copy(themePreset = preset)) }
+            DuoImeThemeSettingsSection(
+                settings = settings,
+                onSettingsChanged = onSettingsChanged
             )
         }
         DuoImeSettingSwitchRow(
@@ -145,43 +138,6 @@ public fun DuoImeKeyboardPreferencesCard(
                 onHeightChanged = { onSettingsChanged(settings.copy(heightFraction = it)) },
                 showDualScreenRanges = options.showDualScreenHeightRanges
             )
-        }
-    }
-}
-
-@Composable
-private fun ThemePresetSelector(selected: DuoThemePreset, onSelected: (DuoThemePreset) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = stringResource(R.string.duoime_pref_theme_label),
-            style = MaterialTheme.typography.bodyMedium
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            val presets = listOf(
-                DuoThemePreset.DARK to stringResource(R.string.duoime_theme_preset_dark),
-                DuoThemePreset.LIGHT to stringResource(R.string.duoime_theme_preset_light),
-                DuoThemePreset.EINK to stringResource(R.string.duoime_theme_preset_eink)
-            )
-            for ((preset, label) in presets) {
-                if (selected == preset) {
-                    Button(
-                        onClick = { onSelected(preset) },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(text = label)
-                    }
-                } else {
-                    OutlinedButton(
-                        onClick = { onSelected(preset) },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(text = label)
-                    }
-                }
-            }
         }
     }
 }

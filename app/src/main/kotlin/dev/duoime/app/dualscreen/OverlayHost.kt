@@ -36,6 +36,8 @@ import dev.duoime.embed.ChromePolicy
 import dev.duoime.embed.DuoImeKeyboard
 import dev.duoime.embed.HostChrome
 import dev.duoime.embed.KeyboardController
+import dev.duoime.ui.theme.DuoResolvedTheme
+import dev.duoime.ui.theme.DuoThemeCatalog
 import dev.duoime.ui.theme.DuoThemePreset
 import java.util.concurrent.Executor
 import java.util.function.Consumer
@@ -44,6 +46,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 private data class OverlayRenderConfig(
     val themePreset: DuoThemePreset = DuoThemePreset.DARK,
+    val resolvedTheme: DuoResolvedTheme = DuoThemeCatalog.resolveSkin(DuoThemeCatalog.SKIN_MIDNIGHT),
     val appLanguage: AppLanguage = AppLanguage.SYSTEM,
     val hostChrome: HostChrome = HostChrome.NONE,
     val bottomInsetPx: Int = 0,
@@ -152,6 +155,16 @@ class OverlayHost(
     fun updateAppLanguage(appLanguage: AppLanguage) {
         if (renderConfigFlow.value.appLanguage != appLanguage) {
             renderConfigFlow.value = renderConfigFlow.value.copy(appLanguage = appLanguage)
+        }
+    }
+
+    fun updateResolvedTheme(resolvedTheme: DuoResolvedTheme) {
+        val current = renderConfigFlow.value
+        if (current.resolvedTheme != resolvedTheme || current.themePreset != resolvedTheme.preset) {
+            renderConfigFlow.value = current.copy(
+                themePreset = resolvedTheme.preset,
+                resolvedTheme = resolvedTheme
+            )
         }
     }
 
@@ -362,7 +375,7 @@ class OverlayHost(
                         LocalDensity provides Density(density = cfg.physicalDensity, fontScale = 1f)
                     ) {
                         val bottomPadDp = with(LocalDensity.current) { cfg.bottomInsetPx.toDp() }
-                        val bgColor = cfg.themePreset.toColorTokens().keyboardBackground
+                        val bgColor = cfg.resolvedTheme.colors.keyboardBackground
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -372,7 +385,12 @@ class OverlayHost(
                             DuoImeKeyboard(
                                 controller = controller,
                                 sink = inputSink,
-                                chromePolicy = ChromePolicy.APP_DEFAULT.copy(themePreset = cfg.themePreset),
+                                chromePolicy = ChromePolicy.APP_DEFAULT.copy(
+                                    themePreset = cfg.resolvedTheme.preset,
+                                    colors = cfg.resolvedTheme.colors,
+                                    sketchPalette = cfg.resolvedTheme.sketchPalette,
+                                    uiLocale = cfg.appLanguage.toLocale()
+                                ),
                                 hostChrome = cfg.hostChrome,
                                 modifier = Modifier.fillMaxSize()
                             )

@@ -105,10 +105,14 @@ import dev.duoime.runtime.DuoImePostureKeys
 import dev.duoime.runtime.DuoImeRuntime
 import dev.duoime.runtime.KeyboardSessionConfig
 import dev.duoime.runtime.PostureSchemeCoordinator
+import dev.duoime.runtime.settings.DuoThemePolicyResolver
 import dev.duoime.runtime.voice.VoiceImeSessionHelper
 import dev.duoime.runtime.voice.VoiceSessionCallbacks
 import dev.duoime.ui.feedback.KeyFeedbackController
 import dev.duoime.ui.feedback.KeyFeedbackOptions
+import dev.duoime.ui.theme.DuoDynamicColorResolver
+import dev.duoime.ui.theme.DuoResolvedTheme
+import dev.duoime.ui.theme.DuoThemeCatalog
 import dev.duoime.ui.theme.DuoThemePreset
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -146,6 +150,7 @@ class DuoImeService : InputMethodService() {
     private val engineDispatcher = engineExecutor.asCoroutineDispatcher()
     private val composeOwner = ImeComposeOwner()
     private val settingsFlow = MutableStateFlow(DuoImeSettings())
+    private val resolvedThemeFlow = MutableStateFlow(DuoThemeCatalog.resolveSkin(DuoThemeCatalog.SKIN_MIDNIGHT))
     private val decisionFlow = MutableStateFlow<PlacementDecision>(
         PlacementDecision.Inline(reason = PlacementReason.NO_ELIGIBLE_OPPOSITE_DISPLAY)
     )
@@ -208,6 +213,7 @@ class DuoImeService : InputMethodService() {
         runtime = DuoImeAppRuntime.get(applicationContext)
         val initialSettings = runtime.settingsStore.load()
         settingsFlow.value = initialSettings
+        syncResolvedTheme(settings = initialSettings, configuration = resources.configuration)
         cachedFeedbackOptions = initialSettings.toFeedbackOptions()
         feedbackController = KeyFeedbackController(this)
         clipboardStore = runtime.clipboardStore
@@ -228,7 +234,7 @@ class DuoImeService : InputMethodService() {
             initialPostureKey = initialPostureKey
         )
         sketchHelper = SketchImeSessionHelper(
-            applicationContext, serviceScope, controller, { inputSink }, { settingsFlow.value.themePreset },
+            applicationContext, serviceScope, controller, { inputSink }, { resolvedThemeFlow.value.preset },
             { currentEditorContext }, { (lastEditorInfo ?: currentInputEditorInfo)?.packageName },
             ::currentEditorSessionToken, { isClipboardViewActive }
         ).also { it.start() }
@@ -305,6 +311,7 @@ class DuoImeService : InputMethodService() {
             setContent {
                 RenderInlineImeContainer(
                     settingsFlow = settingsFlow,
+                    resolvedThemeFlow = resolvedThemeFlow,
                     decisionFlow = decisionFlow,
                     controller = controller,
                     hasEligiblePeerDisplayFlow = hasEligiblePeerDisplayFlow,
@@ -405,7 +412,7 @@ class DuoImeService : InputMethodService() {
 
     @RequiresApi(Build.VERSION_CODES.R)
     override fun onCreateInlineSuggestionsRequest(uiExtras: Bundle): InlineSuggestionsRequest? =
-        inlineAutofillCoordinator?.createRequest(this, settingsFlow.value.themePreset)
+        inlineAutofillCoordinator?.createRequest(this, resolvedThemeFlow.value.preset)
 
     @RequiresApi(Build.VERSION_CODES.R)
     override fun onInlineSuggestionsResponse(response: InlineSuggestionsResponse): Boolean =
@@ -442,6 +449,7 @@ class DuoImeService : InputMethodService() {
         refreshEligiblePeerDisplay()
         lastEditorInfo = info
         applyEditorInfo(info, restarting = restarting)
+        recordRecentHostAppIfEligible(runtime, packageName, info, currentEditorContext, settingsFlow.value)
         isClipboardViewActive = true
         val clipboardPolicy = currentClipboardPolicy()
         if (clipboardPolicy != null) {
@@ -482,6 +490,7 @@ class DuoImeService : InputMethodService() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        syncResolvedTheme(configuration = newConfig)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             overlayHost?.recomputeMetricsForConfigChange()
         }
@@ -692,6 +701,7 @@ class DuoImeService : InputMethodService() {
         return buildDuoImePlacementSnapshot(
             this,
             settings,
+            resolvedThemeFlow.value.preset,
             candidates,
             sourceDisplayId,
             lastEditorInfo,
@@ -747,6 +757,7 @@ class DuoImeService : InputMethodService() {
 
     private fun syncSettingsIntoRuntime(previous: DuoImeSettings, updated: DuoImeSettings) {
         settingsFlow.value = updated
+        syncResolvedTheme(settings = updated)
         cachedFeedbackOptions = updated.toFeedbackOptions()
         applySettingsToDuoImeRuntime(
             previous = previous,
@@ -758,29 +769,30 @@ class DuoImeService : InputMethodService() {
         )
     }
 
-    private fun reloadEngineBackend(settings: DuoImeSettings) {
-        runtime.reloadEngine(controller, settings)
+    private fun syncResolvedTheme(
+        settings: DuoImeSettings = settingsFlow.value,
+        configuration: Configuration = resources.configuration
+    ) {
+        val pkg = (lastEditorInfo ?: currentInputEditorInfo)?.packageName
+        val resolved = resolveServiceEffectiveTheme(this, settings, configuration, pkg, currentEditorContext)
+        resolvedThemeFlow.value = resolved
+        overlayHost?.updateResolvedTheme(resolved)
     }
+
+    private fun reloadEngineBackend(settings: DuoImeSettings) = runtime.reloadEngine(controller, settings)
 
     private fun applyEditorInfo(info: EditorInfo?, restarting: Boolean = false) {
         val capabilities = EditorInfoMapper.resolveSinkCapabilities(info)
         inputSink.updateCapabilities(capabilities)
         val context = EditorInfoMapper.fromEditorInfo(info, userIncognito = false)
         currentEditorContext = if (info == null) null else context
+        syncResolvedTheme()
         val canCommitImage = SketchMimeMatcher.acceptsImageMime(capabilities.imageMimeTypes) ||
             SketchMimeMatcher.acceptsImageMime(context.extension?.acceptImageMimes.orEmpty())
         canCommitSketchImageFlow.value = canCommitImage
         updateOverlayChrome(hasEligiblePeerDisplayFlow.value, canCommitImage)
         controller.updateEditorContext(context, restarting = restarting)
-        if (context.extension?.accessoryButtons?.isNotEmpty() == true) {
-            currentInputConnection?.performPrivateCommand(
-                "dev.duoime.ext.v1.ack",
-                Bundle().apply {
-                    putInt("version", ExtensionConfig.SUPPORTED_SCHEMA_VERSION)
-                    putBoolean("accessoryBarActive", true)
-                }
-            )
-        }
+        acknowledgeHostAccessoryBar(currentInputConnection, context.extension)
         if (::voiceHelper.isInitialized) voiceHelper.onEditorContextUpdated()
     }
 
@@ -789,9 +801,50 @@ class DuoImeService : InputMethodService() {
     }
 
     private fun openSettingsActivity() {
-        runCatching {
-            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        runCatching { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+}
+
+private fun acknowledgeHostAccessoryBar(ic: InputConnection?, extension: ExtensionConfig?) {
+    if (extension?.accessoryButtons?.isNotEmpty() != true) return
+    ic?.performPrivateCommand(
+        "dev.duoime.ext.v1.ack",
+        Bundle().apply {
+            putInt("version", ExtensionConfig.SUPPORTED_SCHEMA_VERSION)
+            putBoolean("accessoryBarActive", true)
         }
+    )
+}
+
+private fun resolveServiceEffectiveTheme(
+    context: Context,
+    settings: DuoImeSettings,
+    configuration: Configuration,
+    hostPackageName: String?,
+    editorContext: EditorContext?
+): DuoResolvedTheme {
+    val systemIsDark = (configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+        Configuration.UI_MODE_NIGHT_YES
+    return DuoThemePolicyResolver.resolveEffectiveTheme(
+        settings = settings,
+        systemIsDark = systemIsDark,
+        hostPackageName = hostPackageName,
+        hostThemeHint = editorContext?.extension?.theme,
+        dynamicColorsProvider = { isDark -> DuoDynamicColorResolver.resolveColors(context, isDark) }
+    )
+}
+
+private fun recordRecentHostAppIfEligible(
+    runtime: DuoImeRuntime,
+    selfPackageName: String,
+    info: EditorInfo?,
+    editorContext: EditorContext?,
+    settings: DuoImeSettings
+) {
+    val hostPkg = info?.packageName?.trim().orEmpty()
+    val isIncognito = editorContext?.incognito == true || settings.alwaysIncognito
+    if (hostPkg.isNotEmpty() && hostPkg != selfPackageName && !isIncognito) {
+        runtime.settingsStore.recordRecentHostPackage(hostPkg)
     }
 }
 
@@ -1039,6 +1092,7 @@ private fun buildDuoImeHostChrome(
 private fun buildDuoImePlacementSnapshot(
     context: Context,
     settings: DuoImeSettings,
+    themePreset: DuoThemePreset,
     candidates: List<dev.duoime.core.policy.DisplayCandidate>,
     sourceDisplayId: Int,
     lastEditorInfo: EditorInfo?,
@@ -1065,7 +1119,7 @@ private fun buildDuoImePlacementSnapshot(
                 settings.heightFraction
             }
         ),
-        themePreset = settings.themePreset
+        themePreset = themePreset
     )
 }
 
@@ -1169,6 +1223,7 @@ internal fun resolveHardwareCandidatePageDirection(
 @Composable
 private fun RenderInlineImeContainer(
     settingsFlow: StateFlow<DuoImeSettings>,
+    resolvedThemeFlow: StateFlow<DuoResolvedTheme>,
     decisionFlow: StateFlow<PlacementDecision>,
     controller: KeyboardController,
     hasEligiblePeerDisplayFlow: StateFlow<Boolean>,
@@ -1181,6 +1236,7 @@ private fun RenderInlineImeContainer(
     onOpenSettings: () -> Unit
 ) {
     val settings by settingsFlow.collectAsState()
+    val resolvedTheme by resolvedThemeFlow.collectAsState()
     val decision by decisionFlow.collectAsState()
     val keyboardState by controller.uiState.collectAsState()
     val hasEligiblePeerDisplay by hasEligiblePeerDisplayFlow.collectAsState()
@@ -1188,7 +1244,7 @@ private fun RenderInlineImeContainer(
     val voiceState by voiceStateFlow.collectAsState()
     val inlineAutofillSlot = rememberInlineAutofillSlot(
         coordinator = inlineAutofillCoordinator,
-        themePreset = settings.themePreset,
+        themePreset = resolvedTheme.preset,
         isComposing = keyboardState.snapshot.isComposing,
         drawerOpen = keyboardState.derived.drawerOpen,
         activePanel = keyboardState.derived.panel
@@ -1215,6 +1271,7 @@ private fun RenderInlineImeContainer(
     )
     InlineImeSurfaceBody(
         settings = settings,
+        resolvedTheme = resolvedTheme,
         warnSystemImePin = decision.warnSystemImePin,
         inlineAutofillSlot = inlineAutofillSlot,
         heightDp = heightDp,
@@ -1258,6 +1315,7 @@ private fun rememberInlineAutofillSlot(
 @Composable
 private fun InlineImeSurfaceBody(
     settings: DuoImeSettings,
+    resolvedTheme: DuoResolvedTheme,
     warnSystemImePin: Boolean,
     inlineAutofillSlot: (@Composable () -> Unit)?,
     heightDp: androidx.compose.ui.unit.Dp,
@@ -1267,7 +1325,7 @@ private fun InlineImeSurfaceBody(
     hostChrome: HostChrome,
     onOpenSettings: () -> Unit
 ) {
-    val bgColor = settings.themePreset.toColorTokens().keyboardBackground
+    val bgColor = resolvedTheme.colors.keyboardBackground
     ProvideLocalizedContext(settings.appLanguage) {
         Column(
             modifier = Modifier
@@ -1277,7 +1335,7 @@ private fun InlineImeSurfaceBody(
         ) {
             if (warnSystemImePin) {
                 SystemImePinBanner(
-                    themePreset = settings.themePreset,
+                    themePreset = resolvedTheme.preset,
                     onClick = onOpenSettings
                 )
             }
@@ -1294,7 +1352,9 @@ private fun InlineImeSurfaceBody(
                         controller = controller,
                         sink = sink,
                         chromePolicy = ChromePolicy.APP_DEFAULT.copy(
-                            themePreset = settings.themePreset,
+                            themePreset = resolvedTheme.preset,
+                            colors = resolvedTheme.colors,
+                            sketchPalette = resolvedTheme.sketchPalette,
                             uiLocale = settings.appLanguage.toLocale()
                         ),
                         hostChrome = hostChrome,
