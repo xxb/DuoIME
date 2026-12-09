@@ -23,6 +23,16 @@ public enum class TrailingDeleteResult {
 }
 
 /**
+ * Compact snapshot of text surrounding the active editor cursor/selection, used by standard
+ * (non-terminal) editors for post-commit Chinese reconversion.
+ */
+public data class EditorSurroundingText(
+    val textBeforeCursor: String = "",
+    val selectedText: String = "",
+    val textAfterCursor: String = ""
+)
+
+/**
  * Output boundary for committing text, key events, images, and host commands.
  * Backed by `InputConnection` in `:app` and by host-supplied callbacks in `:duoime-embed`.
  */
@@ -50,6 +60,18 @@ public interface InputSink {
      */
     public fun deleteTrailingText(expectedText: String): TrailingDeleteResult = TrailingDeleteResult.UNSUPPORTED
 
+    /**
+     * Reads a small text window around the active cursor/selection when supported by a standard
+     * editor sink. Returns `null` for terminals and sinks without surrounding-text access.
+     */
+    public fun readSurroundingText(maxAround: Int = DEFAULT_SURROUNDING_CHARS): EditorSurroundingText? = null
+
+    /**
+     * Atomically verifies that the current selection equals [expectedSelected] and replaces it with
+     * [replacement], returning `true` iff the replacement succeeded.
+     */
+    public fun replaceSelectedText(expectedSelected: String, replacement: String): Boolean = false
+
     public fun sendKey(keyCode: Int, metaState: Int = 0)
 
     public fun performEditorAction(action: Int)
@@ -64,4 +86,8 @@ public interface InputSink {
      * Sends an opaque extension command to the host app (`performPrivateCommand` or embed callback).
      */
     public fun sendHostCommand(id: String, payload: String): Boolean = false
+
+    public companion object {
+        public const val DEFAULT_SURROUNDING_CHARS: Int = 8
+    }
 }

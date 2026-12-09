@@ -109,7 +109,7 @@ public class DuoImeState(public val controller: KeyboardController) {
         val uiComposing = uiState.snapshot.isComposing
         val sinkComposing = sink.hasActiveComposing
         if (!uiComposing && !sinkComposing) {
-            return syncIdlePassiveEnglishSelection(sink, uiState)
+            return syncIdleSelection(sink, uiState)
         }
         if (sinkComposing) {
             externalResetPending = false
@@ -127,21 +127,22 @@ public class DuoImeState(public val controller: KeyboardController) {
         return false
     }
 
-    private fun syncIdlePassiveEnglishSelection(sink: EmbedInputConnectionSink, uiState: KeyboardUiState): Boolean {
-        val isPassiveEnglishMode = uiState.derived.activeMode == dev.duoime.core.model.InputMode.ENGLISH
-        val hasPassiveSuggestions = isPassiveEnglishMode && uiState.snapshot.candidates.isNotEmpty()
+    private fun syncIdleSelection(sink: EmbedInputConnectionSink, uiState: KeyboardUiState): Boolean {
+        val hasPassiveSuggestions = !uiState.snapshot.isComposing &&
+            uiState.snapshot.highlightedIndex < 0 &&
+            uiState.snapshot.candidates.isNotEmpty()
         if (hasPassiveSuggestions) {
             if (externalResetPending) return true
             if (sink.syncExternalSelection(isComposing = true)) {
                 externalResetPending = true
-                controller.reset()
+                controller.onExternalSelectionChanged { externalResetPending = false }
                 return true
             }
             return false
         }
         externalResetPending = false
-        if (isPassiveEnglishMode && sink.syncExternalSelection(isComposing = true)) {
-            controller.reset()
+        if (sink.syncExternalSelection(isComposing = true)) {
+            controller.onExternalSelectionChanged(onSettled = null)
         }
         return false
     }

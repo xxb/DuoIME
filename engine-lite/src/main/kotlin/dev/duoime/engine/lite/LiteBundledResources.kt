@@ -24,6 +24,7 @@ public object LiteBundledResources {
 
     private val sharedDefaultBundle: LiteDictionaryBundle by lazy { loadFromClasspath() }
     private val sharedEnglishLexicon: EnglishLexicon by lazy { loadEnglishLexiconFromClasspath() }
+    private val sharedReconversionIndex: ChineseReconversionIndex by lazy { loadReconversionIndexFromClasspath() }
 
     /**
      * Returns the lazily cached immutable dictionary bundle loaded from classpath resources.
@@ -47,6 +48,25 @@ public object LiteBundledResources {
      */
     public fun loadEnglishLexiconFromClasspath(classLoader: ClassLoader = defaultClassLoader()): EnglishLexicon =
         openResource(ENGLISH_WORDS_RESOURCE, classLoader).use { EnglishLexicon.fromStream(it) }
+
+    /**
+     * Returns the lazily cached offline [ChineseReconversionIndex] for post-commit Chinese
+     * homophone reconversion under any engine (Rime or Lite).
+     *
+     * **Threading:** Never call on the Android main thread — invoke on a background/actor dispatcher.
+     */
+    public fun defaultReconversionIndex(): ChineseReconversionIndex = sharedReconversionIndex
+
+    /**
+     * Loads a fresh [ChineseReconversionIndex] from the bundled classpath resources.
+     */
+    public fun loadReconversionIndexFromClasspath(
+        classLoader: ClassLoader = defaultClassLoader()
+    ): ChineseReconversionIndex = openResource(CORE_DICT_RESOURCE, classLoader).use { core ->
+        openResource(S2T_RESOURCE, classLoader).use { s2t ->
+            ChineseReconversionIndex.fromStreams(core, s2t)
+        }
+    }
 
     /**
      * Loads a fresh [LiteDictionaryBundle] from the bundled classpath resources.

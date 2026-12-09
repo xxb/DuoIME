@@ -47,7 +47,6 @@ import dev.duoime.core.model.CandidatePaging
 import dev.duoime.core.model.EngineSnapshot
 import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FeedbackZone
-import dev.duoime.core.model.InputMode
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.WindowCandidateItem
 import dev.duoime.ui.R
@@ -231,8 +230,8 @@ internal fun CandidateBar(state: CandidateBarState, callbacks: CandidateBarCallb
             )
         }
 
-        val isPassiveEnglish = snapshot.mode == InputMode.ENGLISH && !snapshot.isComposing && snapshot.highlightedIndex < 0
-        if (hasCandidates && !isPassiveEnglish) {
+        val isPassiveSuggestions = !snapshot.isComposing && snapshot.highlightedIndex < 0
+        if (hasCandidates && !isPassiveSuggestions) {
             CandidateExpandButton(
                 expanded = false,
                 colors = colors,

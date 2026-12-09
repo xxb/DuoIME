@@ -79,9 +79,9 @@ internal class KeyboardControllerActor(
     val sketchBoardState: SketchBoardState
 ) {
     private val sinkDispatcher = EngineSinkDispatcher(
-        withSink = { block -> withSink(block) },
-        onComposingBackspace = { predictionBridge.onComposingBackspace() }
-    )
+        onComposingBackspace = { predictionBridge.onComposingBackspace() },
+        onEngineCommitResult = { r, s -> predictionBridge.onEngineCommitResult(r, s) }
+    ) { withSink(it) }
     private val guardedBridge = GuardedActionBridge(
         sinkProvider = activeSinkRef::get,
         coroutineDispatcher = config.sinkDispatcher,
@@ -363,6 +363,8 @@ internal class KeyboardControllerActor(
                 session = session.copy(shiftHeld = false)
                 candidateNav.handleReset(engine)
             }
+            is ControllerEvent.ExternalSelectionChanged ->
+                predictionBridge.onExternalSelectionChanged(engine, event.onSettled)
             is ControllerEvent.UpdateSchemaMappings -> handleUpdateSchemaMappings(engine, event)
             is ControllerEvent.ClipboardStateChanged -> {
                 hostState.applyClipboardStateChanged(event)
@@ -495,6 +497,7 @@ internal class KeyboardControllerActor(
             is NavCommand.SetVariant -> {
                 prefs = prefs.copy(variant = command.variant)
                 engine.setOption(EngineOptions.TRADITIONALIZATION, command.variant == ChineseVariant.TRADITIONAL)
+                predictionBridge.clearPassiveOnly()
                 retriggerHandwritingForVariant(currentDerived())
             }
             is NavCommand.SetIncognito -> applyIncognitoUpdate(
@@ -645,12 +648,9 @@ internal class KeyboardControllerActor(
             postureSchemeOverride = postureTracker.activeOverride
         )
 
-    private fun collapseExpanded() {
-        session = session.copy(candidatesExpanded = false)
-    }
-    private fun onHandwritingResult(revision: Long, result: HandwritingResult) {
+    private fun collapseExpanded(): Unit = run { session = session.copy(candidatesExpanded = false) }
+    private fun onHandwritingResult(revision: Long, result: HandwritingResult) =
         eventChannel.trySend(ControllerEvent.HandwritingRecognized(revision, result))
-    }
     private suspend fun syncHandwritingTransition(
         engine: InputEngine,
         before: DerivedKeyboardState,
@@ -719,9 +719,12 @@ private suspend fun dispatchActorPrimaryEngineKeyAction(
         predictionBridge.onSpaceWithLocalHighlight()
         return candidateNav.commitHighlightedAndPublish(engine)
     }
-    predictionBridge.prepareForKeyAction(action)
+    val wasComposingBefore = engine.state.value.isComposing
+    predictionBridge.prepareForKeyAction(action, engineWasComposing = wasComposingBefore)
     if (action is KeyAction.Backspace) {
-        val wasComposing = engine.state.value.isComposing
+        if (!wasComposingBefore && predictionBridge.tryUndoLastChineseCommit(engine, ctx.sinkDispatcher)) {
+            return
+        }
         return dispatchActorBackspaceWithLatch(
             engine,
             ctx.sinkDispatcher,
@@ -729,7 +732,7 @@ private suspend fun dispatchActorPrimaryEngineKeyAction(
             asciiLatch,
             isPrimaryPanel
         ) {
-            if (!wasComposing) predictionBridge.onNonComposingBackspace()
+            if (!wasComposingBefore) predictionBridge.onNonComposingBackspace()
             publishState()
         }
     }

@@ -134,7 +134,7 @@ internal fun isCandidateSelectionActive(
         derived.panel == KeyboardPanel.CLIPBOARD ||
         (derived.panel == KeyboardPanel.SKETCH && derived.sketchMode == SketchMode.WHITEBOARD)
     if (suppressedPanel) return false
-    if (derived.panel == KeyboardPanel.PRIMARY && derived.activeMode == InputMode.ENGLISH && !snapshot.isComposing) {
+    if (derived.panel == KeyboardPanel.PRIMARY && !snapshot.isComposing && snapshot.highlightedIndex < 0) {
         return false
     }
     return snapshot.isComposing || snapshot.candidates.isNotEmpty() || windowCandidates.isNotEmpty()

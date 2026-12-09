@@ -69,6 +69,20 @@ public final class dev/duoime/engine/lite/ChineseConverter$Companion {
 	public final fun fromStream (Ljava/io/InputStream;)Ldev/duoime/engine/lite/ChineseConverter;
 }
 
+public final class dev/duoime/engine/lite/ChineseReconversionIndex {
+	public static final field Companion Ldev/duoime/engine/lite/ChineseReconversionIndex$Companion;
+	public synthetic fun <init> (Ljava/util/Map;Ljava/util/Map;Ldev/duoime/engine/lite/ChineseConverter;Ljava/util/Map;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getIndexedWordCount ()I
+	public final fun lookup (Ljava/lang/String;Ljava/lang/String;Ldev/duoime/core/model/ChineseVariant;I)Ldev/duoime/engine/lite/ReconversionMatch;
+	public static synthetic fun lookup$default (Ldev/duoime/engine/lite/ChineseReconversionIndex;Ljava/lang/String;Ljava/lang/String;Ldev/duoime/core/model/ChineseVariant;IILjava/lang/Object;)Ldev/duoime/engine/lite/ReconversionMatch;
+}
+
+public final class dev/duoime/engine/lite/ChineseReconversionIndex$Companion {
+	public final fun empty ()Ldev/duoime/engine/lite/ChineseReconversionIndex;
+	public final fun fromStreams (Ljava/io/InputStream;Ljava/io/InputStream;)Ldev/duoime/engine/lite/ChineseReconversionIndex;
+	public final fun isHanzi (C)Z
+}
+
 public final class dev/duoime/engine/lite/EnglishLexicon {
 	public static final field Companion Ldev/duoime/engine/lite/EnglishLexicon$Companion;
 	public synthetic fun <init> (Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -212,12 +226,15 @@ public final class dev/duoime/engine/lite/LiteBundledResources {
 	public static final field S2T_RESOURCE Ljava/lang/String;
 	public final fun defaultBundle ()Ldev/duoime/engine/lite/LiteDictionaryBundle;
 	public final fun defaultEnglishLexicon ()Ldev/duoime/engine/lite/EnglishLexicon;
+	public final fun defaultReconversionIndex ()Ldev/duoime/engine/lite/ChineseReconversionIndex;
 	public final fun loadEnglishLexiconFromClasspath (Ljava/lang/ClassLoader;)Ldev/duoime/engine/lite/EnglishLexicon;
 	public static synthetic fun loadEnglishLexiconFromClasspath$default (Ldev/duoime/engine/lite/LiteBundledResources;Ljava/lang/ClassLoader;ILjava/lang/Object;)Ldev/duoime/engine/lite/EnglishLexicon;
 	public final fun loadFromClasspath (Ljava/lang/ClassLoader;)Ldev/duoime/engine/lite/LiteDictionaryBundle;
 	public static synthetic fun loadFromClasspath$default (Ldev/duoime/engine/lite/LiteBundledResources;Ljava/lang/ClassLoader;ILjava/lang/Object;)Ldev/duoime/engine/lite/LiteDictionaryBundle;
 	public final fun loadFromStreams (Ljava/io/InputStream;Ljava/io/InputStream;Ljava/io/InputStream;)Ldev/duoime/engine/lite/LiteDictionaryBundle;
 	public static synthetic fun loadFromStreams$default (Ldev/duoime/engine/lite/LiteBundledResources;Ljava/io/InputStream;Ljava/io/InputStream;Ljava/io/InputStream;ILjava/lang/Object;)Ldev/duoime/engine/lite/LiteDictionaryBundle;
+	public final fun loadReconversionIndexFromClasspath (Ljava/lang/ClassLoader;)Ldev/duoime/engine/lite/ChineseReconversionIndex;
+	public static synthetic fun loadReconversionIndexFromClasspath$default (Ldev/duoime/engine/lite/LiteBundledResources;Ljava/lang/ClassLoader;ILjava/lang/Object;)Ldev/duoime/engine/lite/ChineseReconversionIndex;
 	public final fun openResource (Ljava/lang/String;Ljava/lang/ClassLoader;)Ljava/io/InputStream;
 	public static synthetic fun openResource$default (Ldev/duoime/engine/lite/LiteBundledResources;Ljava/lang/String;Ljava/lang/ClassLoader;ILjava/lang/Object;)Ljava/io/InputStream;
 }
@@ -516,6 +533,21 @@ public final class dev/duoime/engine/lite/PinyinTokenizer {
 	public static synthetic fun tokenizeT9PathsWithPrefix$default (Ldev/duoime/engine/lite/PinyinTokenizer;Ljava/lang/String;Ljava/util/List;IILjava/lang/Object;)Ldev/duoime/engine/lite/T9PrefixTokenizeResult;
 	public final fun tokenizeXiaohe (Ljava/lang/String;)Ljava/util/List;
 	public final fun trailingT9ChunkAt (Ljava/lang/String;I)Ljava/lang/String;
+}
+
+public final class dev/duoime/engine/lite/ReconversionMatch {
+	public fun <init> (Ljava/lang/String;ZLjava/util/List;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Z
+	public final fun component3 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;ZLjava/util/List;)Ldev/duoime/engine/lite/ReconversionMatch;
+	public static synthetic fun copy$default (Ldev/duoime/engine/lite/ReconversionMatch;Ljava/lang/String;ZLjava/util/List;ILjava/lang/Object;)Ldev/duoime/engine/lite/ReconversionMatch;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCandidates ()Ljava/util/List;
+	public final fun getTargetText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun isSelection ()Z
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class dev/duoime/engine/lite/SyllableToken {
