@@ -4,6 +4,7 @@ package dev.duoime.ui.theme
 
 import androidx.compose.ui.graphics.Color
 import dev.duoime.core.protocol.ExtensionThemeHint
+import dev.duoime.ui.sketch.toSketchPalette
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -114,5 +115,51 @@ class DuoThemeCatalogTest {
             fallback = fallback
         )
         assertEquals(DuoEinkColors, einkHint.colors)
+    }
+
+    @Test
+    fun hostOverridesPickWcagContrastRetunePressedFillsAndPreserveFallbackWhenUnchanged() {
+        val customSketch = DuoThemePreset.DARK.toSketchPalette().copy(
+            toolOverlayAccent = Color(0xFF00AAFF),
+            exportPalette = DuoThemePreset.LIGHT.toSketchPalette()
+        )
+        val customFallback = DuoThemeCatalog.resolveSkin(DuoThemeCatalog.SKIN_MIDNIGHT).copy(
+            sketchPalette = customSketch
+        )
+
+        // Unknown skin with no color overrides preserves custom fallback sketch/export palette untouched
+        val unchanged = DuoThemeCatalog.resolveHostHint(
+            hint = ExtensionThemeHint(skinId = "future_unknown_skin"),
+            systemIsDark = true,
+            fallback = customFallback
+        )
+        assertEquals(customFallback, unchanged)
+        assertEquals(customSketch, unchanged.sketchPalette)
+
+        // Mid-tone #AAAAAA (luminance ~0.40) picks dark ink via WCAG contrast ratio, not light ink
+        val midTone = DuoThemeCatalog.resolveHostHint(
+            hint = ExtensionThemeHint(preset = "dark", accentColorArgb = 0xFFAAAAAAL),
+            systemIsDark = true,
+            fallback = customFallback
+        )
+        assertEquals(Color(0xFF14181F), midTone.colors.accentKeyText)
+
+        // Dark background + light white surface retunes pressed fills and keeps sketch ink contrasting against canvas
+        val darkCanvasLightKeys = DuoThemeCatalog.resolveHostHint(
+            hint = ExtensionThemeHint(preset = "dark", surfaceColorArgb = 0xFFFFFFFFL),
+            systemIsDark = true,
+            fallback = customFallback
+        )
+        assertEquals(Color(0xFF14181F), darkCanvasLightKeys.colors.keyText)
+        assertTrue(
+            "Pressed fill should stay bright enough for dark key text",
+            darkCanvasLightKeys.colors.keyPressedBackground != DuoDarkColors.keyPressedBackground
+        )
+        assertTrue(
+            "Pressed action fill should retune away from original dark fill",
+            darkCanvasLightKeys.colors.actionKeyPressedBackground != DuoDarkColors.actionKeyPressedBackground
+        )
+        // Sketch canvas stays dark, so primary ink must remain light for readability
+        assertEquals(Color(0xFFF5F7FA), darkCanvasLightKeys.sketchPalette.inkPrimary)
     }
 }

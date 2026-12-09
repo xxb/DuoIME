@@ -254,6 +254,7 @@ public object DuoThemeCatalog {
         }
         if (base.preset == DuoThemePreset.EINK) return base
         val tunedColors = applyHostColorOverrides(base.colors, hint)
+        if (tunedColors == base.colors) return base
         return base.copy(
             colors = tunedColors,
             sketchPalette = deriveSketchPalette(base.preset, tunedColors)
@@ -297,7 +298,7 @@ public object DuoThemeCatalog {
         return base.copy(
             canvasBackground = colors.keyboardBackground,
             toolOverlayAccent = colors.preeditText,
-            inkPrimary = colors.keyText
+            inkPrimary = contrastingInk(colors.keyboardBackground)
         )
     }
 
@@ -310,12 +311,18 @@ public object DuoThemeCatalog {
         hint.surfaceColorArgb?.let { argb ->
             val surface = Color(argb.toInt()).copy(alpha = 1f)
             val ink = contrastingInk(surface)
+            val actionBg = blendColors(surface, colors.keyboardBackground, 0.25f)
+            val actionInk = contrastingInk(actionBg)
+            val chipBg = blendColors(surface, colors.keyboardBackground, 0.2f)
+            val chipInk = contrastingInk(chipBg)
             colors = colors.copy(
                 keyBackground = surface,
-                actionKeyBackground = blendColors(surface, colors.keyboardBackground, 0.25f),
-                chipBackground = blendColors(surface, colors.keyboardBackground, 0.2f),
+                keyPressedBackground = blendColors(surface, ink, 0.16f),
+                actionKeyBackground = actionBg,
+                actionKeyPressedBackground = blendColors(actionBg, actionInk, 0.16f),
+                chipBackground = chipBg,
                 keyText = ink,
-                chipText = ink,
+                chipText = chipInk,
                 keySecondaryText = ink.copy(alpha = 0.72f)
             )
         }
@@ -334,15 +341,29 @@ public object DuoThemeCatalog {
         return colors
     }
 
-    private fun contrastingInk(background: Color): Color =
-        if (background.luminance() > 0.45f) Color(0xFF14181F) else Color(0xFFF5F7FA)
+    private fun contrastingInk(background: Color): Color {
+        val darkInk = Color(0xFF14181F)
+        val lightInk = Color(0xFFF5F7FA)
+        return if (contrastRatio(background, darkInk) >= contrastRatio(background, lightInk)) {
+            darkInk
+        } else {
+            lightInk
+        }
+    }
+
+    private fun contrastRatio(a: Color, b: Color): Float {
+        val lumA = a.luminance()
+        val lumB = b.luminance()
+        return (maxOf(lumA, lumB) + 0.05f) / (minOf(lumA, lumB) + 0.05f)
+    }
 
     private fun ensureReadableAccent(accent: Color, barBg: Color): Color {
-        val bgLum = barBg.luminance()
-        val accLum = accent.luminance()
-        val ratio = (maxOf(bgLum, accLum) + 0.05f) / (minOf(bgLum, accLum) + 0.05f)
-        if (ratio >= 3.2f) return accent
-        val target = if (bgLum < 0.45f) Color.White else Color.Black
+        if (contrastRatio(accent, barBg) >= 3.2f) return accent
+        val target = if (contrastRatio(barBg, Color.White) >= contrastRatio(barBg, Color.Black)) {
+            Color.White
+        } else {
+            Color.Black
+        }
         return blendColors(accent, target, 0.45f)
     }
 
