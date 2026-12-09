@@ -78,6 +78,8 @@ internal const val TOOLBAR_ITEM_SPACING_DP: Float = 6f
 internal const val TOOLBAR_HORIZONTAL_PADDING_DP: Float = 6f
 internal const val TOOLBAR_VERTICAL_PADDING_DP: Float = 2f
 internal const val DISMISS_CHIP_WIDTH_DP: Float = 36f
+internal const val MIN_SPLIT_CANDIDATE_BUDGET_DP: Float = 156f
+private const val MIN_VIABLE_SPLIT_CANDIDATE_DP: Float = 72f
 internal const val ISSUE_CHIP_ESTIMATED_WIDTH_DP: Float = 96f
 internal const val ICON_PIN_WIDTH_DP: Float = 42f
 internal const val SCHEME_PIN_WIDTH_DP: Float = 72f
@@ -135,6 +137,17 @@ internal sealed interface ToolbarMiddleItem {
     ) : ToolbarMiddleItem
 }
 
+internal fun isDirectionalToolbarExtension(button: ExtensionToolbarButton): Boolean {
+    if (button.actionType != ExtensionActionType.SEND_KEY) return false
+    val keyCode = button.value.trim().toIntOrNull() ?: return false
+    return keyCode == KeyCodes.KEYCODE_DPAD_LEFT ||
+        keyCode == KeyCodes.KEYCODE_DPAD_UP ||
+        keyCode == KeyCodes.KEYCODE_DPAD_DOWN ||
+        keyCode == KeyCodes.KEYCODE_DPAD_RIGHT
+}
+
+internal fun DuoToolbarState.hasDirectionalButtons(): Boolean = extensionButtons.any(::isDirectionalToolbarExtension)
+
 internal fun resolveDirectionalKeyDirection(button: ExtensionToolbarButton): CursorDirection? {
     if (button.actionType != ExtensionActionType.SEND_KEY || button.hasLongPressAction) return null
     val keyCode = button.value.trim().toIntOrNull() ?: return null
@@ -179,7 +192,7 @@ internal fun resolveFittedToolbarPins(surfaceWidthDp: Float, state: DuoToolbarSt
 }
 
 internal fun estimateExtensionButtonWidthDp(button: ExtensionToolbarButton): Float {
-    if (resolveDirectionalKeyDirection(button) != null) {
+    if (isDirectionalToolbarExtension(button)) {
         return DIRECTIONAL_ARROW_WIDTH_DP
     }
     val chars = button.label.codePointCount(0, button.label.length).coerceAtLeast(1)
@@ -483,6 +496,96 @@ internal fun planDuoToolbarLayout(
         dismissWidthDp = DISMISS_CHIP_WIDTH_DP,
         middleItems = expandedMiddle,
         targetSquareWidthDp = targetSquareDp
+    )
+}
+
+/**
+ * Pure-JVM trailing directional cluster plan for split English/ASCII candidate headers,
+ * preserving the exact stationary widths and right-edge positions resolved by [planDuoToolbarLayout]
+ * while folding to a 4-way joystick or falling back to `null` (full-width candidates) when narrow.
+ */
+@Immutable
+internal data class SplitCandidateTrailingPlan(
+    val directionalItems: List<ToolbarMiddleItem>,
+    val showDismiss: Boolean,
+    val dismissWidthDp: Float,
+    val targetSquareWidthDp: Float
+)
+
+private fun computeSplitCandidateBudgetDp(
+    surfaceWidthDp: Float,
+    items: List<ToolbarMiddleItem>,
+    showDismiss: Boolean,
+    dismissWidthDp: Float,
+    spacingDp: Float
+): Float {
+    if (surfaceWidthDp.isInfinite() && surfaceWidthDp > 0f) return Float.POSITIVE_INFINITY
+    if (!surfaceWidthDp.isFinite()) return 0f
+    val dismissWidth = if (showDismiss) spacingDp + dismissWidthDp else 0f
+    val trailingWidth = TOOLBAR_HORIZONTAL_PADDING_DP + totalWidthDp(items, spacingDp) + dismissWidth
+    return surfaceWidthDp - trailingWidth - spacingDp
+}
+
+private fun extractPlannedDirectionalItems(
+    closedPlan: DuoToolbarLayoutPlan,
+    closedState: DuoToolbarState
+): List<ToolbarMiddleItem> {
+    val planned = closedPlan.middleItems.filter { item ->
+        item is ToolbarMiddleItem.DirectionalJoystick ||
+            (item is ToolbarMiddleItem.Extension && isDirectionalToolbarExtension(item.button))
+    }
+    if (planned.isNotEmpty()) return planned
+    val cluster = detectDirectionalCluster(closedState.extensionButtons)?.cluster ?: return emptyList()
+    return listOf(ToolbarMiddleItem.DirectionalJoystick(cluster, JOYSTICK_CHIP_WIDTH_DP))
+}
+
+internal fun planSplitCandidateTrailingToolbar(
+    surfaceWidthDp: Float,
+    toolbarHeightDp: Float,
+    state: DuoToolbarState,
+    spacingDp: Float = TOOLBAR_ITEM_SPACING_DP
+): SplitCandidateTrailingPlan? {
+    val closedState = if (state.drawerOpen) state.copy(drawerOpen = false) else state
+    if (!closedState.hasDirectionalButtons()) return null
+    val closedPlan = planDuoToolbarLayout(
+        surfaceWidthDp = surfaceWidthDp,
+        toolbarHeightDp = toolbarHeightDp,
+        state = closedState,
+        spacingDp = spacingDp
+    )
+    var directionalItems = extractPlannedDirectionalItems(closedPlan, closedState)
+    if (directionalItems.isEmpty()) return null
+    if (surfaceWidthDp.isFinite()) {
+        val initialBudget = computeSplitCandidateBudgetDp(
+            surfaceWidthDp,
+            directionalItems,
+            closedState.showDismiss,
+            closedPlan.dismissWidthDp,
+            spacingDp
+        )
+        if (initialBudget < MIN_SPLIT_CANDIDATE_BUDGET_DP &&
+            directionalItems.none { it is ToolbarMiddleItem.DirectionalJoystick }
+        ) {
+            detectDirectionalCluster(closedState.extensionButtons)?.let { detected ->
+                directionalItems = listOf(
+                    ToolbarMiddleItem.DirectionalJoystick(detected.cluster, JOYSTICK_CHIP_WIDTH_DP)
+                )
+            }
+        }
+        val finalBudget = computeSplitCandidateBudgetDp(
+            surfaceWidthDp,
+            directionalItems,
+            closedState.showDismiss,
+            closedPlan.dismissWidthDp,
+            spacingDp
+        )
+        if (finalBudget < MIN_VIABLE_SPLIT_CANDIDATE_DP) return null
+    }
+    return SplitCandidateTrailingPlan(
+        directionalItems = directionalItems,
+        showDismiss = closedState.showDismiss,
+        dismissWidthDp = closedPlan.dismissWidthDp,
+        targetSquareWidthDp = closedPlan.targetSquareWidthDp
     )
 }
 

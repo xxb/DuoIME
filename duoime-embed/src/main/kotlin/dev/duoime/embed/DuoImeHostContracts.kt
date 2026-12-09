@@ -125,12 +125,18 @@ public data class HostChrome(
     public val sketchHostActions: List<SketchHostAction> = emptyList(),
     public val onSketchShapeSnapped: ((SketchShapeKind) -> Unit)? = null,
     public val onExportSketchPngBytes: ((ByteArray) -> Unit)? = null,
-    public val sketchInputEnabled: Boolean = true
+    public val sketchInputEnabled: Boolean = true,
+    public val hapticEnabled: Boolean = true,
+    public val onToggleHaptic: (() -> Unit)? = null,
+    public val soundEnabled: Boolean = false,
+    public val onToggleSound: (() -> Unit)? = null
 ) {
     public val canSwapScreen: Boolean get() = onSwapScreen != null
     public val canSwitchIme: Boolean get() = onSwitchIme != null
     public val showDismiss: Boolean get() = onDismiss != null
     public val canUseVoice: Boolean get() = onVoiceEvent != null && voiceState.available
+    public val canToggleHaptic: Boolean get() = onToggleHaptic != null
+    public val canToggleSound: Boolean get() = onToggleSound != null
 
     public companion object {
         public val NONE: HostChrome = HostChrome()

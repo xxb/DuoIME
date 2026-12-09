@@ -367,6 +367,129 @@ internal fun DuoToolbar(
     }
 }
 
+internal object SplitCandidateHeaderMeta {
+    fun visibleActions(state: DuoToolbarState): List<KeyAction> =
+        if (state.showDismiss) listOf(KeyAction.Dismiss) else emptyList()
+}
+
+@Suppress("LongParameterList")
+@Composable
+internal fun SplitCandidateToolbarRow(
+    candidateState: CandidateBarState,
+    candidateCallbacks: CandidateBarCallbacks,
+    toolbarState: DuoToolbarState,
+    splitPlan: SplitCandidateTrailingPlan,
+    onAction: (KeyAction) -> Unit,
+    onExtensionButton: (ExtensionToolbarButton) -> Unit,
+    modifier: Modifier = Modifier,
+    onExtensionButtonLongPress: (ExtensionToolbarButton) -> Unit = {},
+    onKeyPressDown: (FeedbackKey) -> Unit = {},
+    onKeyRepeat: (FeedbackKey) -> Unit = {}
+) {
+    val colors = LocalDuoColors.current
+    val dismissDesc = stringResource(R.string.duo_toolbar_dismiss)
+    val extensionCallbacks = remember(onExtensionButton, onExtensionButtonLongPress, onKeyPressDown, onKeyRepeat) {
+        DuoHostAccessoryBarCallbacks(
+            onButtonClick = onExtensionButton,
+            onButtonLongPress = onExtensionButtonLongPress,
+            onKeyPressDown = onKeyPressDown,
+            onKeyRepeat = onKeyRepeat
+        )
+    }
+    val gapAfterCandidatesDp = (TOOLBAR_ITEM_SPACING_DP - CandidateBarLayout.OUTER_HORIZONTAL_PADDING_DP)
+        .coerceAtLeast(0f)
+    Row(
+        modifier = modifier
+            .fillMaxSize()
+            .surfaceBackground(colors.barBackground)
+            .padding(end = TOOLBAR_HORIZONTAL_PADDING_DP.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(gapAfterCandidatesDp.dp)
+    ) {
+        CandidateBar(
+            state = candidateState,
+            callbacks = candidateCallbacks,
+            drawBackground = false,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxHeight()
+                .padding(vertical = TOOLBAR_VERTICAL_PADDING_DP.dp),
+            horizontalArrangement = Arrangement.spacedBy(TOOLBAR_ITEM_SPACING_DP.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            for (item in splitPlan.directionalItems) {
+                SplitDirectionalToolbarItem(
+                    item = item,
+                    targetSquareWidthDp = splitPlan.targetSquareWidthDp,
+                    state = toolbarState,
+                    colors = colors,
+                    extensionCallbacks = extensionCallbacks
+                )
+            }
+            if (splitPlan.showDismiss) {
+                ToolbarIconChip(
+                    description = dismissDesc,
+                    selected = false,
+                    colors = colors,
+                    widthDp = splitPlan.dismissWidthDp.dp,
+                    onClick = { bounds ->
+                        onKeyPressDown(
+                            FeedbackKey(KeyAction.Dismiss, dismissDesc, FeedbackZone.TOOLBAR, bounds)
+                        )
+                        onAction(KeyAction.Dismiss)
+                    }
+                ) { tint ->
+                    DismissKeyboardIcon(tint = tint)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SplitDirectionalToolbarItem(
+    item: ToolbarMiddleItem,
+    targetSquareWidthDp: Float,
+    state: DuoToolbarState,
+    colors: DuoColorTokens,
+    extensionCallbacks: DuoHostAccessoryBarCallbacks
+) {
+    when (item) {
+        is ToolbarMiddleItem.Extension -> {
+            val widthModifier = if (isDirectionalToolbarExtension(item.button)) {
+                Modifier.width(item.estimatedWidthDp.dp)
+            } else {
+                val minWidthDp = item.estimatedWidthDp.coerceAtMost(targetSquareWidthDp)
+                Modifier.widthIn(min = minWidthDp.dp, max = item.estimatedWidthDp.dp)
+            }
+            AccessoryButtonChip(
+                button = item.button,
+                modifierLatch = if (item.button.actionType == ExtensionActionType.MODIFIER) {
+                    state.extensionModifiers.latchOf(item.button.value)
+                } else {
+                    ExtensionModifierLatch.OFF
+                },
+                colors = colors,
+                callbacks = extensionCallbacks,
+                modifier = widthModifier,
+                constrainLabelToBounds = true,
+                inToolbar = true
+            )
+        }
+        is ToolbarMiddleItem.DirectionalJoystick -> DirectionalJoystickChip(
+            cluster = item.cluster,
+            colors = colors,
+            callbacks = extensionCallbacks,
+            widthDp = item.estimatedWidthDp.dp
+        )
+        is ToolbarMiddleItem.EngineIssue, is ToolbarMiddleItem.Pin -> Unit
+    }
+}
+
 internal data class ToolbarMiddleSplit(
     val leftItems: List<ToolbarMiddleItem>,
     val rightItems: List<ToolbarMiddleItem>
@@ -479,7 +602,7 @@ private fun ToolbarMiddleItemView(
             onDismiss = onDismissEngineError
         )
         is ToolbarMiddleItem.Extension -> {
-            val isDirectional = resolveDirectionalKeyDirection(item.button) != null
+            val isDirectional = isDirectionalToolbarExtension(item.button)
             val widthModifier = if (isDirectional) {
                 Modifier.width(item.estimatedWidthDp.dp)
             } else {

@@ -344,8 +344,12 @@ class DuoImeSettingsStoreTest {
         assertEquals(DuoThemePreset.EINK, hostStore.load().themePreset)
 
         assertTrue(hostStore.toggleSwapToSameScreen().swapToSameScreen)
+        assertFalse(hostStore.toggleHapticEnabled().hapticEnabled)
+        assertTrue(hostStore.toggleHapticEnabled().hapticEnabled)
+        assertTrue(hostStore.toggleSoundEnabled().soundEnabled)
+        assertFalse(hostStore.toggleSoundEnabled().soundEnabled)
         assertEquals(0.50f, hostStore.updateHeightFraction(0.80f).let { hostStore.load().heightFraction }, 0.0001f)
-        assertEquals(4, observed.size)
+        assertEquals(8, observed.size)
         handle.close()
     }
 

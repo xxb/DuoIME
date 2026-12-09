@@ -49,6 +49,10 @@
     <string name="duo_drawer_number_row_off">Num Row · Off</string>
     <string name="duo_drawer_reverse_flick_on">Rev Flick · On</string>
     <string name="duo_drawer_reverse_flick_off">Rev Flick · Off</string>
+    <string name="duo_drawer_haptic_on">Haptic · On</string>
+    <string name="duo_drawer_haptic_off">Haptic · Off</string>
+    <string name="duo_drawer_sound_on">Sound · On</string>
+    <string name="duo_drawer_sound_off">Sound · Off</string>
     <string name="duo_drawer_swap_overlay">Screen · Peer</string>
     <string name="duo_drawer_swap_inline">Screen · Same</string>
     <string name="duo_drawer_switch_ime">Switch IME</string>
