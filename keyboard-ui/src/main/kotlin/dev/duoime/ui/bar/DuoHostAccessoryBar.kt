@@ -157,13 +157,15 @@ internal fun DuoHostAccessoryBar(
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 internal fun AccessoryButtonChip(
     button: ExtensionToolbarButton,
     modifierLatch: ExtensionModifierLatch,
     colors: DuoColorTokens,
     callbacks: DuoHostAccessoryBarCallbacks,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    constrainLabelToBounds: Boolean = false
 ) {
     when {
         button.actionType == ExtensionActionType.MODIFIER -> ModifierAccessoryChip(
@@ -183,7 +185,8 @@ internal fun AccessoryButtonChip(
             button = button,
             colors = colors,
             callbacks = callbacks,
-            modifier = modifier
+            modifier = modifier,
+            constrainLabelToBounds = constrainLabelToBounds
         )
     }
 }
@@ -378,7 +381,8 @@ private fun StandardAccessoryChip(
     button: ExtensionToolbarButton,
     colors: DuoColorTokens,
     callbacks: DuoHostAccessoryBarCallbacks,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    constrainLabelToBounds: Boolean = false
 ) {
     val dimensions = LocalDuoDimensions.current
     val isEink = LocalDuoThemePreset.current == DuoThemePreset.EINK
@@ -439,7 +443,7 @@ private fun StandardAccessoryChip(
             text = button.label,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
+            modifier = if (constrainLabelToBounds) Modifier.weight(1f, fill = false) else Modifier,
             style = TextStyle(
                 color = colors.chipText,
                 fontSize = fontSizeSp.sp,

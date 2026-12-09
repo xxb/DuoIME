@@ -380,7 +380,8 @@ private fun ToolbarMiddleRow(
                         },
                         colors = colors,
                         callbacks = extensionCallbacks,
-                        modifier = Modifier.widthIn(max = item.estimatedWidthDp.dp)
+                        modifier = Modifier.widthIn(max = item.estimatedWidthDp.dp),
+                        constrainLabelToBounds = true
                     )
                     is ToolbarMiddleItem.DirectionalJoystick -> DirectionalJoystickChip(
                         cluster = item.cluster,
