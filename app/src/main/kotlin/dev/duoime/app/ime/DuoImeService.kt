@@ -776,7 +776,7 @@ class DuoImeService : InputMethodService() {
         val pkg = (lastEditorInfo ?: currentInputEditorInfo)?.packageName
         val resolved = resolveServiceEffectiveTheme(this, settings, configuration, pkg, currentEditorContext)
         resolvedThemeFlow.value = resolved
-        overlayHost?.updateResolvedTheme(resolved)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) overlayHost?.updateResolvedTheme(resolved)
     }
 
     private fun reloadEngineBackend(settings: DuoImeSettings) = runtime.reloadEngine(controller, settings)
