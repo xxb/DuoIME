@@ -4,6 +4,7 @@ package dev.duoime.embed
 
 import dev.duoime.core.engine.CursorTextWindow
 import dev.duoime.core.engine.EditorSurroundingText
+import dev.duoime.core.layout.KeyCodes
 import dev.duoime.core.model.CandidateItem
 import dev.duoime.core.model.DerivedKeyboardState
 import dev.duoime.core.model.EditorContext
@@ -60,6 +61,10 @@ internal class PostCommitPinyinUndoTracker {
             clearActiveKeys()
             return
         }
+        if (!isComposableInputKey(keysym, activeMode)) {
+            if (!engineWasComposing) clearActiveKeys()
+            return
+        }
         if (!engineWasComposing) {
             activeRawKeys.clear()
             invalidatedForUndo = false
@@ -71,6 +76,11 @@ internal class PostCommitPinyinUndoTracker {
                 invalidatedForUndo = true
             }
         }
+    }
+
+    fun invalidateActiveComposition() {
+        invalidatedForUndo = true
+        pendingUndo = null
     }
 
     fun onComposingBackspace() {
@@ -145,6 +155,15 @@ internal class PostCommitPinyinUndoTracker {
     }
 
     private fun isChineseMode(mode: InputMode): Boolean = mode != InputMode.ENGLISH
+
+    private fun isComposableInputKey(keysym: Int, mode: InputMode): Boolean {
+        val ch = KeyCodes.charForKeysym(keysym) ?: return false
+        return when (mode) {
+            InputMode.PINYIN_T9 -> ch in '2'..'9'
+            InputMode.PINYIN_26 -> ch in 'a'..'z' || ch in 'A'..'Z' || ch == '\''
+            InputMode.ENGLISH -> false
+        }
+    }
 
     private fun containsHanzi(text: String): Boolean = text.any(ChineseReconversionIndex::isHanzi)
 

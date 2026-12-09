@@ -493,7 +493,11 @@ public class KeyboardController(
      * reconversion candidates in standard composing editors.
      */
     public fun onExternalSelectionChanged() {
-        sendEvent(ControllerEvent.ExternalSelectionChanged)
+        sendEvent(ControllerEvent.ExternalSelectionChanged())
+    }
+
+    internal fun onExternalSelectionChanged(onSettled: (() -> Unit)?) {
+        sendEvent(ControllerEvent.ExternalSelectionChanged(onSettled))
     }
 
     public fun reloadEngine(

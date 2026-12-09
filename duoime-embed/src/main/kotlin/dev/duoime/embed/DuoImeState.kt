@@ -135,14 +135,14 @@ public class DuoImeState(public val controller: KeyboardController) {
             if (externalResetPending) return true
             if (sink.syncExternalSelection(isComposing = true)) {
                 externalResetPending = true
-                controller.onExternalSelectionChanged()
+                controller.onExternalSelectionChanged { externalResetPending = false }
                 return true
             }
             return false
         }
         externalResetPending = false
         if (sink.syncExternalSelection(isComposing = true)) {
-            controller.onExternalSelectionChanged()
+            controller.onExternalSelectionChanged(onSettled = null)
         }
         return false
     }

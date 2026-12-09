@@ -363,7 +363,8 @@ internal class KeyboardControllerActor(
                 session = session.copy(shiftHeld = false)
                 candidateNav.handleReset(engine)
             }
-            is ControllerEvent.ExternalSelectionChanged -> predictionBridge.onExternalSelectionChanged(engine)
+            is ControllerEvent.ExternalSelectionChanged ->
+                predictionBridge.onExternalSelectionChanged(engine, event.onSettled)
             is ControllerEvent.UpdateSchemaMappings -> handleUpdateSchemaMappings(engine, event)
             is ControllerEvent.ClipboardStateChanged -> {
                 hostState.applyClipboardStateChanged(event)

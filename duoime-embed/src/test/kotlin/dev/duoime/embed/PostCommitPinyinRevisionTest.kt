@@ -15,7 +15,9 @@ import dev.duoime.core.model.Language
 import dev.duoime.core.model.SinkCapabilities
 import dev.duoime.engine.lite.LiteInputEngine
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -344,5 +346,160 @@ class PostCommitPinyinRevisionTest {
         // Exact selection replaces cleanly
         assertTrue(sink.replaceSelectedText("权利", "权力"))
         assertEquals("今天权力", doc.toString())
+    }
+
+    @Test
+    fun numericEngineKeyCommitRestoresCleanPinyinAndSyllableMutationInvalidatesUndo() = runTest {
+        val sink = MutableDocumentSink(SinkCapabilities.STANDARD_IME)
+        val controller = KeyboardController(
+            scope = this,
+            config = KeyboardControllerConfig(
+                engineDispatcher = StandardTestDispatcher(testScheduler),
+                sinkDispatcher = StandardTestDispatcher(testScheduler),
+                initialPrefs = KeyboardPrefs(language = Language.CHINESE, chineseScheme = ChineseScheme.PINYIN_26)
+            ),
+            engineFactory = { LiteInputEngine.createDefault() }
+        )
+        controller.attachSink(sink)
+        controller.updateEditorContext(EditorContext(fieldKind = FieldKind.TEXT))
+        runCurrent()
+
+        // Selecting candidate 1 via Engine('1') commits "你好" without recording '1' in undo raw keys
+        typeAsciiEngineKeys(controller, "nihao")
+        runCurrent()
+        controller.dispatchKeyAction(KeyAction.Engine('1'.code))
+        runCurrent()
+        assertEquals("你好", sink.doc.toString())
+        assertFalse(controller.uiState.value.snapshot.isComposing)
+
+        // Immediate Backspace restores "ni'hao" composition cleanly without losing text
+        controller.dispatchKeyAction(KeyAction.Backspace)
+        runCurrent()
+        assertEquals("", sink.doc.toString())
+        assertTrue(controller.uiState.value.snapshot.isComposing)
+        assertTrue(controller.uiState.value.snapshot.candidates.any { it.text == "你好" })
+
+        // T9 syllable lock mutation invalidates undo so mismatched digit sequences are never replayed
+        controller.reset()
+        controller.setChineseScheme(ChineseScheme.PINYIN_T9)
+        runCurrent()
+        typeAsciiEngineKeys(controller, "64426")
+        runCurrent()
+        assertTrue(controller.uiState.value.snapshot.syllables.isNotEmpty())
+        controller.selectSyllable(0)
+        runCurrent()
+        controller.selectCandidate(0)
+        runCurrent()
+        val committed = sink.doc.toString()
+        assertTrue(committed.isNotEmpty())
+        controller.dispatchKeyAction(KeyAction.Backspace)
+        runCurrent()
+        assertFalse(
+            "Syllable-mutated commit must not replay raw digits on Backspace",
+            controller.uiState.value.snapshot.isComposing
+        )
+        assertEquals(committed.length - 1, sink.doc.length)
+
+        controller.close()
+    }
+
+    @Test
+    fun embeddedTextInputHostObservesIdleSelectionAndReleasesGuardAfterReconversionRefresh() = runTest {
+        val controller = KeyboardController(
+            scope = this,
+            config = KeyboardControllerConfig(
+                engineDispatcher = StandardTestDispatcher(testScheduler),
+                sinkDispatcher = StandardTestDispatcher(testScheduler),
+                initialPrefs = KeyboardPrefs(language = Language.CHINESE, chineseScheme = ChineseScheme.PINYIN_26)
+            ),
+            engineFactory = { LiteInputEngine.createDefault() }
+        )
+        val doc = StringBuilder("权利 水国")
+        var selStart = 0
+        var selEnd = 0
+        val bridge = object : EmbedConnectionBridge {
+            override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
+                val lo = minOf(selStart, selEnd).coerceIn(0, doc.length)
+                val hi = maxOf(selStart, selEnd).coerceIn(0, doc.length)
+                doc.replace(lo, hi, text.toString())
+                selStart = lo + text.length
+                selEnd = selStart
+                return true
+            }
+
+            override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean = true
+
+            override fun finishComposingText(): Boolean = true
+
+            override fun sendDownUpKeyEvent(keyCode: Int, metaState: Int): Boolean = true
+
+            override fun performEditorAction(editorAction: Int): Boolean = true
+
+            override fun performPrivateCommand(action: String, payload: String): Boolean = true
+
+            override fun getCursorTextWindow(maxAround: Int): CursorTextWindow =
+                CursorTextWindow(doc.toString(), 0, selStart, selEnd)
+
+            override fun getTextBeforeCursor(length: Int): CharSequence =
+                doc.substring((selStart - length).coerceAtLeast(0), selStart)
+
+            override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+                val start = (selStart - beforeLength).coerceAtLeast(0)
+                doc.delete(start, selStart)
+                selStart = start
+                selEnd = start
+                return true
+            }
+
+            override fun readSelectionSnapshot(): EmbedSelectionSnapshot = EmbedSelectionSnapshot(selStart, selEnd)
+        }
+        val sink = EmbedInputConnectionSink(
+            connectionProvider = { bridge },
+            clockMs = { testScheduler.currentTime }
+        ).apply { seedInitialSelection(0, 0) }
+        val imeState = DuoImeState(controller = controller)
+        val sessionJob = launch {
+            interceptDuoTextInputSession(
+                enabled = true,
+                state = imeState,
+                createBinding = { TextInputSessionBinding(EditorContext(fieldKind = FieldKind.TEXT), sink) },
+                delegateToNext = { error("Must not delegate") },
+                selectionPollIntervalMs = 50L,
+                observeIdleSelection = true
+            )
+        }
+        runCurrent()
+
+        // Move cursor after "权利" while idle -> monitor surfaces "权力" automatically
+        selStart = 2
+        selEnd = 2
+        advanceTimeBy(IDLE_SELECTION_POLL_INTERVAL_MS)
+        runCurrent()
+        assertTrue(
+            "Expected idle embedded monitor to surface '权力': " +
+                "${imeState.uiState.value.snapshot.candidates.map { it.text }}",
+            imeState.uiState.value.snapshot.candidates.any { it.text == "权力" }
+        )
+
+        // Move cursor to "水国" while reconversion is visible -> refreshes to "水果" AND releases selection guard
+        selStart = 5
+        selEnd = 5
+        advanceTimeBy(IDLE_SELECTION_POLL_INTERVAL_MS)
+        runCurrent()
+        val fruitIdx = imeState.uiState.value.snapshot.candidates.indexOfFirst { it.text == "水果" }
+        assertTrue("Expected refreshed reconversion candidate '水果'", fruitIdx >= 0)
+        assertFalse(
+            "Selection guard must release after reconversion refresh settles",
+            imeState.syncSessionSelectionIfComposing()
+        )
+
+        // Tapping refreshed candidate "水果" replaces "水国" in place
+        controller.selectCandidate(fruitIdx)
+        runCurrent()
+        assertEquals("权利 水果", doc.toString())
+
+        sessionJob.cancel()
+        imeState.close()
+        controller.close()
     }
 }

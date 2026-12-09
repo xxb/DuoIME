@@ -161,7 +161,7 @@ internal sealed interface ControllerEvent {
 
     data object Reset : ControllerEvent
 
-    data object ExternalSelectionChanged : ControllerEvent
+    data class ExternalSelectionChanged(val onSettled: (() -> Unit)? = null) : ControllerEvent
 
     data class ReloadEngine(
         val engineFactory: suspend () -> InputEngine,

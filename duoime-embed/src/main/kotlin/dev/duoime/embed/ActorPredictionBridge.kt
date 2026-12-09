@@ -221,32 +221,44 @@ internal class ActorPredictionBridge(
             chordActive = isChordActive(),
             isComposing = snap.isComposing
         ) ?: return false
+        if (!replayUndonePinyinKeys(engine, undo, derived.activeMode)) {
+            return false
+        }
         var deleted = false
         withSink { sink ->
             deleted = deleteCommittedForUndo(sink, undo.committedText)
         }
-        if (!deleted) return false
-        replayUndonePinyinKeys(engine, undo, derived.activeMode)
+        if (!deleted) {
+            engine.reset()
+            candidateWindow.reset()
+            t9Overlay.clearDigits()
+            pinyinUndo.clearAll()
+            return false
+        }
         sinkDispatcher.syncComposingOnly(engine.state.value)
         publishState(engine)
         return true
     }
 
-    suspend fun onExternalSelectionChanged(engine: InputEngine) {
-        val hadPassive = passiveEnglish.trackedPrefix.isNotEmpty()
-        passiveEnglish.clear()
-        pinyinUndo.clearPendingUndo()
-        val derived = currentDerived()
-        val ctx = buildReconversionContext(derived, isHandwritingShowing(derived))
-        if (engine.state.value.isComposing || !reconversion.isEligible(ctx)) {
-            if (hadPassive || reconversion.clear()) publishState(engine)
-            return
-        }
-        var surrounding: EditorSurroundingText? = null
-        withSink { sink -> surrounding = sink.readSurroundingText() }
-        val reconvChanged = reconversion.updateFromSurrounding(surrounding, ctx)
-        if (hadPassive || reconvChanged) {
-            publishState(engine)
+    suspend fun onExternalSelectionChanged(engine: InputEngine, onSettled: (() -> Unit)? = null) {
+        try {
+            val hadPassive = passiveEnglish.trackedPrefix.isNotEmpty()
+            passiveEnglish.clear()
+            pinyinUndo.clearPendingUndo()
+            val derived = currentDerived()
+            val ctx = buildReconversionContext(derived, isHandwritingShowing(derived))
+            if (engine.state.value.isComposing || !reconversion.isEligible(ctx)) {
+                if (hadPassive || reconversion.clear()) publishState(engine)
+                return
+            }
+            var surrounding: EditorSurroundingText? = null
+            withSink { sink -> surrounding = sink.readSurroundingText() }
+            val reconvChanged = reconversion.updateFromSurrounding(surrounding, ctx)
+            if (hadPassive || reconvChanged) {
+                publishState(engine)
+            }
+        } finally {
+            onSettled?.invoke()
         }
     }
 
@@ -328,6 +340,10 @@ internal class ActorPredictionBridge(
     }
 
     suspend fun tryHandleCandidateSelection(engine: InputEngine, event: ControllerEvent): ControllerEvent? {
+        if (event is ControllerEvent.SelectSyllable || event is ControllerEvent.UnlockSyllablesFrom) {
+            pinyinUndo.invalidateActiveComposition()
+            return event
+        }
         if (event !is ControllerEvent.SelectCandidate && event !is ControllerEvent.SelectWindowCandidate) {
             return event
         }
@@ -481,7 +497,7 @@ internal class ActorPredictionBridge(
         }
     }
 
-    private fun replayUndonePinyinKeys(engine: InputEngine, undo: PendingPinyinUndo, activeMode: InputMode) {
+    private fun replayUndonePinyinKeys(engine: InputEngine, undo: PendingPinyinUndo, activeMode: InputMode): Boolean {
         engine.reset()
         candidateWindow.reset()
         t9Overlay.clearDigits()
@@ -496,11 +512,13 @@ internal class ActorPredictionBridge(
         }
         if (abortedReplay || !engine.state.value.isComposing) {
             engine.reset()
+            candidateWindow.reset()
             t9Overlay.clearDigits()
             pinyinUndo.clearAll()
-        } else {
-            pinyinUndo.restoreRawKeysAfterUndo(undo.rawKeysyms)
+            return false
         }
+        pinyinUndo.restoreRawKeysAfterUndo(undo.rawKeysyms)
+        return true
     }
 
     private suspend fun exitOneShotEnglishIfActive(engine: InputEngine) {
