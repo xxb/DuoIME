@@ -3,7 +3,6 @@
 package dev.duoime.embed
 
 import dev.duoime.core.engine.EditorSurroundingText
-import dev.duoime.core.engine.EngineKeyEvent
 import dev.duoime.core.engine.InputEngine
 import dev.duoime.core.engine.InputSink
 import dev.duoime.core.engine.TrailingDeleteResult
@@ -11,11 +10,9 @@ import dev.duoime.core.layout.KeyCodes
 import dev.duoime.core.model.DerivedKeyboardState
 import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.EngineSnapshot
-import dev.duoime.core.model.FieldKind
 import dev.duoime.core.model.InputConstraints
 import dev.duoime.core.model.InputMode
 import dev.duoime.core.model.KeyAction
-import dev.duoime.core.model.KeyProcessResult
 import dev.duoime.core.model.KeyboardNavReducer
 import dev.duoime.core.model.KeyboardPrefs
 import dev.duoime.core.model.SessionState
@@ -67,7 +64,6 @@ internal fun createActorPredictionBridge(
 internal class ActorPredictionBridge(
     private val passiveEnglish: PassiveEnglishPredictor = PassiveEnglishPredictor(),
     private val t9Overlay: T9EnglishOverlay = T9EnglishOverlay(),
-    private val pinyinUndo: PostCommitPinyinUndoTracker = PostCommitPinyinUndoTracker(),
     private val reconversion: ChineseReconversionOverlay = ChineseReconversionOverlay(),
     private val candidateWindow: CandidateWindowTracker,
     private val currentPrefs: () -> KeyboardPrefs,
@@ -93,14 +89,12 @@ internal class ActorPredictionBridge(
         val hadPassive = passiveEnglish.trackedPrefix.isNotEmpty()
         val hadReconv = reconversion.clear()
         passiveEnglish.clear()
-        pinyinUndo.clearPendingUndo()
         return hadPassive || hadReconv
     }
 
     fun clearOverlays(): Boolean {
         val hadPassive = clearPassiveOnly()
         t9Overlay.clearDigits()
-        pinyinUndo.clearAll()
         return hadPassive
     }
 
@@ -112,7 +106,6 @@ internal class ActorPredictionBridge(
     fun onIncognitoEnabled() {
         passiveEnglish.clear()
         reconversion.clear()
-        pinyinUndo.clearPendingUndo()
     }
 
     fun onConstraintsTransition(before: DerivedKeyboardState, after: DerivedKeyboardState, restarting: Boolean) {
@@ -122,7 +115,6 @@ internal class ActorPredictionBridge(
             clearOverlays()
         } else {
             reconversion.clear()
-            pinyinUndo.clearPendingUndo()
         }
     }
 
@@ -131,14 +123,12 @@ internal class ActorPredictionBridge(
             clearOverlays()
         } else {
             reconversion.clear()
-            pinyinUndo.clearPendingUndo()
         }
     }
 
     fun onNavTransitionComplete(command: NavCommand, engineIsComposing: Boolean) {
         passiveEnglish.clear()
         reconversion.clear()
-        pinyinUndo.clearPendingUndo()
         val isCandidatePanelToggle =
             command is NavCommand.ToggleCandidateExpand || command is NavCommand.CollapseCandidates
         if (!isCandidatePanelToggle) {
@@ -146,7 +136,6 @@ internal class ActorPredictionBridge(
                 t9Overlay.suppressForCurrentComposition()
             } else {
                 t9Overlay.clearDigits()
-                pinyinUndo.clearActiveKeys()
             }
         }
         if (!sessionProvider().oneShotEnglishFromT9) t9Overlay.resetOneShotBurst()
@@ -161,25 +150,19 @@ internal class ActorPredictionBridge(
         else -> false
     }
 
-    fun prepareForKeyAction(action: KeyAction, engineWasComposing: Boolean = false) {
+    fun prepareForKeyAction(action: KeyAction) {
         reconversion.clear()
         when (action) {
             is KeyAction.Engine -> {
                 candidateWindow.clearLocalHighlight()
                 passiveEnglish.clear()
-                val mode = currentDerived().activeMode
-                pinyinUndo.onChineseEngineKey(action.keysym, mode, engineWasComposing)
-                if (mode == InputMode.PINYIN_T9) {
+                if (currentDerived().activeMode == InputMode.PINYIN_T9) {
                     t9Overlay.onT9EngineKey(action.keysym)
                 }
             }
-            is KeyAction.Space, is KeyAction.Enter, is KeyAction.Newline -> {
-                passiveEnglish.clear()
-                if (!engineWasComposing) pinyinUndo.clearPendingUndo()
-            }
+            is KeyAction.Space, is KeyAction.Enter, is KeyAction.Newline -> passiveEnglish.clear()
             is KeyAction.ClearPreedit -> clearOverlays()
-            is KeyAction.Backspace -> Unit
-            else -> pinyinUndo.clearPendingUndo()
+            else -> Unit
         }
     }
 
@@ -192,59 +175,17 @@ internal class ActorPredictionBridge(
         if (currentDerived().activeMode == InputMode.PINYIN_T9) {
             t9Overlay.onT9Backspace()
         }
-        pinyinUndo.onComposingBackspace()
     }
 
     fun onNonComposingBackspace() {
         passiveEnglish.onBackspace()
         reconversion.clear()
-        pinyinUndo.clearPendingUndo()
-    }
-
-    fun onEngineCommitResult(result: KeyProcessResult.CommitText, snapshot: EngineSnapshot) {
-        reconversion.clear()
-        pinyinUndo.onEngineCommitResult(
-            committedText = result.text,
-            engineStillComposing = snapshot.isComposing,
-            activeMode = currentDerived().activeMode,
-            schemaId = snapshot.schemaId
-        )
-    }
-
-    suspend fun tryUndoLastChineseCommit(engine: InputEngine, sinkDispatcher: EngineSinkDispatcher): Boolean {
-        val derived = currentDerived()
-        val snap = engine.state.value
-        val undo = pinyinUndo.consumeUndoIfEligible(
-            activeMode = derived.activeMode,
-            schemaId = snap.schemaId,
-            panel = derived.panel,
-            chordActive = isChordActive(),
-            isComposing = snap.isComposing
-        ) ?: return false
-        if (!replayUndonePinyinKeys(engine, undo, derived.activeMode)) {
-            return false
-        }
-        var deleted = false
-        withSink { sink ->
-            deleted = deleteCommittedForUndo(sink, undo.committedText)
-        }
-        if (!deleted) {
-            engine.reset()
-            candidateWindow.reset()
-            t9Overlay.clearDigits()
-            pinyinUndo.clearAll()
-            return false
-        }
-        sinkDispatcher.syncComposingOnly(engine.state.value)
-        publishState(engine)
-        return true
     }
 
     suspend fun onExternalSelectionChanged(engine: InputEngine, onSettled: (() -> Unit)? = null) {
         try {
             val hadPassive = passiveEnglish.trackedPrefix.isNotEmpty()
             passiveEnglish.clear()
-            pinyinUndo.clearPendingUndo()
             val derived = currentDerived()
             val ctx = buildReconversionContext(derived, isHandwritingShowing(derived))
             if (engine.state.value.isComposing || !reconversion.isEligible(ctx)) {
@@ -276,7 +217,6 @@ internal class ActorPredictionBridge(
 
     fun onDirectTextCommitted(effectiveText: String) {
         reconversion.clear()
-        pinyinUndo.clearPendingUndo()
         val derived = currentDerived()
         val eligible = passiveEnglish.isEligible(buildContext(derived, hwShowing = false))
         passiveEnglish.onCommittedText(effectiveText, eligible)
@@ -340,10 +280,6 @@ internal class ActorPredictionBridge(
     }
 
     suspend fun tryHandleCandidateSelection(engine: InputEngine, event: ControllerEvent): ControllerEvent? {
-        if (event is ControllerEvent.SelectSyllable || event is ControllerEvent.UnlockSyllablesFrom) {
-            pinyinUndo.invalidateActiveComposition()
-            return event
-        }
         if (event !is ControllerEvent.SelectCandidate && event !is ControllerEvent.SelectWindowCandidate) {
             return event
         }
@@ -443,8 +379,7 @@ internal class ActorPredictionBridge(
             prefs = currentPrefs(),
             editorContext = currentEditorContext(),
             chordActive = isChordActive(),
-            handwritingShowing = hwShowing,
-            allowPrefixReplacement = sinkSupportsComposing() && derived.fieldKind != FieldKind.TERMINAL
+            handwritingShowing = hwShowing
         )
 
     private fun buildReconversionContext(derived: DerivedKeyboardState, hwShowing: Boolean): ReconversionContext =
@@ -480,45 +415,6 @@ internal class ActorPredictionBridge(
         } else if (sink.deleteTrailingText(commit.targetText) == TrailingDeleteResult.DELETED) {
             sink.commitText(commit.replacement)
         }
-    }
-
-    private fun deleteCommittedForUndo(sink: InputSink, committedText: String): Boolean {
-        if (!sink.capabilities.composing) {
-            sink.deleteBackward(committedText.codePointCount(0, committedText.length))
-            return true
-        }
-        return when (sink.deleteTrailingText(committedText)) {
-            TrailingDeleteResult.DELETED -> true
-            TrailingDeleteResult.ABORTED -> false
-            TrailingDeleteResult.UNSUPPORTED -> {
-                sink.deleteBackward(committedText.codePointCount(0, committedText.length))
-                true
-            }
-        }
-    }
-
-    private fun replayUndonePinyinKeys(engine: InputEngine, undo: PendingPinyinUndo, activeMode: InputMode): Boolean {
-        engine.reset()
-        candidateWindow.reset()
-        t9Overlay.clearDigits()
-        var abortedReplay = false
-        for (ks in undo.rawKeysyms) {
-            val res = engine.onKey(EngineKeyEvent(ks))
-            if (res is KeyProcessResult.CommitText) {
-                abortedReplay = true
-                break
-            }
-            if (activeMode == InputMode.PINYIN_T9) t9Overlay.onT9EngineKey(ks)
-        }
-        if (abortedReplay || !engine.state.value.isComposing) {
-            engine.reset()
-            candidateWindow.reset()
-            t9Overlay.clearDigits()
-            pinyinUndo.clearAll()
-            return false
-        }
-        pinyinUndo.restoreRawKeysAfterUndo(undo.rawKeysyms)
-        return true
     }
 
     private suspend fun exitOneShotEnglishIfActive(engine: InputEngine) {
@@ -565,8 +461,14 @@ internal class ActorPredictionBridge(
         is PassiveEnglishCommit.ReplacePrefix -> applyPassivePrefixReplacement(sink, commit)
     }
 
-    private fun applyPassivePrefixReplacement(sink: InputSink, commit: PassiveEnglishCommit.ReplacePrefix): String =
-        when (sink.deleteTrailingText(commit.expectedPrefix)) {
+    private fun applyPassivePrefixReplacement(sink: InputSink, commit: PassiveEnglishCommit.ReplacePrefix): String {
+        if (!sink.capabilities.composing) {
+            val deleteCount = commit.expectedPrefix.codePointCount(0, commit.expectedPrefix.length)
+            if (deleteCount > 0) sink.deleteBackward(deleteCount)
+            sink.commitText(commit.replacement)
+            return commit.replacement
+        }
+        return when (sink.deleteTrailingText(commit.expectedPrefix)) {
             TrailingDeleteResult.DELETED -> {
                 sink.commitText(commit.replacement)
                 commit.replacement
@@ -578,6 +480,7 @@ internal class ActorPredictionBridge(
                 suffix
             }
         }
+    }
 
     private fun resolveUnsupportedReplaceFallbackSuffix(commit: PassiveEnglishCommit.ReplacePrefix): String {
         if (commit.replacement.length <= commit.expectedPrefix.length) return ""

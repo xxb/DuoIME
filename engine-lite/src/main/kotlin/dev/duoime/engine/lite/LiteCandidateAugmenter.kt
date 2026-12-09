@@ -6,6 +6,8 @@
  */
 package dev.duoime.engine.lite
 
+import java.util.Locale
+
 internal object LiteCandidateAugmenter {
     private const val MIN_MIXED_ENGLISH_LEN = 2
 
@@ -176,8 +178,10 @@ internal object LiteCandidateAugmenter {
         val lexicon = englishLexicon ?: return baseCandidates
         if (raw.length < MIN_MIXED_ENGLISH_LEN || !raw.all { it in 'a'..'z' }) return baseCandidates
         val enRes = lexicon.suggest(raw, maxResults = 4)
-        val exactWord = if (enRes.isExactWord) raw else null
-        val prefixWords = enRes.suggestions.filter { it != raw && it.startsWith(raw) }.take(2)
+        val exactWord = if (enRes.isExactWord) lexicon.canonicalDisplayOf(raw) else null
+        val prefixWords = enRes.suggestions
+            .filter { !it.equals(raw, ignoreCase = true) && it.lowercase(Locale.ROOT).startsWith(raw) }
+            .take(2)
         if (exactWord == null && prefixWords.isEmpty()) return baseCandidates
 
         val hasFullExactChinese = currentTokens.isNotEmpty() &&

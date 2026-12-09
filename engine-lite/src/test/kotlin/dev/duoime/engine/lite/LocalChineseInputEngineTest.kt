@@ -879,6 +879,23 @@ class LocalChineseInputEngineTest {
         typeString(engine, "nihao")
         assertEquals("你好", engine.snapshot.candidates.first().text)
         assertTrue(engine.snapshot.candidates.take(5).none { it.text.all { ch -> ch in 'a'..'z' } })
+        engine.clearPreEdit()
+
+        // Canonical brand casing is preserved for Chinese 26-key mixed English exact & prefix candidates
+        typeString(engine, "iphone")
+        assertEquals("iPhone", engine.snapshot.candidates.first().text)
+        assertEquals(LiteKeyResult.CommitText("iPhone"), engine.onSpace())
+
+        typeString(engine, "iph")
+        assertTrue(
+            "Expected canonical 'iPhone' in Chinese 26-key prefix candidates: ${engine.snapshot.candidates.map { it.text }}",
+            engine.snapshot.candidates.any { it.text == "iPhone" }
+        )
+        engine.clearPreEdit()
+
+        typeString(engine, "github")
+        assertEquals("GitHub", engine.snapshot.candidates.first().text)
+        engine.clearPreEdit()
     }
 
     @Test
