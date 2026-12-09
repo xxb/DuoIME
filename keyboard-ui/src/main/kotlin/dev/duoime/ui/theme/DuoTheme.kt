@@ -116,7 +116,7 @@ public data class DuoDimensionTokens(
     public val toolbarFontSp: Float
         get() = (toolbarHeight.value * 0.25f).coerceIn(12f, 18f)
 
-    public val accessoryFontSp: Float
+    internal val accessoryFontSp: Float
         get() = (accessoryBarHeight.value * 0.31f).coerceIn(12f, 15.5f)
 
     public val syllableFontSp: Float
