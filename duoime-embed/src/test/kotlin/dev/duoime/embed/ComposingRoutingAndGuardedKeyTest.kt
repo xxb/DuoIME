@@ -877,9 +877,41 @@ class ComposingRoutingAndGuardedKeyTest {
         controller.dispatchExtensionButton(ctrlBBtn)
         advanceUntilIdle()
         assertEquals(InputMode.ENGLISH, controller.uiState.value.activeLayout.mode)
+        assertTrue(controller.prefixEnglishActive.value)
         controller.dispatchKeyAction(KeyAction.Space)
         advanceUntilIdle()
         assertEquals(InputMode.PINYIN_26, controller.uiState.value.activeLayout.mode)
+        assertFalse(controller.prefixEnglishActive.value)
+
+        // ^B while logical language is ALREADY English still propagates prefixEnglishActive -> chordModifierActive
+        // so spacebar voice hold and spacebar cursor scrubbing stay suppressed until the follow-up command key.
+        controller.setLanguage(Language.ENGLISH)
+        advanceUntilIdle()
+        assertEquals(Language.ENGLISH, controller.uiState.value.derived.effectiveLanguage)
+        controller.dispatchExtensionButton(ctrlBBtn)
+        advanceUntilIdle()
+        assertTrue(controller.prefixEnglishActive.value)
+        val englishPrefixSurface = buildSurfaceState(
+            state = controller.uiState.value,
+            chromePolicy = ChromePolicy.EMBED_DEFAULT,
+            hostChrome = HostChrome.NONE,
+            effectiveHostLangPlacement = dev.duoime.core.model.LangKeyPlacement.TOOLBAR,
+            prefixEnglishActive = controller.prefixEnglishActive.value
+        )
+        assertTrue(englishPrefixSurface.chordModifierActive)
+        controller.dispatchKeyAction(KeyAction.Space)
+        advanceUntilIdle()
+        assertFalse(controller.prefixEnglishActive.value)
+        val englishClearedSurface = buildSurfaceState(
+            state = controller.uiState.value,
+            chromePolicy = ChromePolicy.EMBED_DEFAULT,
+            hostChrome = HostChrome.NONE,
+            effectiveHostLangPlacement = dev.duoime.core.model.LangKeyPlacement.TOOLBAR,
+            prefixEnglishActive = controller.prefixEnglishActive.value
+        )
+        assertFalse(englishClearedSurface.chordModifierActive)
+        controller.setLanguage(Language.CHINESE)
+        advanceUntilIdle()
 
         val escBtn = ExtensionToolbarButton("esc", "ESC", ExtensionActionType.SEND_KEY, "${KeyCodes.KEYCODE_ESCAPE}")
         controller.dispatchExtensionButton(ctrlBBtn)

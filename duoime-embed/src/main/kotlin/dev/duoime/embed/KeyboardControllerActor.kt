@@ -164,6 +164,9 @@ internal class KeyboardControllerActor(
     private val _isSelectionActive = MutableStateFlow(false)
     val isSelectionActive: StateFlow<Boolean> = _isSelectionActive.asStateFlow()
 
+    private val _prefixEnglishActive = MutableStateFlow(false)
+    val prefixEnglishActive: StateFlow<Boolean> = _prefixEnglishActive.asStateFlow()
+
     init {
         handwriting.attachBoardListener(sketchBoardState) { eventChannel.trySend(it) }
     }
@@ -673,6 +676,7 @@ internal class KeyboardControllerActor(
         val nextState = buildUiState(isEngineReady = true, snapshot = finalSnapshot, rawEngineSnap = rawEngineSnap)
         _uiState.value = nextState
         _isSelectionActive.value = nextState.isSelectionActive
+        _prefixEnglishActive.value = extensionModifierTracker.prefixEnglishActive
     }
 
     private fun buildUiState(
