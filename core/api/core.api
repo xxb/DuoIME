@@ -180,6 +180,7 @@ public abstract interface class dev/duoime/core/engine/InputSink {
 	public abstract fun getCapabilities ()Ldev/duoime/core/model/SinkCapabilities;
 	public abstract fun performEditorAction (I)V
 	public abstract fun readSurroundingText (I)Ldev/duoime/core/engine/EditorSurroundingText;
+	public abstract fun replaceBackwardAndCommit (ILjava/lang/CharSequence;)Z
 	public abstract fun replaceSelectedText (Ljava/lang/String;Ljava/lang/String;)Z
 	public abstract fun sendHostCommand (Ljava/lang/String;Ljava/lang/String;)Z
 	public abstract fun sendKey (II)V
@@ -198,6 +199,7 @@ public final class dev/duoime/core/engine/InputSink$DefaultImpls {
 	public static fun deleteTrailingText (Ldev/duoime/core/engine/InputSink;Ljava/lang/String;)Ldev/duoime/core/engine/TrailingDeleteResult;
 	public static fun readSurroundingText (Ldev/duoime/core/engine/InputSink;I)Ldev/duoime/core/engine/EditorSurroundingText;
 	public static synthetic fun readSurroundingText$default (Ldev/duoime/core/engine/InputSink;IILjava/lang/Object;)Ldev/duoime/core/engine/EditorSurroundingText;
+	public static fun replaceBackwardAndCommit (Ldev/duoime/core/engine/InputSink;ILjava/lang/CharSequence;)Z
 	public static fun replaceSelectedText (Ldev/duoime/core/engine/InputSink;Ljava/lang/String;Ljava/lang/String;)Z
 	public static fun sendHostCommand (Ldev/duoime/core/engine/InputSink;Ljava/lang/String;Ljava/lang/String;)Z
 	public static synthetic fun sendKey$default (Ldev/duoime/core/engine/InputSink;IIILjava/lang/Object;)V

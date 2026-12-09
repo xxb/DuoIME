@@ -207,6 +207,7 @@ public final class dev/duoime/embed/EmbedInputConnectionSink : dev/duoime/core/e
 	public final fun onStartInput (II)V
 	public fun performEditorAction (I)V
 	public fun readSurroundingText (I)Ldev/duoime/core/engine/EditorSurroundingText;
+	public fun replaceBackwardAndCommit (ILjava/lang/CharSequence;)Z
 	public fun replaceSelectedText (Ljava/lang/String;Ljava/lang/String;)Z
 	public final fun seedInitialSelection (II)V
 	public static synthetic fun seedInitialSelection$default (Ldev/duoime/embed/EmbedInputConnectionSink;IIILjava/lang/Object;)V

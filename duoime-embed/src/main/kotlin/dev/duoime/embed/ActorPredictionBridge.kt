@@ -464,9 +464,11 @@ internal class ActorPredictionBridge(
     private fun applyPassivePrefixReplacement(sink: InputSink, commit: PassiveEnglishCommit.ReplacePrefix): String {
         if (!sink.capabilities.composing) {
             val deleteCount = commit.expectedPrefix.codePointCount(0, commit.expectedPrefix.length)
-            if (deleteCount > 0) sink.deleteBackward(deleteCount)
-            sink.commitText(commit.replacement)
-            return commit.replacement
+            return if (sink.replaceBackwardAndCommit(deleteCount, commit.replacement)) {
+                commit.replacement
+            } else {
+                ""
+            }
         }
         return when (sink.deleteTrailingText(commit.expectedPrefix)) {
             TrailingDeleteResult.DELETED -> {

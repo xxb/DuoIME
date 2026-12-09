@@ -399,6 +399,26 @@ public class EmbedInputConnectionSink(
         }
     }
 
+    public override fun replaceBackwardAndCommit(deleteCount: Int, replacement: CharSequence): Boolean {
+        val ic = connectionProvider() ?: return false
+        if (deleteCount > 0) {
+            val deleted = ic.deleteSurroundingText(deleteCount, 0)
+            if (deleted) {
+                synchronized(stateLock) {
+                    selectionTracker.recordUnpredictableEdit()
+                }
+            } else {
+                repeat(deleteCount) {
+                    synchronized(stateLock) {
+                        selectionTracker.recordUnpredictableEdit()
+                    }
+                    ic.sendDownUpKeyEvent(KeyCodes.KEYCODE_DEL, 0)
+                }
+            }
+        }
+        return if (replacement.isEmpty()) true else commitTextConfirmed(replacement)
+    }
+
     public override fun deleteTrailingText(expectedText: String): TrailingDeleteResult {
         if (expectedText.isEmpty()) return TrailingDeleteResult.DELETED
         val ic = connectionProvider() ?: return TrailingDeleteResult.ABORTED

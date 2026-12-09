@@ -18,6 +18,7 @@ class InputConnectionSinkTest {
         var beforeCursor: CharSequence? = null
         var afterCursor: CharSequence? = null
         var acceptSetSelection: Boolean = true
+        var acceptDeleteSurrounding: Boolean = true
         var collapsedSelection: Boolean = false
 
         override fun getCursorTextWindow(maxAround: Int): CursorTextWindow? = window
@@ -71,6 +72,11 @@ class InputConnectionSinkTest {
         override fun commitContent(uri: String, mime: String, label: String?): Boolean {
             log.add("commitContent:$uri:$mime:${label.orEmpty()}")
             return true
+        }
+
+        override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+            log.add("deleteSurrounding:$beforeLength:$afterLength")
+            return acceptDeleteSurrounding
         }
     }
 
@@ -346,5 +352,33 @@ class InputConnectionSinkTest {
         bridge.afterCursor = "abc"
         sink.sendKey(KeyCodes.KEYCODE_DPAD_LEFT)
         assertTrue("Boundary fallback must swallow DPAD_LEFT without sending raw KeyEvent", bridge.log.isEmpty())
+    }
+
+    @Test
+    fun replaceBackwardAndCommitUsesOrderedDeleteSurroundingBeforeKeyEventFallback() {
+        val bridge = FakeBridge()
+        val sink = InputConnectionSink(connectionProvider = { bridge })
+        sink.updateCapabilities(SinkCapabilities.TERMINAL)
+
+        // When deleteSurroundingText succeeds, no async KEYCODE_DEL key events are emitted before commitText
+        assertTrue(sink.replaceBackwardAndCommit(deleteCount = 5, replacement = "NixOS"))
+        assertEquals(
+            listOf("deleteSurrounding:5:0", "commit:NixOS:1"),
+            bridge.log
+        )
+
+        // When deleteSurroundingText returns false, falls back to KEYCODE_DEL followed by commitText
+        bridge.log.clear()
+        bridge.acceptDeleteSurrounding = false
+        assertTrue(sink.replaceBackwardAndCommit(deleteCount = 2, replacement = "iOS"))
+        assertEquals(
+            listOf(
+                "deleteSurrounding:2:0",
+                "key:${KeyCodes.KEYCODE_DEL}:0",
+                "key:${KeyCodes.KEYCODE_DEL}:0",
+                "commit:iOS:1"
+            ),
+            bridge.log
+        )
     }
 }
