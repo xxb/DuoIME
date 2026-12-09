@@ -414,12 +414,12 @@ class VoiceImeSessionHelperTest {
         runCurrent()
         assertEquals("干擾测试", h.helper.state.value.rawText)
 
-        // Stage-2 returns Traditional directly (targetVariantApplied = true) -> commits directly & skips S2T!
+        // Stage-2 returns Traditional directly (targetVariantApplied = true) -> commits directly, skips S2T, strips trailing period!
         polishGate.complete(VoicePolishResult(polishedText = "干擾測試。", targetVariantApplied = true))
         runCurrent()
         assertEquals(VoicePhase.IDLE, h.helper.state.value.phase)
-        assertEquals(listOf("干擾測試。"), h.sink.commits)
-        assertEquals("干擾測試。", h.helper.state.value.lastAutoInsertedText)
+        assertEquals(listOf("干擾測試"), h.sink.commits)
+        assertEquals("干擾測試", h.helper.state.value.lastAutoInsertedText)
 
         h.helper.onDestroy()
         h.controller.close()
@@ -1207,7 +1207,7 @@ class VoiceImeSessionHelperTest {
         polishGate.complete(VoicePolishResult(polishedText = "你好。", targetVariantApplied = true))
         runCurrent()
         assertEquals(
-            listOf("commit:你好。", "editorAction:${EditorContext.IME_ACTION_SEND}"),
+            listOf("commit:你好", "editorAction:${EditorContext.IME_ACTION_SEND}"),
             hPolish.sink.events
         )
         assertEquals(VoicePhase.IDLE, hPolish.helper.state.value.phase)
