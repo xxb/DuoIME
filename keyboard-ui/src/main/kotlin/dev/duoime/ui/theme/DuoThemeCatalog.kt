@@ -311,63 +311,75 @@ public object DuoThemeCatalog {
 
     private fun applyHostColorOverrides(base: DuoColorTokens, hint: ExtensionThemeHint): DuoColorTokens {
         var colors = base
-        hint.backgroundColorArgb?.let { argb ->
-            val bg = Color(argb.toInt()).copy(alpha = 1f)
-            val barBg = blendColors(bg, colors.keyBackground, 0.25f)
-            colors = colors.copy(
-                keyboardBackground = bg,
-                barBackground = barBg,
-                divider = blendColors(barBg, contrastingInk(barBg), 0.16f),
-                preeditText = ensureReadableAccent(colors.preeditText, barBg)
-            )
-        }
-        hint.surfaceColorArgb?.let { argb ->
-            val surface = Color(argb.toInt()).copy(alpha = 1f)
-            val ink = contrastingInk(surface)
-            val oppositeInk = if (ink == darkInk) lightInk else darkInk
-            val rawActionBg = blendColors(surface, colors.keyboardBackground, 0.25f)
-            val actionBg = ensureReadableFill(rawActionBg, surface, ink, oppositeInk, 0.12f)
-            val keyPressedBg = ensureReadableFill(
-                blendColors(surface, ink, 0.16f),
-                surface,
-                ink,
-                oppositeInk,
-                0.16f
-            )
-            val actionPressedBg = ensureReadableFill(
-                blendColors(actionBg, ink, 0.16f),
-                actionBg,
-                ink,
-                oppositeInk,
-                0.16f
-            )
-            val chipBg = blendColors(surface, colors.keyboardBackground, 0.2f)
-            val chipInk = contrastingInk(chipBg)
-            colors = colors.copy(
-                keyBackground = surface,
-                keyPressedBackground = keyPressedBg,
-                actionKeyBackground = actionBg,
-                actionKeyPressedBackground = actionPressedBg,
-                chipBackground = chipBg,
-                keyText = ink,
-                chipText = chipInk,
-                keySecondaryText = ink.copy(alpha = 0.72f),
-                keyBorder = blendColors(surface, ink, 0.18f)
-            )
+        if (hint.backgroundColorArgb != null || hint.surfaceColorArgb != null) {
+            colors = applySurfaceAndBackgroundOverrides(colors, hint)
         }
         hint.accentColorArgb?.let { argb ->
-            val accent = Color(argb.toInt()).copy(alpha = 1f)
-            val accentInk = contrastingInk(accent)
-            colors = colors.copy(
-                accentKeyBackground = accent,
-                accentKeyPressedBackground = blendColors(accent, accentInk, 0.16f),
-                accentKeyText = accentInk,
-                chipSelectedBackground = accent,
-                chipSelectedText = accentInk,
-                preeditText = ensureReadableAccent(accent, colors.barBackground)
-            )
+            colors = applyAccentOverride(colors, Color(argb.toInt()).copy(alpha = 1f))
         }
         return colors
+    }
+
+    private fun applySurfaceAndBackgroundOverrides(colors: DuoColorTokens, hint: ExtensionThemeHint): DuoColorTokens {
+        val bg = hint.backgroundColorArgb?.let { Color(it.toInt()).copy(alpha = 1f) }
+            ?: colors.keyboardBackground
+        val surface = hint.surfaceColorArgb?.let { Color(it.toInt()).copy(alpha = 1f) }
+            ?: if (contrastRatio(bg, colors.keyText) >= 4.5f) {
+                colors.keyBackground
+            } else {
+                blendColors(bg, contrastingInk(bg), 0.06f)
+            }
+        val ink = contrastingInk(surface)
+        val oppositeInk = if (ink == darkInk) lightInk else darkInk
+        val barBg = ensureReadableFill(blendColors(bg, surface, 0.25f), surface, ink, oppositeInk, 0.08f)
+        val actionBg = ensureReadableFill(blendColors(surface, bg, 0.25f), surface, ink, oppositeInk, 0.12f)
+        val keyPressedBg = ensureReadableFill(blendColors(surface, ink, 0.16f), surface, ink, oppositeInk, 0.16f)
+        val actionPressedBg = ensureReadableFill(blendColors(actionBg, ink, 0.16f), actionBg, ink, oppositeInk, 0.16f)
+        val chipBg = blendColors(surface, bg, 0.2f)
+        return colors.copy(
+            keyboardBackground = bg,
+            barBackground = barBg,
+            keyBackground = surface,
+            keyPressedBackground = keyPressedBg,
+            actionKeyBackground = actionBg,
+            actionKeyPressedBackground = actionPressedBg,
+            chipBackground = chipBg,
+            keyText = ink,
+            chipText = contrastingInk(chipBg),
+            keySecondaryText = ensureReadableSecondaryInk(ink, surface, barBg),
+            keyBorder = blendColors(surface, ink, 0.18f),
+            divider = blendColors(barBg, ink, 0.16f),
+            preeditText = ensureReadableAccent(colors.preeditText, barBg)
+        )
+    }
+
+    private fun applyAccentOverride(colors: DuoColorTokens, accent: Color): DuoColorTokens {
+        val accentInk = contrastingInk(accent)
+        val accentOppositeInk = if (accentInk == darkInk) lightInk else darkInk
+        val accentPressedBg = ensureReadableFill(
+            blendColors(accent, accentInk, 0.16f),
+            accent,
+            accentInk,
+            accentOppositeInk,
+            0.16f
+        )
+        return colors.copy(
+            accentKeyBackground = accent,
+            accentKeyPressedBackground = accentPressedBg,
+            accentKeyText = accentInk,
+            chipSelectedBackground = accent,
+            chipSelectedText = accentInk,
+            preeditText = ensureReadableAccent(accent, colors.barBackground)
+        )
+    }
+
+    private fun ensureReadableSecondaryInk(ink: Color, surface: Color, barBg: Color): Color {
+        val muted = blendColors(ink, surface, 0.24f)
+        return if (contrastRatio(muted, surface) >= 4.5f && contrastRatio(muted, barBg) >= 4.5f) {
+            muted
+        } else {
+            ink
+        }
     }
 
     private val darkInk: Color = Color(0xFF14181F)

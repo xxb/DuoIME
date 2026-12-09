@@ -163,16 +163,22 @@ class DuoThemeCatalogTest {
         // Sketch canvas stays dark, so primary ink must remain light for readability
         assertEquals(Color(0xFFF5F7FA), darkCanvasLightKeys.sketchPalette.inkPrimary)
 
-        // Background-only white override on dark theme retunes preeditText for >= 4.5:1 contrast on barBackground
+        // Background-only white override on dark theme retunes bar, key text, secondary text, and preedit >= 4.5:1
         val bgOnlyLight = DuoThemeCatalog.resolveHostHint(
             hint = ExtensionThemeHint(backgroundColorArgb = 0xFFFFFFFFL),
             systemIsDark = true,
             fallback = customFallback
         )
-        val preeditLum = bgOnlyLight.colors.preeditText.luminance()
         val barLum = bgOnlyLight.colors.barBackground.luminance()
-        val contrast = (maxOf(preeditLum, barLum) + 0.05f) / (minOf(preeditLum, barLum) + 0.05f)
-        assertTrue("Expected WCAG AA preedit contrast >= 4.5, got $contrast", contrast >= 4.5f)
+        for (barInk in listOf(
+            bgOnlyLight.colors.preeditText,
+            bgOnlyLight.colors.keyText,
+            bgOnlyLight.colors.keySecondaryText
+        )) {
+            val lum = barInk.luminance()
+            val contrast = (maxOf(lum, barLum) + 0.05f) / (minOf(lum, barLum) + 0.05f)
+            assertTrue("Expected WCAG AA bar text contrast >= 4.5, got $contrast", contrast >= 4.5f)
+        }
 
         // Background matching default cyan ink retunes all sketch accent inks to stay visible on canvas
         val cyanCanvas = DuoThemeCatalog.resolveHostHint(
@@ -204,11 +210,24 @@ class DuoThemeCatalogTest {
             midGraySurface.colors.keyBackground,
             midGraySurface.colors.keyPressedBackground,
             midGraySurface.colors.actionKeyBackground,
-            midGraySurface.colors.actionKeyPressedBackground
+            midGraySurface.colors.actionKeyPressedBackground,
+            midGraySurface.colors.barBackground
         )) {
             val fillLum = fill.luminance()
             val fillContrast = (maxOf(keyInkLum, fillLum) + 0.05f) / (minOf(keyInkLum, fillLum) + 0.05f)
-            assertTrue("Expected key/action fill contrast >= 4.5, got $fillContrast", fillContrast >= 4.5f)
+            assertTrue("Expected key/action/bar fill contrast >= 4.5, got $fillContrast", fillContrast >= 4.5f)
         }
+
+        // Mid-gray #808080 accent keeps accent pressed fill >= 4.5:1 against accentKeyText
+        val midGrayAccent = DuoThemeCatalog.resolveHostHint(
+            hint = ExtensionThemeHint(accentColorArgb = 0xFF808080L),
+            systemIsDark = true,
+            fallback = customFallback
+        )
+        val accentInkLum = midGrayAccent.colors.accentKeyText.luminance()
+        val accentPressedLum = midGrayAccent.colors.accentKeyPressedBackground.luminance()
+        val accentPressedContrast =
+            (maxOf(accentInkLum, accentPressedLum) + 0.05f) / (minOf(accentInkLum, accentPressedLum) + 0.05f)
+        assertTrue("Expected accent pressed contrast >= 4.5, got $accentPressedContrast", accentPressedContrast >= 4.5f)
     }
 }
