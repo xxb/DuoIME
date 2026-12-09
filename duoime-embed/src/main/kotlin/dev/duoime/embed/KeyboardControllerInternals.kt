@@ -987,7 +987,6 @@ internal fun resolveKeyboardLayout(
  */
 internal class EngineSinkDispatcher(
     private val onComposingBackspace: () -> Unit = {},
-    private val onEngineCommitResult: (KeyProcessResult.CommitText, EngineSnapshot) -> Unit = { _, _ -> },
     private val withSink: suspend ((InputSink) -> Unit) -> Unit
 ) {
     suspend fun syncComposingOnly(snapshot: EngineSnapshot) {
@@ -1019,9 +1018,6 @@ internal class EngineSinkDispatcher(
             if (sink.capabilities.composing) {
                 sink.setComposing(snapshot.composingText.takeIf { snapshot.isComposing })
             }
-        }
-        if (executed && result is KeyProcessResult.CommitText) {
-            onEngineCommitResult(result, snapshot)
         }
         return executed
     }

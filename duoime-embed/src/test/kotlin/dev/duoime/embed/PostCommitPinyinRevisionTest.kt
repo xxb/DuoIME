@@ -102,7 +102,7 @@ class PostCommitPinyinRevisionTest {
     }
 
     @Test
-    fun immediateBackspaceUndoesCommittedChineseBackToPinyinAndDoesNotLoop() = runTest {
+    fun backspaceAfterChineseCommitAlwaysDeletesSingleCharacterInStandardAndTerminalEditors() = runTest {
         val sink = MutableDocumentSink(SinkCapabilities.STANDARD_IME)
         val controller = KeyboardController(
             scope = this,
@@ -117,110 +117,39 @@ class PostCommitPinyinRevisionTest {
         controller.updateEditorContext(EditorContext(fieldKind = FieldKind.TEXT))
         runCurrent()
 
-        typeAsciiEngineKeys(controller, "quanli")
+        typeAsciiEngineKeys(controller, "nihao")
         runCurrent()
         assertTrue(controller.uiState.value.snapshot.isComposing)
-        val firstCand = controller.uiState.value.snapshot.candidates.first().text
         controller.selectCandidate(0)
         runCurrent()
         assertFalse(controller.uiState.value.snapshot.isComposing)
-        assertEquals(firstCand, sink.doc.toString())
-
-        // Immediate Backspace reverts committed Chinese and restores Pinyin composition
-        controller.dispatchKeyAction(KeyAction.Backspace)
-        runCurrent()
-        assertEquals("", sink.doc.toString())
-        assertTrue("Expected composition restored after undo", controller.uiState.value.snapshot.isComposing)
-        assertTrue(controller.uiState.value.snapshot.candidates.size >= 2)
-
-        // Pick the alternate candidate -> commits alternate cleanly
-        val secondCand = controller.uiState.value.snapshot.candidates[1].text
-        controller.selectCandidate(1)
-        runCurrent()
-        assertEquals(secondCand, sink.doc.toString())
-
-        // Undo again, then press a SECOND Backspace -> deletes pinyin letter normally without looping
-        controller.dispatchKeyAction(KeyAction.Backspace)
-        runCurrent()
-        assertTrue(controller.uiState.value.snapshot.isComposing)
-        val preeditAfterFirstUndo = controller.uiState.value.snapshot.preedit
-        controller.dispatchKeyAction(KeyAction.Backspace)
-        runCurrent()
-        assertTrue(controller.uiState.value.snapshot.isComposing)
-        assertTrue(controller.uiState.value.snapshot.preedit.length < preeditAfterFirstUndo.length)
-
-        controller.close()
-    }
-
-    @Test
-    fun undoCommitAbortsSafelyOnMismatchAndClearsOnInterveningInputOrTerminalEnter() = runTest {
-        val sink = MutableDocumentSink(SinkCapabilities.STANDARD_IME)
-        val controller = KeyboardController(
-            scope = this,
-            config = KeyboardControllerConfig(
-                engineDispatcher = StandardTestDispatcher(testScheduler),
-                sinkDispatcher = StandardTestDispatcher(testScheduler),
-                initialPrefs = KeyboardPrefs(language = Language.CHINESE, chineseScheme = ChineseScheme.PINYIN_26)
-            ),
-            engineFactory = { LiteInputEngine.createDefault() }
-        )
-        controller.attachSink(sink)
-        controller.updateEditorContext(EditorContext(fieldKind = FieldKind.TEXT))
-        runCurrent()
-
-        // Commit Chinese, then simulate editor mismatch -> falls back to normal single-char delete
-        typeAsciiEngineKeys(controller, "nihao")
-        runCurrent()
-        controller.selectCandidate(0)
-        runCurrent()
         assertEquals("你好", sink.doc.toString())
-        sink.abortTrailingDelete = true
+
+        // Immediate Backspace deletes ONLY one character and never deletes the whole phrase or re-opens Pinyin
         controller.dispatchKeyAction(KeyAction.Backspace)
         runCurrent()
         assertFalse(controller.uiState.value.snapshot.isComposing)
         assertEquals("你", sink.doc.toString())
-        sink.abortTrailingDelete = false
+        assertEquals(1, sink.backspaces)
 
-        // Intervening punctuation clears pending undo -> Backspace deletes punctuation only
-        sink.doc.clear()
-        sink.selStart = 0
-        sink.selEnd = 0
-        typeAsciiEngineKeys(controller, "nihao")
-        runCurrent()
-        controller.selectCandidate(0)
-        runCurrent()
-        controller.dispatchKeyAction(KeyAction.Text("，"))
-        runCurrent()
-        controller.dispatchKeyAction(KeyAction.Backspace)
-        runCurrent()
-        assertFalse(controller.uiState.value.snapshot.isComposing)
-        assertEquals("你好", sink.doc.toString())
-
-        // Terminal field: immediate Backspace undoes commit via code-point backspaces, but Enter clears it
+        // Same single-character Backspace behavior in T9 and in Terminal fields
         val termSink = MutableDocumentSink(SinkCapabilities.TERMINAL)
         controller.attachSink(termSink)
         controller.updateEditorContext(EditorContext(fieldKind = FieldKind.TERMINAL))
         controller.setLanguage(Language.CHINESE)
+        controller.setChineseScheme(ChineseScheme.PINYIN_T9)
         runCurrent()
-        typeAsciiEngineKeys(controller, "nihao")
+        typeAsciiEngineKeys(controller, "64426")
         runCurrent()
         controller.selectCandidate(0)
         runCurrent()
-        assertEquals("你好", termSink.doc.toString())
-        controller.dispatchKeyAction(KeyAction.Backspace)
-        runCurrent()
-        assertEquals("", termSink.doc.toString())
-        assertEquals(2, termSink.backspaces)
-        assertTrue(controller.uiState.value.snapshot.isComposing)
-
-        // Commit again, press Enter -> clears pending undo so Backspace does not re-open pinyin
-        controller.selectCandidate(0)
-        runCurrent()
-        controller.dispatchKeyAction(KeyAction.Enter)
-        runCurrent()
+        val committed = termSink.doc.toString()
+        assertTrue("Expected multi-character T9 Chinese commit, got '$committed'", committed.length >= 2)
         controller.dispatchKeyAction(KeyAction.Backspace)
         runCurrent()
         assertFalse(controller.uiState.value.snapshot.isComposing)
+        assertEquals(committed.dropLast(1), termSink.doc.toString())
+        assertEquals(1, termSink.backspaces)
 
         controller.close()
     }
@@ -346,79 +275,6 @@ class PostCommitPinyinRevisionTest {
         // Exact selection replaces cleanly
         assertTrue(sink.replaceSelectedText("权利", "权力"))
         assertEquals("今天权力", doc.toString())
-    }
-
-    @Test
-    fun numericEngineKeyCommitRestoresCleanPinyinAndSyllableMutationInvalidatesUndo() = runTest {
-        val sink = MutableDocumentSink(SinkCapabilities.STANDARD_IME)
-        val controller = KeyboardController(
-            scope = this,
-            config = KeyboardControllerConfig(
-                engineDispatcher = StandardTestDispatcher(testScheduler),
-                sinkDispatcher = StandardTestDispatcher(testScheduler),
-                initialPrefs = KeyboardPrefs(language = Language.CHINESE, chineseScheme = ChineseScheme.PINYIN_26)
-            ),
-            engineFactory = { LiteInputEngine.createDefault() }
-        )
-        controller.attachSink(sink)
-        controller.updateEditorContext(EditorContext(fieldKind = FieldKind.TEXT))
-        runCurrent()
-
-        // Selecting candidate 1 via Engine('1') commits "你好" without recording '1' in undo raw keys
-        typeAsciiEngineKeys(controller, "nihao")
-        runCurrent()
-        controller.dispatchKeyAction(KeyAction.Engine('1'.code))
-        runCurrent()
-        assertEquals("你好", sink.doc.toString())
-        assertFalse(controller.uiState.value.snapshot.isComposing)
-
-        // Immediate Backspace restores "ni'hao" composition cleanly without losing text
-        controller.dispatchKeyAction(KeyAction.Backspace)
-        runCurrent()
-        assertEquals("", sink.doc.toString())
-        assertTrue(controller.uiState.value.snapshot.isComposing)
-        assertTrue(controller.uiState.value.snapshot.candidates.any { it.text == "你好" })
-
-        // T9 explicit separator ("分词" apostrophe) is preserved faithfully across undo replay
-        controller.reset()
-        controller.setChineseScheme(ChineseScheme.PINYIN_T9)
-        runCurrent()
-        sink.doc.clear()
-        sink.selStart = 0
-        sink.selEnd = 0
-        typeAsciiEngineKeys(controller, "94'26")
-        runCurrent()
-        val preeditWithSep = controller.uiState.value.snapshot.preedit
-        assertTrue("Expected T9 preedit with explicit separator", preeditWithSep.contains("'"))
-        controller.selectCandidate(0)
-        runCurrent()
-        assertTrue(sink.doc.isNotEmpty())
-        controller.dispatchKeyAction(KeyAction.Backspace)
-        runCurrent()
-        assertEquals("", sink.doc.toString())
-        assertEquals(preeditWithSep, controller.uiState.value.snapshot.preedit)
-
-        // T9 syllable lock mutation invalidates undo so mismatched digit sequences are never replayed
-        controller.reset()
-        runCurrent()
-        typeAsciiEngineKeys(controller, "64426")
-        runCurrent()
-        assertTrue(controller.uiState.value.snapshot.syllables.isNotEmpty())
-        controller.selectSyllable(0)
-        runCurrent()
-        controller.selectCandidate(0)
-        runCurrent()
-        val committed = sink.doc.toString()
-        assertTrue(committed.isNotEmpty())
-        controller.dispatchKeyAction(KeyAction.Backspace)
-        runCurrent()
-        assertFalse(
-            "Syllable-mutated commit must not replay raw digits on Backspace",
-            controller.uiState.value.snapshot.isComposing
-        )
-        assertEquals(committed.length - 1, sink.doc.length)
-
-        controller.close()
     }
 
     @Test

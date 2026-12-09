@@ -79,8 +79,7 @@ internal class KeyboardControllerActor(
     val sketchBoardState: SketchBoardState
 ) {
     private val sinkDispatcher = EngineSinkDispatcher(
-        onComposingBackspace = { predictionBridge.onComposingBackspace() },
-        onEngineCommitResult = { r, s -> predictionBridge.onEngineCommitResult(r, s) }
+        onComposingBackspace = { predictionBridge.onComposingBackspace() }
     ) { withSink(it) }
     private val guardedBridge = GuardedActionBridge(
         sinkProvider = activeSinkRef::get,
@@ -720,11 +719,8 @@ private suspend fun dispatchActorPrimaryEngineKeyAction(
         return candidateNav.commitHighlightedAndPublish(engine)
     }
     val wasComposingBefore = engine.state.value.isComposing
-    predictionBridge.prepareForKeyAction(action, engineWasComposing = wasComposingBefore)
+    predictionBridge.prepareForKeyAction(action)
     if (action is KeyAction.Backspace) {
-        if (!wasComposingBefore && predictionBridge.tryUndoLastChineseCommit(engine, ctx.sinkDispatcher)) {
-            return
-        }
         return dispatchActorBackspaceWithLatch(
             engine,
             ctx.sinkDispatcher,

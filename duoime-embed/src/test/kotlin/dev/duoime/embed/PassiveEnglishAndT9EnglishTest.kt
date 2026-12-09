@@ -834,46 +834,78 @@ class PassiveEnglishAndT9EnglishTest {
         runCurrent()
         assertEquals("iph", textBuffer.toString())
 
-        // Terminal field stays strictly zero-backspace suffix-only
+        // Terminal field surfaces canonical brand casing and replaces prefix ONLY on explicit suggestion tap
         val termSink = object : InputSink {
             override val capabilities: SinkCapabilities = SinkCapabilities.TERMINAL
-            val committed = mutableListOf<String>()
+            val buffer = StringBuilder()
             var backspaces: Int = 0
             override fun commitText(text: CharSequence) {
-                committed += text.toString()
+                buffer.append(text)
             }
             override fun setComposing(text: CharSequence?) = Unit
             override fun deleteBackward(count: Int) {
                 backspaces += count
+                repeat(count) { if (buffer.isNotEmpty()) buffer.deleteCharAt(buffer.length - 1) }
             }
             override fun sendKey(keyCode: Int, metaState: Int) = Unit
             override fun performEditorAction(action: Int) = Unit
-            fun joinedText(): String = committed.joinToString("")
         }
         controller.attachSink(termSink)
         controller.updateEditorContext(EditorContext(fieldKind = FieldKind.TERMINAL))
         runCurrent()
         listOf("i", "p", "h").forEach { controller.dispatchKeyAction(KeyAction.Text(it)) }
         runCurrent()
-        val lowerIdx = controller.uiState.value.snapshot.candidates.indexOfFirst { it.text == "iphone" }
-        assertTrue("Terminal lowercase 'iph' should show zero-backspace 'iphone'", lowerIdx >= 0)
-        controller.selectCandidate(lowerIdx)
-        runCurrent()
-        assertEquals("iphone", termSink.joinedText())
+        val termIphoneIdx = controller.uiState.value.snapshot.candidates.indexOfFirst { it.text == "iPhone" }
+        assertTrue("Terminal lowercase 'iph' should show canonical 'iPhone'", termIphoneIdx >= 0)
         assertEquals(0, termSink.backspaces)
+        controller.selectCandidate(termIphoneIdx)
+        runCurrent()
+        assertEquals("iPhone", termSink.buffer.toString())
+        assertEquals(3, termSink.backspaces)
 
-        // Terminal with matching prefix case "iPh" completes to canonical "iPhone" with zero backspaces
-        termSink.committed.clear()
+        // Terminal exact lowercase "iphone" also offers canonical "iPhone" on explicit tap
+        termSink.buffer.clear()
+        termSink.backspaces = 0
         controller.dispatchKeyAction(KeyAction.Space)
         runCurrent()
-        termSink.committed.clear()
+        termSink.buffer.clear()
+        listOf("i", "p", "h", "o", "n", "e").forEach { controller.dispatchKeyAction(KeyAction.Text(it)) }
+        runCurrent()
+        val termExactIdx = controller.uiState.value.snapshot.candidates.indexOfFirst { it.text == "iPhone" }
+        assertTrue("Terminal exact lowercase 'iphone' should offer canonical 'iPhone'", termExactIdx >= 0)
+        controller.selectCandidate(termExactIdx)
+        runCurrent()
+        assertEquals("iPhone", termSink.buffer.toString())
+        assertEquals(6, termSink.backspaces)
+
+        // Terminal with matching prefix case "iPh" still completes with zero backspaces
+        termSink.buffer.clear()
+        termSink.backspaces = 0
+        controller.dispatchKeyAction(KeyAction.Space)
+        runCurrent()
+        termSink.buffer.clear()
         listOf("i", "P", "h").forEach { controller.dispatchKeyAction(KeyAction.Text(it)) }
         runCurrent()
         val mixedIdx = controller.uiState.value.snapshot.candidates.indexOfFirst { it.text == "iPhone" }
         assertTrue("Terminal mixed 'iPh' should show zero-backspace 'iPhone'", mixedIdx >= 0)
         controller.selectCandidate(mixedIdx)
         runCurrent()
-        assertEquals("iPhone", termSink.joinedText())
+        assertEquals("iPhone", termSink.buffer.toString())
+        assertEquals(0, termSink.backspaces)
+
+        // Terminal normal lowercase prefix completion ("doc" -> "docker") stays strictly zero-backspace
+        termSink.buffer.clear()
+        termSink.backspaces = 0
+        controller.dispatchKeyAction(KeyAction.Space)
+        runCurrent()
+        termSink.buffer.clear()
+        listOf("d", "o", "c").forEach { controller.dispatchKeyAction(KeyAction.Text(it)) }
+        runCurrent()
+        val dockerIdx = controller.uiState.value.snapshot.candidates.indexOfFirst { it.text == "docker" }
+        assertTrue("Expected 'docker' completion", dockerIdx >= 0)
+        controller.selectCandidate(dockerIdx)
+        runCurrent()
+        assertEquals("docker", termSink.buffer.toString())
         assertEquals(0, termSink.backspaces)
 
         controller.close()

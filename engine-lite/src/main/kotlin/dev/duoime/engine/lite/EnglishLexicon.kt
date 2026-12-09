@@ -119,9 +119,9 @@ public class EnglishLexicon private constructor(
         if (isExact) {
             val completions = collectPrefixEntries(word, excludeExact = true, limit = (limit - 1).coerceAtLeast(0))
             val out = ArrayList<String>(limit)
-            out.add(word)
+            out.add(canonicalDisplayOf(word))
             for (entry in completions) {
-                out.add(entry.word)
+                out.add(canonicalDisplayOf(entry.word))
             }
             return EnglishSuggestionResult(word, isExactWord = true, suggestions = out, autoCorrection = null)
         }
@@ -278,7 +278,7 @@ public class EnglishLexicon private constructor(
                     .thenBy { it.key }
             )
             .take(limit)
-            .map { it.key }
+            .map { canonicalDisplayOf(it.key) }
     }
 
     private fun classifyEditDistance1(input: String, candidate: String): EditKind? {
