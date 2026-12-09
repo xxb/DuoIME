@@ -121,6 +121,10 @@ public fun readInputConnectionHasCollapsedSelection(ic: InputConnection): Boolea
  * Dispatches printable ASCII [text] as virtual-keyboard [KeyEvent]s through [ic] without
  * short-circuiting so replacement text stays strictly ordered on the same key-event FIFO queue
  * as preceding `KEYCODE_DEL` events in non-composing / `TYPE_NULL` terminals.
+ *
+ * Returns `true` once at least one key event was accepted (preventing callers from replaying
+ * `commitText` and duplicating already-delivered characters), and `false` only when no key events
+ * were delivered (for example, non-ASCII text or a disconnected connection).
  */
 @Suppress("TooGenericExceptionCaught")
 public fun sendPrintableAsciiTextAsKeyEvents(ic: InputConnection, text: CharSequence): Boolean {
@@ -131,17 +135,17 @@ public fun sendPrintableAsciiTextAsKeyEvents(ic: InputConnection, text: CharSequ
         KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(raw.toCharArray())
     }.getOrNull() ?: return false
     if (events.isEmpty()) return false
-    var allSent = true
+    var anySent = false
     for (event in events) {
         val flagged = KeyEvent.changeFlags(
             event,
             event.flags or KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE
         )
-        if (!ic.sendKeyEvent(flagged)) {
-            allSent = false
+        if (ic.sendKeyEvent(flagged)) {
+            anySent = true
         }
     }
-    return allSent
+    return anySent
 }
 
 /**
