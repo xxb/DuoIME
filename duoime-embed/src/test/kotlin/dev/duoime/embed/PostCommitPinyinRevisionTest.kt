@@ -379,9 +379,27 @@ class PostCommitPinyinRevisionTest {
         assertTrue(controller.uiState.value.snapshot.isComposing)
         assertTrue(controller.uiState.value.snapshot.candidates.any { it.text == "你好" })
 
-        // T9 syllable lock mutation invalidates undo so mismatched digit sequences are never replayed
+        // T9 explicit separator ("分词" apostrophe) is preserved faithfully across undo replay
         controller.reset()
         controller.setChineseScheme(ChineseScheme.PINYIN_T9)
+        runCurrent()
+        sink.doc.clear()
+        sink.selStart = 0
+        sink.selEnd = 0
+        typeAsciiEngineKeys(controller, "94'26")
+        runCurrent()
+        val preeditWithSep = controller.uiState.value.snapshot.preedit
+        assertTrue("Expected T9 preedit with explicit separator", preeditWithSep.contains("'"))
+        controller.selectCandidate(0)
+        runCurrent()
+        assertTrue(sink.doc.isNotEmpty())
+        controller.dispatchKeyAction(KeyAction.Backspace)
+        runCurrent()
+        assertEquals("", sink.doc.toString())
+        assertEquals(preeditWithSep, controller.uiState.value.snapshot.preedit)
+
+        // T9 syllable lock mutation invalidates undo so mismatched digit sequences are never replayed
+        controller.reset()
         runCurrent()
         typeAsciiEngineKeys(controller, "64426")
         runCurrent()

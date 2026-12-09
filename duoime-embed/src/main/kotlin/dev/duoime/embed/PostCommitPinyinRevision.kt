@@ -159,7 +159,7 @@ internal class PostCommitPinyinUndoTracker {
     private fun isComposableInputKey(keysym: Int, mode: InputMode): Boolean {
         val ch = KeyCodes.charForKeysym(keysym) ?: return false
         return when (mode) {
-            InputMode.PINYIN_T9 -> ch in '2'..'9'
+            InputMode.PINYIN_T9 -> ch in '2'..'9' || ch == '\''
             InputMode.PINYIN_26 -> ch in 'a'..'z' || ch in 'A'..'Z' || ch == '\''
             InputMode.ENGLISH -> false
         }
