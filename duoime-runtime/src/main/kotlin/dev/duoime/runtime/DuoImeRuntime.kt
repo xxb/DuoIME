@@ -247,7 +247,11 @@ public class DuoImeRuntime internal constructor(
     ): KeyboardController {
         val plan = engineSessionFactory.prepare(sessionConfig.initialSettings)
         val initialPostureKey = normalizePostureSchemeKey(sessionConfig.initialPostureKey)
-        val initialPostureScheme = initialPostureKey?.let { sessionConfig.initialSettings.postureSchemes[it] }
+        val initialPostureScheme = resolveEffectivePostureScheme(
+            normalizedKey = initialPostureKey,
+            postureSchemes = sessionConfig.initialSettings.postureSchemes,
+            globalScheme = sessionConfig.initialSettings.chineseScheme
+        )
         val resolvedCallbacks = resolveHostCallbacks(sessionConfig)
         val controller = KeyboardController(
             scope = scope,

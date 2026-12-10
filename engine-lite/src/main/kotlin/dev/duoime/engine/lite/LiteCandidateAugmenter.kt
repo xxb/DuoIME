@@ -62,20 +62,26 @@ internal object LiteCandidateAugmenter {
         "therefore" to listOf("∴")
     )
 
-    fun mapChinesePunctuation(ch: Char): String = when (ch) {
-        ',' -> "，"
-        '.' -> "。"
-        '?' -> "？"
-        '!' -> "！"
-        ';' -> "；"
-        ':' -> "："
-        '(' -> "（"
-        ')' -> "）"
-        '<' -> "《"
-        '>' -> "》"
-        '\\' -> "、"
-        else -> ch.toString()
-    }
+    private val CHINESE_PUNCTUATION_MAP: Map<Char, String> = mapOf(
+        ',' to "，",
+        '.' to "。",
+        '?' to "？",
+        '!' to "！",
+        ';' to "；",
+        ':' to "：",
+        '(' to "（",
+        ')' to "）",
+        '[' to "【",
+        ']' to "】",
+        '<' to "《",
+        '>' to "》",
+        '\\' to "、",
+        '^' to "……",
+        '_' to "——",
+        '~' to "～"
+    )
+
+    fun mapChinesePunctuation(ch: Char): String = CHINESE_PUNCTUATION_MAP[ch] ?: ch.toString()
 
     fun injectMathSymbolAliases(
         raw: String,

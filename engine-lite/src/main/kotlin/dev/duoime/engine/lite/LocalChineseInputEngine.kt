@@ -36,6 +36,7 @@ constructor(
     private var currentVariant: ChineseVariant = initialVariant
     private var compactSingleRowPaging: Boolean = initialCompactSingleRowPaging
     private var learningEnabled: Boolean = true
+    private val quotePairs = ChineseQuotePairState()
 
     private val rawBuilder = StringBuilder()
     private var currentTokens: List<SyllableToken> = emptyList()
@@ -66,6 +67,7 @@ constructor(
         }
         if (currentMode != mode) {
             clearPreEditInternal()
+            quotePairs.reset()
             currentMode = mode
             refreshState()
         } else if (currentWindowRows != CANDIDATE_DEFAULT_WINDOW_ROWS) {
@@ -100,6 +102,7 @@ constructor(
     override fun setLearningEnabled(enabled: Boolean) {
         learningEnabled = enabled
         if (!enabled) {
+            quotePairs.reset()
             resetPendingLearning()
         }
     }
@@ -195,7 +198,7 @@ constructor(
         if (ch in 'A'..'Z') {
             return LiteKeyResult.CommitText(prefix + ch)
         }
-        val mappedPunct = LiteCandidateAugmenter.mapChinesePunctuation(ch)
+        val mappedPunct = quotePairs.mapQuoteOrNull(ch) ?: LiteCandidateAugmenter.mapChinesePunctuation(ch)
         return if (prefix.isNotEmpty() || mappedPunct != ch.toString()) {
             LiteKeyResult.CommitText(prefix + mappedPunct)
         } else {
@@ -665,5 +668,27 @@ constructor(
             lockedT9Syllables = lockedCopy,
             activeSyllableFilter = lockedCopy.firstOrNull()
         )
+    }
+}
+
+private class ChineseQuotePairState {
+    private var doubleOpen: Boolean = false
+    private var singleOpen: Boolean = false
+
+    fun mapQuoteOrNull(ch: Char): String? = when (ch) {
+        '"' -> {
+            doubleOpen = !doubleOpen
+            if (doubleOpen) "“" else "”"
+        }
+        '\'' -> {
+            singleOpen = !singleOpen
+            if (singleOpen) "‘" else "’"
+        }
+        else -> null
+    }
+
+    fun reset() {
+        doubleOpen = false
+        singleOpen = false
     }
 }

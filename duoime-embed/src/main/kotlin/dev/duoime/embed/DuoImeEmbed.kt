@@ -352,7 +352,8 @@ internal fun buildSurfaceState(
         hapticEnabled = hostChrome.hapticEnabled,
         canToggleHaptic = hostChrome.canToggleHaptic,
         soundEnabled = hostChrome.soundEnabled,
-        canToggleSound = hostChrome.canToggleSound
+        canToggleSound = hostChrome.canToggleSound,
+        compactHardwareStrip = chromePolicy.compactHardwareStrip
     )
 }
 

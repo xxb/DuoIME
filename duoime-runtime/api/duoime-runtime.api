@@ -1,11 +1,12 @@
 public final class dev/duoime/runtime/DuoImePostureKeys {
 	public static final field DUAL_SCREEN Ljava/lang/String;
+	public static final field HARDWARE_KEYBOARD Ljava/lang/String;
 	public static final field INSTANCE Ldev/duoime/runtime/DuoImePostureKeys;
 	public static final field LANDSCAPE Ljava/lang/String;
 	public static final field OVERLAY Ljava/lang/String;
 	public static final field PORTRAIT Ljava/lang/String;
-	public final fun resolve (ZZZ)Ljava/lang/String;
-	public static synthetic fun resolve$default (Ldev/duoime/runtime/DuoImePostureKeys;ZZZILjava/lang/Object;)Ljava/lang/String;
+	public final fun resolve (ZZZZ)Ljava/lang/String;
+	public static synthetic fun resolve$default (Ldev/duoime/runtime/DuoImePostureKeys;ZZZZILjava/lang/Object;)Ljava/lang/String;
 }
 
 public final class dev/duoime/runtime/DuoImeRuntime : java/lang/AutoCloseable {
@@ -919,10 +920,155 @@ public final class dev/duoime/runtime/input/HardwareCandidatePagingState {
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class dev/duoime/runtime/input/HardwareKeyDownDecision {
+}
+
+public final class dev/duoime/runtime/input/HardwareKeyDownDecision$ConsumedNoOp : dev/duoime/runtime/input/HardwareKeyDownDecision {
+	public static final field INSTANCE Ldev/duoime/runtime/input/HardwareKeyDownDecision$ConsumedNoOp;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/input/HardwareKeyDownDecision$DispatchAction : dev/duoime/runtime/input/HardwareKeyDownDecision {
+	public fun <init> (Ldev/duoime/core/model/KeyAction;)V
+	public final fun component1 ()Ldev/duoime/core/model/KeyAction;
+	public final fun copy (Ldev/duoime/core/model/KeyAction;)Ldev/duoime/runtime/input/HardwareKeyDownDecision$DispatchAction;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/input/HardwareKeyDownDecision$DispatchAction;Ldev/duoime/core/model/KeyAction;ILjava/lang/Object;)Ldev/duoime/runtime/input/HardwareKeyDownDecision$DispatchAction;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAction ()Ldev/duoime/core/model/KeyAction;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/input/HardwareKeyDownDecision$DispatchNav : dev/duoime/runtime/input/HardwareKeyDownDecision {
+	public fun <init> (Ldev/duoime/core/model/CandidateNavAction;)V
+	public final fun component1 ()Ldev/duoime/core/model/CandidateNavAction;
+	public final fun copy (Ldev/duoime/core/model/CandidateNavAction;)Ldev/duoime/runtime/input/HardwareKeyDownDecision$DispatchNav;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/input/HardwareKeyDownDecision$DispatchNav;Ldev/duoime/core/model/CandidateNavAction;ILjava/lang/Object;)Ldev/duoime/runtime/input/HardwareKeyDownDecision$DispatchNav;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAction ()Ldev/duoime/core/model/CandidateNavAction;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/input/HardwareKeyDownDecision$PassThrough : dev/duoime/runtime/input/HardwareKeyDownDecision {
+	public static final field INSTANCE Ldev/duoime/runtime/input/HardwareKeyDownDecision$PassThrough;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/input/HardwareKeyDownDecision$SelectCandidate : dev/duoime/runtime/input/HardwareKeyDownDecision {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Ldev/duoime/runtime/input/HardwareKeyDownDecision$SelectCandidate;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/input/HardwareKeyDownDecision$SelectCandidate;IILjava/lang/Object;)Ldev/duoime/runtime/input/HardwareKeyDownDecision$SelectCandidate;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getIndexOnPage ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/input/HardwareKeyDownDecision$ToggleLanguage : dev/duoime/runtime/input/HardwareKeyDownDecision {
+	public static final field INSTANCE Ldev/duoime/runtime/input/HardwareKeyDownDecision$ToggleLanguage;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/input/HardwareKeyDownInput {
+	public fun <init> (IIIIIJJ)V
+	public synthetic fun <init> (IIIIIJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun component5 ()I
+	public final fun component6 ()J
+	public final fun component7 ()J
+	public final fun copy (IIIIIJJ)Ldev/duoime/runtime/input/HardwareKeyDownInput;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/input/HardwareKeyDownInput;IIIIIJJILjava/lang/Object;)Ldev/duoime/runtime/input/HardwareKeyDownInput;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDeviceId ()I
+	public final fun getDownTimeMs ()J
+	public final fun getEventTimeMs ()J
+	public final fun getKeyCode ()I
+	public final fun getMetaState ()I
+	public final fun getRepeatCount ()I
+	public final fun getUnicodeChar ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class dev/duoime/runtime/input/HardwareKeyResolver {
 	public static final field INSTANCE Ldev/duoime/runtime/input/HardwareKeyResolver;
 	public final fun resolveBackKeyAction (ILdev/duoime/runtime/input/HardwareBackKeyState;)Ldev/duoime/runtime/input/BackKeyAction;
 	public final fun resolveCandidatePageDirection (ILdev/duoime/runtime/input/HardwareCandidatePagingState;)Ljava/lang/Boolean;
+}
+
+public final class dev/duoime/runtime/input/HardwareKeyUpDecision {
+	public fun <init> (ZZ)V
+	public synthetic fun <init> (ZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Z
+	public final fun component2 ()Z
+	public final fun copy (ZZ)Ldev/duoime/runtime/input/HardwareKeyUpDecision;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/input/HardwareKeyUpDecision;ZZILjava/lang/Object;)Ldev/duoime/runtime/input/HardwareKeyUpDecision;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getConsumed ()Z
+	public final fun getToggleLanguage ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/input/HardwareKeyboardContext {
+	public fun <init> (ZZZLdev/duoime/core/model/Language;ZZZIZZZ)V
+	public synthetic fun <init> (ZZZLdev/duoime/core/model/Language;ZZZIZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Z
+	public final fun component10 ()Z
+	public final fun component11 ()Z
+	public final fun component2 ()Z
+	public final fun component3 ()Z
+	public final fun component4 ()Ldev/duoime/core/model/Language;
+	public final fun component5 ()Z
+	public final fun component6 ()Z
+	public final fun component7 ()Z
+	public final fun component8 ()I
+	public final fun component9 ()Z
+	public final fun copy (ZZZLdev/duoime/core/model/Language;ZZZIZZZ)Ldev/duoime/runtime/input/HardwareKeyboardContext;
+	public static synthetic fun copy$default (Ldev/duoime/runtime/input/HardwareKeyboardContext;ZZZLdev/duoime/core/model/Language;ZZZIZZZILjava/lang/Object;)Ldev/duoime/runtime/input/HardwareKeyboardContext;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAsciiLatchActive ()Z
+	public final fun getCanToggleLanguage ()Z
+	public final fun getCandidateCountOnPage ()I
+	public final fun getEffectiveLanguage ()Ldev/duoime/core/model/Language;
+	public final fun getHasActiveExtensionModifiers ()Z
+	public final fun getPrefixEnglishActive ()Z
+	public fun hashCode ()I
+	public final fun isAlphabeticKeyboard ()Z
+	public final fun isComposing ()Z
+	public final fun isEditableTarget ()Z
+	public final fun isSelectionActive ()Z
+	public final fun isSoftKeyboardEvent ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/runtime/input/HardwareKeyboardRouterKt {
+	public static final fun isEditableEditorTarget (ZIIZ)Z
+}
+
+public final class dev/duoime/runtime/input/HardwareKeyboardSessionTracker {
+	public static final field BARE_SHIFT_MAX_HOLD_MS J
+	public static final field Companion Ldev/duoime/runtime/input/HardwareKeyboardSessionTracker$Companion;
+	public fun <init> ()V
+	public final fun cancelPendingShift ()V
+	public final fun clear ()V
+	public final fun onKeyDown (Ldev/duoime/runtime/input/HardwareKeyDownInput;Ldev/duoime/runtime/input/HardwareKeyboardContext;)Ldev/duoime/runtime/input/HardwareKeyDownDecision;
+	public final fun onKeyUp (IIJZLdev/duoime/core/model/Language;)Ldev/duoime/runtime/input/HardwareKeyUpDecision;
+	public static synthetic fun onKeyUp$default (Ldev/duoime/runtime/input/HardwareKeyboardSessionTracker;IIJZLdev/duoime/core/model/Language;ILjava/lang/Object;)Ldev/duoime/runtime/input/HardwareKeyUpDecision;
+}
+
+public final class dev/duoime/runtime/input/HardwareKeyboardSessionTracker$Companion {
 }
 
 public final class dev/duoime/runtime/rime/AndroidRimeSyncSafMirror : dev/duoime/runtime/rime/RimeSyncSafMirror {

@@ -105,6 +105,7 @@ import dev.duoime.runtime.DuoImePostureKeys
 import dev.duoime.runtime.DuoImeRuntime
 import dev.duoime.runtime.KeyboardSessionConfig
 import dev.duoime.runtime.PostureSchemeCoordinator
+import dev.duoime.runtime.input.HardwareKeyboardSessionTracker
 import dev.duoime.runtime.settings.DuoThemePolicyResolver
 import dev.duoime.runtime.voice.VoiceImeSessionHelper
 import dev.duoime.runtime.voice.VoiceSessionCallbacks
@@ -143,6 +144,7 @@ class DuoImeService : InputMethodService() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val gamepadKeyTracker = GamepadKeySessionTracker()
+    private val hardwareKeyTracker = HardwareKeyboardSessionTracker()
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val engineExecutor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "duoime-engine-actor").apply { isDaemon = true }
@@ -156,6 +158,7 @@ class DuoImeService : InputMethodService() {
     )
     private val hasEligiblePeerDisplayFlow = MutableStateFlow(false)
     private val canCommitSketchImageFlow = MutableStateFlow(false)
+    private val compactHardwareModeFlow = MutableStateFlow(false)
 
     private lateinit var runtime: DuoImeRuntime
     private lateinit var engineSessionFactory: DuoImeEngineSessionFactory
@@ -171,6 +174,7 @@ class DuoImeService : InputMethodService() {
     private var displayManager: DisplayManager? = null
     private var pinObserverHandle: AutoCloseable? = null
     private var prefsObserverHandle: AutoCloseable? = null
+    private var hardKeyboardObserverHandle: AutoCloseable? = null
     private var overlayHost: OverlayHost? = null
     private var inlineAutofillCoordinator: InlineAutofillCoordinator? = null
     private var inlineInputView: View? = null
@@ -257,6 +261,11 @@ class DuoImeService : InputMethodService() {
         prefsObserverHandle = runtime.settingsStore.observe {
             mainHandler.post { applyLiveSettings(runtime.settingsStore.load()) }
         }
+        refreshCompactHardwareMode()
+        hardKeyboardObserverHandle = observeShowImeWithHardKeyboard(contentResolver, mainHandler) {
+            refreshCompactHardwareMode()
+            updateInputViewShown()
+        }
     }
 
     private fun createHostCallbacks(): KeyboardHostCallbacks = createDuoImeHostCallbacks(
@@ -265,7 +274,8 @@ class DuoImeService : InputMethodService() {
         onSwapScreenRequested = ::handleSwapScreenRequested,
         onDismissRequested = ::handleDismissRequested,
         onSwitchImeRequested = ::showImePicker,
-        onPrefsChanged = ::syncLocalSettingsFlowPrefs
+        onPrefsChanged = ::syncLocalSettingsFlowPrefs,
+        shouldStartAsciiLatch = { committed -> shouldStartStandaloneAsciiLatch(committed, currentInputConnection) }
     )
 
     private fun initDisplayAndPlacement(initialSettings: DuoImeSettings) {
@@ -278,53 +288,35 @@ class DuoImeService : InputMethodService() {
             initialSettings.appLanguage, { overlayHost = it }, { id -> displayManager?.getDisplay(id) },
             { sessionController.onOverlayHiddenByHost() }
         )
-        sessionController = DualScreenSessionController(
-            overlaySurface = overlaySurface,
-            evaluatePlacementInput = ::buildPlacementEvaluationSnapshot,
-            onOverlayApplied = { decision ->
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    feedbackController.attachFallbackView(overlayHost?.activeView)
-                }
-                decisionFlow.value = decision
-                controller.updateOverlayMode(true)
-                syncStandalonePosture(isOverlay = true)
-                requestInsetsRefresh()
-            },
-            onInlineApplied = { inlineDecision ->
-                feedbackController.attachFallbackView(inlineInputView)
-                controller.attachSink(inlineSinkProxy)
-                decisionFlow.value = inlineDecision
-                controller.updateOverlayMode(false)
-                syncStandalonePosture(isOverlay = false)
-                requestInsetsRefresh()
-            }
+        sessionController = createDuoImeSessionController(
+            overlaySurface, ::buildPlacementEvaluationSnapshot, { overlayHost?.activeView },
+            { inlineInputView }, feedbackController, controller, inlineSinkProxy, decisionFlow,
+            ::syncStandalonePosture, ::requestInsetsRefresh
         )
     }
 
     override fun onEvaluateFullscreenMode(): Boolean = false
 
+    override fun onEvaluateInputViewShown(): Boolean {
+        if (super.onEvaluateInputViewShown()) return true
+        val info = currentInputEditorInfo ?: lastEditorInfo
+        return isPhysicalQwertyKeyboardActive(resources.configuration) &&
+            isServiceEditableHardwareTarget(currentInputConnection != null, info, lastEditorInfo, currentEditorContext)
+    }
+
+    override fun onShowInputRequested(flags: Int, configChange: Boolean): Boolean {
+        if (super.onShowInputRequested(flags, configChange)) return true
+        return onEvaluateInputViewShown()
+    }
+
     override fun onCreateInputView(): View {
         attachComposeOwnerToDecor()
-        return ComposeView(this).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
-            composeOwner.attachToView(this)
-            setContent {
-                RenderInlineImeContainer(
-                    settingsFlow = settingsFlow,
-                    resolvedThemeFlow = resolvedThemeFlow,
-                    decisionFlow = decisionFlow,
-                    controller = controller,
-                    hasEligiblePeerDisplayFlow = hasEligiblePeerDisplayFlow,
-                    canCommitSketchImageFlow = canCommitSketchImageFlow,
-                    voiceStateFlow = voiceHelper.state,
-                    inlineAutofillCoordinator = inlineAutofillCoordinator,
-                    dialogProvider = { window },
-                    sink = inlineSinkProxy,
-                    hostChromeProvider = ::buildHostChrome,
-                    onOpenSettings = ::openSettingsActivity
-                )
-            }
-        }.also { view ->
+        return createInlineComposeInputView(
+            this, composeOwner, settingsFlow, resolvedThemeFlow, decisionFlow, controller,
+            hasEligiblePeerDisplayFlow, canCommitSketchImageFlow, compactHardwareModeFlow,
+            voiceHelper.state, inlineAutofillCoordinator, { window }, inlineSinkProxy,
+            ::buildHostChrome, ::openSettingsActivity
+        ).also { view ->
             inlineInputView = view
             feedbackController.attachFallbackView(view)
         }
@@ -334,18 +326,12 @@ class DuoImeService : InputMethodService() {
         super.onComputeInsets(outInsets)
         val overlayActive = decisionFlow.value is PlacementDecision.Overlay && isOverlayCurrentlyShowing()
         if (overlayActive) {
-            val decorView = window?.window?.decorView
-            val decorHeight = decorView?.height ?: 0
-            outInsets.contentTopInsets = decorHeight
-            outInsets.visibleTopInsets = decorHeight
-            outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
-            outInsets.touchableRegion.setEmpty()
-            if (decorHeight > 0) {
-                pendingOverlayInsetsRefresh = false
-            } else if (!pendingOverlayInsetsRefresh) {
-                pendingOverlayInsetsRefresh = true
-                decorView?.post { requestInsetsRefresh() }
-            }
+            pendingOverlayInsetsRefresh = applyOverlayHiddenInsets(
+                outInsets,
+                window?.window?.decorView,
+                pendingOverlayInsetsRefresh,
+                ::requestInsetsRefresh
+            )
         }
     }
 
@@ -353,61 +339,46 @@ class DuoImeService : InputMethodService() {
         val deviceId = event?.deviceId ?: 0
         val repeatCount = event?.repeatCount ?: 0
         val uiState = controller.uiState.value
-        if (handleServiceBackKeyDown(keyCode, deviceId, repeatCount, uiState)) return true
-        val routing = GamepadRoutingState(
-            isSelectionActive = uiState.isSelectionActive,
-            keymap = controller.gamepadKeymap,
-            passthrough = uiState.editorContext.extension?.gamepadPassthrough == true
+        val backHandled = handleDuoImeBackKeyDown(
+            keyCode, deviceId, repeatCount, uiState, gamepadKeyTracker,
+            if (::voiceHelper.isInitialized) voiceHelper else null,
+            controller, isOverlayCurrentlyShowing(), ::handleDismissRequested
         )
-        return when (val decision = gamepadKeyTracker.onKeyDown(deviceId, keyCode, repeatCount, routing)) {
-            is GamepadKeyDownDecision.DispatchNav -> true.also { controller.dispatchNav(decision.action) }
-            GamepadKeyDownDecision.ConsumedNoOp -> true
-            GamepadKeyDownDecision.PassThrough -> super.onKeyDown(keyCode, event)
+        if (backHandled) {
+            hardwareKeyTracker.cancelPendingShift()
+            return true
         }
+        val editable = isServiceEditableHardwareTarget(
+            currentInputConnection != null,
+            currentInputEditorInfo ?: lastEditorInfo,
+            lastEditorInfo,
+            currentEditorContext
+        )
+        if (event != null &&
+            dispatchHardwareKeyDown(
+                hardwareKeyTracker, controller, keyCode, event, uiState, editable,
+                ::ensureInlineSinkAttachedIfNeeded, ::ensureHardwareInputViewShown
+            )
+        ) {
+            return true
+        }
+        return dispatchDuoImeGamepadKeyDown(deviceId, keyCode, repeatCount, uiState, controller, gamepadKeyTracker) ||
+            super.onKeyDown(keyCode, event)
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
         val deviceId = event?.deviceId ?: 0
-        if (gamepadKeyTracker.onKeyUp(deviceId, keyCode)) return true
-        return super.onKeyUp(keyCode, event)
+        val derived = controller.uiState.value.derived
+        val hwHandled = event != null && dispatchHardwareKeyUp(
+            hardwareKeyTracker, controller, keyCode, event, derived.canToggleLanguage, derived.effectiveLanguage,
+            ::ensureInlineSinkAttachedIfNeeded, ::ensureHardwareInputViewShown
+        )
+        return hwHandled || gamepadKeyTracker.onKeyUp(deviceId, keyCode) || super.onKeyUp(keyCode, event)
     }
 
     override fun onGenericMotionEvent(event: MotionEvent?): Boolean {
         if (event != null && isJoystickMotionSource(event.source)) return false
         return super.onGenericMotionEvent(event)
-    }
-
-    private fun handleServiceBackKeyDown(
-        keyCode: Int,
-        deviceId: Int,
-        repeatCount: Int,
-        uiState: KeyboardUiState
-    ): Boolean {
-        if (repeatCount > 0) {
-            return keyCode == KeyEvent.KEYCODE_BACK && gamepadKeyTracker.isConsumed(deviceId, keyCode)
-        }
-        if (keyCode == KeyEvent.KEYCODE_BACK && ::voiceHelper.isInitialized && voiceHelper.state.value.isBusy) {
-            voiceHelper.abortActiveSession(clearUndo = false)
-            gamepadKeyTracker.recordExternalConsumed(deviceId, keyCode)
-            return true
-        }
-        val backAction = resolveBackKeyAction(
-            keyCode = keyCode,
-            candidatesExpanded = uiState.derived.candidatesExpanded,
-            overlayShowing = isOverlayCurrentlyShowing(),
-            drawerOpen = uiState.derived.drawerOpen,
-            activePanel = uiState.derived.panel,
-            forcedPanel = uiState.constraints.forcedPanel
-        )
-        when (backAction) {
-            BackKeyAction.COLLAPSE_CANDIDATES -> controller.collapseCandidates()
-            BackKeyAction.CLOSE_DRAWER -> controller.toggleDrawer()
-            BackKeyAction.CLOSE_PANEL -> controller.closePanel()
-            BackKeyAction.DISMISS_OVERLAY -> handleDismissRequested()
-            BackKeyAction.PASS_THROUGH -> return false
-        }
-        gamepadKeyTracker.recordExternalConsumed(deviceId, keyCode)
-        return true
     }
 
     @RequiresApi(Build.VERSION_CODES.R)
@@ -428,17 +399,23 @@ class DuoImeService : InputMethodService() {
         if (shouldAdvanceEditorSession(restarting, oldIc, currentInputConnection, prevInfo, attribute)) {
             editorSessionToken++
             gamepadKeyTracker.clear()
+            hardwareKeyTracker.clear()
             if (::voiceHelper.isInitialized) voiceHelper.abortActiveSession(clearUndo = true)
             clearInlineAutofill()
         }
         activeEditorConnection = currentInputConnection
         lastEditorInfo = attribute
+        refreshCompactHardwareMode()
+        ensureInlineSinkAttachedIfNeeded()
         inputSink.onStartInput(
             initialSelStart = attribute?.initialSelStart ?: SelectionState.NO_COMPOSING,
             initialSelEnd = attribute?.initialSelEnd ?: SelectionState.NO_COMPOSING
         )
         applyEditorInfo(attribute, restarting = restarting)
         sessionController.onStartInput()
+        if (isPhysicalQwertyKeyboardActive(resources.configuration)) {
+            updateInputViewShown()
+        }
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
@@ -483,6 +460,9 @@ class DuoImeService : InputMethodService() {
             candidatesEnd = candidatesEnd
         )
         applyServiceSelectionOutcome(outcome, inputSink, controller)
+        if (outcome.isExternalSelectionChange || outcome.shouldResetComposing) {
+            hardwareKeyTracker.cancelPendingShift()
+        }
         if (outcome.isExternalSelectionChange && ::voiceHelper.isInitialized) {
             voiceHelper.onSelectionExternallyChanged()
         }
@@ -490,6 +470,7 @@ class DuoImeService : InputMethodService() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        refreshCompactHardwareMode(newConfig)
         syncResolvedTheme(configuration = newConfig)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             overlayHost?.recomputeMetricsForConfigChange()
@@ -499,6 +480,7 @@ class DuoImeService : InputMethodService() {
             configuration = newConfig
         )
         sessionController.onRelevantEnvironmentChanged()
+        updateInputViewShown()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -513,6 +495,7 @@ class DuoImeService : InputMethodService() {
 
     private fun teardownVisibleInputView(onSessionTeardown: () -> Unit) {
         gamepadKeyTracker.clear()
+        hardwareKeyTracker.clear()
         if (::voiceHelper.isInitialized) voiceHelper.abortActiveSession(clearUndo = true)
         clearInlineAutofill()
         stopClipboardMonitoring()
@@ -527,6 +510,7 @@ class DuoImeService : InputMethodService() {
     override fun onFinishInput() {
         editorSessionToken++
         gamepadKeyTracker.clear()
+        hardwareKeyTracker.clear()
         if (::voiceHelper.isInitialized) voiceHelper.abortActiveSession(clearUndo = true)
         clearInlineAutofill()
         stopClipboardMonitoring()
@@ -563,6 +547,8 @@ class DuoImeService : InputMethodService() {
         )
         pinObserverHandle = null
         prefsObserverHandle = null
+        runCatching { hardKeyboardObserverHandle?.close() }
+        hardKeyboardObserverHandle = null
         super.onDestroy()
     }
 
@@ -597,8 +583,25 @@ class DuoImeService : InputMethodService() {
         configuration: Configuration = resources.configuration
     ): String {
         val dm = resources.displayMetrics
-        return resolveStandalonePostureKey(isOverlay, configuration.orientation, dm.widthPixels, dm.heightPixels)
+        return resolveStandalonePostureKey(
+            isOverlay = isOverlay,
+            orientation = configuration.orientation,
+            widthPx = dm.widthPixels,
+            heightPx = dm.heightPixels,
+            isHardwareKeyboard = isPhysicalQwertyKeyboardActive(configuration)
+        )
     }
+
+    private fun refreshCompactHardwareMode(configuration: Configuration = resources.configuration) {
+        compactHardwareModeFlow.value =
+            isPhysicalQwertyKeyboardActive(configuration) && !readShowImeWithHardKeyboard(contentResolver)
+    }
+
+    private fun ensureInlineSinkAttachedIfNeeded() {
+        if (!isOverlayCurrentlyShowing()) controller.attachSink(inlineSinkProxy)
+    }
+
+    private fun ensureHardwareInputViewShown() = requestHardwareInputViewShown()
 
     private fun syncStandalonePosture(isOverlay: Boolean, configuration: Configuration = resources.configuration) {
         if (!::postureCoordinator.isInitialized) return
@@ -803,6 +806,158 @@ class DuoImeService : InputMethodService() {
     }
 }
 
+@Suppress("LongParameterList")
+private fun createDuoImeSessionController(
+    overlaySurface: OverlaySurface?,
+    evaluatePlacementInput: () -> PlacementEvaluationSnapshot,
+    overlayActiveViewProvider: () -> View?,
+    inlineViewProvider: () -> View?,
+    feedbackController: KeyFeedbackController,
+    controller: KeyboardController,
+    inlineSinkProxy: InputSink,
+    decisionFlow: MutableStateFlow<PlacementDecision>,
+    syncPosture: (Boolean) -> Unit,
+    requestInsetsRefresh: () -> Unit
+): DualScreenSessionController = DualScreenSessionController(
+    overlaySurface = overlaySurface,
+    evaluatePlacementInput = evaluatePlacementInput,
+    onOverlayApplied = { decision ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            feedbackController.attachFallbackView(overlayActiveViewProvider())
+        }
+        decisionFlow.value = decision
+        controller.updateOverlayMode(true)
+        syncPosture(true)
+        requestInsetsRefresh()
+    },
+    onInlineApplied = { inlineDecision ->
+        feedbackController.attachFallbackView(inlineViewProvider())
+        controller.attachSink(inlineSinkProxy)
+        decisionFlow.value = inlineDecision
+        controller.updateOverlayMode(false)
+        syncPosture(false)
+        requestInsetsRefresh()
+    }
+)
+
+@Suppress("LongParameterList")
+private fun createInlineComposeInputView(
+    context: Context,
+    composeOwner: ImeComposeOwner,
+    settingsFlow: StateFlow<DuoImeSettings>,
+    resolvedThemeFlow: StateFlow<DuoResolvedTheme>,
+    decisionFlow: StateFlow<PlacementDecision>,
+    controller: KeyboardController,
+    hasEligiblePeerDisplayFlow: StateFlow<Boolean>,
+    canCommitSketchImageFlow: StateFlow<Boolean>,
+    compactHardwareModeFlow: StateFlow<Boolean>,
+    voiceStateFlow: StateFlow<VoicePanelState>,
+    inlineAutofillCoordinator: InlineAutofillCoordinator?,
+    dialogProvider: () -> Dialog?,
+    sink: InputSink,
+    hostChromeProvider: (Boolean, Boolean, VoicePanelState, DuoImeSettings) -> HostChrome,
+    onOpenSettings: () -> Unit
+): View = ComposeView(context).apply {
+    setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
+    composeOwner.attachToView(this)
+    setContent {
+        RenderInlineImeContainer(
+            settingsFlow = settingsFlow,
+            resolvedThemeFlow = resolvedThemeFlow,
+            decisionFlow = decisionFlow,
+            controller = controller,
+            hasEligiblePeerDisplayFlow = hasEligiblePeerDisplayFlow,
+            canCommitSketchImageFlow = canCommitSketchImageFlow,
+            compactHardwareModeFlow = compactHardwareModeFlow,
+            voiceStateFlow = voiceStateFlow,
+            inlineAutofillCoordinator = inlineAutofillCoordinator,
+            dialogProvider = dialogProvider,
+            sink = sink,
+            hostChromeProvider = hostChromeProvider,
+            onOpenSettings = onOpenSettings
+        )
+    }
+}
+
+private fun applyOverlayHiddenInsets(
+    outInsets: InputMethodService.Insets,
+    decorView: View?,
+    pendingRefresh: Boolean,
+    requestRefresh: () -> Unit
+): Boolean {
+    val decorHeight = decorView?.height ?: 0
+    outInsets.contentTopInsets = decorHeight
+    outInsets.visibleTopInsets = decorHeight
+    outInsets.touchableInsets = InputMethodService.Insets.TOUCHABLE_INSETS_REGION
+    outInsets.touchableRegion.setEmpty()
+    if (decorHeight > 0) return false
+    if (!pendingRefresh) {
+        decorView?.post { requestRefresh() }
+        return true
+    }
+    return true
+}
+
+@Suppress("LongParameterList")
+private fun handleDuoImeBackKeyDown(
+    keyCode: Int,
+    deviceId: Int,
+    repeatCount: Int,
+    uiState: KeyboardUiState,
+    gamepadKeyTracker: GamepadKeySessionTracker,
+    voiceHelper: VoiceImeSessionHelper?,
+    controller: KeyboardController,
+    overlayShowing: Boolean,
+    onDismissOverlay: () -> Unit
+): Boolean {
+    if (repeatCount > 0) {
+        return keyCode == KeyEvent.KEYCODE_BACK && gamepadKeyTracker.isConsumed(deviceId, keyCode)
+    }
+    if (keyCode == KeyEvent.KEYCODE_BACK && voiceHelper != null && voiceHelper.state.value.isBusy) {
+        voiceHelper.abortActiveSession(clearUndo = false)
+        gamepadKeyTracker.recordExternalConsumed(deviceId, keyCode)
+        return true
+    }
+    val backAction = resolveBackKeyAction(
+        keyCode = keyCode,
+        candidatesExpanded = uiState.derived.candidatesExpanded,
+        overlayShowing = overlayShowing,
+        drawerOpen = uiState.derived.drawerOpen,
+        activePanel = uiState.derived.panel,
+        forcedPanel = uiState.constraints.forcedPanel
+    )
+    when (backAction) {
+        BackKeyAction.COLLAPSE_CANDIDATES -> controller.collapseCandidates()
+        BackKeyAction.CLOSE_DRAWER -> controller.toggleDrawer()
+        BackKeyAction.CLOSE_PANEL -> controller.closePanel()
+        BackKeyAction.DISMISS_OVERLAY -> onDismissOverlay()
+        BackKeyAction.PASS_THROUGH -> return false
+    }
+    gamepadKeyTracker.recordExternalConsumed(deviceId, keyCode)
+    return true
+}
+
+@Suppress("LongParameterList")
+private fun dispatchDuoImeGamepadKeyDown(
+    deviceId: Int,
+    keyCode: Int,
+    repeatCount: Int,
+    uiState: KeyboardUiState,
+    controller: KeyboardController,
+    gamepadKeyTracker: GamepadKeySessionTracker
+): Boolean {
+    val routing = GamepadRoutingState(
+        isSelectionActive = uiState.isSelectionActive,
+        keymap = controller.gamepadKeymap,
+        passthrough = uiState.editorContext.extension?.gamepadPassthrough == true
+    )
+    return when (val decision = gamepadKeyTracker.onKeyDown(deviceId, keyCode, repeatCount, routing)) {
+        is GamepadKeyDownDecision.DispatchNav -> true.also { controller.dispatchNav(decision.action) }
+        GamepadKeyDownDecision.ConsumedNoOp -> true
+        GamepadKeyDownDecision.PassThrough -> false
+    }
+}
+
 private fun acknowledgeHostAccessoryBar(ic: InputConnection?, extension: ExtensionConfig?) {
     if (extension?.accessoryButtons?.isNotEmpty() != true) return
     ic?.performPrivateCommand(
@@ -853,12 +1008,14 @@ private fun createDuoImeHostCallbacks(
     onSwapScreenRequested: () -> Unit,
     onDismissRequested: () -> Unit,
     onSwitchImeRequested: () -> Unit,
-    onPrefsChanged: (KeyboardPrefs) -> Unit
+    onPrefsChanged: (KeyboardPrefs) -> Unit,
+    shouldStartAsciiLatch: (String) -> Boolean
 ): KeyboardHostCallbacks = KeyboardHostCallbacks(
     onSwapScreenRequested = onSwapScreenRequested,
     onDismissRequested = onDismissRequested,
     onSwitchImeRequested = onSwitchImeRequested,
     onPrefsChanged = onPrefsChanged,
+    shouldStartAsciiLatch = shouldStartAsciiLatch,
     onFeedbackKey = { key -> feedbackController.onKeyPress(key, feedbackOptionsProvider()) },
     onRepeatFeedbackKey = { key -> feedbackController.onKeyRepeat(key, feedbackOptionsProvider()) },
     onFlickArmed = { key -> feedbackController.onFlickArmed(key, feedbackOptionsProvider()) }
@@ -868,14 +1025,16 @@ internal fun resolveStandalonePostureKey(
     isOverlay: Boolean,
     orientation: Int,
     widthPx: Int = 0,
-    heightPx: Int = 0
+    heightPx: Int = 0,
+    isHardwareKeyboard: Boolean = false
 ): String = DuoImePostureKeys.resolve(
     isOverlay = isOverlay,
     isPortrait = when (orientation) {
         Configuration.ORIENTATION_PORTRAIT -> true
         Configuration.ORIENTATION_LANDSCAPE -> false
         else -> heightPx <= 0 || widthPx <= 0 || heightPx >= widthPx
-    }
+    },
+    isHardwareKeyboard = isHardwareKeyboard
 )
 
 @Suppress("LongParameterList")
@@ -1301,6 +1460,7 @@ private fun RenderInlineImeContainer(
     controller: KeyboardController,
     hasEligiblePeerDisplayFlow: StateFlow<Boolean>,
     canCommitSketchImageFlow: StateFlow<Boolean>,
+    compactHardwareModeFlow: StateFlow<Boolean>,
     voiceStateFlow: StateFlow<VoicePanelState>,
     inlineAutofillCoordinator: InlineAutofillCoordinator?,
     dialogProvider: () -> Dialog?,
@@ -1314,6 +1474,7 @@ private fun RenderInlineImeContainer(
     val keyboardState by controller.uiState.collectAsState()
     val hasEligiblePeerDisplay by hasEligiblePeerDisplayFlow.collectAsState()
     val canCommitSketchImage by canCommitSketchImageFlow.collectAsState()
+    val compactHardwareMode by compactHardwareModeFlow.collectAsState()
     val voiceState by voiceStateFlow.collectAsState()
     val inlineAutofillSlot = rememberInlineAutofillSlot(
         coordinator = inlineAutofillCoordinator,
@@ -1342,6 +1503,7 @@ private fun RenderInlineImeContainer(
         sketchExpanded = keyboardState.derived.sketchExpanded,
         sketchActive = keyboardState.derived.panel == KeyboardPanel.SKETCH
     )
+    val compactCollapsed = compactHardwareMode && !shouldExpandCompactHardwareBody(keyboardState)
     InlineImeSurfaceBody(
         settings = settings,
         resolvedTheme = resolvedTheme,
@@ -1349,6 +1511,8 @@ private fun RenderInlineImeContainer(
         inlineAutofillSlot = inlineAutofillSlot,
         heightDp = heightDp,
         physicalDensity = physicalDensity,
+        compactHardwareStrip = compactHardwareMode,
+        compactCollapsed = compactCollapsed,
         controller = controller,
         sink = sink,
         hostChrome = hostChromeProvider(hasEligiblePeerDisplay, canCommitSketchImage, voiceState, settings),
@@ -1393,6 +1557,8 @@ private fun InlineImeSurfaceBody(
     inlineAutofillSlot: (@Composable () -> Unit)?,
     heightDp: androidx.compose.ui.unit.Dp,
     physicalDensity: Float,
+    compactHardwareStrip: Boolean,
+    compactCollapsed: Boolean,
     controller: KeyboardController,
     sink: InputSink,
     hostChrome: HostChrome,
@@ -1414,9 +1580,13 @@ private fun InlineImeSurfaceBody(
             }
             inlineAutofillSlot?.invoke()
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(heightDp)
+                modifier = if (compactCollapsed) {
+                    Modifier.fillMaxWidth()
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .height(heightDp)
+                }
             ) {
                 CompositionLocalProvider(
                     LocalDensity provides Density(density = physicalDensity, fontScale = 1f)
@@ -1428,10 +1598,11 @@ private fun InlineImeSurfaceBody(
                             themePreset = resolvedTheme.preset,
                             colors = resolvedTheme.colors,
                             sketchPalette = resolvedTheme.sketchPalette,
-                            uiLocale = settings.appLanguage.toLocale()
+                            uiLocale = settings.appLanguage.toLocale(),
+                            compactHardwareStrip = compactHardwareStrip
                         ),
                         hostChrome = hostChrome,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = if (compactCollapsed) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
                     )
                 }
             }

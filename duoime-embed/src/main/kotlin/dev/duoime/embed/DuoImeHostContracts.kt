@@ -47,7 +47,8 @@ public data class ChromePolicy(
     public val sketchPalette: DuoSketchPalette? = null,
     public val hostOwnsHeight: Boolean = false,
     public val einkKeycapStampMs: Long? = null,
-    public val uiLocale: Locale? = null
+    public val uiLocale: Locale? = null,
+    public val compactHardwareStrip: Boolean = false
 ) {
     /**
      * Resolves effective candidate browsing style:
@@ -56,7 +57,11 @@ public data class ChromePolicy(
      */
     public fun resolvedCandidatePaging(derivedOverride: CandidatePaging?): CandidatePaging = candidatePaging
         ?: derivedOverride
-        ?: if (themePreset.defaultPagedCandidates) CandidatePaging.PAGED else CandidatePaging.SCROLL
+        ?: if (compactHardwareStrip || themePreset.defaultPagedCandidates) {
+            CandidatePaging.PAGED
+        } else {
+            CandidatePaging.SCROLL
+        }
 
     /**
      * Resolves effective E-Ink minimum-visible keycap stamp duration in milliseconds: enabled
@@ -76,7 +81,7 @@ public data class ChromePolicy(
 
     public fun resolvedSketchPalette(): DuoSketchPalette = sketchPalette ?: themePreset.toSketchPalette()
 
-    public fun resolvedPins(): List<QuickPin> = if (hostOwnsHeight) {
+    public fun resolvedPins(): List<QuickPin> = if (hostOwnsHeight || compactHardwareStrip) {
         pins.filterNot { it == QuickPin.HEIGHT }
     } else {
         pins

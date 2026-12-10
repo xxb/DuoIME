@@ -115,6 +115,22 @@ class StandalonePostureWiringTest {
             DuoImePostureKeys.PORTRAIT,
             resolveStandalonePostureKey(isOverlay = false, orientation = Configuration.ORIENTATION_UNDEFINED)
         )
+        assertEquals(
+            DuoImePostureKeys.HARDWARE_KEYBOARD,
+            resolveStandalonePostureKey(
+                isOverlay = false,
+                orientation = Configuration.ORIENTATION_LANDSCAPE,
+                isHardwareKeyboard = true
+            )
+        )
+        assertEquals(
+            DuoImePostureKeys.OVERLAY,
+            resolveStandalonePostureKey(
+                isOverlay = true,
+                orientation = Configuration.ORIENTATION_LANDSCAPE,
+                isHardwareKeyboard = true
+            )
+        )
     }
 
     @Test
