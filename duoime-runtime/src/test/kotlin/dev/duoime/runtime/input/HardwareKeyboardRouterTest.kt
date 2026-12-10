@@ -367,6 +367,15 @@ class HardwareKeyboardRouterTest {
             HardwareKeyDownDecision.DispatchAction(KeyAction.ClearPreedit),
             tracker.onKeyDown(HardwareKeyDownInput(deviceId = 7, keyCode = KeyCodes.KEYCODE_ESCAPE), latched)
         )
+        // Navigation keys while ASCII latch is active route through KeyAction.Code so actor updates/clears the latch
+        assertEquals(
+            HardwareKeyDownDecision.DispatchAction(KeyAction.Code(KeyCodes.KEYCODE_DPAD_DOWN, 0)),
+            tracker.onKeyDown(HardwareKeyDownInput(deviceId = 7, keyCode = KeyCodes.KEYCODE_DPAD_DOWN), latched)
+        )
+        assertEquals(
+            HardwareKeyDownDecision.DispatchAction(KeyAction.Code(KeyCodes.KEYCODE_TAB, 0)),
+            tracker.onKeyDown(HardwareKeyDownInput(deviceId = 7, keyCode = KeyCodes.KEYCODE_TAB), latched)
+        )
         // Chord shortcuts while ASCII latch is active route through KeyAction.Code so the actor clears the latch
         assertEquals(
             HardwareKeyDownDecision.DispatchAction(KeyAction.Code(KeyCodes.KEYCODE_A, KeyCodes.META_CTRL_ON)),

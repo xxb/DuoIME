@@ -466,6 +466,8 @@ private fun resolveAsciiLatchKey(input: HardwareKeyDownInput): HardwareKeyDownDe
     KeyCodes.KEYCODE_DEL -> HardwareKeyDownDecision.DispatchAction(KeyAction.Backspace)
     KeyCodes.KEYCODE_SPACE -> HardwareKeyDownDecision.DispatchAction(KeyAction.Space)
     KeyCodes.KEYCODE_ENTER, KeyCodes.KEYCODE_NUMPAD_ENTER -> HardwareKeyDownDecision.DispatchAction(KeyAction.Enter)
+    in ASCII_LATCH_NAV_KEY_CODES ->
+        HardwareKeyDownDecision.DispatchAction(KeyAction.Code(input.keyCode, input.metaState))
     else -> printableAsciiOrNull(input.unicodeChar)?.let { ch ->
         HardwareKeyDownDecision.DispatchAction(KeyAction.Engine(KeyCodes.keysymForChar(ch)))
     }
@@ -519,6 +521,18 @@ private val STANDALONE_MODIFIER_KEY_CODES: Set<Int> = setOf(
     KEYCODE_META_RIGHT,
     KEYCODE_FUNCTION,
     KEYCODE_NUM_LOCK
+)
+
+private val ASCII_LATCH_NAV_KEY_CODES: Set<Int> = setOf(
+    KeyCodes.KEYCODE_TAB,
+    KeyCodes.KEYCODE_DPAD_UP,
+    KeyCodes.KEYCODE_DPAD_DOWN,
+    KeyCodes.KEYCODE_DPAD_LEFT,
+    KeyCodes.KEYCODE_DPAD_RIGHT,
+    KeyCodes.KEYCODE_MOVE_HOME,
+    KeyCodes.KEYCODE_MOVE_END,
+    KeyCodes.KEYCODE_PAGE_UP,
+    KeyCodes.KEYCODE_PAGE_DOWN
 )
 
 private val CHINESE_PUNCTUATION_CHARS: Set<Char> = setOf(
