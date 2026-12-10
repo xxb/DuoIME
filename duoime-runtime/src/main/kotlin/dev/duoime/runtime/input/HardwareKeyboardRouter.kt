@@ -86,6 +86,11 @@ private data class PendingShiftTap(
     val downTimeMs: Long
 )
 
+private enum class ConsumedKeyKind {
+    STANDARD,
+    EDITOR_NAV_CODE
+}
+
 /**
  * Pure-JVM stateful physical QWERTY keyboard router enforcing symmetrical `onKeyDown` / `onKeyUp`
  * consumption per `(deviceId, keyCode)`, bare-`Shift` tap and `Ctrl+Space` Chinese/English
@@ -93,7 +98,7 @@ private data class PendingShiftTap(
  * Chinese punctuation routing.
  */
 public class HardwareKeyboardSessionTracker {
-    private val consumedKeys = HashSet<Long>()
+    private val consumedKeys = HashMap<Long, ConsumedKeyKind>()
     private var pendingShift: PendingShiftTap? = null
     private var pendingComposingChars: Int = 0
     private var pendingLanguageFlipFrom: Language? = null
@@ -106,7 +111,7 @@ public class HardwareKeyboardSessionTracker {
             !effectiveContext.isEditableTarget
         ) {
             pendingShift = null
-            return if (input.repeatCount > 0 && packed in consumedKeys) {
+            return if (input.repeatCount > 0 && consumedKeys.containsKey(packed)) {
                 HardwareKeyDownDecision.ConsumedNoOp
             } else {
                 HardwareKeyDownDecision.PassThrough
@@ -133,7 +138,7 @@ public class HardwareKeyboardSessionTracker {
         canToggleLanguage: Boolean,
         currentLanguage: Language? = null
     ): HardwareKeyUpDecision {
-        val consumed = consumedKeys.remove(packKey(deviceId, keyCode))
+        val consumed = consumedKeys.remove(packKey(deviceId, keyCode)) != null
         val shift = pendingShift
         if (shift != null && shift.deviceId == deviceId && shift.keyCode == keyCode) {
             pendingShift = null
@@ -271,16 +276,21 @@ public class HardwareKeyboardSessionTracker {
                 pendingShift = null
             }
         }
-        if (packed !in consumedKeys) return HardwareKeyDownDecision.PassThrough
-        val decision = resolveRepeatableAction(input, context) ?: return HardwareKeyDownDecision.ConsumedNoOp
+        val consumedKind = consumedKeys[packed] ?: return HardwareKeyDownDecision.PassThrough
+        val decision = resolveRepeatableAction(input, context, consumedKind)
+            ?: return HardwareKeyDownDecision.ConsumedNoOp
         updatePendingOptimisticState(decision, context, input.unicodeChar)
         return decision
     }
 
     private fun resolveRepeatableAction(
         input: HardwareKeyDownInput,
-        context: HardwareKeyboardContext
+        context: HardwareKeyboardContext,
+        consumedKind: ConsumedKeyKind
     ): HardwareKeyDownDecision? {
+        if (consumedKind == ConsumedKeyKind.EDITOR_NAV_CODE) {
+            return HardwareKeyDownDecision.DispatchAction(KeyAction.Code(input.keyCode, input.metaState))
+        }
         if (input.keyCode == KeyCodes.KEYCODE_DEL) {
             return if (context.isComposing || context.asciiLatchActive) {
                 HardwareKeyDownDecision.DispatchAction(KeyAction.Backspace)
@@ -288,16 +298,18 @@ public class HardwareKeyboardSessionTracker {
                 null
             }
         }
-        if (context.isComposing || context.isSelectionActive) {
+        val hasChord = (input.metaState and CHORD_META_MASK) != 0
+        if (!hasChord && (context.isComposing || context.isSelectionActive)) {
             resolveComposingNav(input.keyCode, input.metaState, input.unicodeChar)?.let { nav ->
                 return HardwareKeyDownDecision.DispatchNav(nav)
             }
         }
         val ch = printableAsciiOrNull(input.unicodeChar)
-        if (ch != null && ch in 'a'..'z' && context.effectiveLanguage == Language.CHINESE) {
-            return HardwareKeyDownDecision.DispatchAction(KeyAction.Engine(KeyCodes.keysymForChar(ch)))
+        return if (isRepeatableChineseEngineChar(ch, hasChord, context)) {
+            HardwareKeyDownDecision.DispatchAction(KeyAction.Engine(KeyCodes.keysymForChar(checkNotNull(ch))))
+        } else {
+            null
         }
-        return null
     }
 
     private fun routeFreshKeyDown(
@@ -388,7 +400,16 @@ public class HardwareKeyboardSessionTracker {
     }
 
     private fun consume(packed: Long, decision: HardwareKeyDownDecision): HardwareKeyDownDecision {
-        consumedKeys.add(packed)
+        val kind = if (
+            decision is HardwareKeyDownDecision.DispatchAction &&
+            decision.action is KeyAction.Code &&
+            decision.action.keyCode in ASCII_LATCH_NAV_KEY_CODES
+        ) {
+            ConsumedKeyKind.EDITOR_NAV_CODE
+        } else {
+            ConsumedKeyKind.STANDARD
+        }
+        consumedKeys[packed] = kind
         return decision
     }
 
@@ -471,6 +492,12 @@ private fun resolveAsciiLatchKey(input: HardwareKeyDownInput): HardwareKeyDownDe
     else -> printableAsciiOrNull(input.unicodeChar)?.let { ch ->
         HardwareKeyDownDecision.DispatchAction(KeyAction.Engine(KeyCodes.keysymForChar(ch)))
     }
+}
+
+private fun isRepeatableChineseEngineChar(ch: Char?, hasChord: Boolean, context: HardwareKeyboardContext): Boolean {
+    if (hasChord || ch == null || context.effectiveLanguage != Language.CHINESE) return false
+    val transientAscii = !context.isComposing && (context.asciiLatchActive || context.prefixEnglishActive)
+    return ch in 'a'..'z' || transientAscii
 }
 
 private fun isCtrlSpaceToggle(keyCode: Int, metaState: Int): Boolean = keyCode == KeyCodes.KEYCODE_SPACE &&

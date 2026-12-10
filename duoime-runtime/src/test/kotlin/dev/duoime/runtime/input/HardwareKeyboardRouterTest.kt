@@ -367,14 +367,124 @@ class HardwareKeyboardRouterTest {
             HardwareKeyDownDecision.DispatchAction(KeyAction.ClearPreedit),
             tracker.onKeyDown(HardwareKeyDownInput(deviceId = 7, keyCode = KeyCodes.KEYCODE_ESCAPE), latched)
         )
-        // Navigation keys while ASCII latch is active route through KeyAction.Code so actor updates/clears the latch
+        // Navigation keys while ASCII latch is active route through KeyAction.Code so actor updates/clears the latch,
+        // and preserve auto-repeat until keyUp even after vertical navigation clears the latch.
+        assertEquals(
+            HardwareKeyDownDecision.DispatchAction(KeyAction.Code(KeyCodes.KEYCODE_DPAD_LEFT, 0)),
+            tracker.onKeyDown(HardwareKeyDownInput(deviceId = 7, keyCode = KeyCodes.KEYCODE_DPAD_LEFT), latched)
+        )
+        assertEquals(
+            HardwareKeyDownDecision.DispatchAction(KeyAction.Code(KeyCodes.KEYCODE_DPAD_LEFT, 0)),
+            tracker.onKeyDown(
+                HardwareKeyDownInput(deviceId = 7, keyCode = KeyCodes.KEYCODE_DPAD_LEFT, repeatCount = 1),
+                latched
+            )
+        )
+        assertTrue(
+            tracker.onKeyUp(
+                deviceId = 7,
+                keyCode = KeyCodes.KEYCODE_DPAD_LEFT,
+                eventTimeMs = 22L,
+                canToggleLanguage = true
+            ).consumed
+        )
+        assertEquals(
+            HardwareKeyDownDecision.DispatchAction(
+                KeyAction.Code(KeyCodes.KEYCODE_DPAD_RIGHT, KeyCodes.META_SHIFT_ON)
+            ),
+            tracker.onKeyDown(
+                HardwareKeyDownInput(
+                    deviceId = 7,
+                    keyCode = KeyCodes.KEYCODE_DPAD_RIGHT,
+                    metaState = KeyCodes.META_SHIFT_ON
+                ),
+                latched
+            )
+        )
+        assertEquals(
+            HardwareKeyDownDecision.DispatchAction(
+                KeyAction.Code(KeyCodes.KEYCODE_DPAD_RIGHT, KeyCodes.META_SHIFT_ON)
+            ),
+            tracker.onKeyDown(
+                HardwareKeyDownInput(
+                    deviceId = 7,
+                    keyCode = KeyCodes.KEYCODE_DPAD_RIGHT,
+                    metaState = KeyCodes.META_SHIFT_ON,
+                    repeatCount = 1
+                ),
+                latched
+            )
+        )
+        assertTrue(
+            tracker.onKeyUp(
+                deviceId = 7,
+                keyCode = KeyCodes.KEYCODE_DPAD_RIGHT,
+                eventTimeMs = 24L,
+                canToggleLanguage = true
+            ).consumed
+        )
         assertEquals(
             HardwareKeyDownDecision.DispatchAction(KeyAction.Code(KeyCodes.KEYCODE_DPAD_DOWN, 0)),
             tracker.onKeyDown(HardwareKeyDownInput(deviceId = 7, keyCode = KeyCodes.KEYCODE_DPAD_DOWN), latched)
         )
         assertEquals(
+            HardwareKeyDownDecision.DispatchAction(KeyAction.Code(KeyCodes.KEYCODE_DPAD_DOWN, 0)),
+            tracker.onKeyDown(
+                HardwareKeyDownInput(deviceId = 7, keyCode = KeyCodes.KEYCODE_DPAD_DOWN, repeatCount = 1),
+                idle
+            )
+        )
+        assertTrue(
+            tracker.onKeyUp(
+                deviceId = 7,
+                keyCode = KeyCodes.KEYCODE_DPAD_DOWN,
+                eventTimeMs = 26L,
+                canToggleLanguage = true
+            ).consumed
+        )
+        assertEquals(
             HardwareKeyDownDecision.DispatchAction(KeyAction.Code(KeyCodes.KEYCODE_TAB, 0)),
             tracker.onKeyDown(HardwareKeyDownInput(deviceId = 7, keyCode = KeyCodes.KEYCODE_TAB), latched)
+        )
+        // Non-letter ASCII repeats while latched, while idle Chinese punctuation does not auto-repeat
+        assertEquals(
+            HardwareKeyDownDecision.DispatchAction(KeyAction.Engine(KeyCodes.keysymForChar('-'))),
+            tracker.onKeyDown(
+                HardwareKeyDownInput(deviceId = 7, keyCode = KeyCodes.KEYCODE_MINUS, unicodeChar = '-'.code),
+                latched
+            )
+        )
+        assertEquals(
+            HardwareKeyDownDecision.DispatchAction(KeyAction.Engine(KeyCodes.keysymForChar('-'))),
+            tracker.onKeyDown(
+                HardwareKeyDownInput(
+                    deviceId = 7,
+                    keyCode = KeyCodes.KEYCODE_MINUS,
+                    repeatCount = 1,
+                    unicodeChar = '-'.code
+                ),
+                latched
+            )
+        )
+        assertTrue(
+            tracker.onKeyUp(
+                deviceId = 7,
+                keyCode = KeyCodes.KEYCODE_MINUS,
+                eventTimeMs = 28L,
+                canToggleLanguage = true
+            ).consumed
+        )
+        assertEquals(
+            HardwareKeyDownDecision.ConsumedNoOp,
+            tracker.onKeyDown(
+                HardwareKeyDownInput(
+                    deviceId = 7,
+                    keyCode = KeyCodes.KEYCODE_COMMA,
+                    repeatCount = 1,
+                    unicodeChar = ','.code
+                ),
+                idle
+            )
         )
         // Chord shortcuts while ASCII latch is active route through KeyAction.Code so the actor clears the latch
         assertEquals(
