@@ -1064,7 +1064,8 @@ public final class dev/duoime/runtime/input/HardwareKeyboardSessionTracker {
 	public final fun cancelPendingShift ()V
 	public final fun clear ()V
 	public final fun onKeyDown (Ldev/duoime/runtime/input/HardwareKeyDownInput;Ldev/duoime/runtime/input/HardwareKeyboardContext;)Ldev/duoime/runtime/input/HardwareKeyDownDecision;
-	public final fun onKeyUp (IIJZ)Ldev/duoime/runtime/input/HardwareKeyUpDecision;
+	public final fun onKeyUp (IIJZLdev/duoime/core/model/Language;)Ldev/duoime/runtime/input/HardwareKeyUpDecision;
+	public static synthetic fun onKeyUp$default (Ldev/duoime/runtime/input/HardwareKeyboardSessionTracker;IIJZLdev/duoime/core/model/Language;ILjava/lang/Object;)Ldev/duoime/runtime/input/HardwareKeyUpDecision;
 }
 
 public final class dev/duoime/runtime/input/HardwareKeyboardSessionTracker$Companion {

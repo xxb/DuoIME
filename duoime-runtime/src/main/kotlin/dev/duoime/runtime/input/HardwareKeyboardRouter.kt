@@ -95,14 +95,20 @@ private data class PendingShiftTap(
 public class HardwareKeyboardSessionTracker {
     private val consumedKeys = HashSet<Long>()
     private var pendingShift: PendingShiftTap? = null
+    private var pendingComposingChars: Int = 0
+    private var pendingLanguageFlipFrom: Language? = null
 
     public fun onKeyDown(input: HardwareKeyDownInput, context: HardwareKeyboardContext): HardwareKeyDownDecision {
+        val effectiveContext = resolveEffectiveContext(context)
         val packed = packKey(input.deviceId, input.keyCode)
         if (input.repeatCount > 0) {
-            return handleRepeatKeyDown(packed, input, context)
+            return handleRepeatKeyDown(packed, input, effectiveContext)
         }
         consumedKeys.remove(packed)
-        if (context.isSoftKeyboardEvent || !context.isAlphabeticKeyboard || !context.isEditableTarget) {
+        if (effectiveContext.isSoftKeyboardEvent ||
+            !effectiveContext.isAlphabeticKeyboard ||
+            !effectiveContext.isEditableTarget
+        ) {
             pendingShift = null
             return HardwareKeyDownDecision.PassThrough
         }
@@ -111,14 +117,17 @@ public class HardwareKeyboardSessionTracker {
             return HardwareKeyDownDecision.PassThrough
         }
         pendingShift = null
-        return routeFreshKeyDown(packed, input, context)
+        val decision = routeFreshKeyDown(packed, input, effectiveContext)
+        updatePendingOptimisticState(decision, effectiveContext, input.unicodeChar)
+        return decision
     }
 
     public fun onKeyUp(
         deviceId: Int,
         keyCode: Int,
         eventTimeMs: Long,
-        canToggleLanguage: Boolean
+        canToggleLanguage: Boolean,
+        currentLanguage: Language? = null
     ): HardwareKeyUpDecision {
         val consumed = consumedKeys.remove(packKey(deviceId, keyCode))
         val shift = pendingShift
@@ -126,6 +135,13 @@ public class HardwareKeyboardSessionTracker {
             pendingShift = null
             val elapsed = eventTimeMs - shift.downTimeMs
             val shouldToggle = canToggleLanguage && elapsed in 0L..BARE_SHIFT_MAX_HOLD_MS
+            if (shouldToggle) {
+                pendingComposingChars = 0
+                if (currentLanguage != null) {
+                    val effectiveLang = resolveOptimisticLanguage(currentLanguage)
+                    pendingLanguageFlipFrom = effectiveLang
+                }
+            }
             return HardwareKeyUpDecision(consumed = false, toggleLanguage = shouldToggle)
         }
         return HardwareKeyUpDecision(consumed = consumed, toggleLanguage = false)
@@ -138,6 +154,95 @@ public class HardwareKeyboardSessionTracker {
     public fun clear() {
         consumedKeys.clear()
         pendingShift = null
+        pendingComposingChars = 0
+        pendingLanguageFlipFrom = null
+    }
+
+    private fun resolveEffectiveContext(context: HardwareKeyboardContext): HardwareKeyboardContext {
+        if (context.isComposing || context.asciiLatchActive || context.prefixEnglishActive) {
+            pendingComposingChars = 0
+        }
+        val effectiveLang = resolveOptimisticLanguage(context.effectiveLanguage)
+        val optimisticComposing = !context.isComposing && pendingComposingChars > 0 && effectiveLang == Language.CHINESE
+        val effectiveComposing = context.isComposing || optimisticComposing
+        return if (effectiveLang == context.effectiveLanguage && effectiveComposing == context.isComposing) {
+            context
+        } else {
+            context.copy(
+                effectiveLanguage = effectiveLang,
+                isComposing = effectiveComposing,
+                isSelectionActive = context.isSelectionActive || effectiveComposing,
+                candidateCountOnPage = if (optimisticComposing) {
+                    maxOf(context.candidateCountOnPage, MAX_PAGE_DIGIT_CANDIDATES)
+                } else {
+                    context.candidateCountOnPage
+                }
+            )
+        }
+    }
+
+    private fun resolveOptimisticLanguage(snapshotLanguage: Language): Language {
+        val flipFrom = pendingLanguageFlipFrom ?: return snapshotLanguage
+        if (snapshotLanguage != flipFrom) {
+            pendingLanguageFlipFrom = null
+            return snapshotLanguage
+        }
+        return if (snapshotLanguage == Language.CHINESE) Language.ENGLISH else Language.CHINESE
+    }
+
+    private fun updatePendingOptimisticState(
+        decision: HardwareKeyDownDecision,
+        effectiveContext: HardwareKeyboardContext,
+        unicodeChar: Int
+    ) {
+        when (decision) {
+            HardwareKeyDownDecision.ToggleLanguage -> {
+                pendingLanguageFlipFrom = effectiveContext.effectiveLanguage
+                pendingComposingChars = 0
+            }
+            is HardwareKeyDownDecision.DispatchAction -> updatePendingForAction(
+                action = decision.action,
+                context = effectiveContext,
+                unicodeChar = unicodeChar
+            )
+            is HardwareKeyDownDecision.DispatchNav -> {
+                if (decision.action == CandidateNavAction.Cancel ||
+                    decision.action == CandidateNavAction.CommitHighlighted
+                ) {
+                    pendingComposingChars = 0
+                }
+            }
+            is HardwareKeyDownDecision.SelectCandidate -> pendingComposingChars = 0
+            else -> Unit
+        }
+    }
+
+    private fun updatePendingForAction(action: KeyAction, context: HardwareKeyboardContext, unicodeChar: Int) {
+        when (action) {
+            is KeyAction.Engine -> updatePendingForEngineChar(context, unicodeChar)
+            is KeyAction.Backspace -> {
+                if (!context.asciiLatchActive && pendingComposingChars > 0) {
+                    pendingComposingChars--
+                }
+            }
+            is KeyAction.Space,
+            is KeyAction.Enter,
+            is KeyAction.ClearPreedit,
+            is KeyAction.Code -> pendingComposingChars = 0
+            else -> Unit
+        }
+    }
+
+    private fun updatePendingForEngineChar(context: HardwareKeyboardContext, unicodeChar: Int) {
+        if (context.asciiLatchActive || context.prefixEnglishActive || context.effectiveLanguage != Language.CHINESE) {
+            return
+        }
+        val ch = printableAsciiOrNull(unicodeChar)
+        if (ch != null && (ch in 'a'..'z' || (ch == '\'' && pendingComposingChars > 0))) {
+            pendingComposingChars++
+        } else {
+            pendingComposingChars = 0
+        }
     }
 
     private fun handleShiftKeyDown(input: HardwareKeyDownInput) {
@@ -163,7 +268,9 @@ public class HardwareKeyboardSessionTracker {
             }
         }
         if (packed !in consumedKeys) return HardwareKeyDownDecision.PassThrough
-        return resolveRepeatableAction(input, context) ?: HardwareKeyDownDecision.ConsumedNoOp
+        val decision = resolveRepeatableAction(input, context) ?: return HardwareKeyDownDecision.ConsumedNoOp
+        updatePendingOptimisticState(decision, context, input.unicodeChar)
+        return decision
     }
 
     private fun resolveRepeatableAction(
@@ -370,6 +477,7 @@ private fun packKey(deviceId: Int, keyCode: Int): Long =
 
 private const val TYPE_NULL: Int = 0x00000000
 private const val TYPE_MASK_CLASS: Int = 0x0000000f
+private const val MAX_PAGE_DIGIT_CANDIDATES: Int = 9
 private const val PRINTABLE_ASCII_MIN: Int = 0x21
 private const val PRINTABLE_ASCII_MAX: Int = 0x7E
 private const val CHORD_META_MASK: Int =

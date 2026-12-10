@@ -13,8 +13,10 @@ import android.view.InputDevice
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.KeyboardPanel
+import dev.duoime.core.model.Language
 import dev.duoime.core.sketch.SketchMode
 import dev.duoime.embed.KeyboardController
 import dev.duoime.embed.KeyboardUiState
@@ -173,6 +175,13 @@ internal fun dispatchHardwareKeyDown(
     }
 }
 
+internal fun shouldStartStandaloneAsciiLatch(committedText: String, ic: InputConnection?): Boolean {
+    if (committedText != "/" && committedText != "@") return false
+    val before = runCatching { ic?.getTextBeforeCursor(2, 0)?.toString() }.getOrNull() ?: return true
+    if (before.isEmpty() || before == committedText) return true
+    return before.length >= 2 && before.endsWith(committedText) && before[before.length - 2].isWhitespace()
+}
+
 @Suppress("LongParameterList")
 internal fun dispatchHardwareKeyUp(
     tracker: HardwareKeyboardSessionTracker,
@@ -180,6 +189,7 @@ internal fun dispatchHardwareKeyUp(
     keyCode: Int,
     event: KeyEvent,
     canToggleLanguage: Boolean,
+    currentLanguage: Language,
     ensureSinkAttached: () -> Unit,
     ensureInputViewShown: () -> Unit
 ): Boolean {
@@ -187,7 +197,8 @@ internal fun dispatchHardwareKeyUp(
         deviceId = event.deviceId,
         keyCode = keyCode,
         eventTimeMs = event.eventTime,
-        canToggleLanguage = canToggleLanguage
+        canToggleLanguage = canToggleLanguage,
+        currentLanguage = currentLanguage
     )
     if (decision.toggleLanguage) {
         ensureSinkAttached()

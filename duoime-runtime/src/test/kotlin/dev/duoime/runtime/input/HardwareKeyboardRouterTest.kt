@@ -409,4 +409,92 @@ class HardwareKeyboardRouterTest {
         assertEquals(DuoImePostureKeys.HARDWARE_KEYBOARD, appliedKey)
         assertNull(appliedScheme)
     }
+
+    @Test
+    fun rapidBackToBackKeysPreserveFifoOrderingBeforeActorSnapshotCatchesUp() {
+        val tracker = HardwareKeyboardSessionTracker()
+        val staleIdle = chineseIdleContext()
+
+        // Press 'n' then Space immediately before uiState.isComposing flips to true
+        assertEquals(
+            HardwareKeyDownDecision.DispatchAction(KeyAction.Engine(KeyCodes.keysymForChar('n'))),
+            tracker.onKeyDown(
+                HardwareKeyDownInput(deviceId = 7, keyCode = KeyCodes.KEYCODE_N, unicodeChar = 'n'.code),
+                staleIdle
+            )
+        )
+        assertEquals(
+            HardwareKeyDownDecision.DispatchAction(KeyAction.Space),
+            tracker.onKeyDown(HardwareKeyDownInput(deviceId = 7, keyCode = KeyCodes.KEYCODE_SPACE), staleIdle)
+        )
+        assertTrue(
+            tracker.onKeyUp(
+                deviceId = 7,
+                keyCode = KeyCodes.KEYCODE_SPACE,
+                eventTimeMs = 10L,
+                canToggleLanguage = true
+            ).consumed
+        )
+
+        // Press 'n' then '1' immediately -> SelectCandidate(0), clearing optimistic composing so Space passes through
+        assertEquals(
+            HardwareKeyDownDecision.DispatchAction(KeyAction.Engine(KeyCodes.keysymForChar('n'))),
+            tracker.onKeyDown(
+                HardwareKeyDownInput(deviceId = 7, keyCode = KeyCodes.KEYCODE_N, unicodeChar = 'n'.code),
+                staleIdle
+            )
+        )
+        assertEquals(
+            HardwareKeyDownDecision.SelectCandidate(0),
+            tracker.onKeyDown(
+                HardwareKeyDownInput(deviceId = 7, keyCode = KeyCodes.KEYCODE_1, unicodeChar = '1'.code),
+                staleIdle
+            )
+        )
+        assertEquals(
+            HardwareKeyDownDecision.PassThrough,
+            tracker.onKeyDown(HardwareKeyDownInput(deviceId = 7, keyCode = KeyCodes.KEYCODE_SPACE), staleIdle)
+        )
+
+        // Press 'n' then Backspace immediately -> decrements pending count back to 0 so subsequent Space passes through
+        assertEquals(
+            HardwareKeyDownDecision.DispatchAction(KeyAction.Engine(KeyCodes.keysymForChar('n'))),
+            tracker.onKeyDown(
+                HardwareKeyDownInput(deviceId = 7, keyCode = KeyCodes.KEYCODE_N, unicodeChar = 'n'.code),
+                staleIdle
+            )
+        )
+        assertEquals(
+            HardwareKeyDownDecision.DispatchAction(KeyAction.Backspace),
+            tracker.onKeyDown(HardwareKeyDownInput(deviceId = 7, keyCode = KeyCodes.KEYCODE_DEL), staleIdle)
+        )
+        assertEquals(
+            HardwareKeyDownDecision.PassThrough,
+            tracker.onKeyDown(HardwareKeyDownInput(deviceId = 7, keyCode = KeyCodes.KEYCODE_SPACE), staleIdle)
+        )
+
+        // Tap bare Shift to switch EN -> ZH, then immediately press 'n' before uiState flips to CHINESE
+        val staleEnglish = staleIdle.copy(effectiveLanguage = Language.ENGLISH)
+        tracker.onKeyDown(
+            HardwareKeyDownInput(deviceId = 7, keyCode = 59, downTimeMs = 100L, eventTimeMs = 100L),
+            staleEnglish
+        )
+        assertEquals(
+            HardwareKeyUpDecision(consumed = false, toggleLanguage = true),
+            tracker.onKeyUp(
+                deviceId = 7,
+                keyCode = 59,
+                eventTimeMs = 180L,
+                canToggleLanguage = true,
+                currentLanguage = Language.ENGLISH
+            )
+        )
+        assertEquals(
+            HardwareKeyDownDecision.DispatchAction(KeyAction.Engine(KeyCodes.keysymForChar('n'))),
+            tracker.onKeyDown(
+                HardwareKeyDownInput(deviceId = 7, keyCode = KeyCodes.KEYCODE_N, unicodeChar = 'n'.code),
+                staleEnglish
+            )
+        )
+    }
 }

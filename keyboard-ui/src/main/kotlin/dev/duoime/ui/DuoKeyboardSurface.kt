@@ -325,6 +325,9 @@ internal fun DuoKeyboardSurfaceState.showsSurfaceBody(): Boolean = !compactHardw
     activePanel == KeyboardPanel.CLIPBOARD ||
     activePanel == KeyboardPanel.SKETCH
 
+private fun DuoKeyboardSurfaceState.hasBoundedSurfaceHeight(constraints: Constraints): Boolean =
+    showsSurfaceBody() && constraints.hasBoundedHeight
+
 /**
  * Pure-JVM mapping from [DuoKeyboardSurfaceState] to [CandidateBarState], shared by
  * [DuoKeyboardSurface] and invariant tests to prevent drift between UI and test state wiring.
@@ -626,7 +629,7 @@ public fun DuoKeyboardSurface(
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val hasBoundedHeight = constraints.hasBoundedHeight
+        val hasBoundedHeight = state.hasBoundedSurfaceHeight(constraints)
         val surfaceWidthDp = if (constraints.hasBoundedWidth) maxWidth.value else Float.POSITIVE_INFINITY
         val fittedToolbarPins = if (constraints.hasBoundedWidth) {
             resolveFittedToolbarPins(maxWidth.value, toolbarState)

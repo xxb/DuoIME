@@ -274,7 +274,8 @@ class DuoImeService : InputMethodService() {
         onSwapScreenRequested = ::handleSwapScreenRequested,
         onDismissRequested = ::handleDismissRequested,
         onSwitchImeRequested = ::showImePicker,
-        onPrefsChanged = ::syncLocalSettingsFlowPrefs
+        onPrefsChanged = ::syncLocalSettingsFlowPrefs,
+        shouldStartAsciiLatch = { committed -> shouldStartStandaloneAsciiLatch(committed, currentInputConnection) }
     )
 
     private fun initDisplayAndPlacement(initialSettings: DuoImeSettings) {
@@ -367,9 +368,9 @@ class DuoImeService : InputMethodService() {
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
         val deviceId = event?.deviceId ?: 0
-        val canToggle = controller.uiState.value.derived.canToggleLanguage
+        val derived = controller.uiState.value.derived
         val hwHandled = event != null && dispatchHardwareKeyUp(
-            hardwareKeyTracker, controller, keyCode, event, canToggle,
+            hardwareKeyTracker, controller, keyCode, event, derived.canToggleLanguage, derived.effectiveLanguage,
             ::ensureInlineSinkAttachedIfNeeded, ::ensureHardwareInputViewShown
         )
         return hwHandled || gamepadKeyTracker.onKeyUp(deviceId, keyCode) || super.onKeyUp(keyCode, event)
@@ -1007,12 +1008,14 @@ private fun createDuoImeHostCallbacks(
     onSwapScreenRequested: () -> Unit,
     onDismissRequested: () -> Unit,
     onSwitchImeRequested: () -> Unit,
-    onPrefsChanged: (KeyboardPrefs) -> Unit
+    onPrefsChanged: (KeyboardPrefs) -> Unit,
+    shouldStartAsciiLatch: (String) -> Boolean
 ): KeyboardHostCallbacks = KeyboardHostCallbacks(
     onSwapScreenRequested = onSwapScreenRequested,
     onDismissRequested = onDismissRequested,
     onSwitchImeRequested = onSwitchImeRequested,
     onPrefsChanged = onPrefsChanged,
+    shouldStartAsciiLatch = shouldStartAsciiLatch,
     onFeedbackKey = { key -> feedbackController.onKeyPress(key, feedbackOptionsProvider()) },
     onRepeatFeedbackKey = { key -> feedbackController.onKeyRepeat(key, feedbackOptionsProvider()) },
     onFlickArmed = { key -> feedbackController.onFlickArmed(key, feedbackOptionsProvider()) }
