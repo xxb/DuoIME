@@ -464,7 +464,7 @@ class KeyGridAccessibilityTest {
     fun explicitChineseVariantAndT9SyllableChipSemanticsSpeakExpectedStates() {
         val langKeyWithHint = KeySpec(
             id = "mode_lang",
-            label = "中/英",
+            label = "中/EN",
             secondaryLabel = "hint",
             action = KeyAction.ToggleLanguage,
             zone = FeedbackZone.ACTION,

@@ -19,7 +19,7 @@ import dev.duoime.ui.R
 @Immutable
 internal data class KeyGridLabels(
     val sym: String = "符号",
-    val langToggle: String = "中/英",
+    val langToggle: String = "中/EN",
     val variantTradBadge: String = "繁",
     val pinyinSpace: String = "拼音",
     val englishSpace: String = "English",

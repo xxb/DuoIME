@@ -38,7 +38,7 @@ class LayoutSpecTest {
         assertEquals("123", bottom[0].secondaryLabel)
         assertEquals(KeyAction.OpenPanel(KeyboardPanel.SYMBOL), bottom[0].action)
         assertEquals(KeyAction.OpenPanel(KeyboardPanel.NUMBER), bottom[0].resolveSecondaryAction())
-        assertEquals("中/英", bottom[1].label)
+        assertEquals("中/EN", bottom[1].label)
         assertEquals(KeyAction.ToggleLanguage, bottom[1].action)
         assertTrue(bottom[1].highlighted)
         assertNull(bottom[1].resolveSecondaryAction())

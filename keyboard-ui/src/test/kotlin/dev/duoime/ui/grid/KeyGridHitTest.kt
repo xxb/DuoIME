@@ -521,20 +521,20 @@ class KeyGridHitTest {
             assertEquals(colors.chipSelectedText, resolveKeyTextColor(shiftedKey, colors))
 
             val cnStyled = buildLangToggleStyledLabel(
-                label = "中/英",
+                label = "中/EN",
                 chineseActive = true,
                 enabled = true,
                 colors = colors,
                 isEink = isEink
             )
-            assertEquals("中/英", cnStyled.text)
+            assertEquals("中/EN", cnStyled.text)
             assertEquals(3, cnStyled.spanStyles.size)
             val expectedActiveColor = if (isEink) colors.keyText else colors.preeditText
             assertEquals(expectedActiveColor, cnStyled.spanStyles[0].item.color)
             assertTrue(cnStyled.spanStyles[0].item.fontWeight != cnStyled.spanStyles[2].item.fontWeight)
 
             val enStyled = buildLangToggleStyledLabel(
-                label = "中/英",
+                label = "中/EN",
                 chineseActive = false,
                 enabled = true,
                 colors = colors,

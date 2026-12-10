@@ -11,7 +11,7 @@
     <string name="duo_lang_chip_variant_simplified">簡體</string>
     <string name="duo_lang_chip_variant_traditional">繁體</string>
     <string name="duo_lang_chip_short_zh">中</string>
-    <string name="duo_lang_chip_short_en">英</string>
+    <string name="duo_lang_chip_short_en">EN</string>
     <string name="duo_lang_chip_short_xiaohe">雙</string>
     <string name="duo_lang_chip_short_trad">繁</string>
     <string name="duo_lang_chip_description">%1$s，%2$s，%3$s</string>
@@ -39,8 +39,8 @@
     <string name="duo_toolbar_direction_up">游標上移</string>
     <string name="duo_toolbar_direction_down">游標下移</string>
     <string name="duo_toolbar_direction_right">游標右移</string>
-    <string name="duo_drawer_lang_zh">中/英 · 中</string>
-    <string name="duo_drawer_lang_en">中/英 · 英</string>
+    <string name="duo_drawer_lang_zh">中/EN · 中</string>
+    <string name="duo_drawer_lang_en">中/EN · EN</string>
     <string name="duo_drawer_variant_simp">簡/繁 · 簡</string>
     <string name="duo_drawer_variant_trad">簡/繁 · 繁</string>
     <string name="duo_drawer_scheme_26">26鍵</string>
@@ -61,7 +61,7 @@
     <string name="duo_drawer_height_reset">重設鍵盤高度為 75%</string>
     <string name="duo_drawer_height_slider">鍵盤高度調節條</string>
     <string name="duo_key_sym">符號</string>
-    <string name="duo_key_lang_toggle">中/英</string>
+    <string name="duo_key_lang_toggle">中/EN</string>
     <string name="duo_key_space_pinyin">拼音</string>
     <string name="duo_key_space_english">English</string>
     <string name="duo_key_space">空格</string>

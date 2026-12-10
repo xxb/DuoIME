@@ -76,7 +76,7 @@ public data class LayoutSpec(
 )
 
 /**
- * Built-in zero-duplication keyboard layout definitions (26-key QWERTY with left `中/英`,
+ * Built-in zero-duplication keyboard layout definitions (26-key QWERTY with left `中/EN`,
  * 5×4 T9 with Col-0 vertical rail slot, shared 5×4 field-aware Numpad, and Symbols fallback).
  */
 public object BuiltInLayouts {
@@ -660,7 +660,7 @@ private fun langToggleKey(
     canToggleLanguage: Boolean
 ): KeySpec = KeySpec(
     id = id,
-    label = "中/英",
+    label = "中/EN",
     secondaryLabel = if (variant == ChineseVariant.TRADITIONAL) "繁" else null,
     action = KeyAction.ToggleLanguage,
     weight = weight,

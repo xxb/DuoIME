@@ -66,7 +66,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-internal const val UNIFIED_LANG_CHIP_WIDTH_DP: Float = 88f
+internal const val UNIFIED_LANG_CHIP_WIDTH_DP: Float = 60f
 internal const val UNIFIED_LANG_FLICK_THRESHOLD_DP: Float = 20f
 internal const val UNIFIED_LANG_HOLD_DELAY_MS: Long = 400L
 
@@ -118,7 +118,7 @@ internal fun formatUnifiedLangLabel(language: Language, scheme: ChineseScheme): 
     language = language,
     scheme = scheme,
     zhPrefix = "中",
-    enPrefix = "英",
+    enPrefix = "EN",
     xiaoheTag = "双"
 )
 
@@ -128,18 +128,11 @@ internal fun formatUnifiedLangLabel(
     zhPrefix: String,
     enPrefix: String,
     xiaoheTag: String
-): String {
-    val langPrefix = if (language == Language.CHINESE) zhPrefix else enPrefix
-    val schemeTag = when (scheme) {
-        ChineseScheme.PINYIN_26 -> "26"
-        ChineseScheme.PINYIN_T9 -> "9"
-        ChineseScheme.XIAOHE_SHUANGPIN -> xiaoheTag
-    }
-    return "$langPrefix·$schemeTag"
+): String = when {
+    language != Language.CHINESE -> enPrefix
+    scheme == ChineseScheme.XIAOHE_SHUANGPIN -> "$zhPrefix·$xiaoheTag"
+    else -> zhPrefix
 }
-
-internal fun formatUnifiedLangCornerHint(scheme: ChineseScheme): String =
-    if (scheme == ChineseScheme.PINYIN_T9) "↑26" else "↑9"
 
 internal fun isInsideUnifiedLangChip(position: Offset, widthPx: Float, heightPx: Float): Boolean =
     position.x in 0f..widthPx && position.y in 0f..heightPx
@@ -382,24 +375,22 @@ internal fun buildUnifiedLangStyledLabel(
     palette: UnifiedChipPalette,
     isEink: Boolean
 ): AnnotatedString {
-    val langPrefix = if (state.effectiveLanguage == Language.CHINESE) tokens.zh else tokens.en
-    val schemeTag = when (state.activeChineseScheme) {
-        ChineseScheme.PINYIN_26 -> "26"
-        ChineseScheme.PINYIN_T9 -> "9"
-        ChineseScheme.XIAOHE_SHUANGPIN -> tokens.xiaohe
-    }
+    val isChinese = state.effectiveLanguage == Language.CHINESE
+    val langPrefix = if (isChinese) tokens.zh else tokens.en
     val prefixWeight = when {
         !state.canToggleLanguage -> FontWeight.Medium
-        state.effectiveLanguage == Language.CHINESE -> if (isEink) FontWeight.Bold else FontWeight.SemiBold
+        isChinese -> if (isEink) FontWeight.Bold else FontWeight.SemiBold
         else -> FontWeight.Medium
     }
     return buildAnnotatedString {
         withStyle(SpanStyle(color = palette.foreground, fontWeight = prefixWeight)) {
             append(langPrefix)
         }
-        withStyle(SpanStyle(color = palette.schemeInk, fontWeight = FontWeight.Normal)) {
-            append("·")
-            append(schemeTag)
+        if (isChinese && state.activeChineseScheme == ChineseScheme.XIAOHE_SHUANGPIN) {
+            withStyle(SpanStyle(color = palette.schemeInk, fontWeight = FontWeight.Normal)) {
+                append("·")
+                append(tokens.xiaohe)
+            }
         }
     }
 }
@@ -407,7 +398,7 @@ internal fun buildUnifiedLangStyledLabel(
 @Immutable
 internal data class UnifiedLangShortTokens(
     val zh: String = "中",
-    val en: String = "英",
+    val en: String = "EN",
     val xiaohe: String = "双",
     val simp: String = "简",
     val trad: String = "繁"
@@ -518,16 +509,6 @@ internal fun UnifiedLangModeChip(
             }
             .padding(horizontal = 4.dp, vertical = 2.dp)
     ) {
-        BasicText(
-            text = formatUnifiedLangCornerHint(state.activeChineseScheme),
-            maxLines = 1,
-            style = TextStyle(
-                color = palette.hint,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Medium
-            ),
-            modifier = Modifier.align(Alignment.TopEnd)
-        )
         BasicText(
             text = styledLabel,
             maxLines = 1,

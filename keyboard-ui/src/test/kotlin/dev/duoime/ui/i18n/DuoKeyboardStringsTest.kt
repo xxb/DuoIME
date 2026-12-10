@@ -37,7 +37,7 @@ class DuoKeyboardStringsTest {
         )
         val zhTwLabels = KeyGridLabels(
             sym = "符號",
-            langToggle = "中/英",
+            langToggle = "中/EN",
             variantTradBadge = "繁",
             pinyinSpace = "拼音",
             englishSpace = "English",
@@ -106,13 +106,15 @@ class DuoKeyboardStringsTest {
         assertEquals(SymbolTabId.entries.size, tabResIds.toSet().size)
 
         // Localized UnifiedLangModeChip label formatting
-        assertEquals("ZH·26", formatUnifiedLangLabel(Language.CHINESE, ChineseScheme.PINYIN_26, "ZH", "EN", "XP"))
-        assertEquals("EN·9", formatUnifiedLangLabel(Language.ENGLISH, ChineseScheme.PINYIN_T9, "ZH", "EN", "XP"))
+        assertEquals("ZH", formatUnifiedLangLabel(Language.CHINESE, ChineseScheme.PINYIN_26, "ZH", "EN", "XP"))
+        assertEquals("ZH", formatUnifiedLangLabel(Language.CHINESE, ChineseScheme.PINYIN_T9, "ZH", "EN", "XP"))
+        assertEquals("EN", formatUnifiedLangLabel(Language.ENGLISH, ChineseScheme.PINYIN_T9, "ZH", "EN", "XP"))
         assertEquals(
             "ZH·XP",
             formatUnifiedLangLabel(Language.CHINESE, ChineseScheme.XIAOHE_SHUANGPIN, "ZH", "EN", "XP")
         )
-        assertEquals("中·雙", formatUnifiedLangLabel(Language.CHINESE, ChineseScheme.XIAOHE_SHUANGPIN, "中", "英", "雙"))
+        assertEquals("中·雙", formatUnifiedLangLabel(Language.CHINESE, ChineseScheme.XIAOHE_SHUANGPIN, "中", "EN", "雙"))
+        assertEquals("EN", formatUnifiedLangLabel(Language.ENGLISH, ChineseScheme.XIAOHE_SHUANGPIN, "中", "EN", "雙"))
     }
 
     @Test

@@ -414,6 +414,12 @@ internal fun SplitCandidateToolbarRow(
                 .weight(1f)
                 .fillMaxHeight()
         )
+        Box(
+            modifier = Modifier
+                .width(1.dp)
+                .height(24.dp)
+                .background(colors.divider)
+        )
         Row(
             modifier = Modifier
                 .fillMaxHeight()
