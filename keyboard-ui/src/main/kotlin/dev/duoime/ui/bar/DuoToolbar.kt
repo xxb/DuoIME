@@ -414,11 +414,13 @@ internal fun SplitCandidateToolbarRow(
                 .weight(1f)
                 .fillMaxHeight()
         )
+        val isEink = LocalDuoThemePreset.current == DuoThemePreset.EINK
+        val dividerColor = if (isEink) colors.divider else colors.divider.copy(alpha = colors.divider.alpha * 0.6f)
         Box(
             modifier = Modifier
                 .width(1.dp)
-                .height(24.dp)
-                .background(colors.divider)
+                .fillMaxHeight(0.5f)
+                .background(dividerColor)
         )
         Row(
             modifier = Modifier

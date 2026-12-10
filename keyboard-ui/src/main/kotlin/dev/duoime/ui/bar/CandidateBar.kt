@@ -4,7 +4,6 @@ package dev.duoime.ui.bar
 
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -60,6 +60,7 @@ import dev.duoime.ui.theme.LocalDuoColors
 import dev.duoime.ui.theme.LocalDuoDimensions
 import dev.duoime.ui.theme.LocalDuoThemePreset
 import dev.duoime.ui.theme.disabledTextColor
+import dev.duoime.ui.theme.surfaceBackground
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
@@ -237,7 +238,7 @@ internal fun CandidateBar(
             )
         }
 
-        val isPassiveSuggestions = !snapshot.isComposing && snapshot.highlightedIndex < 0
+        val isPassiveSuggestions = isPassiveSuggestionSnapshot(snapshot)
         if (hasCandidates && !isPassiveSuggestions) {
             CandidateExpandButton(
                 expanded = false,
@@ -308,11 +309,19 @@ private fun CandidateBarMainColumn(
 private fun AsciiLatchChip(colors: DuoColorTokens, callbacks: CandidateBarCallbacks, modifier: Modifier = Modifier) {
     val dimensions = LocalDuoDimensions.current
     val clearDesc = stringResource(R.string.duo_ascii_latch_clear)
-    val indication = if (LocalDuoThemePreset.current == DuoThemePreset.EINK) null else LocalIndication.current
+    val isEink = LocalDuoThemePreset.current == DuoThemePreset.EINK
+    val indication = if (isEink) null else LocalIndication.current
+    val style = resolveCandidateChipStyle(
+        colors = colors,
+        highlighted = true,
+        isPassiveLead = false,
+        isEink = isEink
+    )
+    val fg = if (isEink) colors.keyText else colors.preeditText
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(colors.chipSelectedBackground)
+            .surfaceBackground(style.background)
             .semantics {
                 role = Role.Button
                 contentDescription = clearDesc
@@ -333,7 +342,7 @@ private fun AsciiLatchChip(colors: DuoColorTokens, callbacks: CandidateBarCallba
             text = "ASCII",
             maxLines = 1,
             style = TextStyle(
-                color = colors.chipSelectedText,
+                color = fg,
                 fontSize = dimensions.preeditFontSp.sp,
                 fontWeight = FontWeight.SemiBold
             )
@@ -342,7 +351,7 @@ private fun AsciiLatchChip(colors: DuoColorTokens, callbacks: CandidateBarCallba
             text = "×",
             maxLines = 1,
             style = TextStyle(
-                color = colors.chipSelectedText.copy(alpha = 0.8f),
+                color = fg.copy(alpha = 0.75f),
                 fontSize = dimensions.preeditFontSp.sp,
                 fontWeight = FontWeight.Medium
             )
@@ -486,10 +495,10 @@ private fun ScrollableCandidateRow(
             itemsIndexed(
                 items = items,
                 key = { _, item -> "w:${item.globalIndex}:${item.pageIndex}:${item.indexOnPage}" }
-            ) { _, item ->
+            ) { idx, item ->
                 CandidateChip(
                     text = item.text,
-                    emphasis = resolveCandidateChipEmphasis(item.highlighted, isPassiveSuggestions, item.globalIndex),
+                    emphasis = resolveCandidateChipEmphasis(item.highlighted, isPassiveSuggestions, idx),
                     fontSizeSp = dimensions.candidateFontSp,
                     colors = colors,
                     onClick = { callbacks.onSelectWindowCandidate(item.globalIndex) }
@@ -588,8 +597,6 @@ private fun resolveCandidateChipEmphasis(
 @Immutable
 internal data class CandidateChipVisualStyle(
     val background: Color,
-    val borderColor: Color,
-    val borderWidthDp: Float,
     val textColor: Color,
     val fontWeight: FontWeight
 )
@@ -605,55 +612,51 @@ private fun lerpCandidateColor(start: Color, stop: Color, fraction: Float): Colo
     )
 }
 
-private fun elevatedCandidateKeyBackground(colors: DuoColorTokens): Color = if (colors.keyBackground.alpha < 1f) {
-    colors.keyBackground.copy(alpha = (colors.keyBackground.alpha + 0.10f).coerceAtMost(0.92f))
-} else {
-    colors.keyBackground
+private fun resolveHighlightedCandidateStyle(colors: DuoColorTokens, isEink: Boolean): CandidateChipVisualStyle {
+    val isDarkSurface = colors.keyText.luminance() > 0.5f
+    val background = when {
+        isEink -> {
+            val accent = if (colors.chipSelectedBackground != colors.keyText) {
+                colors.chipSelectedBackground
+            } else {
+                colors.keyText
+            }
+            accent.copy(alpha = if (accent != colors.keyText) 0.16f else 0.11f)
+        }
+        isDarkSurface -> colors.preeditText.copy(alpha = 0.20f)
+        else -> colors.preeditText.copy(alpha = 0.13f)
+    }
+    return CandidateChipVisualStyle(
+        background = background,
+        textColor = colors.keyText,
+        fontWeight = if (isEink) FontWeight.Bold else FontWeight.SemiBold
+    )
 }
 
-private fun resolvePassiveLeadChipStyle(colors: DuoColorTokens, isEink: Boolean): CandidateChipVisualStyle =
-    if (isEink) {
-        CandidateChipVisualStyle(
-            background = colors.actionKeyBackground,
-            borderColor = colors.keyBorder,
-            borderWidthDp = 1.5f,
-            textColor = colors.keyText,
-            fontWeight = FontWeight.Bold
-        )
-    } else {
-        val base = elevatedCandidateKeyBackground(colors)
-        CandidateChipVisualStyle(
-            background = lerpCandidateColor(base, colors.chipSelectedBackground, 0.20f),
-            borderColor = colors.chipSelectedBackground.copy(alpha = 0.72f),
-            borderWidthDp = 1f,
-            textColor = colors.keyText,
-            fontWeight = FontWeight.SemiBold
-        )
+private fun resolvePassiveLeadChipStyle(colors: DuoColorTokens, isEink: Boolean): CandidateChipVisualStyle {
+    val isDarkSurface = colors.keyText.luminance() > 0.5f
+    val alpha = when {
+        isEink -> 0.055f
+        isDarkSurface -> 0.08f
+        else -> 0.06f
     }
+    return CandidateChipVisualStyle(
+        background = colors.keyText.copy(alpha = alpha),
+        textColor = colors.keyText,
+        fontWeight = FontWeight.SemiBold
+    )
+}
 
 private fun resolveRegularCandidateChipStyle(colors: DuoColorTokens, isEink: Boolean): CandidateChipVisualStyle =
-    if (isEink) {
-        CandidateChipVisualStyle(
-            background = colors.keyBackground,
-            borderColor = colors.keyBorder,
-            borderWidthDp = 1f,
-            textColor = colors.keyText,
-            fontWeight = FontWeight.Medium
-        )
-    } else {
-        val borderColor = if (colors.keyBorder.alpha < 1f) {
-            colors.keyBorder.copy(alpha = (colors.keyBorder.alpha + 0.18f).coerceAtMost(0.75f))
+    CandidateChipVisualStyle(
+        background = Color.Transparent,
+        textColor = if (isEink) {
+            colors.keySecondaryText
         } else {
-            lerpCandidateColor(colors.keyBorder, colors.keyText, 0.18f)
-        }
-        CandidateChipVisualStyle(
-            background = elevatedCandidateKeyBackground(colors),
-            borderColor = borderColor,
-            borderWidthDp = 1f,
-            textColor = colors.keyText,
-            fontWeight = FontWeight.Medium
-        )
-    }
+            lerpCandidateColor(colors.keyText, colors.keySecondaryText, 0.32f)
+        },
+        fontWeight = FontWeight.Normal
+    )
 
 internal fun resolveCandidateChipStyle(
     colors: DuoColorTokens,
@@ -661,13 +664,7 @@ internal fun resolveCandidateChipStyle(
     isPassiveLead: Boolean,
     isEink: Boolean
 ): CandidateChipVisualStyle = when {
-    highlighted -> CandidateChipVisualStyle(
-        background = colors.chipSelectedBackground,
-        borderColor = if (isEink) colors.keyBorder else colors.chipSelectedBackground,
-        borderWidthDp = if (isEink) 1f else 0f,
-        textColor = colors.chipSelectedText,
-        fontWeight = FontWeight.SemiBold
-    )
+    highlighted -> resolveHighlightedCandidateStyle(colors, isEink)
     isPassiveLead -> resolvePassiveLeadChipStyle(colors, isEink)
     else -> resolveRegularCandidateChipStyle(colors, isEink)
 }
@@ -694,14 +691,7 @@ private fun CandidateChip(
             .defaultMinSize(minWidth = CandidateBarLayout.CANDIDATE_MIN_WIDTH_DP.dp)
             .fillMaxHeight()
             .clip(shape)
-            .background(style.background)
-            .then(
-                if (style.borderWidthDp > 0f) {
-                    Modifier.border(width = style.borderWidthDp.dp, color = style.borderColor, shape = shape)
-                } else {
-                    Modifier
-                }
-            )
+            .surfaceBackground(style.background)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = indication,

@@ -41,8 +41,8 @@
     <string name="duo_toolbar_direction_right">Move cursor right</string>
     <string name="duo_drawer_lang_zh">Lang · ZH</string>
     <string name="duo_drawer_lang_en">Lang · EN</string>
-    <string name="duo_drawer_variant_simp">Simp</string>
-    <string name="duo_drawer_variant_trad">Trad</string>
+    <string name="duo_drawer_variant_simp">S/T · Simp</string>
+    <string name="duo_drawer_variant_trad">S/T · Trad</string>
     <string name="duo_drawer_scheme_26">26-Key</string>
     <string name="duo_drawer_scheme_t9">T9</string>
     <string name="duo_drawer_number_row_on">Num Row · On</string>

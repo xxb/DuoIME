@@ -33,6 +33,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -47,6 +48,8 @@ import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.WindowCandidateItem
 import dev.duoime.ui.R
+import dev.duoime.ui.bar.CandidateChipVisualStyle
+import dev.duoime.ui.bar.resolveCandidateChipStyle
 import dev.duoime.ui.bar.resolveScrollTargetIndex
 import dev.duoime.ui.grid.T9LeftRail
 import dev.duoime.ui.grid.T9LeftRailState
@@ -317,20 +320,41 @@ private suspend fun scrollGridItemIntoViewIfNeeded(gridState: LazyGridState, tar
     }
 }
 
+internal fun resolveExpandedCandidateTileStyle(
+    colors: DuoColorTokens,
+    highlighted: Boolean,
+    isEink: Boolean
+): CandidateChipVisualStyle {
+    if (highlighted) {
+        return resolveCandidateChipStyle(colors, highlighted = true, isPassiveLead = false, isEink = isEink)
+    }
+    val isDarkSurface = colors.keyText.luminance() > 0.5f
+    val cellAlpha = when {
+        isEink -> 0.05f
+        isDarkSurface -> 0.06f
+        else -> 0.045f
+    }
+    val regular = resolveCandidateChipStyle(colors, highlighted = false, isPassiveLead = false, isEink = isEink)
+    return CandidateChipVisualStyle(
+        background = colors.keyText.copy(alpha = cellAlpha),
+        textColor = regular.textColor,
+        fontWeight = regular.fontWeight
+    )
+}
+
 @Composable
 private fun ExpandedCandidateTile(text: String, highlighted: Boolean, colors: DuoColorTokens, onClick: () -> Unit) {
     val dimensions = LocalDuoDimensions.current
-    val indication = if (LocalDuoThemePreset.current == DuoThemePreset.EINK) null else LocalIndication.current
+    val isEink = LocalDuoThemePreset.current == DuoThemePreset.EINK
+    val indication = if (isEink) null else LocalIndication.current
     val corner = RoundedCornerShape(dimensions.keyCornerRadius)
-    val bg = if (highlighted) colors.chipSelectedBackground else colors.keyBackground
-    val fg = if (highlighted) colors.chipSelectedText else colors.keyText
+    val style = resolveExpandedCandidateTileStyle(colors = colors, highlighted = highlighted, isEink = isEink)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(CANDIDATE_TILE_HEIGHT_DP.dp)
             .clip(corner)
-            .background(bg)
-            .border(width = 1.dp, color = colors.keyBorder, shape = corner)
+            .background(style.background)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = indication,
@@ -344,9 +368,9 @@ private fun ExpandedCandidateTile(text: String, highlighted: Boolean, colors: Du
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = TextStyle(
-                color = fg,
+                color = style.textColor,
                 fontSize = dimensions.candidateFontSp.sp,
-                fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal
+                fontWeight = style.fontWeight
             )
         )
     }

@@ -4,6 +4,7 @@ package dev.duoime.ui.bar
 
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.semantics.Role
@@ -27,6 +28,7 @@ import dev.duoime.ui.panel.DuoQuickDrawerMeta
 import dev.duoime.ui.theme.DuoCharcoalColors
 import dev.duoime.ui.theme.DuoDarkColors
 import dev.duoime.ui.theme.DuoEinkColors
+import dev.duoime.ui.theme.DuoEinkKaleidoColors
 import dev.duoime.ui.theme.DuoLightColors
 import dev.duoime.ui.theme.DuoNeonGlassColors
 import dev.duoime.ui.theme.DuoParchmentColors
@@ -76,6 +78,10 @@ class DuoToolbarGestureTest {
         assertEquals("EN", formatUnifiedLangLabel(Language.ENGLISH, ChineseScheme.PINYIN_26))
         assertEquals("EN", formatUnifiedLangLabel(Language.ENGLISH, ChineseScheme.PINYIN_T9))
         assertEquals("EN", formatUnifiedLangLabel(Language.ENGLISH, ChineseScheme.XIAOHE_SHUANGPIN))
+
+        assertEquals("↑9", formatUnifiedLangCornerHint(ChineseScheme.PINYIN_26))
+        assertEquals("↑26", formatUnifiedLangCornerHint(ChineseScheme.PINYIN_T9))
+        assertEquals("↑9", formatUnifiedLangCornerHint(ChineseScheme.XIAOHE_SHUANGPIN))
 
         assertEquals(ChineseScheme.PINYIN_T9, nextQuickChineseScheme(ChineseScheme.PINYIN_26))
         assertEquals(ChineseScheme.PINYIN_26, nextQuickChineseScheme(ChineseScheme.PINYIN_T9))
@@ -596,14 +602,15 @@ class DuoToolbarGestureTest {
             assertEquals(colors.chipBackground, disabled.background)
             assertEquals(colors.disabledTextColor(), disabled.foreground)
 
-            // Chinese & English remain distinguishable via calm ink/typography contrast
+            // Chinese & English remain distinguishable via calm ink/typography contrast,
+            // while both corner hints (↑9/↑26 and 简/繁) stay quiet and unhighlighted
             val expectedCnFg = if (isEink) colors.keyText else colors.preeditText
             assertEquals(expectedCnFg, cnRest.foreground)
-            assertEquals(expectedCnFg, cnRest.variantHighlight)
             assertEquals(colors.keyText, enRest.foreground)
-            assertEquals(colors.keySecondaryText, enRest.variantHighlight)
-            assertEquals(colors.disabledTextColor(), disabled.variantHighlight)
             assertEquals(colors.keySecondaryText, cnRest.hint)
+            assertEquals(colors.keySecondaryText, enRest.hint)
+            assertEquals(colors.disabledTextColor(), disabled.hint)
+            assertTrue(cnRest.hint != cnRest.foreground || isEink)
 
             val tokens = UnifiedLangShortTokens()
             assertEquals("简", tokens.simp)
@@ -734,12 +741,13 @@ class DuoToolbarGestureTest {
             showDismiss = true,
             drawerOpen = true
         )
-        // 292dp surface -> middle width = 124dp -> fits EngineIssue (96dp), drops SKETCH & SWAP_SCREEN
-        val fittedPins = resolveFittedToolbarPins(surfaceWidthDp = 292f, state = narrowSurface.toToolbarState())
+        // 296dp surface -> middle width = 124dp -> fits EngineIssue (96dp), drops SKETCH & SWAP_SCREEN
+        val fittedPins = resolveFittedToolbarPins(surfaceWidthDp = 296f, state = narrowSurface.toToolbarState())
         assertTrue(QuickPin.SWAP_SCREEN !in fittedPins)
         val drawerActions = DuoQuickDrawerMeta.visibleActions(
             narrowSurface.toQuickDrawerState(visibleToolbarPins = fittedPins)
         )
+        assertEquals(KeyAction.SwitchVariant, drawerActions.first())
         assertTrue(
             "Dropped toolbar SwapScreen pin must become accessible in Quick Drawer",
             KeyAction.SwapScreen in drawerActions
@@ -910,13 +918,13 @@ class DuoToolbarGestureTest {
         assertTrue(totalRowWidth(widePlan, state) <= 720.01f)
 
         // 2) Medium toolbar (600dp, height 64dp -> target square 60dp): 8 flexible buttons cannot all reach 60dp
-        // (would need 642dp), so water-filling widens all 8 uniformly to 54.75dp WITHOUT dropping pins or folding arrows!
+        // (would need 646dp), so water-filling widens all 8 uniformly to 54.25dp WITHOUT dropping pins or folding arrows!
         val mediumPlan = planDuoToolbarLayout(surfaceWidthDp = 600f, toolbarHeightDp = 64f, state = state)
         assertEquals(3, mediumPlan.middleItems.filterIsInstance<ToolbarMiddleItem.Pin>().size)
         assertEquals(4, mediumPlan.middleItems.filterIsInstance<ToolbarMiddleItem.Extension>().size)
         assertTrue(mediumPlan.middleItems.none { it is ToolbarMiddleItem.DirectionalJoystick })
-        assertEquals(54.75f, mediumPlan.drawerWidthDp, 0.05f)
-        assertTrue(mediumPlan.middleItems.all { kotlin.math.abs(it.estimatedWidthDp - 54.75f) < 0.05f })
+        assertEquals(54.25f, mediumPlan.drawerWidthDp, 0.05f)
+        assertTrue(mediumPlan.middleItems.all { kotlin.math.abs(it.estimatedWidthDp - 54.25f) < 0.05f })
         assertEquals(DISMISS_CHIP_WIDTH_DP, mediumPlan.dismissWidthDp, 0.01f)
         assertEquals(600f, totalRowWidth(mediumPlan, state), 0.05f)
 
@@ -1060,12 +1068,15 @@ class DuoToolbarGestureTest {
     }
 
     @Test
-    fun candidateChipStyleBoostsContrastAndDistinguishesPassiveEnglishLead() {
+    fun candidateChipStyleUsesLightweightBorderlessThreeTierHierarchy() {
         val themes = listOf(
+            DuoDarkColors to false,
             DuoCharcoalColors to false,
             DuoNeonGlassColors to false,
+            DuoLightColors to false,
             DuoParchmentColors to false,
-            DuoEinkColors to true
+            DuoEinkColors to true,
+            DuoEinkKaleidoColors to true
         )
         for ((colors, isEink) in themes) {
             val highlighted = resolveCandidateChipStyle(
@@ -1087,24 +1098,23 @@ class DuoToolbarGestureTest {
                 isEink = isEink
             )
 
-            // Active Pinyin/handwriting highlight keeps solid chipSelected plate
-            assertEquals(colors.chipSelectedBackground, highlighted.background)
-            assertEquals(colors.chipSelectedText, highlighted.textColor)
+            // Tier 3 (regular) floats cleanly on barBackground with transparent surface and calmer ink
+            assertEquals(Color.Transparent, regular.background)
+            assertTrue(regular.textColor != colors.keyText)
 
-            // Regular and passive-lead chips always have visible border and elevated keycap contrast
-            assertTrue(regular.borderWidthDp >= 1f)
-            assertTrue(passiveLead.borderWidthDp >= 1f)
-            assertEquals(colors.keyText, regular.textColor)
+            // Tier 1 (highlighted) uses a soft translucent accent wash instead of an opaque solid block
+            assertTrue(highlighted.background != colors.chipSelectedBackground)
+            assertTrue(highlighted.background.alpha in 0.10f..0.25f)
+            assertEquals(colors.keyText, highlighted.textColor)
+
+            // Tier 2 (passive English lead) uses a lighter neutral mist pill than Tier 1
+            assertTrue(passiveLead.background.alpha > 0f)
+            assertTrue(passiveLead.background.alpha < highlighted.background.alpha)
             assertEquals(colors.keyText, passiveLead.textColor)
-            assertTrue(passiveLead.background != highlighted.background)
-            if (isEink) {
-                assertTrue(passiveLead.borderWidthDp > regular.borderWidthDp)
-                assertTrue(passiveLead.fontWeight != regular.fontWeight)
-            } else {
-                assertTrue(passiveLead.background != regular.background)
-                assertTrue(regular.background != colors.barBackground)
-                assertTrue(passiveLead.background != colors.barBackground)
-            }
+
+            // Typography weight steps clearly from lead/highlighted down to regular words
+            assertTrue(highlighted.fontWeight > regular.fontWeight)
+            assertTrue(passiveLead.fontWeight > regular.fontWeight)
         }
     }
 }

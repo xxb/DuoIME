@@ -66,7 +66,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-internal const val UNIFIED_LANG_CHIP_WIDTH_DP: Float = 60f
+internal const val UNIFIED_LANG_CHIP_WIDTH_DP: Float = 64f
 internal const val UNIFIED_LANG_FLICK_THRESHOLD_DP: Float = 20f
 internal const val UNIFIED_LANG_HOLD_DELAY_MS: Long = 400L
 
@@ -133,6 +133,9 @@ internal fun formatUnifiedLangLabel(
     scheme == ChineseScheme.XIAOHE_SHUANGPIN -> "$zhPrefix·$xiaoheTag"
     else -> zhPrefix
 }
+
+internal fun formatUnifiedLangCornerHint(scheme: ChineseScheme): String =
+    if (scheme == ChineseScheme.PINYIN_T9) "↑26" else "↑9"
 
 internal fun isInsideUnifiedLangChip(position: Offset, widthPx: Float, heightPx: Float): Boolean =
     position.x in 0f..widthPx && position.y in 0f..heightPx
@@ -337,8 +340,7 @@ internal data class UnifiedChipPalette(
     val background: Color,
     val foreground: Color,
     val schemeInk: Color,
-    val hint: Color,
-    val variantHighlight: Color
+    val hint: Color
 )
 
 internal fun resolveUnifiedChipPalette(
@@ -354,8 +356,7 @@ internal fun resolveUnifiedChipPalette(
             background = colors.chipBackground,
             foreground = disabled,
             schemeInk = disabled,
-            hint = disabled,
-            variantHighlight = disabled
+            hint = disabled
         )
     }
     val isChinese = state.effectiveLanguage == Language.CHINESE
@@ -364,8 +365,7 @@ internal fun resolveUnifiedChipPalette(
         background = if (pressed) colors.actionKeyPressedBackground else colors.chipBackground,
         foreground = if (isChinese) chineseAccent else colors.keyText,
         schemeInk = if (isChinese) colors.chipText else colors.keySecondaryText,
-        hint = colors.keySecondaryText,
-        variantHighlight = if (isChinese) chineseAccent else colors.keySecondaryText
+        hint = colors.keySecondaryText
     )
 }
 
@@ -417,7 +417,7 @@ private fun rememberUnifiedLangShortTokens(): UnifiedLangShortTokens {
 }
 
 /**
- * Stationary fixed-width (`88.dp`) ShellDeck-style unified language / scheme / variant button
+ * Stationary fixed-width (`64.dp`) ShellDeck-style unified language / scheme / variant button
  * mounted directly in [DuoToolbar]'s outer `Row` (outside `LazyRow`) so vertical flicks never
  * fight horizontal scrolling and neighboring pins such as `[换屏]` never shift pixels.
  */
@@ -510,6 +510,16 @@ internal fun UnifiedLangModeChip(
             .padding(horizontal = 4.dp, vertical = 2.dp)
     ) {
         BasicText(
+            text = formatUnifiedLangCornerHint(state.activeChineseScheme),
+            maxLines = 1,
+            style = TextStyle(
+                color = palette.hint,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Medium
+            ),
+            modifier = Modifier.align(Alignment.TopEnd)
+        )
+        BasicText(
             text = styledLabel,
             maxLines = 1,
             style = TextStyle(
@@ -523,13 +533,9 @@ internal fun UnifiedLangModeChip(
             text = if (state.variant == ChineseVariant.TRADITIONAL) shortTokens.trad else shortTokens.simp,
             maxLines = 1,
             style = TextStyle(
-                color = palette.variantHighlight,
-                fontSize = 10.sp,
-                fontWeight = if (state.effectiveLanguage == Language.CHINESE && state.canToggleLanguage) {
-                    FontWeight.Bold
-                } else {
-                    FontWeight.Medium
-                }
+                color = palette.hint,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Normal
             ),
             modifier = Modifier.align(Alignment.BottomEnd)
         )
