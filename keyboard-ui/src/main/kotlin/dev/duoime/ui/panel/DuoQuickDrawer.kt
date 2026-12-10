@@ -659,6 +659,18 @@ private fun MutableList<DrawerUtilityTileSpec>.appendCoreDrawerTiles(
     onAction: (KeyAction) -> Unit,
     onKeyPressDown: (FeedbackKey) -> Unit
 ) {
+    if (state.showsToolbarVariantTile()) {
+        add(
+            DrawerUtilityTileSpec(
+                label = labels.variant,
+                selected = state.variant == ChineseVariant.TRADITIONAL,
+                enabled = state.canToggleLanguage
+            ) { bounds ->
+                onKeyPressDown(FeedbackKey(KeyAction.SwitchVariant, labels.variant, FeedbackZone.TOOLBAR, bounds))
+                onAction(KeyAction.SwitchVariant)
+            }
+        )
+    }
     add(
         DrawerUtilityTileSpec(label = labels.numRow, selected = state.includeNumberRow) { bounds ->
             onKeyPressDown(FeedbackKey(KeyAction.ToggleNumberRow, labels.numRow, FeedbackZone.TOOLBAR, bounds))
@@ -671,6 +683,8 @@ private fun MutableList<DrawerUtilityTileSpec>.appendCoreDrawerTiles(
             onAction(KeyAction.ToggleReverseFlick)
         }
     )
+    // Feedback toggles intentionally omit onKeyPressDown so host handlers play confirmation
+    // preview only when enabling and stay silent/still when disabling.
     if (state.canToggleHaptic) {
         add(
             DrawerUtilityTileSpec(label = labels.haptic, selected = state.hapticEnabled) {
@@ -682,18 +696,6 @@ private fun MutableList<DrawerUtilityTileSpec>.appendCoreDrawerTiles(
         add(
             DrawerUtilityTileSpec(label = labels.sound, selected = state.soundEnabled) {
                 onAction(KeyAction.ToggleSound)
-            }
-        )
-    }
-    if (state.showsToolbarVariantTile()) {
-        add(
-            DrawerUtilityTileSpec(
-                label = labels.variant,
-                selected = state.variant == ChineseVariant.TRADITIONAL,
-                enabled = state.canToggleLanguage
-            ) { bounds ->
-                onKeyPressDown(FeedbackKey(KeyAction.SwitchVariant, labels.variant, FeedbackZone.TOOLBAR, bounds))
-                onAction(KeyAction.SwitchVariant)
             }
         )
     }

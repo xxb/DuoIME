@@ -10,6 +10,9 @@ import dev.duoime.core.model.KeyboardPanel
 import dev.duoime.core.model.WindowCandidateItem
 import dev.duoime.ui.DuoKeyboardSurfaceState
 import dev.duoime.ui.showsExpandedCandidates
+import dev.duoime.ui.theme.DuoCharcoalColors
+import dev.duoime.ui.theme.DuoEinkColors
+import dev.duoime.ui.theme.DuoLightColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -122,5 +125,23 @@ class DuoCandidatePanelTest {
                 highlightedIndex = 0
             )
         )
+    }
+
+    @Test
+    fun expandedCandidateTileStyleUsesSoftBorderlessHierarchyAcrossThemes() {
+        val themes = listOf(
+            DuoCharcoalColors to false,
+            DuoLightColors to false,
+            DuoEinkColors to true
+        )
+        for ((colors, isEink) in themes) {
+            val highlighted = resolveExpandedCandidateTileStyle(colors, highlighted = true, isEink = isEink)
+            val regular = resolveExpandedCandidateTileStyle(colors, highlighted = false, isEink = isEink)
+            assertTrue(highlighted.background.alpha in 0.10f..0.25f)
+            assertTrue(regular.background.alpha in 0.04f..0.08f)
+            assertTrue(highlighted.background.alpha > regular.background.alpha)
+            assertEquals(colors.keyText, highlighted.textColor)
+            assertTrue(highlighted.fontWeight > regular.fontWeight)
+        }
     }
 }
