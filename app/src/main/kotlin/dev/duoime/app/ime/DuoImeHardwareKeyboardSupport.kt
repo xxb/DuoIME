@@ -15,9 +15,9 @@ import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import dev.duoime.core.model.EditorContext
+import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyboardPanel
 import dev.duoime.core.model.Language
-import dev.duoime.core.sketch.SketchMode
 import dev.duoime.embed.KeyboardController
 import dev.duoime.embed.KeyboardUiState
 import dev.duoime.runtime.input.HardwareKeyDownDecision
@@ -101,16 +101,15 @@ internal fun shouldExpandCompactHardwareBody(state: KeyboardUiState): Boolean {
     ) {
         return true
     }
-    val canExpand = derived.panel == KeyboardPanel.PRIMARY ||
-        (derived.panel == KeyboardPanel.SKETCH && derived.sketchMode == SketchMode.HANDWRITING)
-    val isPassive = derived.panel == KeyboardPanel.PRIMARY &&
-        !state.snapshot.isComposing &&
-        state.snapshot.highlightedIndex < 0
-    return canExpand &&
+    val isPassive = !state.snapshot.isComposing && state.snapshot.highlightedIndex < 0
+    return derived.panel == KeyboardPanel.PRIMARY &&
         derived.candidatesExpanded &&
         !isPassive &&
         (state.snapshot.isComposing || state.snapshot.candidates.isNotEmpty())
 }
+
+private fun hardwareBackspaceHoldToken(deviceId: Int): Long =
+    (deviceId.toLong() shl 32) or KeyEvent.KEYCODE_DEL.toLong()
 
 @Suppress("LongParameterList")
 internal fun dispatchHardwareKeyDown(
@@ -156,6 +155,14 @@ internal fun dispatchHardwareKeyDown(
         }
         is HardwareKeyDownDecision.DispatchAction -> {
             ensureSinkAttached()
+            if (decision.action == KeyAction.Backspace) {
+                val holdToken = hardwareBackspaceHoldToken(event.deviceId)
+                if (event.repeatCount == 0) {
+                    controller.endKeyHold(holdToken)
+                } else if (event.repeatCount == 1) {
+                    controller.beginKeyHold(holdToken)
+                }
+            }
             controller.dispatchKeyAction(decision.action)
             ensureInputViewShown()
             true
@@ -200,6 +207,9 @@ internal fun dispatchHardwareKeyUp(
         canToggleLanguage = canToggleLanguage,
         currentLanguage = currentLanguage
     )
+    if (decision.consumed && keyCode == KeyEvent.KEYCODE_DEL) {
+        controller.endKeyHold(hardwareBackspaceHoldToken(event.deviceId))
+    }
     if (decision.toggleLanguage) {
         ensureSinkAttached()
         controller.toggleLanguage()

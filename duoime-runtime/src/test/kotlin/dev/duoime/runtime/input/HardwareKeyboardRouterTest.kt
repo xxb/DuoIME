@@ -367,6 +367,64 @@ class HardwareKeyboardRouterTest {
             HardwareKeyDownDecision.DispatchAction(KeyAction.ClearPreedit),
             tracker.onKeyDown(HardwareKeyDownInput(deviceId = 7, keyCode = KeyCodes.KEYCODE_ESCAPE), latched)
         )
+        // Chord shortcuts while ASCII latch is active route through KeyAction.Code so the actor clears the latch
+        assertEquals(
+            HardwareKeyDownDecision.DispatchAction(KeyAction.Code(KeyCodes.KEYCODE_A, KeyCodes.META_CTRL_ON)),
+            tracker.onKeyDown(
+                HardwareKeyDownInput(deviceId = 7, keyCode = KeyCodes.KEYCODE_A, metaState = KeyCodes.META_CTRL_ON),
+                latched
+            )
+        )
+        assertTrue(
+            tracker.onKeyUp(
+                deviceId = 7,
+                keyCode = KeyCodes.KEYCODE_A,
+                eventTimeMs = 30L,
+                canToggleLanguage = true
+            ).consumed
+        )
+
+        // Ctrl+Shift+Space passes through instead of toggling language
+        assertEquals(
+            HardwareKeyDownDecision.PassThrough,
+            tracker.onKeyDown(
+                HardwareKeyDownInput(
+                    deviceId = 7,
+                    keyCode = KeyCodes.KEYCODE_SPACE,
+                    metaState = KeyCodes.META_CTRL_ON or KeyCodes.META_SHIFT_ON
+                ),
+                idle
+            )
+        )
+
+        // Held key stops dispatching if target turns non-editable mid-hold
+        assertEquals(
+            HardwareKeyDownDecision.DispatchAction(KeyAction.Engine(KeyCodes.keysymForChar('h'))),
+            tracker.onKeyDown(
+                HardwareKeyDownInput(deviceId = 7, keyCode = KeyCodes.KEYCODE_H, unicodeChar = 'h'.code),
+                idle
+            )
+        )
+        assertEquals(
+            HardwareKeyDownDecision.ConsumedNoOp,
+            tracker.onKeyDown(
+                HardwareKeyDownInput(
+                    deviceId = 7,
+                    keyCode = KeyCodes.KEYCODE_H,
+                    repeatCount = 1,
+                    unicodeChar = 'h'.code
+                ),
+                idle.copy(isEditableTarget = false)
+            )
+        )
+        assertTrue(
+            tracker.onKeyUp(
+                deviceId = 7,
+                keyCode = KeyCodes.KEYCODE_H,
+                eventTimeMs = 40L,
+                canToggleLanguage = true
+            ).consumed
+        )
     }
 
     @Test

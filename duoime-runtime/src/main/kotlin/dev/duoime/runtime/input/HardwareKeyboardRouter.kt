@@ -101,17 +101,21 @@ public class HardwareKeyboardSessionTracker {
     public fun onKeyDown(input: HardwareKeyDownInput, context: HardwareKeyboardContext): HardwareKeyDownDecision {
         val effectiveContext = resolveEffectiveContext(context)
         val packed = packKey(input.deviceId, input.keyCode)
-        if (input.repeatCount > 0) {
-            return handleRepeatKeyDown(packed, input, effectiveContext)
-        }
-        consumedKeys.remove(packed)
         if (effectiveContext.isSoftKeyboardEvent ||
             !effectiveContext.isAlphabeticKeyboard ||
             !effectiveContext.isEditableTarget
         ) {
             pendingShift = null
-            return HardwareKeyDownDecision.PassThrough
+            return if (input.repeatCount > 0 && packed in consumedKeys) {
+                HardwareKeyDownDecision.ConsumedNoOp
+            } else {
+                HardwareKeyDownDecision.PassThrough
+            }
         }
+        if (input.repeatCount > 0) {
+            return handleRepeatKeyDown(packed, input, effectiveContext)
+        }
+        consumedKeys.remove(packed)
         if (isShiftKeyCode(input.keyCode)) {
             handleShiftKeyDown(input)
             return HardwareKeyDownDecision.PassThrough
@@ -313,7 +317,11 @@ public class HardwareKeyboardSessionTracker {
         }
         val hasChord = (input.metaState and CHORD_META_MASK) != 0
         if (hasChord) {
-            return if (context.isComposing || context.hasActiveExtensionModifiers) {
+            val needsActorCleanup = context.isComposing ||
+                context.hasActiveExtensionModifiers ||
+                context.asciiLatchActive ||
+                context.prefixEnglishActive
+            return if (needsActorCleanup) {
                 consume(packed, HardwareKeyDownDecision.DispatchAction(KeyAction.Code(input.keyCode, input.metaState)))
             } else {
                 HardwareKeyDownDecision.PassThrough
@@ -465,7 +473,7 @@ private fun resolveAsciiLatchKey(input: HardwareKeyDownInput): HardwareKeyDownDe
 
 private fun isCtrlSpaceToggle(keyCode: Int, metaState: Int): Boolean = keyCode == KeyCodes.KEYCODE_SPACE &&
     (metaState and KeyCodes.META_CTRL_ON) != 0 &&
-    (metaState and (KeyCodes.META_ALT_ON or KeyCodes.META_META_ON)) == 0
+    (metaState and (KeyCodes.META_SHIFT_ON or KeyCodes.META_ALT_ON or KeyCodes.META_META_ON)) == 0
 
 private fun isShiftKeyCode(keyCode: Int): Boolean = keyCode == KEYCODE_SHIFT_LEFT || keyCode == KEYCODE_SHIFT_RIGHT
 
