@@ -24,9 +24,12 @@ import dev.duoime.core.protocol.ExtensionToolbarButton
 import dev.duoime.ui.DuoKeyboardSurfaceState
 import dev.duoime.ui.grid.CursorDirection
 import dev.duoime.ui.panel.DuoQuickDrawerMeta
+import dev.duoime.ui.theme.DuoCharcoalColors
 import dev.duoime.ui.theme.DuoDarkColors
 import dev.duoime.ui.theme.DuoEinkColors
 import dev.duoime.ui.theme.DuoLightColors
+import dev.duoime.ui.theme.DuoNeonGlassColors
+import dev.duoime.ui.theme.DuoParchmentColors
 import dev.duoime.ui.theme.disabledTextColor
 import dev.duoime.ui.toQuickDrawerState
 import dev.duoime.ui.toToolbarState
@@ -67,16 +70,12 @@ class DuoToolbarGestureTest {
 
     @Test
     fun unifiedLangLabelsHintsQuickSchemeAndClassifierCoverAllStates() {
-        assertEquals("中·26", formatUnifiedLangLabel(Language.CHINESE, ChineseScheme.PINYIN_26))
-        assertEquals("中·9", formatUnifiedLangLabel(Language.CHINESE, ChineseScheme.PINYIN_T9))
+        assertEquals("中", formatUnifiedLangLabel(Language.CHINESE, ChineseScheme.PINYIN_26))
+        assertEquals("中", formatUnifiedLangLabel(Language.CHINESE, ChineseScheme.PINYIN_T9))
         assertEquals("中·双", formatUnifiedLangLabel(Language.CHINESE, ChineseScheme.XIAOHE_SHUANGPIN))
-        assertEquals("英·26", formatUnifiedLangLabel(Language.ENGLISH, ChineseScheme.PINYIN_26))
-        assertEquals("英·9", formatUnifiedLangLabel(Language.ENGLISH, ChineseScheme.PINYIN_T9))
-        assertEquals("英·双", formatUnifiedLangLabel(Language.ENGLISH, ChineseScheme.XIAOHE_SHUANGPIN))
-
-        assertEquals("↑9", formatUnifiedLangCornerHint(ChineseScheme.PINYIN_26))
-        assertEquals("↑26", formatUnifiedLangCornerHint(ChineseScheme.PINYIN_T9))
-        assertEquals("↑9", formatUnifiedLangCornerHint(ChineseScheme.XIAOHE_SHUANGPIN))
+        assertEquals("EN", formatUnifiedLangLabel(Language.ENGLISH, ChineseScheme.PINYIN_26))
+        assertEquals("EN", formatUnifiedLangLabel(Language.ENGLISH, ChineseScheme.PINYIN_T9))
+        assertEquals("EN", formatUnifiedLangLabel(Language.ENGLISH, ChineseScheme.XIAOHE_SHUANGPIN))
 
         assertEquals(ChineseScheme.PINYIN_T9, nextQuickChineseScheme(ChineseScheme.PINYIN_26))
         assertEquals(ChineseScheme.PINYIN_26, nextQuickChineseScheme(ChineseScheme.PINYIN_T9))
@@ -132,7 +131,7 @@ class DuoToolbarGestureTest {
         assertNull(controller.activePointerId)
         assertTrue(up.isConsumed)
         assertEquals(listOf<KeyAction>(KeyAction.ToggleLanguage), actions)
-        assertEquals(listOf(FeedbackKey(KeyAction.ToggleLanguage, "中·26", FeedbackZone.TOOLBAR)), feedback)
+        assertEquals(listOf(FeedbackKey(KeyAction.ToggleLanguage, "中", FeedbackZone.TOOLBAR)), feedback)
     }
 
     @Test
@@ -376,7 +375,7 @@ class DuoToolbarGestureTest {
         assertTrue(onClick.action?.invoke() == true)
         assertEquals(listOf<KeyAction>(KeyAction.ToggleLanguage), actions)
         assertEquals(
-            listOf(FeedbackKey(KeyAction.ToggleLanguage, "中·26", FeedbackZone.TOOLBAR)),
+            listOf(FeedbackKey(KeyAction.ToggleLanguage, "中", FeedbackZone.TOOLBAR)),
             feedback
         )
 
@@ -392,8 +391,8 @@ class DuoToolbarGestureTest {
         assertEquals(listOf<KeyAction>(toT9, KeyAction.SwitchVariant), actions)
         assertEquals(
             listOf(
-                FeedbackKey(toT9, "中·26", FeedbackZone.TOOLBAR),
-                FeedbackKey(KeyAction.SwitchVariant, "中·26", FeedbackZone.TOOLBAR)
+                FeedbackKey(toT9, "中", FeedbackZone.TOOLBAR),
+                FeedbackKey(KeyAction.SwitchVariant, "中", FeedbackZone.TOOLBAR)
             ),
             feedback
         )
@@ -407,7 +406,7 @@ class DuoToolbarGestureTest {
         val to26 = KeyAction.SelectChineseScheme(ChineseScheme.PINYIN_26)
         assertEquals(listOf<KeyAction>(to26), actions)
         assertEquals(
-            listOf(FeedbackKey(to26, "中·9", FeedbackZone.TOOLBAR)),
+            listOf(FeedbackKey(to26, "中", FeedbackZone.TOOLBAR)),
             feedback
         )
 
@@ -621,9 +620,16 @@ class DuoToolbarGestureTest {
                 palette = enRest,
                 isEink = isEink
             )
-            assertEquals("中·26", cnStyled.text)
-            assertEquals("英·26", enStyled.text)
+            assertEquals("中", cnStyled.text)
+            assertEquals("EN", enStyled.text)
             assertTrue(cnStyled.spanStyles[0].item.fontWeight != enStyled.spanStyles[0].item.fontWeight)
+            val xiaoheStyled = buildUnifiedLangStyledLabel(
+                state = cnState.copy(activeChineseScheme = ChineseScheme.XIAOHE_SHUANGPIN),
+                tokens = tokens,
+                palette = cnRest,
+                isEink = isEink
+            )
+            assertEquals("中·双", xiaoheStyled.text)
         }
     }
 
@@ -728,8 +734,8 @@ class DuoToolbarGestureTest {
             showDismiss = true,
             drawerOpen = true
         )
-        // 320dp surface -> middle width = 124dp -> fits EngineIssue (96dp), drops SKETCH & SWAP_SCREEN
-        val fittedPins = resolveFittedToolbarPins(surfaceWidthDp = 320f, state = narrowSurface.toToolbarState())
+        // 292dp surface -> middle width = 124dp -> fits EngineIssue (96dp), drops SKETCH & SWAP_SCREEN
+        val fittedPins = resolveFittedToolbarPins(surfaceWidthDp = 292f, state = narrowSurface.toToolbarState())
         assertTrue(QuickPin.SWAP_SCREEN !in fittedPins)
         val drawerActions = DuoQuickDrawerMeta.visibleActions(
             narrowSurface.toQuickDrawerState(visibleToolbarPins = fittedPins)
@@ -904,13 +910,13 @@ class DuoToolbarGestureTest {
         assertTrue(totalRowWidth(widePlan, state) <= 720.01f)
 
         // 2) Medium toolbar (600dp, height 64dp -> target square 60dp): 8 flexible buttons cannot all reach 60dp
-        // (would need 670dp), so water-filling widens all 8 uniformly to ~51.25dp WITHOUT dropping pins or folding arrows!
+        // (would need 642dp), so water-filling widens all 8 uniformly to 54.75dp WITHOUT dropping pins or folding arrows!
         val mediumPlan = planDuoToolbarLayout(surfaceWidthDp = 600f, toolbarHeightDp = 64f, state = state)
         assertEquals(3, mediumPlan.middleItems.filterIsInstance<ToolbarMiddleItem.Pin>().size)
         assertEquals(4, mediumPlan.middleItems.filterIsInstance<ToolbarMiddleItem.Extension>().size)
         assertTrue(mediumPlan.middleItems.none { it is ToolbarMiddleItem.DirectionalJoystick })
-        assertEquals(51.25f, mediumPlan.drawerWidthDp, 0.05f)
-        assertTrue(mediumPlan.middleItems.all { kotlin.math.abs(it.estimatedWidthDp - 51.25f) < 0.05f })
+        assertEquals(54.75f, mediumPlan.drawerWidthDp, 0.05f)
+        assertTrue(mediumPlan.middleItems.all { kotlin.math.abs(it.estimatedWidthDp - 54.75f) < 0.05f })
         assertEquals(DISMISS_CHIP_WIDTH_DP, mediumPlan.dismissWidthDp, 0.01f)
         assertEquals(600f, totalRowWidth(mediumPlan, state), 0.05f)
 
@@ -1051,5 +1057,54 @@ class DuoToolbarGestureTest {
             listOf(listOf(1, 2, 3, 4), listOf(5, 6, 7)),
             dev.duoime.ui.panel.chunkDrawerUtilityTiles(listOf(1, 2, 3, 4, 5, 6, 7))
         )
+    }
+
+    @Test
+    fun candidateChipStyleBoostsContrastAndDistinguishesPassiveEnglishLead() {
+        val themes = listOf(
+            DuoCharcoalColors to false,
+            DuoNeonGlassColors to false,
+            DuoParchmentColors to false,
+            DuoEinkColors to true
+        )
+        for ((colors, isEink) in themes) {
+            val highlighted = resolveCandidateChipStyle(
+                colors = colors,
+                highlighted = true,
+                isPassiveLead = false,
+                isEink = isEink
+            )
+            val passiveLead = resolveCandidateChipStyle(
+                colors = colors,
+                highlighted = false,
+                isPassiveLead = true,
+                isEink = isEink
+            )
+            val regular = resolveCandidateChipStyle(
+                colors = colors,
+                highlighted = false,
+                isPassiveLead = false,
+                isEink = isEink
+            )
+
+            // Active Pinyin/handwriting highlight keeps solid chipSelected plate
+            assertEquals(colors.chipSelectedBackground, highlighted.background)
+            assertEquals(colors.chipSelectedText, highlighted.textColor)
+
+            // Regular and passive-lead chips always have visible border and elevated keycap contrast
+            assertTrue(regular.borderWidthDp >= 1f)
+            assertTrue(passiveLead.borderWidthDp >= 1f)
+            assertEquals(colors.keyText, regular.textColor)
+            assertEquals(colors.keyText, passiveLead.textColor)
+            assertTrue(passiveLead.background != highlighted.background)
+            if (isEink) {
+                assertTrue(passiveLead.borderWidthDp > regular.borderWidthDp)
+                assertTrue(passiveLead.fontWeight != regular.fontWeight)
+            } else {
+                assertTrue(passiveLead.background != regular.background)
+                assertTrue(regular.background != colors.barBackground)
+                assertTrue(passiveLead.background != colors.barBackground)
+            }
+        }
     }
 }
