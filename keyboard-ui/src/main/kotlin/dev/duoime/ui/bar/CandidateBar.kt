@@ -125,7 +125,8 @@ internal data class CandidateBarState(
     val hasMoreWindowCandidates: Boolean = false,
     val pagingMode: CandidatePaging = CandidatePaging.SCROLL,
     val candidatesExpanded: Boolean = false,
-    val asciiLatchActive: Boolean = false
+    val asciiLatchActive: Boolean = false,
+    val showIndexLabels: Boolean = false
 )
 
 /**
@@ -294,6 +295,7 @@ private fun CandidateBarMainColumn(
             } else {
                 PagedCandidateRow(
                     snapshot = state.snapshot,
+                    showIndexLabels = state.showIndexLabels,
                     onSelectCandidate = callbacks.onSelectCandidate,
                     colors = colors,
                     modifier = Modifier
@@ -515,6 +517,7 @@ private fun ScrollableCandidateRow(
                     emphasis = resolveCandidateChipEmphasis(idx == snap.highlightedIndex, isPassiveSuggestions, idx),
                     fontSizeSp = dimensions.candidateFontSp,
                     colors = colors,
+                    indexLabel = resolveCandidateIndexLabel(state.showIndexLabels, isPassiveSuggestions, idx),
                     onClick = { callbacks.onSelectCandidate(item.indexOnPage) }
                 )
             }
@@ -525,6 +528,7 @@ private fun ScrollableCandidateRow(
 @Composable
 private fun PagedCandidateRow(
     snapshot: EngineSnapshot,
+    showIndexLabels: Boolean,
     onSelectCandidate: (Int) -> Unit,
     colors: DuoColorTokens,
     modifier: Modifier = Modifier
@@ -556,6 +560,7 @@ private fun PagedCandidateRow(
                 emphasis = resolveCandidateChipEmphasis(idx == snapshot.highlightedIndex, isPassiveFirstPage, idx),
                 fontSizeSp = dimensions.candidateFontSp,
                 colors = colors,
+                indexLabel = resolveCandidateIndexLabel(showIndexLabels, isPassiveFirstPage, idx),
                 onClick = { onSelectCandidate(item.indexOnPage) }
             )
         }
@@ -580,6 +585,9 @@ internal enum class CandidateChipEmphasis {
     PASSIVE_LEAD,
     REGULAR
 }
+
+private fun resolveCandidateIndexLabel(showIndexLabels: Boolean, isPassive: Boolean, index: Int): String? =
+    if (showIndexLabels && !isPassive && index < 9) "${index + 1}" else null
 
 private fun isPassiveSuggestionSnapshot(snapshot: EngineSnapshot): Boolean =
     !snapshot.isComposing && snapshot.highlightedIndex < 0
@@ -669,12 +677,14 @@ internal fun resolveCandidateChipStyle(
     else -> resolveRegularCandidateChipStyle(colors, isEink)
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun CandidateChip(
     text: String,
     emphasis: CandidateChipEmphasis,
     fontSizeSp: Float,
     colors: DuoColorTokens,
+    indexLabel: String? = null,
     onClick: () -> Unit
 ) {
     val isEink = LocalDuoThemePreset.current == DuoThemePreset.EINK
@@ -700,15 +710,41 @@ private fun CandidateChip(
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center
     ) {
-        BasicText(
-            text = text,
-            maxLines = 1,
-            style = TextStyle(
-                color = style.textColor,
-                fontSize = fontSizeSp.sp,
-                fontWeight = style.fontWeight
+        if (indexLabel != null) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                BasicText(
+                    text = indexLabel,
+                    maxLines = 1,
+                    style = TextStyle(
+                        color = style.textColor.copy(alpha = if (isEink) 0.85f else 0.62f),
+                        fontSize = (fontSizeSp * 0.68f).sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                )
+                BasicText(
+                    text = text,
+                    maxLines = 1,
+                    style = TextStyle(
+                        color = style.textColor,
+                        fontSize = fontSizeSp.sp,
+                        fontWeight = style.fontWeight
+                    )
+                )
+            }
+        } else {
+            BasicText(
+                text = text,
+                maxLines = 1,
+                style = TextStyle(
+                    color = style.textColor,
+                    fontSize = fontSizeSp.sp,
+                    fontWeight = style.fontWeight
+                )
             )
-        )
+        }
     }
 }
 

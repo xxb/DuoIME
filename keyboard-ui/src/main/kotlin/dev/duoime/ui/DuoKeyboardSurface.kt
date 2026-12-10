@@ -156,7 +156,8 @@ public data class DuoKeyboardSurfaceState(
     public val hapticEnabled: Boolean = true,
     public val canToggleHaptic: Boolean = false,
     public val soundEnabled: Boolean = false,
-    public val canToggleSound: Boolean = false
+    public val canToggleSound: Boolean = false,
+    public val compactHardwareStrip: Boolean = false
 ) {
     public companion object {
         public val DEFAULT_SURFACE_TOOLBAR_PINS: List<QuickPin> = DEFAULT_TOOLBAR_PINS
@@ -317,6 +318,13 @@ internal fun DuoKeyboardSurfaceState.showsExpandedCandidates(): Boolean = !drawe
     !(activePanel == KeyboardPanel.PRIMARY && !snapshot.isComposing && snapshot.highlightedIndex < 0) &&
     (snapshot.isComposing || snapshot.candidates.isNotEmpty())
 
+internal fun DuoKeyboardSurfaceState.showsSurfaceBody(): Boolean = !compactHardwareStrip ||
+    drawerOpen ||
+    showsExpandedCandidates() ||
+    activePanel == KeyboardPanel.SYMBOL ||
+    activePanel == KeyboardPanel.CLIPBOARD ||
+    activePanel == KeyboardPanel.SKETCH
+
 /**
  * Pure-JVM mapping from [DuoKeyboardSurfaceState] to [CandidateBarState], shared by
  * [DuoKeyboardSurface] and invariant tests to prevent drift between UI and test state wiring.
@@ -327,7 +335,8 @@ internal fun DuoKeyboardSurfaceState.toCandidateBarState(): CandidateBarState = 
     hasMoreWindowCandidates = hasMoreWindowCandidates,
     pagingMode = candidatePaging,
     candidatesExpanded = showsExpandedCandidates(),
-    asciiLatchActive = asciiLatchActive
+    asciiLatchActive = asciiLatchActive,
+    showIndexLabels = compactHardwareStrip
 )
 
 /**
@@ -653,30 +662,22 @@ public fun DuoKeyboardSurface(
                         Modifier.fillMaxWidth()
                     }
                 ) {
-                    Column(modifier = columnModifier) {
-                        SurfaceHeaderSlot(
-                            state = state,
-                            headerMode = headerMode,
-                            surfaceWidthDp = surfaceWidthDp,
-                            toolbarState = toolbarState,
-                            spacebarVoiceCancelling = spacebarVoiceCancelling,
-                            candidateCallbacks = candidateCallbacks,
-                            barrierCallbacks = barrierCallbacks
-                        )
-                        SurfaceBody(
-                            state = state,
-                            visibleToolbarPins = fittedToolbarPins,
-                            callbacks = barrierCallbacks,
-                            onGridKeyAction = callbacks.onKeyAction,
-                            orderedDispatcher = orderedDispatcher,
-                            sketchBoardState = sketchBoardState,
-                            sketchCallbacks = sketchCallbacks,
-                            onSpacebarVoiceCancelZoneChanged = { spacebarVoiceCancelling = it },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                        )
-                    }
+                    SurfaceMainColumn(
+                        state = state,
+                        headerMode = headerMode,
+                        surfaceWidthDp = surfaceWidthDp,
+                        toolbarState = toolbarState,
+                        fittedToolbarPins = fittedToolbarPins,
+                        spacebarVoiceCancelling = spacebarVoiceCancelling,
+                        candidateCallbacks = candidateCallbacks,
+                        barrierCallbacks = barrierCallbacks,
+                        onGridKeyAction = callbacks.onKeyAction,
+                        orderedDispatcher = orderedDispatcher,
+                        sketchBoardState = sketchBoardState,
+                        sketchCallbacks = sketchCallbacks,
+                        onSpacebarVoiceCancelZoneChanged = { spacebarVoiceCancelling = it },
+                        modifier = columnModifier
+                    )
                     if (state.showsFloatingVoiceOverlay()) {
                         DuoInlineVoiceStrip(
                             state = state.voiceState,
@@ -689,6 +690,52 @@ public fun DuoKeyboardSurface(
                     }
                 }
             }
+        }
+    }
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun SurfaceMainColumn(
+    state: DuoKeyboardSurfaceState,
+    headerMode: HeaderSlotMode,
+    surfaceWidthDp: Float,
+    toolbarState: DuoToolbarState,
+    fittedToolbarPins: List<QuickPin>,
+    spacebarVoiceCancelling: Boolean,
+    candidateCallbacks: CandidateBarCallbacks,
+    barrierCallbacks: DuoKeyboardCallbacks,
+    onGridKeyAction: (KeyAction) -> Unit,
+    orderedDispatcher: OrderedKeyDispatcher,
+    sketchBoardState: SketchBoardState?,
+    sketchCallbacks: DuoSketchCallbacks,
+    onSpacebarVoiceCancelZoneChanged: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier) {
+        SurfaceHeaderSlot(
+            state = state,
+            headerMode = headerMode,
+            surfaceWidthDp = surfaceWidthDp,
+            toolbarState = toolbarState,
+            spacebarVoiceCancelling = spacebarVoiceCancelling,
+            candidateCallbacks = candidateCallbacks,
+            barrierCallbacks = barrierCallbacks
+        )
+        if (state.showsSurfaceBody()) {
+            SurfaceBody(
+                state = state,
+                visibleToolbarPins = fittedToolbarPins,
+                callbacks = barrierCallbacks,
+                onGridKeyAction = onGridKeyAction,
+                orderedDispatcher = orderedDispatcher,
+                sketchBoardState = sketchBoardState,
+                sketchCallbacks = sketchCallbacks,
+                onSpacebarVoiceCancelZoneChanged = onSpacebarVoiceCancelZoneChanged,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            )
         }
     }
 }

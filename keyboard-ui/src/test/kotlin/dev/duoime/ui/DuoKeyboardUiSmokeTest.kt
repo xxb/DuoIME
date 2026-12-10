@@ -808,4 +808,31 @@ class DuoKeyboardUiSmokeTest {
         val hostChord = base.copy(chordModifierActive = true)
         assertTrue(hostChord.effectiveChordModifierActive())
     }
+
+    @Test
+    fun compactHardwareStripHidesPrimaryGridShowsIndexLabelsAndExpandsForSecondaryPanels() {
+        val base = DuoKeyboardSurfaceState(
+            snapshot = EngineSnapshot(
+                preedit = "ni",
+                candidates = listOf(CandidateItem(text = "你", indexOnPage = 0)),
+                isComposing = true
+            ),
+            layout = BuiltInLayouts.qwerty(),
+            isReady = true,
+            heightFraction = 0.75f,
+            isOverlayMode = false
+        )
+        assertTrue(base.showsSurfaceBody())
+        assertFalse(base.toCandidateBarState().showIndexLabels)
+
+        val compact = base.copy(compactHardwareStrip = true)
+        assertFalse(compact.showsSurfaceBody())
+        assertFalse(compact.copy(activePanel = KeyboardPanel.NUMBER).showsSurfaceBody())
+        assertTrue(compact.toCandidateBarState().showIndexLabels)
+        assertTrue(compact.copy(drawerOpen = true).showsSurfaceBody())
+        assertTrue(compact.copy(candidatesExpanded = true).showsSurfaceBody())
+        assertTrue(compact.copy(activePanel = KeyboardPanel.SYMBOL).showsSurfaceBody())
+        assertTrue(compact.copy(activePanel = KeyboardPanel.CLIPBOARD).showsSurfaceBody())
+        assertTrue(compact.copy(activePanel = KeyboardPanel.SKETCH).showsSurfaceBody())
+    }
 }

@@ -928,4 +928,29 @@ class LocalChineseInputEngineTest {
             )
         }
     }
+
+    @Test
+    fun `chinese punctuation parity maps brackets tilde ellipsis dash and alternating quotes without breaking apostrophe separator`() {
+        val engine = LocalChineseInputEngine(
+            dictionary = dictionary,
+            converter = converter,
+            initialMode = LiteSchemaMode.QUANPIN
+        )
+
+        assertEquals(LiteKeyResult.CommitText("【"), engine.onCharacter('['))
+        assertEquals(LiteKeyResult.CommitText("】"), engine.onCharacter(']'))
+        assertEquals(LiteKeyResult.CommitText("～"), engine.onCharacter('~'))
+        assertEquals(LiteKeyResult.CommitText("……"), engine.onCharacter('^'))
+        assertEquals(LiteKeyResult.CommitText("——"), engine.onCharacter('_'))
+        assertEquals(LiteKeyResult.CommitText("“"), engine.onCharacter('"'))
+        assertEquals(LiteKeyResult.CommitText("”"), engine.onCharacter('"'))
+        assertEquals(LiteKeyResult.CommitText("‘"), engine.onCharacter('\''))
+        assertEquals(LiteKeyResult.CommitText("’"), engine.onCharacter('\''))
+
+        // Mid-composition apostrophe stays a Pinyin syllable delimiter rather than emitting a quote
+        typeString(engine, "xi'an")
+        assertTrue(engine.snapshot.hasPreEdit)
+        assertEquals("xi'an", engine.snapshot.rawBuffer)
+        assertEquals(LiteKeyResult.CommitText("西安"), engine.onSpace())
+    }
 }

@@ -15,6 +15,7 @@ import dev.duoime.runtime.settings.normalizePostureSchemeKey
 public object DuoImePostureKeys {
     public const val DUAL_SCREEN: String = "dual_screen"
     public const val OVERLAY: String = "overlay"
+    public const val HARDWARE_KEYBOARD: String = "hardware_keyboard"
     public const val PORTRAIT: String = "portrait"
     public const val LANDSCAPE: String = "landscape"
 
@@ -22,14 +23,35 @@ public object DuoImePostureKeys {
      * Resolves a canonical posture key from host presentation flags:
      * - [DUAL_SCREEN] when running inside a dedicated dual-screen embedded pane.
      * - [OVERLAY] when rendered as a floating or opposite-display overlay window.
+     * - [HARDWARE_KEYBOARD] when an external physical QWERTY keyboard is active inline.
      * - [PORTRAIT] when docked/inline in portrait orientation.
      * - [LANDSCAPE] otherwise.
      */
-    public fun resolve(isOverlay: Boolean, isPortrait: Boolean, isDualScreen: Boolean = false): String = when {
+    public fun resolve(
+        isOverlay: Boolean,
+        isPortrait: Boolean,
+        isDualScreen: Boolean = false,
+        isHardwareKeyboard: Boolean = false
+    ): String = when {
         isDualScreen -> DUAL_SCREEN
         isOverlay -> OVERLAY
+        isHardwareKeyboard -> HARDWARE_KEYBOARD
         isPortrait -> PORTRAIT
         else -> LANDSCAPE
+    }
+}
+
+internal fun resolveEffectivePostureScheme(
+    normalizedKey: String?,
+    postureSchemes: Map<String, ChineseScheme>,
+    globalScheme: ChineseScheme
+): ChineseScheme? {
+    if (normalizedKey == null) return null
+    postureSchemes[normalizedKey]?.let { return it }
+    return if (normalizedKey == DuoImePostureKeys.HARDWARE_KEYBOARD && globalScheme == ChineseScheme.PINYIN_T9) {
+        ChineseScheme.PINYIN_26
+    } else {
+        null
     }
 }
 
@@ -71,7 +93,11 @@ public class PostureSchemeCoordinator(
             }
         }
         if (!changed) return false
-        val remembered = normalizedKey?.let { postureSchemes[it] }
+        val remembered = resolveEffectivePostureScheme(
+            normalizedKey = normalizedKey,
+            postureSchemes = postureSchemes,
+            globalScheme = settingsStore.load().chineseScheme
+        )
         onApplyPosture(normalizedKey, remembered)
         return true
     }
