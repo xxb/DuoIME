@@ -124,4 +124,68 @@ class EditorContextTest {
         assertFalse(overrideRestricted.supportsNewline(FieldKind.URI))
         assertFalse(overrideRestricted.supportsNewline(FieldKind.PASSWORD))
     }
+
+    @Test
+    fun suppressesEnglishSuggestionsCoversPasswordIncognitoAndNoSuggestionsWhilePreservingTerminalExt() {
+        assertTrue(EditorContext(isPassword = true).suppressesEnglishSuggestions())
+        assertTrue(EditorContext(fieldKind = FieldKind.PASSWORD).suppressesEnglishSuggestions())
+        assertTrue(
+            EditorContext(
+                extension = ExtensionConfig(fieldKind = FieldKind.PASSWORD)
+            ).suppressesEnglishSuggestions()
+        )
+        assertTrue(EditorContext(incognito = true).suppressesEnglishSuggestions())
+        assertTrue(
+            EditorContext(extension = ExtensionConfig(noLearning = true)).suppressesEnglishSuggestions()
+        )
+
+        val rawPasswordTypes = listOf(
+            EditorContext.TYPE_CLASS_TEXT or EditorContext.TYPE_TEXT_VARIATION_PASSWORD,
+            EditorContext.TYPE_CLASS_TEXT or EditorContext.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            EditorContext.TYPE_CLASS_TEXT or EditorContext.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+            EditorContext.TYPE_CLASS_NUMBER or EditorContext.TYPE_NUMBER_VARIATION_PASSWORD
+        )
+        for (rawType in rawPasswordTypes) {
+            assertTrue(
+                "Expected raw password inputType 0x${rawType.toString(16)} to suppress English suggestions",
+                EditorContext(inputType = rawType).suppressesEnglishSuggestions()
+            )
+        }
+
+        // Revealed password / no-suggestions text fields suppress English suggestions
+        val textNoSuggestions = EditorContext.TYPE_CLASS_TEXT or EditorContext.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        val webEditNoSuggestions = textNoSuggestions or 0x000000a0
+        assertTrue(EditorContext(inputType = textNoSuggestions).suppressesEnglishSuggestions())
+        assertTrue(EditorContext(inputType = webEditNoSuggestions).suppressesEnglishSuggestions())
+
+        // Normal text fields and TYPE_NULL terminals keep English suggestions active
+        assertFalse(EditorContext(inputType = EditorContext.TYPE_CLASS_TEXT).suppressesEnglishSuggestions())
+        val autoCorrectText = EditorContext.TYPE_CLASS_TEXT or 0x00008000
+        val webEditText = EditorContext.TYPE_CLASS_TEXT or 0x000000a0
+        assertFalse(EditorContext(inputType = autoCorrectText).suppressesEnglishSuggestions())
+        assertFalse(EditorContext(inputType = webEditText).suppressesEnglishSuggestions())
+        assertFalse(EditorContext(inputType = 0, fieldKind = FieldKind.TERMINAL).suppressesEnglishSuggestions())
+
+        // Explicit DuoIME terminal extension preserves CLI completions on TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        // until incognito, noLearning, or password is active
+        val terminalExtCtx = EditorContext(
+            inputType = textNoSuggestions,
+            fieldKind = FieldKind.TERMINAL,
+            extension = ExtensionConfig(fieldKind = FieldKind.TERMINAL)
+        )
+        assertFalse(terminalExtCtx.suppressesEnglishSuggestions())
+        assertTrue(terminalExtCtx.copy(incognito = true).suppressesEnglishSuggestions())
+        assertTrue(terminalExtCtx.copy(isPassword = true).suppressesEnglishSuggestions())
+        assertTrue(
+            terminalExtCtx.copy(
+                extension = ExtensionConfig(fieldKind = FieldKind.TERMINAL, noLearning = true)
+            ).suppressesEnglishSuggestions()
+        )
+        // Raw password variation still fails closed even with terminal extension hint
+        assertTrue(
+            terminalExtCtx.copy(
+                inputType = EditorContext.TYPE_CLASS_TEXT or EditorContext.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            ).suppressesEnglishSuggestions()
+        )
+    }
 }

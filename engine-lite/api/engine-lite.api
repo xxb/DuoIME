@@ -365,6 +365,7 @@ public final class dev/duoime/engine/lite/LiteInputEngine : dev/duoime/core/engi
 	public final fun setCandidateRowWidthBudget (Ljava/lang/Float;Ljava/lang/Float;)V
 	public static synthetic fun setCandidateRowWidthBudget$default (Ldev/duoime/engine/lite/LiteInputEngine;Ljava/lang/Float;Ljava/lang/Float;ILjava/lang/Object;)V
 	public final fun setCandidateWindowRows (I)Z
+	public final fun setEnglishSuggestionsEnabled (Z)V
 	public fun setOption (Ljava/lang/String;Z)V
 	public fun unlockSyllablesFrom (I)Z
 	public final fun unlockT9SyllablesFrom (I)Z
@@ -428,6 +429,7 @@ public abstract interface class dev/duoime/engine/lite/LiteLocalEngine {
 	public abstract fun setCandidateWindowRows (I)Z
 	public abstract fun setChineseVariant (Ldev/duoime/core/model/ChineseVariant;)V
 	public abstract fun setCompactSingleRowPaging (Z)V
+	public abstract fun setEnglishSuggestionsEnabled (Z)V
 	public abstract fun setLearningEnabled (Z)V
 	public abstract fun setMode (Ldev/duoime/engine/lite/LiteSchemaMode;)V
 	public abstract fun toggleChineseEnglish ()Ldev/duoime/engine/lite/LiteSchemaMode;
@@ -447,6 +449,7 @@ public final class dev/duoime/engine/lite/LiteLocalEngine$DefaultImpls {
 	public static synthetic fun setCandidateRowWidthBudget$default (Ldev/duoime/engine/lite/LiteLocalEngine;Ljava/lang/Float;Ljava/lang/Float;ILjava/lang/Object;)V
 	public static fun setCandidateWindowRows (Ldev/duoime/engine/lite/LiteLocalEngine;I)Z
 	public static fun setCompactSingleRowPaging (Ldev/duoime/engine/lite/LiteLocalEngine;Z)V
+	public static fun setEnglishSuggestionsEnabled (Ldev/duoime/engine/lite/LiteLocalEngine;Z)V
 	public static fun setLearningEnabled (Ldev/duoime/engine/lite/LiteLocalEngine;Z)V
 	public static fun unlockT9SyllablesFrom (Ldev/duoime/engine/lite/LiteLocalEngine;I)Z
 }
@@ -490,6 +493,7 @@ public final class dev/duoime/engine/lite/LocalChineseInputEngine : dev/duoime/e
 	public fun setCandidateWindowRows (I)Z
 	public fun setChineseVariant (Ldev/duoime/core/model/ChineseVariant;)V
 	public fun setCompactSingleRowPaging (Z)V
+	public fun setEnglishSuggestionsEnabled (Z)V
 	public fun setLearningEnabled (Z)V
 	public fun setMode (Ldev/duoime/engine/lite/LiteSchemaMode;)V
 	public fun toggleChineseEnglish ()Ldev/duoime/engine/lite/LiteSchemaMode;

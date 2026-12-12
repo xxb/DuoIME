@@ -36,6 +36,7 @@ constructor(
     private var currentVariant: ChineseVariant = initialVariant
     private var compactSingleRowPaging: Boolean = initialCompactSingleRowPaging
     private var learningEnabled: Boolean = true
+    private var englishSuggestionsEnabled: Boolean = true
     private val quotePairs = ChineseQuotePairState()
 
     private val rawBuilder = StringBuilder()
@@ -104,6 +105,15 @@ constructor(
         if (!enabled) {
             quotePairs.reset()
             resetPendingLearning()
+        }
+    }
+
+    override fun setEnglishSuggestionsEnabled(enabled: Boolean) {
+        if (englishSuggestionsEnabled != enabled) {
+            englishSuggestionsEnabled = enabled
+            if (rawBuilder.isNotEmpty()) {
+                refreshState()
+            }
         }
     }
 
@@ -272,7 +282,7 @@ constructor(
         val remaining = rawBuilder.substring(consumedLen).trimStart('\'')
         rawBuilder.clear()
         rawBuilder.append(remaining)
-        trimLockedSyllablesAfterCommit(cand.matchedSyllables, consumedLen)
+        trimLockedT9SyllablesAfterCommit(lockedT9Syllables, cand.matchedSyllables, consumedLen)
         highlightedIndex = 0
 
         if (rawBuilder.isEmpty()) {
@@ -504,20 +514,6 @@ constructor(
         return true
     }
 
-    private fun trimLockedSyllablesAfterCommit(matchedSyllables: Int, consumedLen: Int) {
-        if (lockedT9Syllables.isEmpty()) return
-        if (matchedSyllables <= 0 && consumedLen > 0) {
-            lockedT9Syllables.clear()
-            return
-        }
-        val dropCount = matchedSyllables.coerceIn(0, lockedT9Syllables.size)
-        if (dropCount >= lockedT9Syllables.size) {
-            lockedT9Syllables.clear()
-        } else if (dropCount > 0) {
-            repeat(dropCount) { lockedT9Syllables.removeAt(0) }
-        }
-    }
-
     private fun commitPrimaryOrEmpty(): String {
         if (rawBuilder.isEmpty()) return ""
         val sb = StringBuilder()
@@ -594,7 +590,7 @@ constructor(
             raw = raw,
             lockedT9Syllables = lockedT9Syllables,
             baseCandidates = baseCandidates,
-            englishLexicon = englishLexicon
+            englishLexicon = englishLexicon.takeIf { englishSuggestionsEnabled }
         )
         currentT9SyllableOptions = LiteCandidateAugmenter.buildNextT9SyllableOptions(
             raw = raw,
@@ -631,7 +627,7 @@ constructor(
             raw = raw,
             currentTokens = currentTokens,
             baseCandidates = withMath,
-            englishLexicon = englishLexicon
+            englishLexicon = englishLexicon.takeIf { englishSuggestionsEnabled }
         )
     }
 
@@ -690,5 +686,23 @@ private class ChineseQuotePairState {
     fun reset() {
         doubleOpen = false
         singleOpen = false
+    }
+}
+
+private fun trimLockedT9SyllablesAfterCommit(
+    lockedT9Syllables: MutableList<String>,
+    matchedSyllables: Int,
+    consumedLen: Int
+) {
+    if (lockedT9Syllables.isEmpty()) return
+    if (matchedSyllables <= 0 && consumedLen > 0) {
+        lockedT9Syllables.clear()
+        return
+    }
+    val dropCount = matchedSyllables.coerceIn(0, lockedT9Syllables.size)
+    if (dropCount >= lockedT9Syllables.size) {
+        lockedT9Syllables.clear()
+    } else if (dropCount > 0) {
+        repeat(dropCount) { lockedT9Syllables.removeAt(0) }
     }
 }

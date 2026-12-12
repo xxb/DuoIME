@@ -148,6 +148,11 @@ public class LiteInputEngine(
         publishSnapshot()
     }
 
+    public fun setEnglishSuggestionsEnabled(enabled: Boolean) {
+        localEngine.setEnglishSuggestionsEnabled(enabled)
+        publishSnapshot()
+    }
+
     private fun handleEscape(): KeyProcessResult {
         if (!localEngine.snapshot.hasPreEdit) return KeyProcessResult.PassThrough
         localEngine.clearPreEdit()

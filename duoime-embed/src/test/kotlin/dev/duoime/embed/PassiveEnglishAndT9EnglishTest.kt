@@ -27,6 +27,7 @@ import dev.duoime.core.model.SessionState
 import dev.duoime.core.model.SinkCapabilities
 import dev.duoime.core.model.deriveKeyboardState
 import dev.duoime.core.protocol.ExtensionActionType
+import dev.duoime.core.protocol.ExtensionConfig
 import dev.duoime.core.protocol.ExtensionToolbarButton
 import dev.duoime.core.sketch.SketchMode
 import dev.duoime.engine.lite.LiteInputEngine
@@ -909,5 +910,219 @@ class PassiveEnglishAndT9EnglishTest {
         assertEquals(0, termSink.backspaces)
 
         controller.close()
+    }
+
+    @Test
+    fun passiveEnglishIsSuppressedAcrossConstraintsRawPasswordTypesAndNoSuggestionsFlag() = runTest {
+        val (controller, _) = createController(
+            initialPrefs = KeyboardPrefs(language = Language.ENGLISH)
+        )
+
+        // Direct updateConstraints with PASSWORD or noLearning=true suppresses passive English
+        controller.updateConstraints(InputConstraints(kind = FieldKind.PASSWORD), restarting = false)
+        advanceUntilIdle()
+        listOf("d", "o", "c").forEach { controller.dispatchKeyAction(KeyAction.Text(it)) }
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.candidates.isEmpty())
+
+        controller.updateConstraints(InputConstraints(kind = FieldKind.TEXT, noLearning = true), restarting = false)
+        advanceUntilIdle()
+        listOf("d", "o", "c").forEach { controller.dispatchKeyAction(KeyAction.Text(it)) }
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.candidates.isEmpty())
+
+        // Raw password inputTypes (even without isPassword=true) suppress passive English
+        val rawPasswordTypes = listOf(
+            EditorContext.TYPE_CLASS_TEXT or EditorContext.TYPE_TEXT_VARIATION_PASSWORD,
+            EditorContext.TYPE_CLASS_TEXT or EditorContext.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            EditorContext.TYPE_CLASS_TEXT or EditorContext.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+            EditorContext.TYPE_CLASS_NUMBER or EditorContext.TYPE_NUMBER_VARIATION_PASSWORD
+        )
+        for (rawType in rawPasswordTypes) {
+            controller.updateEditorContext(EditorContext(inputType = rawType), restarting = false)
+            advanceUntilIdle()
+            listOf("d", "o", "c").forEach { controller.dispatchKeyAction(KeyAction.Text(it)) }
+            advanceUntilIdle()
+            assertTrue(
+                "Raw password inputType 0x${rawType.toString(16)} must suppress passive English",
+                controller.uiState.value.snapshot.candidates.isEmpty()
+            )
+        }
+
+        // Revealed password / no-suggestions fields (WebView/Flutter/React Native) suppress passive English
+        val textNoSuggestions = EditorContext.TYPE_CLASS_TEXT or EditorContext.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        for (inputType in listOf(textNoSuggestions, textNoSuggestions or 0x000000a0)) {
+            val mapped = EmbedEditorInfoMapper.buildEditorContext(
+                packageName = "dev.example.auth",
+                inputType = inputType,
+                imeOptions = EditorContext.IME_ACTION_DONE
+            )
+            controller.updateEditorContext(mapped, restarting = false)
+            advanceUntilIdle()
+            listOf("d", "o", "c").forEach { controller.dispatchKeyAction(KeyAction.Text(it)) }
+            advanceUntilIdle()
+            assertTrue(
+                "TYPE_TEXT_FLAG_NO_SUGGESTIONS (0x${inputType.toString(16)}) must suppress passive English",
+                controller.uiState.value.snapshot.candidates.isEmpty()
+            )
+        }
+
+        // Explicit DuoIME terminal extension preserves passive English on TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        // until incognito / noLearning / password activates
+        val terminalExtCtx = EditorContext(
+            inputType = textNoSuggestions,
+            fieldKind = FieldKind.TERMINAL,
+            extension = ExtensionConfig(fieldKind = FieldKind.TERMINAL)
+        )
+        controller.updateEditorContext(terminalExtCtx, restarting = false)
+        advanceUntilIdle()
+        listOf("d", "o", "c").forEach { controller.dispatchKeyAction(KeyAction.Text(it)) }
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.candidates.any { it.text == "docker" })
+
+        for (suppressedCtx in listOf(
+            terminalExtCtx.copy(incognito = true),
+            terminalExtCtx.copy(extension = ExtensionConfig(fieldKind = FieldKind.TERMINAL, noLearning = true)),
+            terminalExtCtx.copy(fieldKind = FieldKind.PASSWORD, isPassword = true)
+        )) {
+            controller.updateEditorContext(suppressedCtx, restarting = false)
+            advanceUntilIdle()
+            listOf("d", "o", "c").forEach { controller.dispatchKeyAction(KeyAction.Text(it)) }
+            advanceUntilIdle()
+            assertTrue(controller.uiState.value.snapshot.candidates.isEmpty())
+        }
+
+        controller.close()
+    }
+
+    @Test
+    fun restartingTransitionIntoPasswordOrTerminalPromptClearsPassiveSuggestionsWithoutResurrection() = runTest {
+        val (controller, _) = createController(
+            initialPrefs = KeyboardPrefs(language = Language.ENGLISH)
+        )
+        controller.updateEditorContext(EditorContext(fieldKind = FieldKind.TERMINAL), restarting = false)
+        advanceUntilIdle()
+
+        // Active passive English suggestion in terminal ("doc" -> "docker")
+        listOf("d", "o", "c").forEach { controller.dispatchKeyAction(KeyAction.Text(it)) }
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.candidates.any { it.text == "docker" })
+        assertTrue(controller.uiState.value.windowCandidates.any { it.text == "docker" })
+
+        // In-place restarting=true transition into terminal password prompt clears immediately
+        controller.updateEditorContext(
+            EditorContext(fieldKind = FieldKind.TERMINAL, incognito = true),
+            restarting = true
+        )
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.candidates.isEmpty())
+        assertTrue(controller.uiState.value.windowCandidates.isEmpty())
+
+        // Exiting back with restarting=true without typing must NOT resurrect stale "doc" prefix
+        controller.updateEditorContext(
+            EditorContext(fieldKind = FieldKind.TERMINAL, incognito = false),
+            restarting = true
+        )
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.candidates.isEmpty())
+        assertTrue(controller.uiState.value.windowCandidates.isEmpty())
+
+        // Same for TEXT -> PASSWORD in-place restarting=true transition
+        controller.updateEditorContext(EditorContext(fieldKind = FieldKind.TEXT), restarting = false)
+        advanceUntilIdle()
+        listOf("d", "o", "c").forEach { controller.dispatchKeyAction(KeyAction.Text(it)) }
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.candidates.any { it.text == "docker" })
+
+        controller.updateEditorContext(
+            EditorContext(fieldKind = FieldKind.PASSWORD, isPassword = true),
+            restarting = true
+        )
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.candidates.isEmpty())
+        assertTrue(controller.uiState.value.windowCandidates.isEmpty())
+
+        controller.updateEditorContext(EditorContext(fieldKind = FieldKind.TEXT), restarting = true)
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.snapshot.candidates.isEmpty())
+        assertTrue(controller.uiState.value.windowCandidates.isEmpty())
+
+        controller.close()
+    }
+
+    @Test
+    fun manualChineseInPasswordFieldSuppressesT9OverlayAndLiteMixedEnglishSuggestions() = runTest {
+        // 1) Non-Lite T9 (FakeRimeT9Engine): T9EnglishOverlay must not inject "wifi" in password field
+        val fakeRime = FakeRimeT9Engine()
+        val (rimeController, _) = createController(
+            initialPrefs = KeyboardPrefs(language = Language.CHINESE, chineseScheme = ChineseScheme.PINYIN_T9),
+            engineFactory = { fakeRime }
+        )
+        rimeController.updateEditorContext(
+            EditorContext(fieldKind = FieldKind.PASSWORD, isPassword = true),
+            restarting = false
+        )
+        advanceUntilIdle()
+        rimeController.setLanguage(Language.CHINESE)
+        advanceUntilIdle()
+        listOf('9', '4', '3', '4').forEach { ch ->
+            rimeController.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar(ch)))
+        }
+        advanceUntilIdle()
+        assertTrue(rimeController.uiState.value.snapshot.isComposing)
+        assertTrue(rimeController.uiState.value.snapshot.candidates.any { it.text == "中一" })
+        assertFalse(
+            "T9EnglishOverlay must suppress 'wifi' in password field",
+            rimeController.uiState.value.snapshot.candidates.any { it.text.equals("wifi", ignoreCase = true) }
+        )
+        assertFalse(
+            "Window candidates must also suppress 'wifi' in password field",
+            rimeController.uiState.value.windowCandidates.any { it.text.equals("wifi", ignoreCase = true) }
+        )
+        rimeController.close()
+
+        // 2) LiteInputEngine: suppresses mixed-English in both T9 (9434) and 26-key (pyth) in password field
+        val (liteController, _) = createController(
+            initialPrefs = KeyboardPrefs(language = Language.CHINESE, chineseScheme = ChineseScheme.PINYIN_T9),
+            engineFactory = { LiteInputEngine.createDefault() }
+        )
+        liteController.updateEditorContext(
+            EditorContext(fieldKind = FieldKind.PASSWORD, isPassword = true),
+            restarting = false
+        )
+        advanceUntilIdle()
+        liteController.setLanguage(Language.CHINESE)
+        advanceUntilIdle()
+        listOf('9', '4', '3', '4').forEach { ch ->
+            liteController.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar(ch)))
+        }
+        advanceUntilIdle()
+        assertTrue(liteController.uiState.value.snapshot.candidates.isNotEmpty())
+        assertFalse(
+            "Lite T9 must suppress mixed English 'wifi' in password field",
+            liteController.uiState.value.snapshot.candidates.any { it.text.equals("wifi", ignoreCase = true) }
+        )
+
+        liteController.reset()
+        liteController.setChineseScheme(ChineseScheme.PINYIN_26)
+        advanceUntilIdle()
+        listOf('p', 'y', 't', 'h').forEach { ch ->
+            liteController.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar(ch)))
+        }
+        advanceUntilIdle()
+        assertFalse(
+            "Lite 26-key must suppress mixed English 'python' in password field",
+            liteController.uiState.value.snapshot.candidates.any { it.text == "python" }
+        )
+
+        // Chinese Pinyin still produces normal Chinese candidates in password field
+        liteController.reset()
+        listOf('n', 'i', 'h', 'a', 'o').forEach { ch ->
+            liteController.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar(ch)))
+        }
+        advanceUntilIdle()
+        assertTrue(liteController.uiState.value.snapshot.candidates.any { it.text == "你好" })
+
+        liteController.close()
     }
 }

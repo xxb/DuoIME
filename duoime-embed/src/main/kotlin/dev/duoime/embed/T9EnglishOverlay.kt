@@ -6,6 +6,7 @@ import dev.duoime.core.layout.KeyCodes
 import dev.duoime.core.model.CandidateItem
 import dev.duoime.core.model.DerivedKeyboardState
 import dev.duoime.core.model.EngineSnapshot
+import dev.duoime.core.model.FieldKind
 import dev.duoime.core.model.InputMode
 import dev.duoime.core.model.WindowCandidateItem
 import dev.duoime.engine.lite.EnglishLexicon
@@ -36,7 +37,11 @@ internal class T9EnglishOverlay(
     var oneShotHasTypedText: Boolean = false
         private set
 
-    fun onT9EngineKey(keysym: Int) {
+    fun onT9EngineKey(keysym: Int, suppressed: Boolean = false) {
+        if (suppressed) {
+            clearDigits()
+            return
+        }
         if (suppressedForCurrentComposition) return
         val ch = KeyCodes.charForKeysym(keysym)
         if (ch != null && ch in '2'..'9' && rawDigits.length < MAX_T9_DIGITS) {
@@ -87,9 +92,13 @@ internal class T9EnglishOverlay(
         }
     }
 
-    fun augmentSnapshot(engineSnap: EngineSnapshot, derived: DerivedKeyboardState): EngineSnapshot {
+    fun augmentSnapshot(
+        engineSnap: EngineSnapshot,
+        derived: DerivedKeyboardState,
+        suppressed: Boolean = false
+    ): EngineSnapshot {
         if (engineSnap.pageIndex != 0) return engineSnap
-        val injected = resolveInjectedWords(engineSnap, derived, engineSnap.candidates.map { it.text })
+        val injected = resolveInjectedWords(engineSnap, derived, engineSnap.candidates.map { it.text }, suppressed)
         if (injected.isEmpty()) return engineSnap
 
         val offset = minOf(INSERT_OFFSET, engineSnap.candidates.size)
@@ -114,11 +123,12 @@ internal class T9EnglishOverlay(
     fun augmentWindowCandidates(
         windowItems: List<WindowCandidateItem>,
         engineSnap: EngineSnapshot,
-        derived: DerivedKeyboardState
+        derived: DerivedKeyboardState,
+        suppressed: Boolean = false
     ): List<WindowCandidateItem> {
         if (windowItems.isEmpty() || windowItems.first().pageIndex != 0) return windowItems
         val page0Texts = windowItems.asSequence().filter { it.pageIndex == 0 }.map { it.text }.toList()
-        val injected = resolveInjectedWords(engineSnap, derived, page0Texts)
+        val injected = resolveInjectedWords(engineSnap, derived, page0Texts, suppressed)
         if (injected.isEmpty()) return windowItems
 
         val offset = minOf(INSERT_OFFSET, windowItems.size)
@@ -146,10 +156,11 @@ internal class T9EnglishOverlay(
     fun resolvePageSelection(
         indexOnPage: Int,
         engineSnap: EngineSnapshot,
-        derived: DerivedKeyboardState
+        derived: DerivedKeyboardState,
+        suppressed: Boolean = false
     ): T9OverlaySelection {
         if (engineSnap.pageIndex != 0) return T9OverlaySelection.ForwardToEngine(indexOnPage)
-        val injected = resolveInjectedWords(engineSnap, derived, engineSnap.candidates.map { it.text })
+        val injected = resolveInjectedWords(engineSnap, derived, engineSnap.candidates.map { it.text }, suppressed)
         return mapSelectionIndex(indexOnPage, engineSnap.candidates.size, injected)
     }
 
@@ -157,13 +168,14 @@ internal class T9EnglishOverlay(
         globalIndex: Int,
         windowItems: List<WindowCandidateItem>,
         engineSnap: EngineSnapshot,
-        derived: DerivedKeyboardState
+        derived: DerivedKeyboardState,
+        suppressed: Boolean = false
     ): T9OverlaySelection {
         if (windowItems.isEmpty() || windowItems.first().pageIndex != 0) {
             return T9OverlaySelection.ForwardToEngine(globalIndex)
         }
         val page0Texts = windowItems.asSequence().filter { it.pageIndex == 0 }.map { it.text }.toList()
-        val injected = resolveInjectedWords(engineSnap, derived, page0Texts)
+        val injected = resolveInjectedWords(engineSnap, derived, page0Texts, suppressed)
         return mapSelectionIndex(globalIndex, windowItems.size, injected)
     }
 
@@ -182,9 +194,13 @@ internal class T9EnglishOverlay(
     private fun resolveInjectedWords(
         engineSnap: EngineSnapshot,
         derived: DerivedKeyboardState,
-        existingTexts: List<String>
+        existingTexts: List<String>,
+        suppressed: Boolean = false
     ): List<String> {
-        if (suppressedForCurrentComposition ||
+        if (suppressed ||
+            suppressedForCurrentComposition ||
+            derived.fieldKind == FieldKind.PASSWORD ||
+            derived.effectiveIncognito ||
             derived.activeMode != InputMode.PINYIN_T9 ||
             !engineSnap.isComposing ||
             engineSnap.lockedSyllables.isNotEmpty() ||

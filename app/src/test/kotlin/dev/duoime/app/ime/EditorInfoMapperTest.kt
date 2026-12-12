@@ -529,4 +529,17 @@ class EditorInfoMapperTest {
         assertEquals("ExtrasPrimary", extrasPreferredCtx.extension?.hostName)
         assertEquals(FieldKind.TEXT, extrasPreferredCtx.fieldKind)
     }
+
+    @Test
+    fun noSuggestionsTextFieldSuppressesEnglishSuggestionsWhilePreservingTextFieldAndChineseToggle() {
+        val revealedPasswordCtx = EditorInfoMapper.buildEditorContext(
+            packageName = "dev.example.browser",
+            inputType = EditorInfoMapper.TYPE_CLASS_TEXT or EditorInfoMapper.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+            imeOptions = EditorContext.IME_ACTION_DONE
+        )
+        assertEquals(FieldKind.TEXT, revealedPasswordCtx.fieldKind)
+        assertFalse(revealedPasswordCtx.isPassword)
+        assertTrue(revealedPasswordCtx.suppressesEnglishSuggestions())
+        assertTrue(revealedPasswordCtx.toInputConstraints().allowChinese)
+    }
 }

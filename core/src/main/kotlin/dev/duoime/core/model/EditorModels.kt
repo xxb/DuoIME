@@ -83,6 +83,37 @@ public data class EditorContext(
         return resolveEnterBehavior() == EnterBehavior.Newline
     }
 
+    /**
+     * Returns `true` when English lexicon suggestions/completions should be suppressed for this
+     * editor context:
+     * - Password editors ([isPassword], [FieldKind.PASSWORD] on [fieldKind] or [extension], or
+     *   any raw `TYPE_*_VARIATION_*PASSWORD` bitmask on [inputType]).
+     * - Incognito / no-learning editors ([incognito] or `extension.noLearning == true`).
+     * - Android `TYPE_CLASS_TEXT | TYPE_TEXT_FLAG_NO_SUGGESTIONS` editors (such as revealed
+     *   "show password" fields in WebView/Flutter/React Native or custom
+     *   `PasswordTransformationMethod` fields with `textNoSuggestions`), unless the host
+     *   explicitly opted into DuoIME's terminal extension protocol
+     *   (`extension.fieldKind == FieldKind.TERMINAL`).
+     */
+    public fun suppressesEnglishSuggestions(): Boolean {
+        val effectiveKind = mergeFieldKindConstraint(
+            platformKind = fieldKind,
+            extensionKind = extension?.fieldKind,
+            platformIsPassword = isPassword
+        )
+        if (isPassword ||
+            incognito ||
+            extension?.noLearning == true ||
+            effectiveKind == FieldKind.PASSWORD ||
+            hasRawPasswordVariation(inputType)
+        ) {
+            return true
+        }
+        val isTextNoSuggestions = (inputType and TYPE_MASK_CLASS) == TYPE_CLASS_TEXT &&
+            (inputType and TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
+        return isTextNoSuggestions && extension?.fieldKind != FieldKind.TERMINAL
+    }
+
     public companion object {
         public const val IME_MASK_ACTION: Int = 0x000000ff
         public const val IME_ACTION_UNSPECIFIED: Int = 0x00000000
@@ -98,12 +129,31 @@ public data class EditorContext(
         public const val IME_FLAG_FORCE_ASCII: Int = Int.MIN_VALUE
 
         public const val TYPE_MASK_CLASS: Int = 0x0000000f
+        public const val TYPE_MASK_VARIATION: Int = 0x00000ff0
         public const val TYPE_CLASS_TEXT: Int = 0x00000001
         public const val TYPE_CLASS_NUMBER: Int = 0x00000002
         public const val TYPE_CLASS_PHONE: Int = 0x00000003
         public const val TYPE_CLASS_DATETIME: Int = 0x00000004
+        public const val TYPE_TEXT_VARIATION_PASSWORD: Int = 0x00000080
+        public const val TYPE_TEXT_VARIATION_VISIBLE_PASSWORD: Int = 0x00000090
+        public const val TYPE_TEXT_VARIATION_WEB_PASSWORD: Int = 0x000000e0
+        public const val TYPE_NUMBER_VARIATION_PASSWORD: Int = 0x00000010
         public const val TYPE_TEXT_FLAG_MULTI_LINE: Int = 0x00020000
         public const val TYPE_TEXT_FLAG_IME_MULTI_LINE: Int = 0x00040000
+        public const val TYPE_TEXT_FLAG_NO_SUGGESTIONS: Int = 0x00080000
+    }
+}
+
+private fun hasRawPasswordVariation(inputType: Int): Boolean {
+    val variation = inputType and EditorContext.TYPE_MASK_VARIATION
+    return when (inputType and EditorContext.TYPE_MASK_CLASS) {
+        EditorContext.TYPE_CLASS_TEXT ->
+            variation == EditorContext.TYPE_TEXT_VARIATION_PASSWORD ||
+                variation == EditorContext.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+                variation == EditorContext.TYPE_TEXT_VARIATION_WEB_PASSWORD
+        EditorContext.TYPE_CLASS_NUMBER ->
+            variation == EditorContext.TYPE_NUMBER_VARIATION_PASSWORD
+        else -> false
     }
 }
 

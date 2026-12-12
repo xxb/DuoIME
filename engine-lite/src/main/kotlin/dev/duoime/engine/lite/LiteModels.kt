@@ -139,6 +139,8 @@ public interface LiteLocalEngine {
 
     public fun setLearningEnabled(enabled: Boolean) {}
 
+    public fun setEnglishSuggestionsEnabled(enabled: Boolean) {}
+
     public fun onCharacter(ch: Char): LiteKeyResult
 
     public fun onReplaceLastCharacter(replacement: Char): LiteKeyResult?
