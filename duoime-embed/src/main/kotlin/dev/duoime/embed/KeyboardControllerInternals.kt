@@ -457,6 +457,10 @@ internal fun applyEnginePrivacyOptions(
 ) {
     val noLearning = prefs.incognito || activeConstraints.noLearning || context.incognito || context.isPassword
     engine.setOption(dev.duoime.core.engine.EngineOptions.INCOGNITO, noLearning)
+    val suppressEnglish = noLearning ||
+        activeConstraints.kind == FieldKind.PASSWORD ||
+        context.suppressesEnglishSuggestions()
+    (engine as? dev.duoime.engine.lite.LiteInputEngine)?.setEnglishSuggestionsEnabled(!suppressEnglish)
 }
 
 internal fun legacySwitchModeToNavCommand(targetMode: InputMode): NavCommand = when (targetMode) {

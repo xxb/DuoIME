@@ -421,7 +421,7 @@ internal class KeyboardControllerActor(
         session = updated.session
         val after = currentDerived()
         syncTransientTrackersForConstraintsTransition(restarting, before, after, asciiLatch, extensionModifierTracker)
-        predictionBridge.onConstraintsTransition(before, after, restarting)
+        predictionBridge.onConstraintsTransition(before, after, restarting, engine.state.value.isComposing)
         syncActorPostConstraintsTransition(
             engine, sinkDispatcher, prefs, effective, editorContext, before, after, restarting,
             sketchBoardState, config.sinkDispatcher, ::syncEngineSchemaIfChanged,
@@ -451,7 +451,8 @@ internal class KeyboardControllerActor(
         syncHandwritingTransition(engine, before, after)
         asciiLatch.onStateTransition(before, after)
         extensionModifierTracker.onStateTransition(before, after)
-        predictionBridge.onPrefsChanged(before, after, prefs.incognito != previousPrefs.incognito)
+        val incognitoChanged = prefs.incognito != previousPrefs.incognito
+        predictionBridge.onPrefsChanged(before, after, incognitoChanged, engine.state.value.isComposing)
         if (updatedPrefs.variant != previousPrefs.variant) retriggerHandwritingForVariant(after)
         if (privacyChanged) sinkDispatcher.syncComposingOnly(engine.state.value)
         publishState(engine)
@@ -715,7 +716,7 @@ private suspend fun applyActorIncognitoUpdate(
     val prevSnap = engine.state.value
     updatePrefs(update.prefs)
     updateSession(update.session)
-    if (update.prefs.incognito) predictionBridge.onIncognitoEnabled()
+    if (update.prefs != previousPrefs) predictionBridge.onIncognitoUpdated(prevSnap.isComposing)
     applyActorIncognitoPrivacy(
         engine,
         sinkDispatcher,

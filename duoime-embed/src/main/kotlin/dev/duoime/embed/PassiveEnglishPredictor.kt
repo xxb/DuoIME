@@ -23,6 +23,15 @@ internal data class PassiveEnglishContext(
     val handwritingShowing: Boolean = false
 )
 
+internal fun isEnglishSuggestionSuppressed(
+    derived: DerivedKeyboardState,
+    prefs: KeyboardPrefs,
+    editorContext: EditorContext
+): Boolean = prefs.incognito ||
+    derived.effectiveIncognito ||
+    derived.fieldKind == FieldKind.PASSWORD ||
+    editorContext.suppressesEnglishSuggestions()
+
 internal sealed interface PassiveEnglishCommit {
     data class AppendSuffix(val suffix: String) : PassiveEnglishCommit
 
@@ -58,10 +67,7 @@ internal class PassiveEnglishPredictor(
         ctx.derived.panel == KeyboardPanel.PRIMARY &&
         !ctx.derived.drawerOpen &&
         !ctx.chordActive &&
-        !ctx.prefs.incognito &&
-        !ctx.editorContext.incognito &&
-        !ctx.editorContext.isPassword &&
-        ctx.derived.fieldKind != FieldKind.PASSWORD
+        !isEnglishSuggestionSuppressed(ctx.derived, ctx.prefs, ctx.editorContext)
 
     fun onCommittedText(text: String, eligible: Boolean) {
         if (!eligible || text.length != 1) {

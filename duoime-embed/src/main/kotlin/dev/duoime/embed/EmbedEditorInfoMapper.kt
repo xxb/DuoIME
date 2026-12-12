@@ -35,6 +35,7 @@ public object EmbedEditorInfoMapper {
     public const val TYPE_TEXT_VARIATION_VISIBLE_PASSWORD: Int = 0x00000090
     public const val TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS: Int = 0x000000d0
     public const val TYPE_TEXT_VARIATION_WEB_PASSWORD: Int = 0x000000e0
+    public const val TYPE_TEXT_FLAG_NO_SUGGESTIONS: Int = EditorContext.TYPE_TEXT_FLAG_NO_SUGGESTIONS
 
     public const val TYPE_NUMBER_VARIATION_PASSWORD: Int = 0x00000010
     public const val TYPE_NUMBER_FLAG_SIGNED: Int = 0x00001000

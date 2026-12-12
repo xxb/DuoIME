@@ -305,4 +305,45 @@ class LiteInputEngineContractTest {
             engine.reset()
         }
     }
+
+    @Test
+    fun setEnglishSuggestionsEnabledGates26KeyAndT9MixedEnglishWhileKeepingChinese() {
+        val engine = LiteInputEngine.createDefault(initialSchemaId = LiteInputEngine.SCHEMA_PINYIN_26)
+
+        // 26-key: enabled by default injects English completions ("python")
+        typeChars(engine, "pyth")
+        assertTrue(
+            "Expected 'python' when English suggestions enabled: ${engine.state.value.candidates}",
+            engine.state.value.candidates.any { it.text == "python" }
+        )
+
+        // Toggling off mid-composition refreshes immediately and removes English candidates
+        engine.setEnglishSuggestionsEnabled(false)
+        assertFalse(
+            "Mixed English candidates must disappear immediately when disabled",
+            engine.state.value.candidates.any { it.text == "python" }
+        )
+
+        // Normal Chinese Pinyin still works when English suggestions are disabled
+        engine.reset()
+        typeChars(engine, "nihao")
+        assertTrue(engine.state.value.candidates.any { it.text == "你好" })
+
+        // T9: disabled suppresses mixed-English ("wifi") while keeping Chinese candidates
+        engine.reset()
+        assertTrue(engine.selectSchema(LiteInputEngine.SCHEMA_T9_PINYIN))
+        typeChars(engine, "9434")
+        assertTrue(engine.state.value.candidates.isNotEmpty())
+        assertFalse(
+            "T9 mixed English ('wifi') must be suppressed when disabled",
+            engine.state.value.candidates.any { it.text.equals("wifi", ignoreCase = true) }
+        )
+
+        // Re-enabling restores T9 mixed-English immediately
+        engine.setEnglishSuggestionsEnabled(true)
+        assertTrue(
+            "Re-enabling English suggestions must restore T9 'wifi'",
+            engine.state.value.candidates.any { it.text.equals("wifi", ignoreCase = true) }
+        )
+    }
 }

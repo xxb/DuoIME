@@ -10,6 +10,7 @@ import dev.duoime.core.layout.KeyCodes
 import dev.duoime.core.model.DerivedKeyboardState
 import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.EngineSnapshot
+import dev.duoime.core.model.FieldKind
 import dev.duoime.core.model.InputConstraints
 import dev.duoime.core.model.InputMode
 import dev.duoime.core.model.KeyAction
@@ -85,6 +86,8 @@ internal class ActorPredictionBridge(
     ) -> Unit,
     private val publishState: (InputEngine) -> Unit
 ) {
+    private var lastEnglishSuppressed: Boolean? = null
+
     fun clearPassiveOnly(): Boolean {
         val hadPassive = passiveEnglish.trackedPrefix.isNotEmpty()
         val hadReconv = reconversion.clear()
@@ -103,26 +106,75 @@ internal class ActorPredictionBridge(
         t9Overlay.resetOneShotBurst()
     }
 
-    fun onIncognitoEnabled() {
-        passiveEnglish.clear()
-        reconversion.clear()
+    fun onIncognitoUpdated(engineIsComposing: Boolean = false) {
+        val nowSuppressed = isEnglishSuppressed()
+        val suppressionChanged = syncEnglishSuppressionState(nowSuppressed)
+        if (nowSuppressed || suppressionChanged) {
+            clearOverlaysPreservingCompositionSuppression(engineIsComposing)
+        }
     }
 
-    fun onConstraintsTransition(before: DerivedKeyboardState, after: DerivedKeyboardState, restarting: Boolean) {
+    fun onConstraintsTransition(
+        before: DerivedKeyboardState,
+        after: DerivedKeyboardState,
+        restarting: Boolean,
+        engineIsComposing: Boolean = false
+    ) {
+        val nowSuppressed = isEnglishSuppressed(after)
+        val suppressionChanged = syncEnglishSuppressionState(nowSuppressed)
         if (!restarting) {
             clearAllAndResetOneShot()
-        } else if (before.activeMode != after.activeMode || before.panel != after.panel) {
-            clearOverlays()
+        } else if (
+            before.activeMode != after.activeMode ||
+            before.panel != after.panel ||
+            before.fieldKind != after.fieldKind ||
+            before.effectiveIncognito != after.effectiveIncognito ||
+            nowSuppressed ||
+            suppressionChanged
+        ) {
+            clearOverlaysPreservingCompositionSuppression(engineIsComposing)
+            if (after.fieldKind == FieldKind.PASSWORD || currentEditorContext().isPassword) {
+                t9Overlay.resetOneShotBurst()
+            }
         } else {
             reconversion.clear()
         }
     }
 
-    fun onPrefsChanged(before: DerivedKeyboardState, after: DerivedKeyboardState, incognitoChanged: Boolean) {
-        if (before.activeMode != after.activeMode || before.panel != after.panel || incognitoChanged) {
-            clearOverlays()
+    fun onPrefsChanged(
+        before: DerivedKeyboardState,
+        after: DerivedKeyboardState,
+        incognitoChanged: Boolean,
+        engineIsComposing: Boolean = false
+    ) {
+        val nowSuppressed = isEnglishSuppressed(after)
+        val suppressionChanged = syncEnglishSuppressionState(nowSuppressed)
+        if (before.activeMode != after.activeMode ||
+            before.panel != after.panel ||
+            incognitoChanged ||
+            suppressionChanged
+        ) {
+            clearOverlaysPreservingCompositionSuppression(engineIsComposing)
         } else {
             reconversion.clear()
+        }
+    }
+
+    private fun syncEnglishSuppressionState(nowSuppressed: Boolean): Boolean {
+        val changed = lastEnglishSuppressed != null && lastEnglishSuppressed != nowSuppressed
+        lastEnglishSuppressed = nowSuppressed
+        if (changed) {
+            candidateWindow.reset()
+        }
+        return changed
+    }
+
+    private fun clearOverlaysPreservingCompositionSuppression(engineIsComposing: Boolean) {
+        clearPassiveOnly()
+        if (engineIsComposing) {
+            t9Overlay.suppressForCurrentComposition()
+        } else {
+            t9Overlay.clearDigits()
         }
     }
 
@@ -156,8 +208,9 @@ internal class ActorPredictionBridge(
             is KeyAction.Engine -> {
                 candidateWindow.clearLocalHighlight()
                 passiveEnglish.clear()
-                if (currentDerived().activeMode == InputMode.PINYIN_T9) {
-                    t9Overlay.onT9EngineKey(action.keysym)
+                val derived = currentDerived()
+                if (derived.activeMode == InputMode.PINYIN_T9) {
+                    t9Overlay.onT9EngineKey(action.keysym, suppressed = isEnglishSuppressed(derived))
                 }
             }
             is KeyAction.Space, is KeyAction.Enter, is KeyAction.Newline -> passiveEnglish.clear()
@@ -309,6 +362,7 @@ internal class ActorPredictionBridge(
         currentCandidatesExpanded: () -> Boolean
     ): EngineSnapshot {
         val derived = currentDerived()
+        syncEnglishSuppressionState(isEnglishSuppressed(derived))
         val rawEngineSnap = engine.state.value
         val hwShowing = handwriting.isShowingCandidates(derived)
         val effectiveSnap = handwriting.effectiveSnapshot(rawEngineSnap, derived, currentPrefs())
@@ -342,7 +396,8 @@ internal class ActorPredictionBridge(
     ): EngineSnapshot {
         t9Overlay.syncWithEngineSnapshot(rawEngineSnap, derived)
         if (!sessionProvider().oneShotEnglishFromT9) t9Overlay.resetOneShotBurst()
-        val t9Snap = if (hwShowing) baseSnapshot else t9Overlay.augmentSnapshot(baseSnapshot, derived)
+        val suppressed = isEnglishSuppressed(derived)
+        val t9Snap = if (hwShowing) baseSnapshot else t9Overlay.augmentSnapshot(baseSnapshot, derived, suppressed)
         val passiveSnap = passiveEnglish.effectiveSnapshot(t9Snap, buildContext(derived, hwShowing))
         return reconversion.effectiveSnapshot(passiveSnap, buildReconversionContext(derived, hwShowing))
     }
@@ -354,10 +409,11 @@ internal class ActorPredictionBridge(
         derived: DerivedKeyboardState,
         hwShowing: Boolean
     ): Pair<List<WindowCandidateItem>, Boolean> {
+        val suppressed = isEnglishSuppressed(derived)
         val t9Items = if (hwShowing) {
             baseWindowItems
         } else {
-            t9Overlay.augmentWindowCandidates(baseWindowItems, rawEngineSnap, derived)
+            t9Overlay.augmentWindowCandidates(baseWindowItems, rawEngineSnap, derived, suppressed)
         }
         val (passiveItems, passiveHasMore) = passiveEnglish.effectiveWindowCandidates(
             t9Items,
@@ -372,6 +428,9 @@ internal class ActorPredictionBridge(
             buildReconversionContext(derived, hwShowing)
         )
     }
+
+    private fun isEnglishSuppressed(derived: DerivedKeyboardState = currentDerived()): Boolean =
+        isEnglishSuggestionSuppressed(derived, currentPrefs(), currentEditorContext())
 
     private fun buildContext(derived: DerivedKeyboardState, hwShowing: Boolean): PassiveEnglishContext =
         PassiveEnglishContext(
@@ -499,11 +558,18 @@ internal class ActorPredictionBridge(
         engineSnap: EngineSnapshot,
         derived: DerivedKeyboardState
     ): ControllerEvent? {
+        val suppressed = isEnglishSuppressed(derived)
         val selection = when (event) {
             is ControllerEvent.SelectCandidate ->
-                t9Overlay.resolvePageSelection(event.indexOnPage, engineSnap, derived)
+                t9Overlay.resolvePageSelection(event.indexOnPage, engineSnap, derived, suppressed)
             is ControllerEvent.SelectWindowCandidate ->
-                t9Overlay.resolveWindowSelection(event.globalIndex, candidateWindow.items, engineSnap, derived)
+                t9Overlay.resolveWindowSelection(
+                    event.globalIndex,
+                    candidateWindow.items,
+                    engineSnap,
+                    derived,
+                    suppressed
+                )
             else -> return event
         }
         return when (selection) {

@@ -168,6 +168,7 @@ public final class dev/duoime/embed/EmbedEditorInfoMapper {
 	public static final field TYPE_NUMBER_FLAG_DECIMAL I
 	public static final field TYPE_NUMBER_FLAG_SIGNED I
 	public static final field TYPE_NUMBER_VARIATION_PASSWORD I
+	public static final field TYPE_TEXT_FLAG_NO_SUGGESTIONS I
 	public static final field TYPE_TEXT_VARIATION_EMAIL_ADDRESS I
 	public static final field TYPE_TEXT_VARIATION_PASSWORD I
 	public static final field TYPE_TEXT_VARIATION_URI I
