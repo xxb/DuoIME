@@ -39,7 +39,7 @@ internal class T9EnglishOverlay(
 
     fun onT9EngineKey(keysym: Int, suppressed: Boolean = false) {
         if (suppressed) {
-            clearDigits()
+            suppressForCurrentComposition()
             return
         }
         if (suppressedForCurrentComposition) return

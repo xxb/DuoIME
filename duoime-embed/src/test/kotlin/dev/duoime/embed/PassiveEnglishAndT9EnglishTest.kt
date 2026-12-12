@@ -1125,4 +1125,104 @@ class PassiveEnglishAndT9EnglishTest {
 
         liteController.close()
     }
+
+    @Test
+    fun restartingSuppressionToggleInvalidatesCachedCandidateWindowAndKeepsInterruptedT9Suppressed() = runTest {
+        // 1) Lite 26-key: cached page-0 English candidates in CandidateWindowTracker must be invalidated
+        //    when restarting=true toggles TYPE_TEXT_FLAG_NO_SUGGESTIONS on/off while on a later page
+        val (liteController, liteSink) = createController(
+            initialPrefs = KeyboardPrefs(language = Language.CHINESE, chineseScheme = ChineseScheme.PINYIN_26),
+            engineFactory = { LiteInputEngine.createDefault() }
+        )
+        val normalTextCtx = EditorContext(
+            inputType = EditorContext.TYPE_CLASS_TEXT,
+            fieldKind = FieldKind.TEXT
+        )
+        val noSuggestionsCtx = EditorContext(
+            inputType = EditorContext.TYPE_CLASS_TEXT or EditorContext.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+            fieldKind = FieldKind.TEXT
+        )
+        liteController.updateEditorContext(normalTextCtx, restarting = false)
+        advanceUntilIdle()
+
+        // Type "shi" (which has multiple pages AND mixed English candidates like "ship"/"shift")
+        listOf('s', 'h', 'i').forEach { ch ->
+            liteController.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar(ch)))
+        }
+        advanceUntilIdle()
+        // Accumulate multiple pages and move onto page 1
+        liteController.loadMoreCandidates()
+        liteController.pageCandidates(forward = true)
+        advanceUntilIdle()
+        assertTrue(liteController.uiState.value.snapshot.pageIndex >= 1)
+        val englishBefore = liteController.uiState.value.windowCandidates.filter { cand ->
+            cand.text.all { it in 'a'..'z' || it in 'A'..'Z' }
+        }
+        assertTrue(
+            "Expected mixed English candidates in accumulated window before suppression",
+            englishBefore.isNotEmpty()
+        )
+
+        // Toggle TYPE_TEXT_FLAG_NO_SUGGESTIONS on via restarting=true -> cached page-0 English must vanish
+        liteController.updateEditorContext(noSuggestionsCtx, restarting = true)
+        advanceUntilIdle()
+        val englishAfterSuppress = liteController.uiState.value.windowCandidates.filter { cand ->
+            cand.text.all { it in 'a'..'z' || it in 'A'..'Z' }
+        }
+        assertTrue(
+            "Cached English candidates must be invalidated from window on restarting suppression: $englishAfterSuppress",
+            englishAfterSuppress.isEmpty()
+        )
+        val expectedWindowChoice = liteController.uiState.value.windowCandidates.first().text
+        liteController.selectWindowCandidate(0)
+        advanceUntilIdle()
+        assertEquals(expectedWindowChoice, liteSink.joinedText())
+        liteController.close()
+
+        // 2) Non-Lite T9: typing digits while suppressed marks the composition suppressed until it ends,
+        //    so re-enabling suggestions mid-composition via restarting=true must NOT match suffix "9434" -> "wifi"
+        val fakeRime = FakeRimeT9Engine()
+        val (rimeController, _) = createController(
+            initialPrefs = KeyboardPrefs(language = Language.CHINESE, chineseScheme = ChineseScheme.PINYIN_T9),
+            engineFactory = { fakeRime }
+        )
+        rimeController.updateEditorContext(noSuggestionsCtx, restarting = false)
+        advanceUntilIdle()
+
+        // Type "94" while suppressed
+        listOf('9', '4').forEach { ch ->
+            rimeController.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar(ch)))
+        }
+        advanceUntilIdle()
+        assertTrue(rimeController.uiState.value.snapshot.isComposing)
+
+        // Remove TYPE_TEXT_FLAG_NO_SUGGESTIONS via restarting=true and type "9434" ("wifi")
+        rimeController.updateEditorContext(normalTextCtx, restarting = true)
+        advanceUntilIdle()
+        listOf('9', '4', '3', '4').forEach { ch ->
+            rimeController.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar(ch)))
+        }
+        advanceUntilIdle()
+        assertFalse(
+            "Interrupted T9 composition must stay suppressed and never inject suffix 'wifi'",
+            rimeController.uiState.value.snapshot.candidates.any { it.text.equals("wifi", ignoreCase = true) }
+        )
+        assertFalse(
+            "Interrupted T9 window candidates must also omit suffix 'wifi'",
+            rimeController.uiState.value.windowCandidates.any { it.text.equals("wifi", ignoreCase = true) }
+        )
+
+        // After ending composition and starting a fresh one, T9 English overlay works again
+        rimeController.reset()
+        advanceUntilIdle()
+        listOf('9', '4', '3', '4').forEach { ch ->
+            rimeController.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar(ch)))
+        }
+        advanceUntilIdle()
+        assertTrue(
+            "Fresh T9 composition after re-enabling suggestions must restore 'wifi'",
+            rimeController.uiState.value.snapshot.candidates.any { it.text.equals("wifi", ignoreCase = true) }
+        )
+        rimeController.close()
+    }
 }
