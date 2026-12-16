@@ -22,7 +22,8 @@ class DisplayPlacementPolicyTest {
         swapToSameScreen: Boolean = false,
         overlayHiddenByHost: Boolean = false,
         apiLevel: Int = 35,
-        heightFraction: Float = 0.75f
+        heightFraction: Float = 0.75f,
+        auxiliarySessionSwapped: Boolean = false
     ): DisplayPlacementInput = DisplayPlacementInput(
         displays = displays,
         sourceDisplayId = sourceDisplayId,
@@ -32,7 +33,8 @@ class DisplayPlacementPolicyTest {
         swapToSameScreen = swapToSameScreen,
         overlayHiddenByHost = overlayHiddenByHost,
         apiLevel = apiLevel,
-        heightFraction = heightFraction
+        heightFraction = heightFraction,
+        auxiliarySessionSwapped = auxiliarySessionSwapped
     )
 
     @Test
@@ -82,10 +84,24 @@ class DisplayPlacementPolicyTest {
     }
 
     @Test
-    fun case08_externalCastDisplayIsExcluded() {
-        val castPeer = DisplayCandidate(displayId = 3, kind = DisplayKind.EXTERNAL, isOn = true)
-        val decision = DisplayPlacementPolicy.resolve(dualScreenInput(displays = listOf(display0, castPeer)))
-        assertEquals(PlacementDecision.Inline(reason = PlacementReason.NO_ELIGIBLE_OPPOSITE_DISPLAY), decision)
+    fun case08_externalDisplayDefaultsInlineFromBuiltInAndSwapsToOverlay() {
+        val externalPeer = DisplayCandidate(displayId = 3, kind = DisplayKind.EXTERNAL, isOn = true)
+        val defaultDecision = DisplayPlacementPolicy.resolve(dualScreenInput(displays = listOf(display0, externalPeer)))
+        assertEquals(
+            PlacementDecision.Inline(reason = PlacementReason.AUXILIARY_DISPLAY_DEFAULT_INLINE),
+            defaultDecision
+        )
+
+        val swappedDecision = DisplayPlacementPolicy.resolve(
+            dualScreenInput(
+                displays = listOf(display0, externalPeer),
+                auxiliarySessionSwapped = true
+            )
+        )
+        assertEquals(
+            PlacementDecision.Overlay(targetDisplayId = 3, heightFraction = 0.75f),
+            swappedDecision
+        )
     }
 
     @Test
@@ -195,13 +211,12 @@ class DisplayPlacementPolicyTest {
     }
 
     @Test
-    fun case22_virtualExternalAndPresentationSourceDisplaysForceInlineWithoutPinWarning() {
-        val nonBuiltInSources = listOf(
+    fun case22_virtualAndPresentationSourceDisplaysForceInlineWithoutPinWarning() {
+        val nonEligibleSources = listOf(
             DisplayCandidate(displayId = 7, kind = DisplayKind.VIRTUAL, isOn = true),
-            DisplayCandidate(displayId = 8, kind = DisplayKind.EXTERNAL, isOn = true),
             DisplayCandidate(displayId = 9, kind = DisplayKind.PRESENTATION_ONLY, isOn = true)
         )
-        for (source in nonBuiltInSources) {
+        for (source in nonEligibleSources) {
             val decision = DisplayPlacementPolicy.resolve(
                 dualScreenInput(
                     displays = listOf(display0, display2, source),
@@ -218,5 +233,84 @@ class DisplayPlacementPolicyTest {
             )
             assertFalse(decision.warnSystemImePin)
         }
+    }
+
+    @Test
+    fun case23_externalSourceDefaultsOverlayOnBuiltInAndSwapsInline() {
+        val external = DisplayCandidate(displayId = 3, kind = DisplayKind.EXTERNAL, isOn = true)
+        val displays = listOf(display0, external)
+
+        // Editor on external monitor -> defaults to overlay on built-in screen (ignoring persisted swapToSameScreen)
+        val defaultDecision = DisplayPlacementPolicy.resolve(
+            dualScreenInput(
+                displays = displays,
+                sourceDisplayId = 3,
+                swapToSameScreen = true,
+                auxiliarySessionSwapped = false
+            )
+        )
+        assertEquals(
+            PlacementDecision.Overlay(targetDisplayId = 0, heightFraction = 0.75f),
+            defaultDecision
+        )
+
+        // Ephemeral swap moves keyboard inline onto external monitor
+        val swappedDecision = DisplayPlacementPolicy.resolve(
+            dualScreenInput(
+                displays = displays,
+                sourceDisplayId = 3,
+                auxiliarySessionSwapped = true
+            )
+        )
+        assertEquals(
+            PlacementDecision.Inline(reason = PlacementReason.USER_SWAPPED_TO_SAME_SCREEN),
+            swappedDecision
+        )
+    }
+
+    @Test
+    fun case24_wirelessDisplayDefaultsInlineBothDirectionsAndSwapsToOppositeOverlay() {
+        val wireless = DisplayCandidate(displayId = 4, kind = DisplayKind.WIRELESS, isOn = true)
+        val displays = listOf(display0, wireless)
+
+        // Built-in source -> default inline, swap -> overlay on wireless
+        assertEquals(
+            PlacementDecision.Inline(reason = PlacementReason.AUXILIARY_DISPLAY_DEFAULT_INLINE),
+            DisplayPlacementPolicy.resolve(dualScreenInput(displays = displays, sourceDisplayId = 0))
+        )
+        assertEquals(
+            PlacementDecision.Overlay(targetDisplayId = 4, heightFraction = 0.75f),
+            DisplayPlacementPolicy.resolve(
+                dualScreenInput(displays = displays, sourceDisplayId = 0, auxiliarySessionSwapped = true)
+            )
+        )
+
+        // Wireless source -> default inline, swap -> overlay on built-in
+        assertEquals(
+            PlacementDecision.Inline(reason = PlacementReason.AUXILIARY_DISPLAY_DEFAULT_INLINE),
+            DisplayPlacementPolicy.resolve(dualScreenInput(displays = displays, sourceDisplayId = 4))
+        )
+        assertEquals(
+            PlacementDecision.Overlay(targetDisplayId = 0, heightFraction = 0.75f),
+            DisplayPlacementPolicy.resolve(
+                dualScreenInput(displays = displays, sourceDisplayId = 4, auxiliarySessionSwapped = true)
+            )
+        )
+    }
+
+    @Test
+    fun case25_builtInDualTopologyTakesPriorityOverAuxiliaryDisplays() {
+        val external = DisplayCandidate(displayId = 3, kind = DisplayKind.EXTERNAL, isOn = true)
+        val wireless = DisplayCandidate(displayId = 4, kind = DisplayKind.WIRELESS, isOn = true)
+        val displays = listOf(display0, wireless, external, display2)
+
+        assertTrue(DisplayPlacementPolicy.isBuiltInDualTopology(displays, sourceDisplayId = 0))
+        assertFalse(DisplayPlacementPolicy.isBuiltInDualTopology(listOf(display0, external), sourceDisplayId = 0))
+        assertFalse(DisplayPlacementPolicy.isBuiltInDualTopology(displays, sourceDisplayId = 3))
+
+        val decision = DisplayPlacementPolicy.resolve(
+            dualScreenInput(displays = displays, sourceDisplayId = 0)
+        )
+        assertEquals(PlacementDecision.Overlay(targetDisplayId = 2, heightFraction = 0.75f), decision)
     }
 }

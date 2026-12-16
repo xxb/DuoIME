@@ -2,11 +2,49 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.app.dualscreen
 
+import dev.duoime.core.policy.DisplayCandidate
+import dev.duoime.core.policy.DisplayKind
 import dev.duoime.core.policy.DisplayPlacementInput
 import dev.duoime.core.policy.DisplayPlacementPolicy
 import dev.duoime.core.policy.PlacementDecision
 import dev.duoime.core.policy.PlacementReason
 import dev.duoime.ui.theme.DuoThemePreset
+
+/**
+ * Ephemeral per-connection swap state for wired external and wireless secondary displays.
+ * Cleared whenever auxiliary displays disconnect so built-in persisted swap preferences stay
+ * isolated and reconnecting a non-touch monitor always falls back to the safe default.
+ */
+class AuxiliaryDisplaySwapTracker {
+    private val swappedSourceDisplayIds = LinkedHashSet<Int>()
+
+    fun isSwapped(sourceDisplayId: Int): Boolean = sourceDisplayId in swappedSourceDisplayIds
+
+    fun toggle(sourceDisplayId: Int): Boolean = if (swappedSourceDisplayIds.remove(sourceDisplayId)) {
+        false
+    } else {
+        swappedSourceDisplayIds.add(sourceDisplayId)
+        true
+    }
+
+    fun clear() {
+        swappedSourceDisplayIds.clear()
+    }
+
+    fun syncConnectedDisplays(candidates: List<DisplayCandidate>) {
+        val hasActiveAuxiliary = candidates.any {
+            it.isOn && (it.kind == DisplayKind.EXTERNAL || it.kind == DisplayKind.WIRELESS)
+        }
+        if (!hasActiveAuxiliary) {
+            swappedSourceDisplayIds.clear()
+            return
+        }
+        val activeIds = candidates
+            .filter { it.isOn && it.kind.isEligiblePeer }
+            .mapTo(HashSet()) { it.displayId }
+        swappedSourceDisplayIds.retainAll(activeIds)
+    }
+}
 
 /**
  * Platform-neutral abstraction over the opposite-screen overlay window host, enabling pure-JVM
@@ -92,6 +130,11 @@ class DualScreenSessionController(
         if (!swapToSameScreen) {
             overlaySuppression.resetForSessionBoundary()
         }
+        evaluateAndApplyPlacement()
+    }
+
+    fun onAuxiliarySwapToggled() {
+        overlaySuppression.resetForSessionBoundary()
         evaluateAndApplyPlacement()
     }
 

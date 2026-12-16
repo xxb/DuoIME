@@ -6,13 +6,18 @@ import dev.duoime.core.DuoImeCoreInfo
 
 /**
  * Classification of a connected Android display.
- * Only [BUILT_IN] displays are eligible targets for opposite-screen IME overlays.
+ * [BUILT_IN], wired [EXTERNAL], and [WIRELESS] displays are eligible peer displays for
+ * cross-screen IME routing, while [VIRTUAL] and [PRESENTATION_ONLY] sinks stay excluded.
  */
 public enum class DisplayKind {
     BUILT_IN,
     EXTERNAL,
+    WIRELESS,
     VIRTUAL,
-    PRESENTATION_ONLY
+    PRESENTATION_ONLY;
+
+    public val isEligiblePeer: Boolean
+        get() = this == BUILT_IN || this == EXTERNAL || this == WIRELESS
 }
 
 /**
@@ -42,7 +47,8 @@ public data class DisplayPlacementInput(
     val swapToSameScreen: Boolean = false,
     val overlayHiddenByHost: Boolean = false,
     val apiLevel: Int = DisplayPlacementPolicy.MIN_OVERLAY_API_LEVEL,
-    val heightFraction: Float = DisplayPlacementPolicy.DEFAULT_HEIGHT_FRACTION
+    val heightFraction: Float = DisplayPlacementPolicy.DEFAULT_HEIGHT_FRACTION,
+    val auxiliarySessionSwapped: Boolean = false
 )
 
 /**
@@ -55,6 +61,7 @@ public enum class PlacementReason {
     SYSTEM_IME_PIN_ACTIVE,
     PER_APP_INLINE_OVERRIDE,
     USER_SWAPPED_TO_SAME_SCREEN,
+    AUXILIARY_DISPLAY_DEFAULT_INLINE,
     OVERLAY_HIDDEN_BY_HOST,
     NO_ELIGIBLE_OPPOSITE_DISPLAY
 }
@@ -95,32 +102,54 @@ public object DisplayPlacementPolicy {
         return fraction.coerceIn(MIN_HEIGHT_FRACTION, MAX_HEIGHT_FRACTION)
     }
 
+    public fun selectOppositePeer(displays: List<DisplayCandidate>, sourceDisplayId: Int): DisplayCandidate? {
+        val source = displays.firstOrNull { it.displayId == sourceDisplayId }
+        if (source != null && !source.kind.isEligiblePeer) {
+            return null
+        }
+        return if (source == null || source.kind == DisplayKind.BUILT_IN) {
+            displays
+                .filter { it.displayId != sourceDisplayId && it.isOn && it.kind.isEligiblePeer }
+                .minByOrNull { peerKindPriority(it.kind) }
+        } else {
+            displays.firstOrNull {
+                it.displayId != sourceDisplayId && it.isOn && it.kind == DisplayKind.BUILT_IN
+            }
+        }
+    }
+
+    public fun isBuiltInDualTopology(displays: List<DisplayCandidate>, sourceDisplayId: Int): Boolean {
+        val source = displays.firstOrNull { it.displayId == sourceDisplayId }
+        if (source != null && source.kind != DisplayKind.BUILT_IN) {
+            return false
+        }
+        return selectOppositePeer(displays, sourceDisplayId)?.kind == DisplayKind.BUILT_IN
+    }
+
     public fun resolve(input: DisplayPlacementInput): PlacementDecision {
         val source = input.displays.firstOrNull { it.displayId == input.sourceDisplayId }
-        if (source != null && source.kind != DisplayKind.BUILT_IN) {
+        if (source != null && !source.kind.isEligiblePeer) {
             return PlacementDecision.Inline(
                 reason = PlacementReason.NO_ELIGIBLE_OPPOSITE_DISPLAY,
                 warnSystemImePin = false
             )
         }
 
-        val inlineFallback = resolveInlineFallback(input)
-        if (inlineFallback != null) return inlineFallback
+        val hardInlineFallback = resolveHardInlineFallback(input)
+        if (hardInlineFallback != null) return hardInlineFallback
 
-        val target = input.displays.firstOrNull { candidate ->
-            candidate.displayId != input.sourceDisplayId &&
-                candidate.kind == DisplayKind.BUILT_IN &&
-                candidate.isOn
-        } ?: return PlacementDecision.Inline(reason = PlacementReason.NO_ELIGIBLE_OPPOSITE_DISPLAY)
-
-        return PlacementDecision.Overlay(
-            targetDisplayId = target.displayId,
-            heightFraction = clampHeightFraction(input.heightFraction),
-            reason = PlacementReason.OPPOSITE_DISPLAY
-        )
+        val target = selectOppositePeer(input.displays, input.sourceDisplayId)
+        val isAuxiliary = target != null && (
+            source?.kind.isAuxiliaryKind() || target.kind.isAuxiliaryKind()
+            )
+        return if (isAuxiliary) {
+            resolveAuxiliaryDecision(input = input, source = source, target = target)
+        } else {
+            resolveBuiltInDecision(input = input, target = target)
+        }
     }
 
-    private fun resolveInlineFallback(input: DisplayPlacementInput): PlacementDecision.Inline? = when {
+    private fun resolveHardInlineFallback(input: DisplayPlacementInput): PlacementDecision.Inline? = when {
         input.apiLevel < MIN_OVERLAY_API_LEVEL ->
             PlacementDecision.Inline(reason = PlacementReason.API_BELOW_30)
         !input.hasOverlayPermission ->
@@ -132,10 +161,56 @@ public object DisplayPlacementPolicy {
             )
         input.perAppInlineOverride ->
             PlacementDecision.Inline(reason = PlacementReason.PER_APP_INLINE_OVERRIDE)
-        input.swapToSameScreen ->
-            PlacementDecision.Inline(reason = PlacementReason.USER_SWAPPED_TO_SAME_SCREEN)
-        input.overlayHiddenByHost ->
-            PlacementDecision.Inline(reason = PlacementReason.OVERLAY_HIDDEN_BY_HOST)
         else -> null
     }
+
+    private fun resolveBuiltInDecision(input: DisplayPlacementInput, target: DisplayCandidate?): PlacementDecision =
+        when {
+            input.swapToSameScreen ->
+                PlacementDecision.Inline(reason = PlacementReason.USER_SWAPPED_TO_SAME_SCREEN)
+            input.overlayHiddenByHost ->
+                PlacementDecision.Inline(reason = PlacementReason.OVERLAY_HIDDEN_BY_HOST)
+            target == null ->
+                PlacementDecision.Inline(reason = PlacementReason.NO_ELIGIBLE_OPPOSITE_DISPLAY)
+            else ->
+                PlacementDecision.Overlay(
+                    targetDisplayId = target.displayId,
+                    heightFraction = clampHeightFraction(input.heightFraction),
+                    reason = PlacementReason.OPPOSITE_DISPLAY
+                )
+        }
+
+    private fun resolveAuxiliaryDecision(
+        input: DisplayPlacementInput,
+        source: DisplayCandidate?,
+        target: DisplayCandidate
+    ): PlacementDecision {
+        val defaultWantsOverlay = source?.kind == DisplayKind.EXTERNAL && target.kind == DisplayKind.BUILT_IN
+        val wantsOverlay = if (input.auxiliarySessionSwapped) !defaultWantsOverlay else defaultWantsOverlay
+        if (!wantsOverlay) {
+            val reason = if (input.auxiliarySessionSwapped) {
+                PlacementReason.USER_SWAPPED_TO_SAME_SCREEN
+            } else {
+                PlacementReason.AUXILIARY_DISPLAY_DEFAULT_INLINE
+            }
+            return PlacementDecision.Inline(reason = reason)
+        }
+        if (input.overlayHiddenByHost) {
+            return PlacementDecision.Inline(reason = PlacementReason.OVERLAY_HIDDEN_BY_HOST)
+        }
+        return PlacementDecision.Overlay(
+            targetDisplayId = target.displayId,
+            heightFraction = clampHeightFraction(input.heightFraction),
+            reason = PlacementReason.OPPOSITE_DISPLAY
+        )
+    }
+
+    private fun peerKindPriority(kind: DisplayKind): Int = when (kind) {
+        DisplayKind.BUILT_IN -> 0
+        DisplayKind.EXTERNAL -> 1
+        DisplayKind.WIRELESS -> 2
+        else -> 3
+    }
+
+    private fun DisplayKind?.isAuxiliaryKind(): Boolean = this == DisplayKind.EXTERNAL || this == DisplayKind.WIRELESS
 }

@@ -382,7 +382,7 @@ class VoiceDecoderAndRecognizerTest {
         val recognizer = OnnxVoiceRecognizer(
             modelDirProvider = { modelDir },
             idleUnloadMs = 0L,
-            reloadAwaitMs = 30L,
+            reloadAwaitMs = 200L,
             sessionOpener = { _, _ ->
                 openCount.incrementAndGet()
                 object : VoiceInferenceSession {
