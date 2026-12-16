@@ -5,6 +5,7 @@ package dev.duoime.app.dualscreen
 import android.view.Display
 import dev.duoime.core.policy.DisplayCandidate
 import dev.duoime.core.policy.DisplayKind
+import dev.duoime.core.policy.DisplayPlacementPolicy
 import java.lang.reflect.Method
 
 /**
@@ -30,7 +31,8 @@ data class RawDisplayInfo(
  * 2. Excludes `FLAG_PRIVATE` (mapped to [DisplayKind.VIRTUAL]) and treats `STATE_UNKNOWN` / off /
  *    doze states as `isOn = false` (`isOn = state == STATE_ON || state == STATE_ON_SUSPEND`).
  * 3. Safely probes hidden `Display.getType()` via `runCatching` reflection (with `Display.toString()`
- *    fallback) strictly to identify and exclude `VIRTUAL`, `WIFI`, `OVERLAY`, and `EXTERNAL` displays.
+ *    fallback) to classify `INTERNAL` ([DisplayKind.BUILT_IN]), `EXTERNAL` ([DisplayKind.EXTERNAL]),
+ *    `WIFI` ([DisplayKind.WIRELESS]), and exclude `VIRTUAL` / `OVERLAY` ([DisplayKind.VIRTUAL]).
  * 4. Honors persisted calibration [pairedPeerDisplayId]: prioritizes the paired peer display and
  *    demotes dynamically added third displays (casting/screen-recording) once calibrated.
  */
@@ -99,7 +101,8 @@ object DisplayClassifier {
         }
         val detectedType = raw.reflectedType ?: parseTypeFromDescription(raw.description)
         val baseKind = when (detectedType) {
-            TYPE_VIRTUAL, TYPE_WIFI, TYPE_OVERLAY -> DisplayKind.VIRTUAL
+            TYPE_VIRTUAL, TYPE_OVERLAY -> DisplayKind.VIRTUAL
+            TYPE_WIFI -> DisplayKind.WIRELESS
             TYPE_EXTERNAL -> DisplayKind.EXTERNAL
             TYPE_INTERNAL -> DisplayKind.BUILT_IN
             else -> if (raw.displayId == DEFAULT_DISPLAY_ID || raw.displayId == pairedPeerDisplayId) {
@@ -154,10 +157,9 @@ object DisplayClassifier {
     }
 
     /**
-     * Returns `true` when at least two distinct active [DisplayKind.BUILT_IN] displays are
-     * currently available and, when [sourceDisplayId] is supplied, the source display is itself
-     * built-in (non-`BUILT_IN` virtual/external/presentation sources fail closed to `false`) with
-     * an active built-in peer on a different display ID.
+     * Returns `true` when an active eligible peer display is available for cross-screen IME
+     * routing (built-in dual-screen, wired external display, or non-private wireless display).
+     * Virtual and presentation-only sources fail closed to `false`.
      */
     fun hasEligiblePeerDisplay(
         displays: List<RawDisplayInfo>,
@@ -171,16 +173,14 @@ object DisplayClassifier {
     fun hasEligiblePeerDisplay(candidates: List<DisplayCandidate>, sourceDisplayId: Int? = null): Boolean {
         if (sourceDisplayId != null) {
             val source = candidates.firstOrNull { it.displayId == sourceDisplayId }
-            if (source != null && source.kind != DisplayKind.BUILT_IN) {
+            if (source != null && (!source.isOn || !source.kind.isEligiblePeer)) {
                 return false
             }
-            val activeBuiltIns = candidates.filter { it.isOn && it.kind == DisplayKind.BUILT_IN }
-                .distinctBy { it.displayId }
-            return activeBuiltIns.size >= 2 && activeBuiltIns.any { it.displayId != sourceDisplayId }
+            return DisplayPlacementPolicy.selectOppositePeer(candidates, sourceDisplayId) != null
         }
-        return candidates.filter { it.isOn && it.kind == DisplayKind.BUILT_IN }
+        val activeEligible = candidates.filter { it.isOn && it.kind.isEligiblePeer }
             .distinctBy { it.displayId }
-            .size >= 2
+        return activeEligible.size >= 2 && activeEligible.any { it.kind == DisplayKind.BUILT_IN }
     }
 
     internal fun parseTypeFromDescription(description: String): Int? {

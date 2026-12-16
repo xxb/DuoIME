@@ -126,7 +126,7 @@ class DisplayClassifierTest {
 
         assertEquals(DisplayKind.VIRTUAL, DisplayClassifier.classifyKind(privateDisplay))
         assertEquals(DisplayKind.VIRTUAL, DisplayClassifier.classifyKind(virtualViaReflection))
-        assertEquals(DisplayKind.VIRTUAL, DisplayClassifier.classifyKind(wifiViaDescription))
+        assertEquals(DisplayKind.WIRELESS, DisplayClassifier.classifyKind(wifiViaDescription))
         assertEquals(DisplayKind.VIRTUAL, DisplayClassifier.classifyKind(overlayViaDescription))
         assertEquals(DisplayKind.EXTERNAL, DisplayClassifier.classifyKind(externalViaReflection))
         assertEquals(DisplayKind.BUILT_IN, DisplayClassifier.classifyKind(unknownDefault))
@@ -299,14 +299,28 @@ class DisplayClassifierTest {
         )
         assertFalse(DisplayClassifier.hasEligiblePeerDisplay(listOf(retroidDisplay0(), virtual)))
 
-        // Default BUILT_IN + EXTERNAL display -> false (DisplayPlacementPolicy excludes EXTERNAL)
+        // Default BUILT_IN + wired EXTERNAL display -> true (eligible peer on both screens)
         val external = RawDisplayInfo(
             displayId = 7,
             flags = DisplayClassifier.FLAG_PRESENTATION,
             state = DisplayClassifier.STATE_ON,
             reflectedType = DisplayClassifier.TYPE_EXTERNAL
         )
-        assertFalse(DisplayClassifier.hasEligiblePeerDisplay(listOf(retroidDisplay0(), external)))
+        assertTrue(DisplayClassifier.hasEligiblePeerDisplay(listOf(retroidDisplay0(), external)))
+        assertTrue(DisplayClassifier.hasEligiblePeerDisplay(listOf(retroidDisplay0(), external), sourceDisplayId = 0))
+        assertTrue(DisplayClassifier.hasEligiblePeerDisplay(listOf(retroidDisplay0(), external), sourceDisplayId = 7))
+
+        // Default BUILT_IN + non-private TYPE_WIFI display -> true (manual swap eligible, virtual still excluded)
+        val wireless = RawDisplayInfo(
+            displayId = 5,
+            flags = DisplayClassifier.FLAG_PRESENTATION,
+            state = DisplayClassifier.STATE_ON,
+            reflectedType = DisplayClassifier.TYPE_WIFI
+        )
+        val privateWifi = wireless.copy(displayId = 6, flags = DisplayClassifier.FLAG_PRIVATE)
+        assertTrue(DisplayClassifier.hasEligiblePeerDisplay(listOf(retroidDisplay0(), wireless)))
+        assertTrue(DisplayClassifier.hasEligiblePeerDisplay(listOf(retroidDisplay0(), wireless), sourceDisplayId = 5))
+        assertFalse(DisplayClassifier.hasEligiblePeerDisplay(listOf(retroidDisplay0(), privateWifi)))
 
         // Default BUILT_IN + unpaired PRESENTATION_ONLY display -> false
         val presentationOnly = RawDisplayInfo(
@@ -318,14 +332,14 @@ class DisplayClassifierTest {
         )
         assertFalse(DisplayClassifier.hasEligiblePeerDisplay(listOf(retroidDisplay0(), presentationOnly)))
 
-        // Source on built-in display 0 with built-in peer 2 -> true
+        // Source on built-in display 0 / 2 or external display 7 with active built-in peer -> true
         val dualWithVirtual = listOf(retroidDisplay0(), retroidDisplay2(), virtual, external, presentationOnly)
         assertTrue(DisplayClassifier.hasEligiblePeerDisplay(dualWithVirtual, sourceDisplayId = 0))
         assertTrue(DisplayClassifier.hasEligiblePeerDisplay(dualWithVirtual, sourceDisplayId = 2))
+        assertTrue(DisplayClassifier.hasEligiblePeerDisplay(dualWithVirtual, sourceDisplayId = external.displayId))
 
-        // Source on VIRTUAL / EXTERNAL / PRESENTATION_ONLY fails closed to false even when 2 built-in screens exist
+        // Source on VIRTUAL / PRESENTATION_ONLY fails closed to false even when built-in screens exist
         assertFalse(DisplayClassifier.hasEligiblePeerDisplay(dualWithVirtual, sourceDisplayId = virtual.displayId))
-        assertFalse(DisplayClassifier.hasEligiblePeerDisplay(dualWithVirtual, sourceDisplayId = external.displayId))
         assertFalse(
             DisplayClassifier.hasEligiblePeerDisplay(dualWithVirtual, sourceDisplayId = presentationOnly.displayId)
         )

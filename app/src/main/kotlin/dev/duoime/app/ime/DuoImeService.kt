@@ -64,6 +64,7 @@ import dev.duoime.app.clipboard.ClipCandidate
 import dev.duoime.app.clipboard.ClipboardHistoryStore
 import dev.duoime.app.clipboard.ClipboardRecordingPolicy
 import dev.duoime.app.clipboard.SystemClipboardMonitor
+import dev.duoime.app.dualscreen.AuxiliaryDisplaySwapTracker
 import dev.duoime.app.dualscreen.DisplayClassifier
 import dev.duoime.app.dualscreen.DualScreenSessionController
 import dev.duoime.app.dualscreen.OverlayHost
@@ -145,6 +146,7 @@ class DuoImeService : InputMethodService() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val gamepadKeyTracker = GamepadKeySessionTracker()
     private val hardwareKeyTracker = HardwareKeyboardSessionTracker()
+    private val auxiliarySwapTracker = AuxiliaryDisplaySwapTracker()
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val engineExecutor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "duoime-engine-actor").apply { isDaemon = true }
@@ -559,9 +561,14 @@ class DuoImeService : InputMethodService() {
     }
 
     private var quickSoundPreviewStep: Int = 0
-    private fun handleSwapScreenRequested() {
-        runtime.settingsStore.toggleSwapToSameScreen()
-    }
+    private fun handleSwapScreenRequested() = handleDuoImeSwapScreenRequested(
+        displayManager,
+        settingsFlow.value.pairedPeerDisplayId,
+        resolveSourceDisplayId(),
+        auxiliarySwapTracker,
+        sessionController,
+        runtime.settingsStore::toggleSwapToSameScreen
+    )
     private fun handleToggleHapticRequested() = toggleServiceHaptic(runtime, feedbackController, ::applyLiveSettings)
     private fun handleToggleSoundRequested() = toggleServiceSound(
         runtime,
@@ -657,19 +664,17 @@ class DuoImeService : InputMethodService() {
         { voiceState -> buildHostChrome(hasEligiblePeerDisplayFlow.value, canCommitSketchImageFlow.value, voiceState) }
     )
 
-    private fun refreshEligiblePeerDisplay(): Boolean {
-        val rawDisplays = displayManager?.displays?.map(DisplayClassifier::fromAndroidDisplay).orEmpty()
-        val eligible = DisplayClassifier.hasEligiblePeerDisplay(
-            displays = rawDisplays,
-            pairedPeerDisplayId = settingsFlow.value.pairedPeerDisplayId,
-            sourceDisplayId = resolveSourceDisplayId()
-        )
-        hasEligiblePeerDisplayFlow.value = eligible
-        updateOverlayChrome(eligible)
-        return eligible
-    }
+    private fun refreshEligiblePeerDisplay(): Boolean = refreshDuoImeEligiblePeerDisplay(
+        displayManager,
+        settingsFlow.value.pairedPeerDisplayId,
+        resolveSourceDisplayId(),
+        auxiliarySwapTracker,
+        hasEligiblePeerDisplayFlow,
+        ::updateOverlayChrome
+    )
 
     private fun handleDisplayAddedOrRemoved(displayId: Int, removed: Boolean) {
+        if (removed) auxiliarySwapTracker.clear()
         refreshEligiblePeerDisplay()
         if (removed) sessionController.onDisplayRemoved(displayId) else sessionController.onRelevantEnvironmentChanged()
     }
@@ -695,19 +700,15 @@ class DuoImeService : InputMethodService() {
         val rawDisplays = displayManager?.displays?.map(DisplayClassifier::fromAndroidDisplay).orEmpty()
         lastDisplayActiveStates = rawDisplays.associate { it.displayId to DisplayClassifier.isDisplayActive(it.state) }
         val candidates = DisplayClassifier.classifyDisplays(rawDisplays, settings.pairedPeerDisplayId)
+        auxiliarySwapTracker.syncConnectedDisplays(candidates)
         val sourceDisplayId = resolveSourceDisplayId().also { lastSourceDisplayId = it }
         val eligiblePeer = DisplayClassifier.hasEligiblePeerDisplay(candidates, sourceDisplayId)
         hasEligiblePeerDisplayFlow.value = eligiblePeer
         updateOverlayChrome(eligiblePeer)
         return buildDuoImePlacementSnapshot(
-            this,
-            settings,
-            resolvedThemeFlow.value.preset,
-            candidates,
-            sourceDisplayId,
-            lastEditorInfo,
-            sessionController.overlayHiddenByHost,
-            controller.uiState.value.derived.sketchExpanded
+            this, settings, resolvedThemeFlow.value.preset, candidates, sourceDisplayId, lastEditorInfo,
+            sessionController.overlayHiddenByHost, controller.uiState.value.derived.sketchExpanded,
+            auxiliarySwapTracker.isSwapped(sourceDisplayId)
         )
     }
 
@@ -804,6 +805,48 @@ class DuoImeService : InputMethodService() {
     private fun openSettingsActivity() {
         runCatching { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
+}
+
+@Suppress("LongParameterList")
+private fun handleDuoImeSwapScreenRequested(
+    displayManager: DisplayManager?,
+    pairedPeerDisplayId: Int?,
+    sourceDisplayId: Int,
+    auxiliarySwapTracker: AuxiliaryDisplaySwapTracker,
+    sessionController: DualScreenSessionController,
+    toggleBuiltInSwap: () -> Unit
+) {
+    val rawDisplays = displayManager?.displays?.map(DisplayClassifier::fromAndroidDisplay).orEmpty()
+    val candidates = DisplayClassifier.classifyDisplays(rawDisplays, pairedPeerDisplayId)
+    if (DisplayPlacementPolicy.isBuiltInDualTopology(candidates, sourceDisplayId)) {
+        toggleBuiltInSwap()
+    } else {
+        auxiliarySwapTracker.toggle(sourceDisplayId)
+        if (sessionController.isInputViewActive) {
+            sessionController.onAuxiliarySwapToggled()
+        }
+    }
+}
+
+@Suppress("LongParameterList")
+private fun refreshDuoImeEligiblePeerDisplay(
+    displayManager: DisplayManager?,
+    pairedPeerDisplayId: Int?,
+    sourceDisplayId: Int,
+    auxiliarySwapTracker: AuxiliaryDisplaySwapTracker,
+    hasEligiblePeerDisplayFlow: MutableStateFlow<Boolean>,
+    updateOverlayChrome: (Boolean) -> Unit
+): Boolean {
+    val rawDisplays = displayManager?.displays?.map(DisplayClassifier::fromAndroidDisplay).orEmpty()
+    val candidates = DisplayClassifier.classifyDisplays(rawDisplays, pairedPeerDisplayId)
+    auxiliarySwapTracker.syncConnectedDisplays(candidates)
+    val eligible = DisplayClassifier.hasEligiblePeerDisplay(
+        candidates = candidates,
+        sourceDisplayId = sourceDisplayId
+    )
+    hasEligiblePeerDisplayFlow.value = eligible
+    updateOverlayChrome(eligible)
+    return eligible
 }
 
 @Suppress("LongParameterList")
@@ -1329,7 +1372,8 @@ private fun buildDuoImePlacementSnapshot(
     sourceDisplayId: Int,
     lastEditorInfo: EditorInfo?,
     overlayHiddenByHost: Boolean,
-    sketchExpanded: Boolean
+    sketchExpanded: Boolean,
+    auxiliarySessionSwapped: Boolean
 ): PlacementEvaluationSnapshot {
     val hasOverlayPerm = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Settings.canDrawOverlays(context)
     val detectedPin = SystemImePinDetector.readSystemImePin(context.contentResolver)
@@ -1349,7 +1393,8 @@ private fun buildDuoImePlacementSnapshot(
                 DisplayPlacementPolicy.MAX_HEIGHT_FRACTION
             } else {
                 settings.heightFraction
-            }
+            },
+            auxiliarySessionSwapped = auxiliarySessionSwapped
         ),
         themePreset = themePreset
     )

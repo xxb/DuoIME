@@ -49,6 +49,7 @@
     <string name="display_state_off">息螢幕</string>
     <string name="display_kind_built_in">內建螢幕</string>
     <string name="display_kind_external">外接螢幕</string>
+    <string name="display_kind_wireless">無線螢幕</string>
     <string name="display_kind_virtual">虛擬螢幕</string>
     <string name="display_kind_presentation_only">簡報螢幕</string>
     <string name="display_list_item">• Display #%1$d：%2$d×%3$d [%4$s, %5$s]</string>

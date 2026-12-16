@@ -279,6 +279,7 @@ internal fun DisplayCalibrationCard(
 private fun displayKindLabel(kind: DisplayKind): String = when (kind) {
     DisplayKind.BUILT_IN -> stringResource(R.string.display_kind_built_in)
     DisplayKind.EXTERNAL -> stringResource(R.string.display_kind_external)
+    DisplayKind.WIRELESS -> stringResource(R.string.display_kind_wireless)
     DisplayKind.VIRTUAL -> stringResource(R.string.display_kind_virtual)
     DisplayKind.PRESENTATION_ONLY -> stringResource(R.string.display_kind_presentation_only)
 }

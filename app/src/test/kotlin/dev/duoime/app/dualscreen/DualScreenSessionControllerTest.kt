@@ -346,4 +346,30 @@ class DualScreenSessionControllerTest {
             assertFalse(harness.controller.overlayHiddenByHost)
             assertTrue(harness.controller.currentDecision is PlacementDecision.Overlay)
         }
+
+    @Test
+    fun auxiliaryDisplaySwapTrackerTogglesAndResetsOnDisconnect() {
+        val tracker = AuxiliaryDisplaySwapTracker()
+        val builtIn = DisplayCandidate(displayId = 0, kind = DisplayKind.BUILT_IN, isOn = true)
+        val external = DisplayCandidate(displayId = 3, kind = DisplayKind.EXTERNAL, isOn = true)
+
+        assertFalse(tracker.isSwapped(0))
+        assertFalse(tracker.isSwapped(3))
+
+        assertTrue(tracker.toggle(0))
+        assertTrue(tracker.isSwapped(0))
+        assertFalse(tracker.isSwapped(3))
+
+        tracker.syncConnectedDisplays(listOf(builtIn, external))
+        assertTrue(tracker.isSwapped(0))
+
+        // Disconnecting external display resets ephemeral swap state back to safe default
+        tracker.syncConnectedDisplays(listOf(builtIn))
+        assertFalse(tracker.isSwapped(0))
+        assertFalse(tracker.isSwapped(3))
+
+        assertTrue(tracker.toggle(3))
+        tracker.clear()
+        assertFalse(tracker.isSwapped(3))
+    }
 }

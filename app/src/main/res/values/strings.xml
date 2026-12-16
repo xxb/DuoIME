@@ -49,6 +49,7 @@
     <string name="display_state_off">OFF</string>
     <string name="display_kind_built_in">Built-in</string>
     <string name="display_kind_external">External</string>
+    <string name="display_kind_wireless">Wireless</string>
     <string name="display_kind_virtual">Virtual</string>
     <string name="display_kind_presentation_only">Presentation</string>
     <string name="display_list_item">• Display #%1$d: %2$d×%3$d [%4$s, %5$s]</string>
