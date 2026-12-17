@@ -241,12 +241,60 @@ class ZeroDuplicationInvariantTest {
             langKeyPlacement = LangKeyPlacement.TOOLBAR
         )
         assertEquals(HeaderSlotMode.SPLIT_CANDIDATES, englishSplit.resolveHeaderSlotMode())
-        assertEquals(listOf(KeyAction.Dismiss), SplitCandidateHeaderMeta.visibleActions(englishSplit.toToolbarState()))
-        assertTrue(
-            SplitCandidateHeaderMeta.visibleActions(englishSplit.copy(showDismiss = false).toToolbarState()).isEmpty()
+        assertEquals(
+            listOf(
+                KeyAction.ToggleLanguage,
+                KeyAction.SelectChineseScheme(ChineseScheme.PINYIN_T9),
+                KeyAction.SwitchVariant,
+                KeyAction.Dismiss
+            ),
+            SplitCandidateHeaderMeta.visibleActions(englishSplit.toToolbarState())
+        )
+        assertEquals(
+            listOf(
+                KeyAction.ToggleLanguage,
+                KeyAction.SelectChineseScheme(ChineseScheme.PINYIN_T9),
+                KeyAction.SwitchVariant
+            ),
+            SplitCandidateHeaderMeta.visibleActions(englishSplit.copy(showDismiss = false).toToolbarState())
         )
 
-        // ASCII latch in Chinese mode also splits so terminal path autosuggestions keep arrows
+        // Normal host without directional arrows still splits to keep leading 中/EN reachable (without Dismiss)
+        val noArrowToolbar = englishSplit.copy(extensionButtons = emptyList())
+        assertEquals(HeaderSlotMode.SPLIT_CANDIDATES, noArrowToolbar.resolveHeaderSlotMode())
+        assertEquals(
+            listOf(
+                KeyAction.ToggleLanguage,
+                KeyAction.SelectChineseScheme(ChineseScheme.PINYIN_T9),
+                KeyAction.SwitchVariant
+            ),
+            SplitCandidateHeaderMeta.visibleActions(noArrowToolbar.toToolbarState())
+        )
+
+        // GRID placement without directional arrows stays full-width CANDIDATES (中/EN is already on the grid)
+        val gridNoArrows = englishSplit.copy(
+            extensionButtons = emptyList(),
+            langKeyPlacement = LangKeyPlacement.GRID,
+            layout = BuiltInLayouts.qwerty(englishMode = true, langKeyPlacement = LangKeyPlacement.GRID)
+        )
+        assertEquals(HeaderSlotMode.CANDIDATES, gridNoArrows.resolveHeaderSlotMode())
+        assertTrue(SplitCandidateHeaderMeta.visibleActions(gridNoArrows.toToolbarState()).isEmpty())
+
+        // Disabled language toggle without arrows also stays full-width CANDIDATES
+        assertEquals(
+            HeaderSlotMode.CANDIDATES,
+            noArrowToolbar.copy(canToggleLanguage = false).resolveHeaderSlotMode()
+        )
+
+        // GRID placement with directional arrows splits trailing arrows only (no duplicate ToggleLanguage)
+        val gridWithArrows = gridNoArrows.copy(extensionButtons = arrows)
+        assertEquals(HeaderSlotMode.SPLIT_CANDIDATES, gridWithArrows.resolveHeaderSlotMode())
+        assertEquals(
+            listOf(KeyAction.Dismiss),
+            SplitCandidateHeaderMeta.visibleActions(gridWithArrows.toToolbarState())
+        )
+
+        // ASCII latch in Chinese mode also splits so 中/EN and terminal arrows stay reachable
         val asciiLatchSplit = englishSplit.copy(
             snapshot = EngineSnapshot.EMPTY,
             effectiveLanguage = Language.CHINESE,
@@ -278,12 +326,6 @@ class ZeroDuplicationInvariantTest {
             )
         )
         assertEquals(HeaderSlotMode.CANDIDATES, handwriting.resolveHeaderSlotMode())
-
-        // Host without directional buttons keeps full-width CANDIDATES
-        assertEquals(
-            HeaderSlotMode.CANDIDATES,
-            englishSplit.copy(extensionButtons = emptyList()).resolveHeaderSlotMode()
-        )
     }
 
     @Suppress("LongParameterList")
@@ -441,7 +483,7 @@ class ZeroDuplicationInvariantTest {
             val count = counts[bucket.ordinal]
             assertTrue("Duplicate $bucket ($count occurrences) in $label", count <= 1)
         }
-        if ((headerMode == HeaderSlotMode.CANDIDATES || headerMode == HeaderSlotMode.SPLIT_CANDIDATES) &&
+        if (headerMode == HeaderSlotMode.CANDIDATES &&
             surfaceState.langKeyPlacement == LangKeyPlacement.TOOLBAR
         ) {
             assertEquals(
@@ -471,7 +513,7 @@ class ZeroDuplicationInvariantTest {
                         ) ||
                     (
                         !surfaceState.drawerOpen &&
-                            headerMode == HeaderSlotMode.TOOLBAR &&
+                            (headerMode == HeaderSlotMode.TOOLBAR || headerMode == HeaderSlotMode.SPLIT_CANDIDATES) &&
                             surfaceState.langKeyPlacement == LangKeyPlacement.TOOLBAR
                         )
                 )

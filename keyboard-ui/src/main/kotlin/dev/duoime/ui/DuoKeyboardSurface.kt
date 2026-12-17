@@ -68,7 +68,7 @@ import dev.duoime.ui.bar.DuoHostAccessoryBarState
 import dev.duoime.ui.bar.DuoToolbar
 import dev.duoime.ui.bar.DuoToolbarState
 import dev.duoime.ui.bar.SplitCandidateToolbarRow
-import dev.duoime.ui.bar.hasDirectionalButtons
+import dev.duoime.ui.bar.hasSplitCandidateControls
 import dev.duoime.ui.bar.planSplitCandidateTrailingToolbar
 import dev.duoime.ui.bar.resolveFittedToolbarPins
 import dev.duoime.ui.grid.KeyGrid
@@ -241,7 +241,7 @@ internal fun DuoKeyboardSurfaceState.resolveHeaderSlotMode(): HeaderSlotMode {
         ToolbarMode.FULL -> when {
             !drawerOpen && canUseVoice && voiceState.showsInlineStrip -> HeaderSlotMode.VOICE
             !drawerOpen && hasCandidates -> if (
-                isEnglishOrAsciiHeaderCandidates() && toToolbarState().hasDirectionalButtons()
+                isEnglishOrAsciiHeaderCandidates() && toToolbarState().hasSplitCandidateControls()
             ) {
                 HeaderSlotMode.SPLIT_CANDIDATES
             } else {
