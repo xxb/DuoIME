@@ -368,8 +368,16 @@ internal fun DuoToolbar(
 }
 
 internal object SplitCandidateHeaderMeta {
-    fun visibleActions(state: DuoToolbarState): List<KeyAction> =
-        if (state.showDismiss) listOf(KeyAction.Dismiss) else emptyList()
+    fun visibleActions(state: DuoToolbarState): List<KeyAction> = buildList {
+        if (state.showsLeadingLangChipInSplit()) {
+            add(KeyAction.ToggleLanguage)
+            add(KeyAction.SelectChineseScheme(nextQuickChineseScheme(state.activeChineseScheme)))
+            add(KeyAction.SwitchVariant)
+        }
+        if (state.hasDirectionalButtons() && state.showDismiss) {
+            add(KeyAction.Dismiss)
+        }
+    }
 }
 
 @Suppress("LongParameterList")
@@ -396,16 +404,38 @@ internal fun SplitCandidateToolbarRow(
             onKeyRepeat = onKeyRepeat
         )
     }
+    val hasTrailing = splitPlan.directionalItems.isNotEmpty()
     val gapAfterCandidatesDp = (TOOLBAR_ITEM_SPACING_DP - CandidateBarLayout.OUTER_HORIZONTAL_PADDING_DP)
         .coerceAtLeast(0f)
+    val isEink = LocalDuoThemePreset.current == DuoThemePreset.EINK
+    val dividerColor = if (isEink) colors.divider else colors.divider.copy(alpha = colors.divider.alpha * 0.6f)
     Row(
         modifier = modifier
             .fillMaxSize()
             .surfaceBackground(colors.barBackground)
-            .padding(end = TOOLBAR_HORIZONTAL_PADDING_DP.dp),
+            .padding(
+                start = if (splitPlan.showLeadingLangChip) TOOLBAR_HORIZONTAL_PADDING_DP.dp else 0.dp,
+                end = if (hasTrailing) TOOLBAR_HORIZONTAL_PADDING_DP.dp else 0.dp
+            ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(gapAfterCandidatesDp.dp)
     ) {
+        if (splitPlan.showLeadingLangChip) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .padding(vertical = TOOLBAR_VERTICAL_PADDING_DP.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                UnifiedLangModeChip(
+                    state = toolbarState,
+                    colors = colors,
+                    onAction = onAction,
+                    onKeyPressDown = onKeyPressDown
+                )
+            }
+            SplitHeaderDivider(dividerColor = dividerColor)
+        }
         CandidateBar(
             state = candidateState,
             callbacks = candidateCallbacks,
@@ -414,45 +444,72 @@ internal fun SplitCandidateToolbarRow(
                 .weight(1f)
                 .fillMaxHeight()
         )
-        val isEink = LocalDuoThemePreset.current == DuoThemePreset.EINK
-        val dividerColor = if (isEink) colors.divider else colors.divider.copy(alpha = colors.divider.alpha * 0.6f)
-        Box(
-            modifier = Modifier
-                .width(1.dp)
-                .fillMaxHeight(0.5f)
-                .background(dividerColor)
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxHeight()
-                .padding(vertical = TOOLBAR_VERTICAL_PADDING_DP.dp),
-            horizontalArrangement = Arrangement.spacedBy(TOOLBAR_ITEM_SPACING_DP.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            for (item in splitPlan.directionalItems) {
-                SplitDirectionalToolbarItem(
-                    item = item,
-                    targetSquareWidthDp = splitPlan.targetSquareWidthDp,
-                    state = toolbarState,
-                    colors = colors,
-                    extensionCallbacks = extensionCallbacks
-                )
-            }
-            if (splitPlan.showDismiss) {
-                ToolbarIconChip(
-                    description = dismissDesc,
-                    selected = false,
-                    colors = colors,
-                    widthDp = splitPlan.dismissWidthDp.dp,
-                    onClick = { bounds ->
-                        onKeyPressDown(
-                            FeedbackKey(KeyAction.Dismiss, dismissDesc, FeedbackZone.TOOLBAR, bounds)
-                        )
-                        onAction(KeyAction.Dismiss)
-                    }
-                ) { tint ->
-                    DismissKeyboardIcon(tint = tint)
+        if (hasTrailing) {
+            SplitHeaderDivider(dividerColor = dividerColor)
+            SplitCandidateTrailingCluster(
+                splitPlan = splitPlan,
+                toolbarState = toolbarState,
+                colors = colors,
+                dismissDesc = dismissDesc,
+                extensionCallbacks = extensionCallbacks,
+                onAction = onAction,
+                onKeyPressDown = onKeyPressDown
+            )
+        }
+    }
+}
+
+@Composable
+private fun SplitHeaderDivider(dividerColor: Color) {
+    Box(
+        modifier = Modifier
+            .width(1.dp)
+            .fillMaxHeight(0.5f)
+            .background(dividerColor)
+    )
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun SplitCandidateTrailingCluster(
+    splitPlan: SplitCandidateTrailingPlan,
+    toolbarState: DuoToolbarState,
+    colors: DuoColorTokens,
+    dismissDesc: String,
+    extensionCallbacks: DuoHostAccessoryBarCallbacks,
+    onAction: (KeyAction) -> Unit,
+    onKeyPressDown: (FeedbackKey) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxHeight()
+            .padding(vertical = TOOLBAR_VERTICAL_PADDING_DP.dp),
+        horizontalArrangement = Arrangement.spacedBy(TOOLBAR_ITEM_SPACING_DP.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        for (item in splitPlan.directionalItems) {
+            SplitDirectionalToolbarItem(
+                item = item,
+                targetSquareWidthDp = splitPlan.targetSquareWidthDp,
+                state = toolbarState,
+                colors = colors,
+                extensionCallbacks = extensionCallbacks
+            )
+        }
+        if (splitPlan.showDismiss) {
+            ToolbarIconChip(
+                description = dismissDesc,
+                selected = false,
+                colors = colors,
+                widthDp = splitPlan.dismissWidthDp.dp,
+                onClick = { bounds ->
+                    onKeyPressDown(
+                        FeedbackKey(KeyAction.Dismiss, dismissDesc, FeedbackZone.TOOLBAR, bounds)
+                    )
+                    onAction(KeyAction.Dismiss)
                 }
+            ) { tint ->
+                DismissKeyboardIcon(tint = tint)
             }
         }
     }

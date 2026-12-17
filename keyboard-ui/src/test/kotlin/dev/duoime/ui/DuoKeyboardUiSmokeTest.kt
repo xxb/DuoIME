@@ -249,7 +249,15 @@ class DuoKeyboardUiSmokeTest {
         assertEquals(HeaderSlotMode.NONE, composing.copy(toolbarMode = ToolbarMode.NONE).resolveHeaderSlotMode())
 
         val latched = idle.copy(asciiLatchActive = true)
-        assertEquals(HeaderSlotMode.CANDIDATES, latched.copy(toolbarMode = ToolbarMode.FULL).resolveHeaderSlotMode())
+        assertEquals(
+            HeaderSlotMode.SPLIT_CANDIDATES,
+            latched.copy(toolbarMode = ToolbarMode.FULL).resolveHeaderSlotMode()
+        )
+        assertEquals(
+            HeaderSlotMode.CANDIDATES,
+            latched.copy(toolbarMode = ToolbarMode.FULL, langKeyPlacement = LangKeyPlacement.GRID)
+                .resolveHeaderSlotMode()
+        )
         assertEquals(
             HeaderSlotMode.TOOLBAR,
             latched.copy(toolbarMode = ToolbarMode.FULL, drawerOpen = true).resolveHeaderSlotMode()

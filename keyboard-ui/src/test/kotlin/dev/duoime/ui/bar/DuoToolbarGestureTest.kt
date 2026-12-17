@@ -1017,8 +1017,10 @@ class DuoToolbarGestureTest {
         )
 
         // Wide surface (600dp, height 64dp): exact same 4 arrow widths as idle DuoToolbar (0px shift)
+        // plus leading 中/EN chip under TOOLBAR placement
         val idleWide = planDuoToolbarLayout(surfaceWidthDp = 600f, toolbarHeightDp = 64f, state = state)
         val splitWide = planSplitCandidateTrailingToolbar(surfaceWidthDp = 600f, toolbarHeightDp = 64f, state = state)!!
+        assertTrue(splitWide.showLeadingLangChip)
         val idleArrows = idleWide.middleItems.filterIsInstance<ToolbarMiddleItem.Extension>()
         val splitArrows = splitWide.directionalItems.filterIsInstance<ToolbarMiddleItem.Extension>()
         assertEquals(4, splitArrows.size)
@@ -1028,7 +1030,7 @@ class DuoToolbarGestureTest {
         assertTrue(splitWide.showDismiss)
         assertEquals(idleWide.dismissWidthDp, splitWide.dismissWidthDp, 0.01f)
 
-        // Narrow surface (360dp, no pins): folds expanded arrows into joystick to keep candidate budget healthy
+        // Narrow surface (360dp, no pins, GRID): folds expanded arrows into joystick without leading 中/EN
         val narrowNoPinState = state.copy(
             pins = emptyList(),
             langKeyPlacement = dev.duoime.core.model.LangKeyPlacement.GRID
@@ -1038,14 +1040,55 @@ class DuoToolbarGestureTest {
             toolbarHeightDp = 50f,
             state = narrowNoPinState
         )!!
+        assertFalse(splitNarrow.showLeadingLangChip)
         assertEquals(1, splitNarrow.directionalItems.filterIsInstance<ToolbarMiddleItem.DirectionalJoystick>().size)
 
-        // No-arrow host returns null -> full-width CandidateBar
+        // Phone surface (360dp, TOOLBAR) with arrows keeps BOTH leading 中/EN and trailing joystick
+        val splitPhoneWithArrows = planSplitCandidateTrailingToolbar(
+            surfaceWidthDp = 360f,
+            toolbarHeightDp = 50f,
+            state = state
+        )!!
+        assertTrue(splitPhoneWithArrows.showLeadingLangChip)
+        assertEquals(
+            1,
+            splitPhoneWithArrows.directionalItems.filterIsInstance<ToolbarMiddleItem.DirectionalJoystick>().size
+        )
+        assertTrue(splitPhoneWithArrows.showDismiss)
+
+        // Normal host without directional arrows (TOOLBAR placement): keeps leading 中/EN only (no trailing Dismiss)
+        val noArrowToolbarPlan = planSplitCandidateTrailingToolbar(
+            surfaceWidthDp = 360f,
+            toolbarHeightDp = 50f,
+            state = state.copy(extensionButtons = emptyList())
+        )!!
+        assertTrue(noArrowToolbarPlan.showLeadingLangChip)
+        assertTrue(noArrowToolbarPlan.directionalItems.isEmpty())
+        assertFalse(noArrowToolbarPlan.showDismiss)
+
+        // Ultra-narrow surface (200dp) with both 中/EN and arrows drops trailing arrows first to keep 中/EN reachable
+        val ultraNarrowPlan = planSplitCandidateTrailingToolbar(
+            surfaceWidthDp = 200f,
+            toolbarHeightDp = 48f,
+            state = state
+        )!!
+        assertTrue(ultraNarrowPlan.showLeadingLangChip)
+        assertTrue(ultraNarrowPlan.directionalItems.isEmpty())
+        assertFalse(ultraNarrowPlan.showDismiss)
+
+        // No-arrow host under GRID placement or disabled language toggle returns null -> full-width CandidateBar
         assertNull(
             planSplitCandidateTrailingToolbar(
                 surfaceWidthDp = 600f,
                 toolbarHeightDp = 60f,
-                state = state.copy(extensionButtons = emptyList())
+                state = narrowNoPinState.copy(extensionButtons = emptyList())
+            )
+        )
+        assertNull(
+            planSplitCandidateTrailingToolbar(
+                surfaceWidthDp = 600f,
+                toolbarHeightDp = 60f,
+                state = state.copy(extensionButtons = emptyList(), canToggleLanguage = false)
             )
         )
         // Pathological tiny surface returns null -> safe fallback to full-width CandidateBar
