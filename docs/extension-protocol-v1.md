@@ -30,7 +30,7 @@ Attach a UTF-8 JSON object string to `EditorInfo.extras` inside your custom `Vie
 | `acceptImageMimes` | `Array<String>` (optional, max `8`) | Strict array type; regex `^image/[a-z0-9.+-]{1,48}$` | Image MIME types the host accepts for Whiteboard PNG/image export (in addition to standard `EditorInfoCompat.getContentMimeTypes`). |
 | `fieldKind` | `String` (optional) | Soft per-field | Hints input kind: `text`, `number`, `decimal`, `signed_number`, `phone`, `datetime`, `password`, `uri` (`url`), `email`, `terminal`. |
 | `initialLanguage` | `String` (optional) | Soft per-field | Initial language hint: `chinese` (`zh`, `cn`) or `english` (`en`). |
-| `defaultSymbolTab` | `String` (optional) | Soft per-field | Preferred symbol tab: `common`, `chinese` (`zh`, `cn`), `cli`, `english` (`en`), `pair`, `math_unit`, `sequence`, `arrow_special`, `greek_phonetic`. |
+| `defaultSymbolTab` | `String` (optional) | Soft per-field | Preferred symbol tab: `common`, `chinese` (`zh`, `cn`), `cli`, `english` (`en`), `pair`, `math_unit`, `superscript_subscript` (`sup_sub`, `scripts`), `sequence`, `arrow_special`, `greek_phonetic`. |
 | `langKeyPlacement` | `String` (optional) | Soft per-field | Language switcher placement: `grid`, `host`, or `toolbar`. |
 | `candidatePaging` | `String` (optional) | Soft per-field | Candidate strip interaction: `scroll` or `paged`. |
 | `noLearning` | `Boolean` (optional) | Soft per-field | When `true`, forces per-session no-learning hygiene (disables Rime userdb learning and clipboard capture without blocking voice or language toggling). |

@@ -79,6 +79,7 @@
     <string name="duo_symbol_tab_english">English</string>
     <string name="duo_symbol_tab_pair">Pairs</string>
     <string name="duo_symbol_tab_math_unit">Math</string>
+    <string name="duo_symbol_tab_superscript_subscript">Sup/Sub</string>
     <string name="duo_symbol_tab_sequence">Order</string>
     <string name="duo_symbol_tab_arrow_special">Arrows</string>
     <string name="duo_symbol_tab_greek_phonetic">Greek</string>

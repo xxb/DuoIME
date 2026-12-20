@@ -79,6 +79,7 @@
     <string name="duo_symbol_tab_english">英文</string>
     <string name="duo_symbol_tab_pair">成對</string>
     <string name="duo_symbol_tab_math_unit">數理</string>
+    <string name="duo_symbol_tab_superscript_subscript">上下標</string>
     <string name="duo_symbol_tab_sequence">序號</string>
     <string name="duo_symbol_tab_arrow_special">箭頭</string>
     <string name="duo_symbol_tab_greek_phonetic">希臘</string>

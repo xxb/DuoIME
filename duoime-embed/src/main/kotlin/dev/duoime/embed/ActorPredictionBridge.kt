@@ -66,6 +66,7 @@ internal class ActorPredictionBridge(
     private val passiveEnglish: PassiveEnglishPredictor = PassiveEnglishPredictor(),
     private val t9Overlay: T9EnglishOverlay = T9EnglishOverlay(),
     private val reconversion: ChineseReconversionOverlay = ChineseReconversionOverlay(),
+    private val mathScript: MathScriptOverlay = MathScriptOverlay(),
     private val candidateWindow: CandidateWindowTracker,
     private val currentPrefs: () -> KeyboardPrefs,
     private val updatePrefs: (KeyboardPrefs) -> Unit,
@@ -91,8 +92,9 @@ internal class ActorPredictionBridge(
     fun clearPassiveOnly(): Boolean {
         val hadPassive = passiveEnglish.trackedPrefix.isNotEmpty()
         val hadReconv = reconversion.clear()
+        val hadMath = mathScript.clear()
         passiveEnglish.clear()
-        return hadPassive || hadReconv
+        return hadPassive || hadReconv || hadMath
     }
 
     fun clearOverlays(): Boolean {
@@ -184,6 +186,7 @@ internal class ActorPredictionBridge(
         val isCandidatePanelToggle =
             command is NavCommand.ToggleCandidateExpand || command is NavCommand.CollapseCandidates
         if (!isCandidatePanelToggle) {
+            mathScript.clear()
             if (engineIsComposing) {
                 t9Overlay.suppressForCurrentComposition()
             } else {
@@ -209,11 +212,16 @@ internal class ActorPredictionBridge(
                 candidateWindow.clearLocalHighlight()
                 passiveEnglish.clear()
                 val derived = currentDerived()
+                val mathEligible = mathScript.isEligible(buildMathScriptContext(derived, hwShowing = false))
+                mathScript.onEngineKey(action.keysym, action.mask, derived, mathEligible)
                 if (derived.activeMode == InputMode.PINYIN_T9) {
                     t9Overlay.onT9EngineKey(action.keysym, suppressed = isEnglishSuppressed(derived))
                 }
             }
-            is KeyAction.Space, is KeyAction.Enter, is KeyAction.Newline -> passiveEnglish.clear()
+            is KeyAction.Space, is KeyAction.Enter, is KeyAction.Newline -> {
+                passiveEnglish.clear()
+                mathScript.clear()
+            }
             is KeyAction.ClearPreedit -> clearOverlays()
             else -> Unit
         }
@@ -222,9 +230,11 @@ internal class ActorPredictionBridge(
     fun onSpaceWithLocalHighlight() {
         t9Overlay.suppressForCurrentComposition()
         reconversion.clear()
+        mathScript.clear()
     }
 
     fun onComposingBackspace() {
+        mathScript.onComposingBackspace()
         if (currentDerived().activeMode == InputMode.PINYIN_T9) {
             t9Overlay.onT9Backspace()
         }
@@ -232,23 +242,25 @@ internal class ActorPredictionBridge(
 
     fun onNonComposingBackspace() {
         passiveEnglish.onBackspace()
+        mathScript.onNonComposingBackspace()
         reconversion.clear()
     }
 
     suspend fun onExternalSelectionChanged(engine: InputEngine, onSettled: (() -> Unit)? = null) {
         try {
             val hadPassive = passiveEnglish.trackedPrefix.isNotEmpty()
+            val hadMath = mathScript.clear()
             passiveEnglish.clear()
             val derived = currentDerived()
             val ctx = buildReconversionContext(derived, isHandwritingShowing(derived))
             if (engine.state.value.isComposing || !reconversion.isEligible(ctx)) {
-                if (hadPassive || reconversion.clear()) publishState(engine)
+                if (hadPassive || hadMath || reconversion.clear()) publishState(engine)
                 return
             }
             var surrounding: EditorSurroundingText? = null
             withSink { sink -> surrounding = sink.readSurroundingText() }
             val reconvChanged = reconversion.updateFromSurrounding(surrounding, ctx)
-            if (hadPassive || reconvChanged) {
+            if (hadPassive || hadMath || reconvChanged) {
                 publishState(engine)
             }
         } finally {
@@ -273,6 +285,8 @@ internal class ActorPredictionBridge(
         val derived = currentDerived()
         val eligible = passiveEnglish.isEligible(buildContext(derived, hwShowing = false))
         passiveEnglish.onCommittedText(effectiveText, eligible)
+        val mathEligible = mathScript.isEligible(buildMathScriptContext(derived, hwShowing = false))
+        mathScript.onCommittedText(effectiveText, mathEligible)
         if (sessionProvider().oneShotEnglishFromT9) {
             t9Overlay.recordOneShotCommittedText(effectiveText)
         }
@@ -339,6 +353,11 @@ internal class ActorPredictionBridge(
         val derived = currentDerived()
         val engineSnap = engine.state.value
         val hwShowing = isHandwritingShowing(derived)
+        val mathCtx = buildMathScriptContext(derived, hwShowing)
+        if (mathScript.hasActivePassiveCandidates(engineSnap, mathCtx)) {
+            commitMathScriptPassiveSelection(engine, event, mathCtx)
+            return null
+        }
         val ctx = buildContext(derived, hwShowing)
         if (passiveEnglish.hasActiveSuggestions(engineSnap, ctx)) {
             commitPassiveEnglishSelection(engine, event, ctx)
@@ -348,6 +367,9 @@ internal class ActorPredictionBridge(
         if (reconversion.hasActiveCandidates(engineSnap, reconvCtx)) {
             commitReconversionSelection(engine, event, reconvCtx)
             return null
+        }
+        if (!hwShowing && derived.activeMode == InputMode.PINYIN_26 && engineSnap.isComposing && mathScript.isActive) {
+            return routeMathScriptComposingSelection(engine, event, engineSnap, mathCtx)
         }
         if (hwShowing || derived.activeMode != InputMode.PINYIN_T9 || !engineSnap.isComposing) {
             return event
@@ -395,10 +417,16 @@ internal class ActorPredictionBridge(
         hwShowing: Boolean
     ): EngineSnapshot {
         t9Overlay.syncWithEngineSnapshot(rawEngineSnap, derived)
+        mathScript.syncWithEngineSnapshot(rawEngineSnap)
         if (!sessionProvider().oneShotEnglishFromT9) t9Overlay.resetOneShotBurst()
         val suppressed = isEnglishSuppressed(derived)
         val t9Snap = if (hwShowing) baseSnapshot else t9Overlay.augmentSnapshot(baseSnapshot, derived, suppressed)
-        val passiveSnap = passiveEnglish.effectiveSnapshot(t9Snap, buildContext(derived, hwShowing))
+        val mathCtx = buildMathScriptContext(derived, hwShowing)
+        val scriptBaseSnap = if (hwShowing) t9Snap else mathScript.augmentComposingSnapshot(t9Snap, mathCtx)
+        if (mathScript.hasActivePassiveCandidates(scriptBaseSnap, mathCtx)) {
+            return mathScript.effectivePassiveSnapshot(scriptBaseSnap, mathCtx)
+        }
+        val passiveSnap = passiveEnglish.effectiveSnapshot(scriptBaseSnap, buildContext(derived, hwShowing))
         return reconversion.effectiveSnapshot(passiveSnap, buildReconversionContext(derived, hwShowing))
     }
 
@@ -415,8 +443,17 @@ internal class ActorPredictionBridge(
         } else {
             t9Overlay.augmentWindowCandidates(baseWindowItems, rawEngineSnap, derived, suppressed)
         }
+        val mathCtx = buildMathScriptContext(derived, hwShowing)
+        val scriptItems = if (hwShowing) {
+            t9Items
+        } else {
+            mathScript.augmentComposingWindowCandidates(t9Items, rawEngineSnap, mathCtx)
+        }
+        if (mathScript.hasActivePassiveCandidates(rawEngineSnap, mathCtx)) {
+            return mathScript.effectivePassiveWindowCandidates(scriptItems, baseHasMore, rawEngineSnap, mathCtx)
+        }
         val (passiveItems, passiveHasMore) = passiveEnglish.effectiveWindowCandidates(
-            t9Items,
+            scriptItems,
             baseHasMore,
             rawEngineSnap,
             buildContext(derived, hwShowing)
@@ -431,6 +468,14 @@ internal class ActorPredictionBridge(
 
     private fun isEnglishSuppressed(derived: DerivedKeyboardState = currentDerived()): Boolean =
         isEnglishSuggestionSuppressed(derived, currentPrefs(), currentEditorContext())
+
+    private fun buildMathScriptContext(derived: DerivedKeyboardState, hwShowing: Boolean): MathScriptContext =
+        MathScriptContext(
+            derived = derived,
+            editorContext = currentEditorContext(),
+            chordActive = isChordActive(),
+            handwritingShowing = hwShowing
+        )
 
     private fun buildContext(derived: DerivedKeyboardState, hwShowing: Boolean): PassiveEnglishContext =
         PassiveEnglishContext(
@@ -451,29 +496,69 @@ internal class ActorPredictionBridge(
             sinkSupportsComposing = sinkSupportsComposing()
         )
 
+    private suspend fun commitMathScriptPassiveSelection(
+        engine: InputEngine,
+        event: ControllerEvent,
+        ctx: MathScriptContext
+    ) {
+        val tappedIndex = resolveTappedCandidateIndex(event) ?: return
+        val commit = mathScript.consumePassiveSelection(tappedIndex, ctx)
+        if (commit != null) {
+            var committedText = ""
+            withSink { sink ->
+                committedText = applyMathScriptTrailingReplacement(sink, commit.expectedPrefix, commit.replacement)
+            }
+            if (committedText.isNotEmpty() && sessionProvider().oneShotEnglishFromT9) {
+                t9Overlay.recordOneShotCommittedText(committedText)
+            }
+        }
+        publishState(engine)
+    }
+
+    private suspend fun routeMathScriptComposingSelection(
+        engine: InputEngine,
+        event: ControllerEvent,
+        engineSnap: EngineSnapshot,
+        ctx: MathScriptContext
+    ): ControllerEvent? {
+        val selection = when (event) {
+            is ControllerEvent.SelectCandidate ->
+                mathScript.resolveComposingPageSelection(event.indexOnPage, engineSnap, ctx)
+            is ControllerEvent.SelectWindowCandidate ->
+                mathScript.resolveComposingWindowSelection(event.globalIndex, candidateWindow.items, engineSnap, ctx)
+            else -> return event
+        }
+        return when (selection) {
+            is MathScriptComposingSelection.CommitConverted -> {
+                engine.reset()
+                candidateWindow.reset()
+                mathScript.clear()
+                collapseExpanded()
+                withSink { sink ->
+                    if (sink.capabilities.composing) sink.setComposing(null)
+                    applyMathScriptTrailingReplacement(sink, selection.triggerText, selection.replacement)
+                }
+                publishState(engine)
+                null
+            }
+            is MathScriptComposingSelection.ForwardToEngine -> {
+                mathScript.clear()
+                remapCandidateSelectionEvent(event, selection.engineIndex)
+            }
+        }
+    }
+
     private suspend fun commitReconversionSelection(
         engine: InputEngine,
         event: ControllerEvent,
         ctx: ReconversionContext
     ) {
-        val tappedIndex = when (event) {
-            is ControllerEvent.SelectCandidate -> event.indexOnPage
-            is ControllerEvent.SelectWindowCandidate -> event.globalIndex
-            else -> return
-        }
+        val tappedIndex = resolveTappedCandidateIndex(event) ?: return
         val commit = reconversion.consumeSelection(tappedIndex, ctx)
         if (commit != null) {
             withSink { sink -> applyReconversionCommit(sink, commit) }
         }
         publishState(engine)
-    }
-
-    private fun applyReconversionCommit(sink: InputSink, commit: ReconversionCommit) {
-        if (commit.isSelection) {
-            sink.replaceSelectedText(commit.targetText, commit.replacement)
-        } else if (sink.deleteTrailingText(commit.targetText) == TrailingDeleteResult.DELETED) {
-            sink.commitText(commit.replacement)
-        }
     }
 
     private suspend fun exitOneShotEnglishIfActive(engine: InputEngine) {
@@ -494,11 +579,7 @@ internal class ActorPredictionBridge(
         event: ControllerEvent,
         ctx: PassiveEnglishContext
     ) {
-        val tappedIndex = when (event) {
-            is ControllerEvent.SelectCandidate -> event.indexOnPage
-            is ControllerEvent.SelectWindowCandidate -> event.globalIndex
-            else -> return
-        }
+        val tappedIndex = resolveTappedCandidateIndex(event) ?: return
         val commit = passiveEnglish.consumeSuggestion(tappedIndex, ctx)
         if (commit != null) {
             var committedText = ""
@@ -510,46 +591,6 @@ internal class ActorPredictionBridge(
             }
         }
         publishState(engine)
-    }
-
-    private fun applyPassiveEnglishCommit(sink: InputSink, commit: PassiveEnglishCommit): String = when (commit) {
-        is PassiveEnglishCommit.AppendSuffix -> {
-            sink.commitText(commit.suffix)
-            commit.suffix
-        }
-        is PassiveEnglishCommit.ReplacePrefix -> applyPassivePrefixReplacement(sink, commit)
-    }
-
-    private fun applyPassivePrefixReplacement(sink: InputSink, commit: PassiveEnglishCommit.ReplacePrefix): String {
-        if (!sink.capabilities.composing) {
-            val deleteCount = commit.expectedPrefix.codePointCount(0, commit.expectedPrefix.length)
-            return if (sink.replaceBackwardAndCommit(deleteCount, commit.replacement)) {
-                commit.replacement
-            } else {
-                ""
-            }
-        }
-        return when (sink.deleteTrailingText(commit.expectedPrefix)) {
-            TrailingDeleteResult.DELETED -> {
-                sink.commitText(commit.replacement)
-                commit.replacement
-            }
-            TrailingDeleteResult.ABORTED -> ""
-            TrailingDeleteResult.UNSUPPORTED -> {
-                val suffix = resolveUnsupportedReplaceFallbackSuffix(commit)
-                if (suffix.isNotEmpty()) sink.commitText(suffix)
-                suffix
-            }
-        }
-    }
-
-    private fun resolveUnsupportedReplaceFallbackSuffix(commit: PassiveEnglishCommit.ReplacePrefix): String {
-        if (commit.replacement.length <= commit.expectedPrefix.length) return ""
-        return if (commit.replacement.startsWith(commit.expectedPrefix)) {
-            commit.replacement.substring(commit.expectedPrefix.length)
-        } else {
-            commit.replacement.lowercase(Locale.ROOT).substring(commit.expectedPrefix.length)
-        }
     }
 
     private suspend fun routeT9OverlaySelection(
@@ -587,13 +628,68 @@ internal class ActorPredictionBridge(
             }
             is T9OverlaySelection.ForwardToEngine -> {
                 t9Overlay.suppressForCurrentComposition()
-                when (event) {
-                    is ControllerEvent.SelectCandidate -> ControllerEvent.SelectCandidate(selection.engineIndex)
-                    is ControllerEvent.SelectWindowCandidate ->
-                        ControllerEvent.SelectWindowCandidate(selection.engineIndex)
-                    else -> event
-                }
+                remapCandidateSelectionEvent(event, selection.engineIndex)
             }
         }
+    }
+}
+
+private fun resolveTappedCandidateIndex(event: ControllerEvent): Int? = when (event) {
+    is ControllerEvent.SelectCandidate -> event.indexOnPage
+    is ControllerEvent.SelectWindowCandidate -> event.globalIndex
+    else -> null
+}
+
+private fun remapCandidateSelectionEvent(event: ControllerEvent, engineIndex: Int): ControllerEvent = when (event) {
+    is ControllerEvent.SelectCandidate -> ControllerEvent.SelectCandidate(engineIndex)
+    is ControllerEvent.SelectWindowCandidate -> ControllerEvent.SelectWindowCandidate(engineIndex)
+    else -> event
+}
+
+private fun applyReconversionCommit(sink: InputSink, commit: ReconversionCommit) {
+    if (commit.isSelection) {
+        sink.replaceSelectedText(commit.targetText, commit.replacement)
+    } else if (sink.deleteTrailingText(commit.targetText) == TrailingDeleteResult.DELETED) {
+        sink.commitText(commit.replacement)
+    }
+}
+
+private fun applyPassiveEnglishCommit(sink: InputSink, commit: PassiveEnglishCommit): String = when (commit) {
+    is PassiveEnglishCommit.AppendSuffix -> {
+        sink.commitText(commit.suffix)
+        commit.suffix
+    }
+    is PassiveEnglishCommit.ReplacePrefix -> applyPassivePrefixReplacement(sink, commit)
+}
+
+private fun applyPassivePrefixReplacement(sink: InputSink, commit: PassiveEnglishCommit.ReplacePrefix): String {
+    if (!sink.capabilities.composing) {
+        val deleteCount = commit.expectedPrefix.codePointCount(0, commit.expectedPrefix.length)
+        return if (sink.replaceBackwardAndCommit(deleteCount, commit.replacement)) {
+            commit.replacement
+        } else {
+            ""
+        }
+    }
+    return when (sink.deleteTrailingText(commit.expectedPrefix)) {
+        TrailingDeleteResult.DELETED -> {
+            sink.commitText(commit.replacement)
+            commit.replacement
+        }
+        TrailingDeleteResult.ABORTED -> ""
+        TrailingDeleteResult.UNSUPPORTED -> {
+            val suffix = resolveUnsupportedReplaceFallbackSuffix(commit)
+            if (suffix.isNotEmpty()) sink.commitText(suffix)
+            suffix
+        }
+    }
+}
+
+private fun resolveUnsupportedReplaceFallbackSuffix(commit: PassiveEnglishCommit.ReplacePrefix): String {
+    if (commit.replacement.length <= commit.expectedPrefix.length) return ""
+    return if (commit.replacement.startsWith(commit.expectedPrefix)) {
+        commit.replacement.substring(commit.expectedPrefix.length)
+    } else {
+        commit.replacement.lowercase(Locale.ROOT).substring(commit.expectedPrefix.length)
     }
 }

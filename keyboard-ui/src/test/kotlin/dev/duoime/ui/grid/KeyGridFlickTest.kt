@@ -6,6 +6,7 @@ import dev.duoime.core.layout.BuiltInLayouts
 import dev.duoime.core.layout.KeyCodes
 import dev.duoime.core.model.ChineseVariant
 import dev.duoime.core.model.FeedbackZone
+import dev.duoime.core.model.FieldKind
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyboardPanel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -541,5 +542,34 @@ class KeyGridFlickTest {
         assertTrue(reversedDown.newlyArmed)
         assertEquals(KeyFlickPopupState(gIdx, KeyPopupVariant.SECONDARY, "/"), controller.activePopup)
         assertEquals(KeyFlickUpOutcome.Armed(gIdx, KeyAction.Text("/")), controller.onPointerUp(2L))
+    }
+
+    @Test
+    fun textNumberPadFlicksResolveSuperscriptUpAndSubscriptDown() {
+        val hitMap = KeyGridGeometry.computeHitMap(
+            layout = BuiltInLayouts.numberPad(FieldKind.TEXT),
+            widthPx = 1000f,
+            heightPx = 400f,
+            horizontalGapPx = 8f,
+            verticalGapPx = 8f
+        )
+        val controller = KeyGridFlickController()
+        val normalCtx = KeyFlickContext(hitMap = hitMap, density = 2f, reverseFlickDirection = false)
+
+        val d2Idx = hitMap.keys.indexOfFirst { it.id == "digit_2" }
+        val (d2x, d2y) = centerOf(hitMap, d2Idx)
+        controller.onPointerDown(1L, d2Idx, d2x, d2y)
+        val up = controller.onPointerMove(1L, d2x, d2y - 55f, normalCtx)
+        assertTrue(up.newlyArmed)
+        assertEquals(KeyFlickPopupState(d2Idx, KeyPopupVariant.SECONDARY, "²"), controller.activePopup)
+        assertEquals(KeyFlickUpOutcome.Armed(d2Idx, KeyAction.Text("²")), controller.onPointerUp(1L))
+
+        val d1Idx = hitMap.keys.indexOfFirst { it.id == "digit_1" }
+        val (d1x, d1y) = centerOf(hitMap, d1Idx)
+        controller.onPointerDown(2L, d1Idx, d1x, d1y)
+        val down = controller.onPointerMove(2L, d1x, d1y + 55f, normalCtx)
+        assertTrue(down.newlyArmed)
+        assertEquals(KeyFlickPopupState(d1Idx, KeyPopupVariant.TERTIARY, "₁"), controller.activePopup)
+        assertEquals(KeyFlickUpOutcome.Armed(d1Idx, KeyAction.Text("₁")), controller.onPointerUp(2L))
     }
 }

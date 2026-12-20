@@ -306,6 +306,7 @@ public object ExtensionConfigParser {
         "english", "en" -> SymbolTabId.ENGLISH
         "pair" -> SymbolTabId.PAIR
         "math_unit" -> SymbolTabId.MATH_UNIT
+        "superscript_subscript", "sup_sub", "scripts" -> SymbolTabId.SUPERSCRIPT_SUBSCRIPT
         "sequence" -> SymbolTabId.SEQUENCE
         "arrow_special" -> SymbolTabId.ARROW_SPECIAL
         "greek_phonetic" -> SymbolTabId.GREEK_PHONETIC

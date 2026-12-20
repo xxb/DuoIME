@@ -101,7 +101,7 @@ class DuoKeyboardStringsTest {
         assertEquals("Swap", enLabels.resolvePrimary(tbKeys.first { it.id == "tb_swap" }))
         assertEquals("Hide", enLabels.resolvePrimary(tbKeys.first { it.id == "tb_dismiss" }))
 
-        // All 9 SymbolTabId map to distinct resource IDs
+        // All 10 SymbolTabId map to distinct resource IDs
         val tabResIds = SymbolTabId.entries.map(::symbolTabLabelRes)
         assertEquals(SymbolTabId.entries.size, tabResIds.toSet().size)
 
