@@ -26,6 +26,7 @@ public object SymbolCatalog {
         SymbolTabId.ENGLISH to "英文",
         SymbolTabId.PAIR to "成对",
         SymbolTabId.MATH_UNIT to "数理",
+        SymbolTabId.SUPERSCRIPT_SUBSCRIPT to "上下标",
         SymbolTabId.SEQUENCE to "序号",
         SymbolTabId.ARROW_SPECIAL to "箭头",
         SymbolTabId.GREEK_PHONETIC to "希腊"
@@ -69,7 +70,20 @@ public object SymbolCatalog {
     private val mathUnitSymbols = listOf(
         "+", "-", "×", "÷", "=", "≠", "≈", "≤", "≥", "±", "∞", "√",
         "%", "‰", "°", "℃", "℉", "π", "∑", "∏", "∫", "∂", "∆", "∈",
-        "∉", "⊂", "∪", "∩", "∀", "∃", "²", "³"
+        "∉", "⊂", "∪", "∩", "∀", "∃", "²", "³", "ⁿ", "₁", "₂", "ₙ"
+    )
+
+    private val superscriptSubscriptSymbols = listOf(
+        "a", "b", "x", "y", "n", ",",
+        "⁰", "¹", "²", "³", "⁴", "⁵",
+        "⁶", "⁷", "⁸", "⁹", "ⁿ", "⁻",
+        "₀", "₁", "₂", "₃", "₄", "₅",
+        "₆", "₇", "₈", "₉", "ₙ", "ᵢ",
+        "⁺", "⁼", "⁽", "⁾", "ⁱ", "ˣ",
+        "₊", "₋", "₌", "₍", "₎", "ⱼ",
+        "ʸ", "ᵃ", "ᵇ", "ᶜ", "ᵏ", "ᵐ",
+        "ₖ", "ₘ", "ₓ", "ₐ", "ₑ", "ₜ",
+        "c", "z", "i", "k", "ᵗ", "…"
     )
 
     private val sequenceSymbols = listOf(
@@ -96,6 +110,7 @@ public object SymbolCatalog {
                 SymbolTabId.PAIR,
                 SymbolTabId.CHINESE,
                 SymbolTabId.MATH_UNIT,
+                SymbolTabId.SUPERSCRIPT_SUBSCRIPT,
                 SymbolTabId.ARROW_SPECIAL,
                 SymbolTabId.SEQUENCE,
                 SymbolTabId.GREEK_PHONETIC
@@ -107,6 +122,7 @@ public object SymbolCatalog {
                 SymbolTabId.PAIR,
                 SymbolTabId.CLI,
                 SymbolTabId.MATH_UNIT,
+                SymbolTabId.SUPERSCRIPT_SUBSCRIPT,
                 SymbolTabId.SEQUENCE,
                 SymbolTabId.ARROW_SPECIAL,
                 SymbolTabId.GREEK_PHONETIC
@@ -118,6 +134,7 @@ public object SymbolCatalog {
                 SymbolTabId.CLI,
                 SymbolTabId.CHINESE,
                 SymbolTabId.MATH_UNIT,
+                SymbolTabId.SUPERSCRIPT_SUBSCRIPT,
                 SymbolTabId.SEQUENCE,
                 SymbolTabId.ARROW_SPECIAL,
                 SymbolTabId.GREEK_PHONETIC
@@ -137,6 +154,7 @@ public object SymbolCatalog {
         SymbolTabId.ENGLISH -> englishPunctuation
         SymbolTabId.PAIR -> pairSymbols
         SymbolTabId.MATH_UNIT -> mathUnitSymbols
+        SymbolTabId.SUPERSCRIPT_SUBSCRIPT -> superscriptSubscriptSymbols
         SymbolTabId.SEQUENCE -> sequenceSymbols
         SymbolTabId.ARROW_SPECIAL -> arrowSpecialSymbols
         SymbolTabId.GREEK_PHONETIC -> greekPhoneticSymbols

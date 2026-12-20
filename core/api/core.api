@@ -490,6 +490,16 @@ public final class dev/duoime/core/layout/LayoutSpec {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class dev/duoime/core/layout/MathScriptCatalog {
+	public static final field INSTANCE Ldev/duoime/core/layout/MathScriptCatalog;
+	public final fun getQUICK_SUBSCRIPTS ()Ljava/util/List;
+	public final fun getQUICK_SUPERSCRIPTS ()Ljava/util/List;
+	public final fun subscriptCharOf (C)Ljava/lang/Character;
+	public final fun superscriptCharOf (C)Ljava/lang/Character;
+	public final fun toSubscript (Ljava/lang/String;)Ljava/lang/String;
+	public final fun toSuperscript (Ljava/lang/String;)Ljava/lang/String;
+}
+
 public final class dev/duoime/core/layout/SymbolCatalog {
 	public static final field INSTANCE Ldev/duoime/core/layout/SymbolCatalog;
 	public final fun orderedTabsFor (Ldev/duoime/core/model/FieldKind;Ldev/duoime/core/model/Language;)Ljava/util/List;
@@ -1832,6 +1842,7 @@ public final class dev/duoime/core/model/SymbolTabId : java/lang/Enum {
 	public static final field MATH_UNIT Ldev/duoime/core/model/SymbolTabId;
 	public static final field PAIR Ldev/duoime/core/model/SymbolTabId;
 	public static final field SEQUENCE Ldev/duoime/core/model/SymbolTabId;
+	public static final field SUPERSCRIPT_SUBSCRIPT Ldev/duoime/core/model/SymbolTabId;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/core/model/SymbolTabId;
 	public static fun values ()[Ldev/duoime/core/model/SymbolTabId;

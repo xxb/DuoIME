@@ -317,12 +317,39 @@ class LayoutSpecTest {
         val ids = textPad.rows.flatMap { it.keys }.map { it.id }
         assertEquals(ids.size, ids.toSet().size)
 
-        // Number-row shifted symbols must stay isolated from Numpad & Symbols digits
-        for (pad in listOf(textPad, phonePad, datePad, BuiltInLayouts.symbolsV0())) {
+        // TEXT number pad exposes Unicode superscript (up/long-press) and subscript (down) flicks on digits and +/-
+        val textDigits = textPad.rows.flatMap { it.keys }.filter { it.id.startsWith("digit_") }
+        assertEquals(10, textDigits.size)
+        textDigits.forEach { digitKey ->
+            val digitChar = digitKey.label.single()
+            assertEquals(MathScriptCatalog.superscriptCharOf(digitChar)?.toString(), digitKey.secondaryLabel)
+            assertEquals(MathScriptCatalog.subscriptCharOf(digitChar)?.toString(), digitKey.tertiaryLabel)
+            assertEquals(KeyAction.Text(digitKey.secondaryLabel!!), digitKey.resolveSecondaryAction())
+            assertEquals(KeyAction.Text(digitKey.tertiaryLabel!!), digitKey.resolveTertiaryAction())
+            assertTrue(digitKey.allowLongPress)
+        }
+        val textPlus = textPad.rows[0].keys[0]
+        val textMinus = textPad.rows[1].keys[0]
+        assertEquals("⁺", textPlus.secondaryLabel)
+        assertEquals("₊", textPlus.tertiaryLabel)
+        assertEquals("⁻", textMinus.secondaryLabel)
+        assertEquals("₋", textMinus.tertiaryLabel)
+
+        // Number-row shifted symbols and script flicks stay isolated from non-TEXT Numpads & Symbols digits
+        val isolatedPads = listOf(
+            phonePad,
+            datePad,
+            BuiltInLayouts.numberPad(FieldKind.NUMBER),
+            BuiltInLayouts.numberPad(FieldKind.TERMINAL),
+            BuiltInLayouts.numberPad(FieldKind.PASSWORD),
+            BuiltInLayouts.symbolsV0()
+        )
+        for (pad in isolatedPads) {
             val padDigits = pad.rows.flatMap { it.keys }.filter { it.id.startsWith("digit_") }
             assertTrue(padDigits.isNotEmpty())
             padDigits.forEach { digitKey ->
                 assertNull(digitKey.secondaryLabel)
+                assertNull(digitKey.tertiaryLabel)
                 assertNull(digitKey.resolveSecondaryAction())
                 assertFalse(digitKey.allowLongPress)
             }
@@ -334,16 +361,46 @@ class LayoutSpecTest {
         val termTabs = SymbolCatalog.orderedTabsFor(FieldKind.TERMINAL, Language.ENGLISH)
         assertEquals(SymbolTabId.CLI, termTabs.first().id)
         assertEquals("|", SymbolCatalog.symbolsFor(SymbolTabId.COMMON, FieldKind.TERMINAL, Language.ENGLISH).first())
+        assertEquals(
+            termTabs.indexOfFirst { it.id == SymbolTabId.MATH_UNIT } + 1,
+            termTabs.indexOfFirst { it.id == SymbolTabId.SUPERSCRIPT_SUBSCRIPT }
+        )
 
         val cnTabs = SymbolCatalog.orderedTabsFor(FieldKind.TEXT, Language.CHINESE)
         assertEquals(SymbolTabId.COMMON, cnTabs[0].id)
         assertEquals(SymbolTabId.CHINESE, cnTabs[1].id)
         assertEquals("，", SymbolCatalog.symbolsFor(SymbolTabId.COMMON, FieldKind.TEXT, Language.CHINESE).first())
+        assertEquals(
+            cnTabs.indexOfFirst { it.id == SymbolTabId.MATH_UNIT } + 1,
+            cnTabs.indexOfFirst { it.id == SymbolTabId.SUPERSCRIPT_SUBSCRIPT }
+        )
 
         val enTabs = SymbolCatalog.orderedTabsFor(FieldKind.TEXT, Language.ENGLISH)
         assertEquals(SymbolTabId.COMMON, enTabs[0].id)
         assertEquals(SymbolTabId.ENGLISH, enTabs[1].id)
         assertEquals(",", SymbolCatalog.symbolsFor(SymbolTabId.COMMON, FieldKind.TEXT, Language.ENGLISH).first())
+        assertEquals(
+            enTabs.indexOfFirst { it.id == SymbolTabId.MATH_UNIT } + 1,
+            enTabs.indexOfFirst { it.id == SymbolTabId.SUPERSCRIPT_SUBSCRIPT }
+        )
+
+        val mathSymbols = SymbolCatalog.symbolsFor(SymbolTabId.MATH_UNIT, FieldKind.TEXT, Language.CHINESE)
+        assertEquals(36, mathSymbols.size)
+        assertEquals(36, mathSymbols.toSet().size)
+        assertTrue(mathSymbols.containsAll(listOf("ⁿ", "₁", "₂", "ₙ")))
+
+        val supSubSymbols = SymbolCatalog.symbolsFor(
+            SymbolTabId.SUPERSCRIPT_SUBSCRIPT,
+            FieldKind.TEXT,
+            Language.CHINESE
+        )
+        assertEquals(60, supSubSymbols.size)
+        assertEquals(60, supSubSymbols.toSet().size)
+        assertTrue(
+            supSubSymbols.containsAll(
+                listOf("a", "n", "⁰", "¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹", "₀", "₁", "₂", "₃", "₄", "₅", "₆", "₇", "₈", "₉", "ⁿ", "ₙ", "ᵢ", "ⱼ", "ₖ")
+            )
+        )
     }
 
     @Test

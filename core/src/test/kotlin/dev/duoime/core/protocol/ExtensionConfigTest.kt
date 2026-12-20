@@ -234,6 +234,12 @@ class ExtensionConfigTest {
         assertEquals(CandidatePaging.SCROLL, partial.candidatePaging)
         assertNull(partial.noLearning)
 
+        for (alias in listOf("superscript_subscript", "sup_sub", "scripts")) {
+            val parsedAlias = ExtensionConfigParser.parse("""{"version": 1, "defaultSymbolTab": "$alias"}""")
+            requireNotNull(parsedAlias)
+            assertEquals(SymbolTabId.SUPERSCRIPT_SUBSCRIPT, parsedAlias.defaultSymbolTab)
+        }
+
         // Explicit boolean false parses cleanly (security fail-closed is enforced when merging constraints)
         val explicitFalse = ExtensionConfigParser.parse("""{"version": 1, "noLearning": false}""")
         requireNotNull(explicitFalse)

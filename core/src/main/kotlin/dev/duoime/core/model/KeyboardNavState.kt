@@ -60,6 +60,7 @@ public enum class SymbolTabId {
     ENGLISH,
     PAIR,
     MATH_UNIT,
+    SUPERSCRIPT_SUBSCRIPT,
     SEQUENCE,
     ARROW_SPECIAL,
     GREEK_PHONETIC

@@ -138,6 +138,7 @@ internal fun symbolTabLabelRes(tab: SymbolTabId): Int = when (tab) {
     SymbolTabId.ENGLISH -> R.string.duo_symbol_tab_english
     SymbolTabId.PAIR -> R.string.duo_symbol_tab_pair
     SymbolTabId.MATH_UNIT -> R.string.duo_symbol_tab_math_unit
+    SymbolTabId.SUPERSCRIPT_SUBSCRIPT -> R.string.duo_symbol_tab_superscript_subscript
     SymbolTabId.SEQUENCE -> R.string.duo_symbol_tab_sequence
     SymbolTabId.ARROW_SPECIAL -> R.string.duo_symbol_tab_arrow_special
     SymbolTabId.GREEK_PHONETIC -> R.string.duo_symbol_tab_greek_phonetic

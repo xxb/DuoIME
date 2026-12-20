@@ -413,6 +413,7 @@ public object BuiltInLayouts {
             else -> NumberPadOperators("+", "-", "*", "/")
         }
         val isForcedNumeric = fieldKind in FORCED_NUMERIC_FIELDS
+        val enableScriptFlicks = fieldKind == FieldKind.TEXT
         val idSuffix = buildString {
             append(fieldKind.name.lowercase())
             append('_').append(mode.name.lowercase())
@@ -425,19 +426,19 @@ public object BuiltInLayouts {
             rows = listOf(
                 KeyRowSpec(
                     listOf(
-                        symbolKey(id = "num_op0", label = op0, weight = 1f),
-                        digitTextKey('1', weight = 1f),
-                        digitTextKey('2', weight = 1f),
-                        digitTextKey('3', weight = 1f),
+                        numpadOperatorKey(id = "num_op0", label = op0, enableScriptFlicks = enableScriptFlicks),
+                        numpadDigitKey('1', enableScriptFlicks = enableScriptFlicks),
+                        numpadDigitKey('2', enableScriptFlicks = enableScriptFlicks),
+                        numpadDigitKey('3', enableScriptFlicks = enableScriptFlicks),
                         backspaceKey(weight = 1f)
                     )
                 ),
                 KeyRowSpec(
                     listOf(
-                        symbolKey(id = "num_op1", label = op1, weight = 1f),
-                        digitTextKey('4', weight = 1f),
-                        digitTextKey('5', weight = 1f),
-                        digitTextKey('6', weight = 1f),
+                        numpadOperatorKey(id = "num_op1", label = op1, enableScriptFlicks = enableScriptFlicks),
+                        numpadDigitKey('4', enableScriptFlicks = enableScriptFlicks),
+                        numpadDigitKey('5', enableScriptFlicks = enableScriptFlicks),
+                        numpadDigitKey('6', enableScriptFlicks = enableScriptFlicks),
                         KeySpec(
                             id = "num_space",
                             label = "␣",
@@ -451,9 +452,9 @@ public object BuiltInLayouts {
                 KeyRowSpec(
                     listOf(
                         symbolKey(id = "num_op2", label = op2, weight = 1f),
-                        digitTextKey('7', weight = 1f),
-                        digitTextKey('8', weight = 1f),
-                        digitTextKey('9', weight = 1f),
+                        numpadDigitKey('7', enableScriptFlicks = enableScriptFlicks),
+                        numpadDigitKey('8', enableScriptFlicks = enableScriptFlicks),
+                        numpadDigitKey('9', enableScriptFlicks = enableScriptFlicks),
                         symbolKey(id = "num_col4_punct", label = col4Punct, weight = 1f)
                     )
                 ),
@@ -476,7 +477,7 @@ public object BuiltInLayouts {
                             enabled = !isForcedNumeric,
                             allowLongPress = false
                         ),
-                        digitTextKey('0', weight = 1f),
+                        numpadDigitKey('0', enableScriptFlicks = enableScriptFlicks),
                         symbolKey(id = "num_dot", label = ".", weight = 1f),
                         enterKey(weight = 1f)
                     )
@@ -744,6 +745,37 @@ private fun digitTextKey(digit: Char, weight: Float = 1f): KeySpec = KeySpec(
     zone = FeedbackZone.DIGIT,
     allowLongPress = false
 )
+
+private fun numpadDigitKey(digit: Char, enableScriptFlicks: Boolean, weight: Float = 1f): KeySpec {
+    if (!enableScriptFlicks) return digitTextKey(digit, weight)
+    return KeySpec(
+        id = "digit_$digit",
+        label = digit.toString(),
+        secondaryLabel = MathScriptCatalog.superscriptCharOf(digit)?.toString(),
+        action = KeyAction.Text(digit.toString()),
+        tertiaryLabel = MathScriptCatalog.subscriptCharOf(digit)?.toString(),
+        weight = weight,
+        zone = FeedbackZone.DIGIT,
+        allowLongPress = true
+    )
+}
+
+private fun numpadOperatorKey(id: String, label: String, enableScriptFlicks: Boolean, weight: Float = 1f): KeySpec {
+    if (!enableScriptFlicks || (label != "+" && label != "-")) {
+        return symbolKey(id = id, label = label, weight = weight)
+    }
+    val ch = label[0]
+    return KeySpec(
+        id = id,
+        label = label,
+        secondaryLabel = MathScriptCatalog.superscriptCharOf(ch)?.toString(),
+        action = KeyAction.Text(label),
+        tertiaryLabel = MathScriptCatalog.subscriptCharOf(ch)?.toString(),
+        weight = weight,
+        zone = FeedbackZone.SYMBOL,
+        allowLongPress = true
+    )
+}
 
 private fun symbolKey(
     id: String,
