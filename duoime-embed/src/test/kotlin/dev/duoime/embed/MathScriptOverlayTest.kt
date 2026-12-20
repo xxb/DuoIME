@@ -249,6 +249,15 @@ class MathScriptOverlayTest {
         advanceUntilIdle()
         assertEquals("aⁿa₁aₙ₊₁a⁽ⁿ⁺¹⁾2⁻¹2¹⁰", sink.currentText())
 
+        // Replacing ^(in clears passive English prefix tracking so no stale completions follow
+        val beforeParen = sink.currentText()
+        typeText(controller, "^(in")
+        assertEquals(listOf("⁽ⁱⁿ"), controller.uiState.value.snapshot.candidates.map { it.text })
+        controller.selectCandidate(0)
+        advanceUntilIdle()
+        assertEquals("$beforeParen⁽ⁱⁿ", sink.currentText())
+        assertTrue(controller.uiState.value.snapshot.candidates.isEmpty())
+
         // Quick presets right after ^ and _
         typeText(controller, "a^")
         assertEquals(MathScriptCatalog.QUICK_SUPERSCRIPTS, controller.uiState.value.snapshot.candidates.map { it.text })

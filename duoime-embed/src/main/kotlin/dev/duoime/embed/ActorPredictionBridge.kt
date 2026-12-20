@@ -504,6 +504,8 @@ internal class ActorPredictionBridge(
         val tappedIndex = resolveTappedCandidateIndex(event) ?: return
         val commit = mathScript.consumePassiveSelection(tappedIndex, ctx)
         if (commit != null) {
+            passiveEnglish.clear()
+            reconversion.clear()
             var committedText = ""
             withSink { sink ->
                 committedText = applyMathScriptTrailingReplacement(sink, commit.expectedPrefix, commit.replacement)
@@ -533,6 +535,8 @@ internal class ActorPredictionBridge(
                 engine.reset()
                 candidateWindow.reset()
                 mathScript.clear()
+                passiveEnglish.clear()
+                reconversion.clear()
                 collapseExpanded()
                 withSink { sink ->
                     if (sink.capabilities.composing) sink.setComposing(null)
