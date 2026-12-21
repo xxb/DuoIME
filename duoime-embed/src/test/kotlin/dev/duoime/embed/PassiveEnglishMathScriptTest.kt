@@ -492,6 +492,76 @@ class PassiveEnglishMathScriptTest {
     }
 
     @Test
+    fun terminalDeferredReplacementAbortsOnEditorSwitchOrResetWithReusedSink() = runTest {
+        val editorABuffer = StringBuilder()
+        val editorBBuffer = StringBuilder()
+        var activeBuffer = editorABuffer
+        val reusedSink = object : InputSink {
+            override val capabilities: SinkCapabilities = SinkCapabilities.TERMINAL
+
+            override fun setComposing(text: CharSequence?) = Unit
+
+            override fun commitText(text: CharSequence) {
+                activeBuffer.append(text)
+            }
+
+            override fun commitTextConfirmed(text: CharSequence): Boolean {
+                activeBuffer.append(text)
+                return true
+            }
+
+            override fun deleteBackward(count: Int) {
+                val toDelete = minOf(count, activeBuffer.length)
+                if (toDelete > 0) activeBuffer.delete(activeBuffer.length - toDelete, activeBuffer.length)
+            }
+
+            override fun sendKey(keyCode: Int, metaState: Int) = Unit
+
+            override fun performEditorAction(action: Int) = Unit
+        }
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val controller = KeyboardController(
+            scope = this,
+            engineFactory = { PassThroughEngine() },
+            config = KeyboardControllerConfig(
+                engineDispatcher = dispatcher,
+                sinkDispatcher = dispatcher,
+                initialPrefs = KeyboardPrefs(language = Language.ENGLISH)
+            )
+        )
+        controller.attachSink(reusedSink)
+        controller.updateEditorContext(
+            EditorContext(fieldKind = FieldKind.TERMINAL, packageName = "dev.shelldeck.app"),
+            restarting = false
+        )
+        runCurrent()
+
+        // Editor A: tap a₁, then switch active connection & editor context mid-delay without detaching sink
+        typeText(controller, "a1")
+        controller.selectWindowCandidate(0)
+        runCurrent()
+        assertEquals("a", editorABuffer.toString())
+        activeBuffer = editorBBuffer
+        controller.updateEditorContext(
+            EditorContext(fieldKind = FieldKind.TERMINAL, packageName = "dev.other.term"),
+            restarting = false
+        )
+        advanceUntilIdle()
+        assertEquals("", editorBBuffer.toString())
+
+        // Editor B: tap a₁, then call reset() mid-delay -> replacement must not commit into Editor B
+        typeText(controller, "a1")
+        controller.selectWindowCandidate(0)
+        runCurrent()
+        assertEquals("a", editorBBuffer.toString())
+        controller.reset()
+        advanceUntilIdle()
+        assertEquals("a", editorBBuffer.toString())
+
+        controller.close()
+    }
+
+    @Test
     fun sequenceTermSuggestionsWorkForAnBnSnTnInTextAndTerminalAndRespectSuppression() = runTest {
         val (textController, textSink) = createController(initialPrefs = KeyboardPrefs(language = Language.ENGLISH))
 

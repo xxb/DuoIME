@@ -39,7 +39,8 @@ internal fun createActorPredictionBridge(
     withSink: suspend ((InputSink) -> Unit) -> Unit,
     collapseExpanded: () -> Unit,
     syncSchemaWithComposingCleanup: suspend (InputEngine, DerivedKeyboardState, DerivedKeyboardState) -> Unit,
-    publishState: (InputEngine) -> Unit
+    publishState: (InputEngine) -> Unit,
+    currentEditorSessionEpoch: () -> Long = { 0L }
 ): ActorPredictionBridge = ActorPredictionBridge(
     candidateWindow = candidateWindow,
     currentPrefs = currentPrefs,
@@ -55,7 +56,8 @@ internal fun createActorPredictionBridge(
     withSink = withSink,
     collapseExpanded = collapseExpanded,
     syncSchemaWithComposingCleanup = syncSchemaWithComposingCleanup,
-    publishState = publishState
+    publishState = publishState,
+    currentEditorSessionEpoch = currentEditorSessionEpoch
 )
 
 /**
@@ -85,7 +87,8 @@ internal class ActorPredictionBridge(
         DerivedKeyboardState,
         DerivedKeyboardState
     ) -> Unit,
-    private val publishState: (InputEngine) -> Unit
+    private val publishState: (InputEngine) -> Unit,
+    private val currentEditorSessionEpoch: () -> Long = { 0L }
 ) {
     private var lastEnglishSuppressed: Boolean? = null
 
@@ -487,7 +490,7 @@ internal class ActorPredictionBridge(
         val commit = passiveEnglish.consumeSuggestion(tappedIndex, ctx)
         publishState(engine)
         if (commit != null) {
-            val committedText = applyPassiveEnglishCommit(withSink, commit)
+            val committedText = applyPassiveEnglishCommit(withSink, currentEditorSessionEpoch, commit)
             if (committedText.isNotEmpty() && sessionProvider().oneShotEnglishFromT9) {
                 t9Overlay.recordOneShotCommittedText(committedText)
             }
@@ -570,6 +573,7 @@ private fun needsDeferredTerminalNonAsciiCommit(deleteCount: Int, replacement: S
 
 private suspend fun applyPassiveEnglishCommit(
     withSink: suspend ((InputSink) -> Unit) -> Unit,
+    currentEditorSessionEpoch: () -> Long,
     commit: PassiveEnglishCommit
 ): String = when (commit) {
     is PassiveEnglishCommit.AppendSuffix -> {
@@ -580,23 +584,27 @@ private suspend fun applyPassiveEnglishCommit(
         }
         committed
     }
-    is PassiveEnglishCommit.ReplacePrefix -> applyPassivePrefixReplacement(withSink, commit)
+    is PassiveEnglishCommit.ReplacePrefix ->
+        applyPassivePrefixReplacement(withSink, currentEditorSessionEpoch, commit)
 }
 
 private suspend fun applyPassivePrefixReplacement(
     withSink: suspend ((InputSink) -> Unit) -> Unit,
+    currentEditorSessionEpoch: () -> Long,
     commit: PassiveEnglishCommit.ReplacePrefix
 ): String {
     var immediateResult = ""
     var deferredSink: InputSink? = null
+    var deferredEpoch = 0L
     var deferredDeleteCount = 0
     withSink { sink ->
         if (!sink.capabilities.composing) {
             val deleteCount = commit.expectedPrefix.codePointCount(0, commit.expectedPrefix.length)
             if (needsDeferredTerminalNonAsciiCommit(deleteCount, commit.replacement)) {
-                sink.deleteBackward(deleteCount)
+                deferredEpoch = currentEditorSessionEpoch()
                 deferredSink = sink
                 deferredDeleteCount = deleteCount
+                sink.deleteBackward(deleteCount)
             } else if (sink.replaceBackwardAndCommit(deleteCount, commit.replacement)) {
                 immediateResult = commit.replacement
             }
@@ -608,7 +616,11 @@ private suspend fun applyPassivePrefixReplacement(
     delay(resolveTerminalNonAsciiCommitDelayMs(deferredDeleteCount))
     var committed = ""
     withSink { sink ->
-        if (sink === initialSink && !sink.capabilities.composing && sink.commitTextConfirmed(commit.replacement)) {
+        if (sink === initialSink &&
+            currentEditorSessionEpoch() == deferredEpoch &&
+            !sink.capabilities.composing &&
+            sink.commitTextConfirmed(commit.replacement)
+        ) {
             committed = commit.replacement
         }
     }

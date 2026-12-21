@@ -26,6 +26,7 @@ import dev.duoime.core.protocol.ExtensionToolbarButton
 import dev.duoime.core.sketch.SketchMode
 import dev.duoime.engine.lite.LiteInputEngine
 import dev.duoime.ui.sketch.SketchBoardState
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -61,6 +62,7 @@ public class KeyboardController(
     private val fallbackEngineFactory: (suspend () -> InputEngine)? = DEFAULT_ENGINE_FACTORY
 ) {
     private val activeSinkRef = AtomicReference<InputSink?>(null)
+    private val editorSessionEpoch = AtomicLong(0L)
     private val gamepadKeymapRef = AtomicReference(config.gamepadKeymap)
     private val eventChannel = Channel<ControllerEvent>(Channel.UNLIMITED)
 
@@ -104,7 +106,8 @@ public class KeyboardController(
         fallbackEngineFactory = fallbackEngineFactory,
         activeSinkRef = activeSinkRef,
         eventChannel = eventChannel,
-        sketchBoardState = handwritingBoardState
+        sketchBoardState = handwritingBoardState,
+        currentEditorSessionEpoch = editorSessionEpoch::get
     )
 
     private val actorJob: Job = scope.launch(config.engineDispatcher) {
@@ -129,11 +132,15 @@ public class KeyboardController(
         get() = gamepadKeymapRef.get()
 
     public fun attachSink(sink: InputSink) {
-        activeSinkRef.set(sink)
+        if (activeSinkRef.getAndSet(sink) !== sink) {
+            editorSessionEpoch.incrementAndGet()
+        }
     }
 
     public fun detachSink(sink: InputSink) {
-        activeSinkRef.compareAndSet(sink, null)
+        if (activeSinkRef.compareAndSet(sink, null)) {
+            editorSessionEpoch.incrementAndGet()
+        }
     }
 
     public fun onKeyPressDown(feedbackKey: FeedbackKey) {
@@ -308,6 +315,7 @@ public class KeyboardController(
     }
 
     public fun updateConstraints(constraints: InputConstraints, restarting: Boolean = false) {
+        editorSessionEpoch.incrementAndGet()
         sendEvent(ControllerEvent.ConstraintsChanged(constraints, restarting))
     }
 
@@ -367,6 +375,7 @@ public class KeyboardController(
      * persistent prefs unchanged, and preserving offline voice availability.
      */
     public fun updateEditorContext(context: EditorContext, restarting: Boolean = false) {
+        editorSessionEpoch.incrementAndGet()
         sendEvent(ControllerEvent.EditorChanged(context, restarting))
     }
 
@@ -487,6 +496,7 @@ public class KeyboardController(
     }
 
     public fun reset() {
+        editorSessionEpoch.incrementAndGet()
         sendEvent(ControllerEvent.Reset)
     }
 
@@ -496,10 +506,12 @@ public class KeyboardController(
      * reconversion candidates in standard composing editors.
      */
     public fun onExternalSelectionChanged() {
+        editorSessionEpoch.incrementAndGet()
         sendEvent(ControllerEvent.ExternalSelectionChanged())
     }
 
     internal fun onExternalSelectionChanged(onSettled: (() -> Unit)?) {
+        editorSessionEpoch.incrementAndGet()
         sendEvent(ControllerEvent.ExternalSelectionChanged(onSettled))
     }
 
@@ -515,6 +527,7 @@ public class KeyboardController(
     }
 
     public fun close() {
+        editorSessionEpoch.incrementAndGet()
         eventChannel.close()
         actorJob.cancel()
     }

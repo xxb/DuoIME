@@ -76,7 +76,8 @@ internal class KeyboardControllerActor(
     private val fallbackEngineFactory: (suspend () -> InputEngine)?,
     private val activeSinkRef: AtomicReference<InputSink?>,
     private val eventChannel: Channel<ControllerEvent>,
-    val sketchBoardState: SketchBoardState
+    val sketchBoardState: SketchBoardState,
+    private val currentEditorSessionEpoch: () -> Long = { 0L }
 ) {
     private val sinkDispatcher = EngineSinkDispatcher(
         onComposingBackspace = { predictionBridge.onComposingBackspace() }
@@ -132,11 +133,10 @@ internal class KeyboardControllerActor(
         ::collapseExpanded, ::publishState
     )
     private val predictionBridge = createActorPredictionBridge(
-        candidateWindow, { prefs }, { prefs = it }, { session }, { session = it },
-        { effectiveConstraints() }, ::currentDerived, { editorContext },
-        { extensionModifierTracker.hasTransientEnglish(hostModifiers) },
-        handwriting::isShowingCandidates, { activeSinkRef.get()?.capabilities?.composing == true },
-        { block -> withSink(block) }, ::collapseExpanded, ::syncSchemaWithComposingCleanup, ::publishState
+        candidateWindow, { prefs }, { prefs = it }, { session }, { session = it }, { effectiveConstraints() },
+        ::currentDerived, { editorContext }, { extensionModifierTracker.hasTransientEnglish(hostModifiers) },
+        handwriting::isShowingCandidates, { activeSinkRef.get()?.capabilities?.composing == true }, { withSink(it) },
+        ::collapseExpanded, ::syncSchemaWithComposingCleanup, ::publishState, currentEditorSessionEpoch
     )
     private val chordBridge = createActorChordBridge(
         { prefs }, ::currentDerived, { effectiveConstraints() }, candidateNav, handwriting, sketchBoardState,
