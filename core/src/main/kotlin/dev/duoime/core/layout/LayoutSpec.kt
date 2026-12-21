@@ -413,7 +413,7 @@ public object BuiltInLayouts {
             else -> NumberPadOperators("+", "-", "*", "/")
         }
         val isForcedNumeric = fieldKind in FORCED_NUMERIC_FIELDS
-        val enableScriptFlicks = fieldKind == FieldKind.TEXT
+        val enableScriptFlicks = fieldKind == FieldKind.TEXT || fieldKind == FieldKind.TERMINAL
         val idSuffix = buildString {
             append(fieldKind.name.lowercase())
             append('_').append(mode.name.lowercase())

@@ -7,6 +7,33 @@ import dev.duoime.core.model.Language
 import dev.duoime.core.model.SymbolTabId
 
 /**
+ * Visual alignment of a symbol glyph inside a `DuoSymbolPanel` tile.
+ */
+public enum class SymbolTilePlacement {
+    CENTER,
+    TOP_END,
+    BOTTOM_END
+}
+
+/**
+ * Section category rendered inside a structured symbol panel tab.
+ */
+public enum class SymbolSectionKind {
+    SUPERSCRIPT,
+    SUBSCRIPT,
+    VARIABLES
+}
+
+/**
+ * Labeled group of symbol tiles sharing a common keycap glyph [placement].
+ */
+public data class SymbolSection(
+    val kind: SymbolSectionKind,
+    val placement: SymbolTilePlacement,
+    val symbols: List<String>
+)
+
+/**
  * Metadata for a symbol category tab inside `DuoSymbolPanel`.
  */
 public data class SymbolTabDescriptor(
@@ -73,18 +100,38 @@ public object SymbolCatalog {
         "∉", "⊂", "∪", "∩", "∀", "∃", "²", "³", "ⁿ", "₁", "₂", "ₙ"
     )
 
-    private val superscriptSubscriptSymbols = listOf(
-        "a", "b", "x", "y", "n", ",",
-        "⁰", "¹", "²", "³", "⁴", "⁵",
-        "⁶", "⁷", "⁸", "⁹", "ⁿ", "⁻",
-        "₀", "₁", "₂", "₃", "₄", "₅",
-        "₆", "₇", "₈", "₉", "ₙ", "ᵢ",
-        "⁺", "⁼", "⁽", "⁾", "ⁱ", "ˣ",
-        "₊", "₋", "₌", "₍", "₎", "ⱼ",
-        "ʸ", "ᵃ", "ᵇ", "ᶜ", "ᵏ", "ᵐ",
-        "ₖ", "ₘ", "ₓ", "ₐ", "ₑ", "ₜ",
-        "c", "z", "i", "k", "ᵗ", "…"
+    private val superscriptSubscriptSections: List<SymbolSection> = listOf(
+        SymbolSection(
+            kind = SymbolSectionKind.SUPERSCRIPT,
+            placement = SymbolTilePlacement.TOP_END,
+            symbols = listOf(
+                "⁰", "¹", "²", "³", "⁴", "⁵",
+                "⁶", "⁷", "⁸", "⁹", "⁺", "⁻",
+                "ⁿ", "ⁱ", "ˣ", "ʸ", "⁽", "⁾",
+                "ᵃ", "ᵇ", "ᵏ", "ᵐ", "ᵗ", "⁼"
+            )
+        ),
+        SymbolSection(
+            kind = SymbolSectionKind.SUBSCRIPT,
+            placement = SymbolTilePlacement.BOTTOM_END,
+            symbols = listOf(
+                "₀", "₁", "₂", "₃", "₄", "₅",
+                "₆", "₇", "₈", "₉", "₊", "₋",
+                "ₙ", "ᵢ", "ⱼ", "ₖ", "₍", "₎",
+                "ₘ", "ₓ", "ₐ", "ₑ", "ₜ", "₌"
+            )
+        ),
+        SymbolSection(
+            kind = SymbolSectionKind.VARIABLES,
+            placement = SymbolTilePlacement.CENTER,
+            symbols = listOf(
+                "a", "b", "c", "x", "y", "z",
+                "n", "i", "k", ",", "=", "…"
+            )
+        )
     )
+
+    private val superscriptSubscriptSymbols: List<String> = superscriptSubscriptSections.flatMap { it.symbols }
 
     private val sequenceSymbols = listOf(
         "①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨", "⑩", "Ⅰ", "Ⅱ",
@@ -142,6 +189,17 @@ public object SymbolCatalog {
         }
         return ids.map { id -> SymbolTabDescriptor(id = id, label = tabLabels[id] ?: id.name) }
     }
+
+    /**
+     * Returns structured labeled sections for tabs that group tiles visually (such as
+     * [SymbolTabId.SUPERSCRIPT_SUBSCRIPT]), or an empty list for flat unsectioned tabs.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    public fun sectionsFor(tab: SymbolTabId, fieldKind: FieldKind, language: Language): List<SymbolSection> =
+        when (tab) {
+            SymbolTabId.SUPERSCRIPT_SUBSCRIPT -> superscriptSubscriptSections
+            else -> emptyList()
+        }
 
     public fun symbolsFor(tab: SymbolTabId, fieldKind: FieldKind, language: Language): List<String> = when (tab) {
         SymbolTabId.COMMON -> when {

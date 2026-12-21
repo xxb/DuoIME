@@ -83,6 +83,9 @@
     <string name="duo_symbol_tab_sequence">序号</string>
     <string name="duo_symbol_tab_arrow_special">箭头</string>
     <string name="duo_symbol_tab_greek_phonetic">希腊</string>
+    <string name="duo_symbol_section_superscript">上标</string>
+    <string name="duo_symbol_section_subscript">下标</string>
+    <string name="duo_symbol_section_variables">常用字母</string>
     <string name="duo_clipboard_empty">暂无剪贴板记录</string>
     <string name="duo_clipboard_paused_disabled">剪贴板记录已关闭</string>
     <string name="duo_clipboard_paused_password">密码框已暂停记录</string>
