@@ -83,6 +83,9 @@
     <string name="duo_symbol_tab_sequence">Order</string>
     <string name="duo_symbol_tab_arrow_special">Arrows</string>
     <string name="duo_symbol_tab_greek_phonetic">Greek</string>
+    <string name="duo_symbol_section_superscript">Superscript</string>
+    <string name="duo_symbol_section_subscript">Subscript</string>
+    <string name="duo_symbol_section_variables">Variables</string>
     <string name="duo_clipboard_empty">No copied text yet</string>
     <string name="duo_clipboard_paused_disabled">Clipboard history is turned off</string>
     <string name="duo_clipboard_paused_password">Recording paused in password field</string>

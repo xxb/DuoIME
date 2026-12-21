@@ -3,6 +3,7 @@
 package dev.duoime.ui.i18n
 
 import dev.duoime.core.layout.BuiltInLayouts
+import dev.duoime.core.layout.SymbolSectionKind
 import dev.duoime.core.model.ChineseScheme
 import dev.duoime.core.model.ChineseVariant
 import dev.duoime.core.model.Language
@@ -104,6 +105,10 @@ class DuoKeyboardStringsTest {
         // All 10 SymbolTabId map to distinct resource IDs
         val tabResIds = SymbolTabId.entries.map(::symbolTabLabelRes)
         assertEquals(SymbolTabId.entries.size, tabResIds.toSet().size)
+
+        // All SymbolSectionKind map to distinct resource IDs
+        val sectionResIds = SymbolSectionKind.entries.map(::symbolSectionLabelRes)
+        assertEquals(SymbolSectionKind.entries.size, sectionResIds.toSet().size)
 
         // Localized UnifiedLangModeChip label formatting
         assertEquals("ZH", formatUnifiedLangLabel(Language.CHINESE, ChineseScheme.PINYIN_26, "ZH", "EN", "XP"))

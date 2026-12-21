@@ -8,6 +8,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import dev.duoime.core.layout.KeySpec
+import dev.duoime.core.layout.SymbolSectionKind
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.SymbolTabId
 import dev.duoime.ui.R
@@ -142,4 +143,10 @@ internal fun symbolTabLabelRes(tab: SymbolTabId): Int = when (tab) {
     SymbolTabId.SEQUENCE -> R.string.duo_symbol_tab_sequence
     SymbolTabId.ARROW_SPECIAL -> R.string.duo_symbol_tab_arrow_special
     SymbolTabId.GREEK_PHONETIC -> R.string.duo_symbol_tab_greek_phonetic
+}
+
+internal fun symbolSectionLabelRes(kind: SymbolSectionKind): Int = when (kind) {
+    SymbolSectionKind.SUPERSCRIPT -> R.string.duo_symbol_section_superscript
+    SymbolSectionKind.SUBSCRIPT -> R.string.duo_symbol_section_subscript
+    SymbolSectionKind.VARIABLES -> R.string.duo_symbol_section_variables
 }
