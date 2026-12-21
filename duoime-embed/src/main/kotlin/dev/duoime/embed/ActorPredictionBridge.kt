@@ -588,6 +588,13 @@ private suspend fun applyPassiveEnglishCommit(
         applyPassivePrefixReplacement(withSink, currentEditorSessionEpoch, commit)
 }
 
+/**
+ * For any non-composing sink (`!capabilities.composing`), non-ASCII replacements split
+ * `deleteBackward` and `commitTextConfirmed` across a bounded delay to mitigate the `ViewRootImpl`
+ * `KEYCODE_DEL` vs Binder `commitText` queue race (note: a severely congested UI thread could still
+ * outlive the delay). The commit is intentionally aborted if the sink detaches, switches to
+ * composing, or the editor-session epoch advances during the delay.
+ */
 private suspend fun applyPassivePrefixReplacement(
     withSink: suspend ((InputSink) -> Unit) -> Unit,
     currentEditorSessionEpoch: () -> Long,

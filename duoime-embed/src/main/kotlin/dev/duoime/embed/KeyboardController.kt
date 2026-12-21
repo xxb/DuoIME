@@ -506,12 +506,10 @@ public class KeyboardController(
      * reconversion candidates in standard composing editors.
      */
     public fun onExternalSelectionChanged() {
-        editorSessionEpoch.incrementAndGet()
         sendEvent(ControllerEvent.ExternalSelectionChanged())
     }
 
     internal fun onExternalSelectionChanged(onSettled: (() -> Unit)?) {
-        editorSessionEpoch.incrementAndGet()
         sendEvent(ControllerEvent.ExternalSelectionChanged(onSettled))
     }
 

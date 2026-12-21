@@ -496,6 +496,7 @@ class PassiveEnglishMathScriptTest {
         val editorABuffer = StringBuilder()
         val editorBBuffer = StringBuilder()
         var activeBuffer = editorABuffer
+        var rejectConfirm = false
         val reusedSink = object : InputSink {
             override val capabilities: SinkCapabilities = SinkCapabilities.TERMINAL
 
@@ -506,6 +507,7 @@ class PassiveEnglishMathScriptTest {
             }
 
             override fun commitTextConfirmed(text: CharSequence): Boolean {
+                if (rejectConfirm) return false
                 activeBuffer.append(text)
                 return true
             }
@@ -555,6 +557,26 @@ class PassiveEnglishMathScriptTest {
         runCurrent()
         assertEquals("a", editorBBuffer.toString())
         controller.reset()
+        advanceUntilIdle()
+        assertEquals("a", editorBBuffer.toString())
+
+        // Multi-backspace selection echoes (onExternalSelectionChanged) do not abort deferred a^n -> aⁿ
+        editorBBuffer.clear()
+        typeText(controller, "a^n")
+        controller.selectWindowCandidate(0)
+        runCurrent()
+        assertEquals("a", editorBBuffer.toString())
+        controller.onExternalSelectionChanged()
+        advanceUntilIdle()
+        assertEquals("aⁿ", editorBBuffer.toString())
+
+        // Rejected commitTextConfirmed after deferred delete returns cleanly without throwing
+        editorBBuffer.clear()
+        typeText(controller, "a1")
+        rejectConfirm = true
+        controller.selectWindowCandidate(0)
+        runCurrent()
+        assertEquals("a", editorBBuffer.toString())
         advanceUntilIdle()
         assertEquals("a", editorBBuffer.toString())
 
