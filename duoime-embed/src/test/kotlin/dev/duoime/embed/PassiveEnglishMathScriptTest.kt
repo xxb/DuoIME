@@ -21,7 +21,9 @@ import dev.duoime.engine.lite.LiteInputEngine
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -371,5 +373,337 @@ class PassiveEnglishMathScriptTest {
         typeText(cn26Controller, "a1")
         assertTrue(cn26Controller.uiState.value.snapshot.candidates.isEmpty())
         cn26Controller.close()
+    }
+
+    @Test
+    fun terminalNonAsciiReplacementDefersCommitAfterDeleteWhileAsciiStaysImmediate() = runTest {
+        val events = mutableListOf<Pair<String, Long>>()
+        val buffer = StringBuilder()
+        val sink = object : InputSink {
+            override val capabilities: SinkCapabilities = SinkCapabilities.TERMINAL
+
+            override fun setComposing(text: CharSequence?) = Unit
+
+            override fun commitText(text: CharSequence) {
+                events += "commit:$text" to testScheduler.currentTime
+                buffer.append(text)
+            }
+
+            override fun commitTextConfirmed(text: CharSequence): Boolean {
+                events += "commitConfirmed:$text" to testScheduler.currentTime
+                buffer.append(text)
+                return true
+            }
+
+            override fun deleteBackward(count: Int) {
+                events += "delete:$count" to testScheduler.currentTime
+                val toDelete = minOf(count, buffer.length)
+                if (toDelete > 0) buffer.delete(buffer.length - toDelete, buffer.length)
+            }
+
+            override fun replaceBackwardAndCommit(deleteCount: Int, replacement: CharSequence): Boolean {
+                events += "replaceBackward:$deleteCount:$replacement" to testScheduler.currentTime
+                val toDelete = minOf(deleteCount, buffer.length)
+                if (toDelete > 0) buffer.delete(buffer.length - toDelete, buffer.length)
+                if (replacement.isNotEmpty()) buffer.append(replacement)
+                return true
+            }
+
+            override fun sendKey(keyCode: Int, metaState: Int) = Unit
+
+            override fun performEditorAction(action: Int) = Unit
+        }
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val controller = KeyboardController(
+            scope = this,
+            engineFactory = { PassThroughEngine() },
+            config = KeyboardControllerConfig(
+                engineDispatcher = dispatcher,
+                sinkDispatcher = dispatcher,
+                initialPrefs = KeyboardPrefs(language = Language.ENGLISH)
+            )
+        )
+        controller.attachSink(sink)
+        controller.updateEditorContext(EditorContext(fieldKind = FieldKind.TERMINAL), restarting = false)
+        runCurrent()
+
+        // a1 -> a₁: clears strip and deletes "1" at t0, commits "₁" only after base delay
+        typeText(controller, "a1")
+        events.clear()
+        val t0 = testScheduler.currentTime
+        controller.selectWindowCandidate(0)
+        runCurrent()
+        assertTrue(controller.uiState.value.snapshot.candidates.isEmpty())
+        assertEquals(listOf("delete:1" to t0), events)
+        assertEquals("a", buffer.toString())
+
+        advanceTimeBy(TERMINAL_NON_ASCII_BASE_DELAY_MS - 1)
+        runCurrent()
+        assertEquals("a", buffer.toString())
+
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(
+            listOf("delete:1" to t0, "commitConfirmed:₁" to (t0 + TERMINAL_NON_ASCII_BASE_DELAY_MS)),
+            events
+        )
+        assertEquals("a₁", buffer.toString())
+        assertTrue(events.none { it.first.startsWith("replaceBackward:") })
+
+        // a^n -> aⁿ: deleteCount=2 delays by resolveTerminalNonAsciiCommitDelayMs(2) (60ms)
+        typeText(controller, "a^n")
+        events.clear()
+        val t1 = testScheduler.currentTime
+        controller.selectWindowCandidate(0)
+        runCurrent()
+        assertEquals(listOf("delete:2" to t1), events)
+        assertEquals("a₁a", buffer.toString())
+        val twoDeleteDelay = resolveTerminalNonAsciiCommitDelayMs(2)
+        assertEquals(60L, twoDeleteDelay)
+        advanceTimeBy(twoDeleteDelay)
+        runCurrent()
+        assertEquals(listOf("delete:2" to t1, "commitConfirmed:ⁿ" to (t1 + twoDeleteDelay)), events)
+        assertEquals("a₁aⁿ", buffer.toString())
+
+        // ASCII terminal replacement ("iph" -> "iPhone") stays synchronous with 0ms delay
+        typeText(controller, "iph")
+        events.clear()
+        val t2 = testScheduler.currentTime
+        val iphoneIdx = controller.uiState.value.snapshot.candidates.indexOfFirst { it.text == "iPhone" }
+        assertTrue("Expected 'iPhone' suggestion for 'iph'", iphoneIdx >= 0)
+        controller.selectWindowCandidate(iphoneIdx)
+        runCurrent()
+        assertEquals(listOf("replaceBackward:3:iPhone" to t2), events)
+        assertTrue(buffer.toString().endsWith("iPhone"))
+
+        // Detaching sink mid-delay prevents committing stale replacement to a detached sink
+        typeText(controller, "a1")
+        events.clear()
+        val beforeDetach = buffer.toString()
+        controller.selectWindowCandidate(0)
+        runCurrent()
+        assertEquals(beforeDetach.dropLast(1), buffer.toString())
+        controller.detachSink(sink)
+        advanceUntilIdle()
+        assertEquals(beforeDetach.dropLast(1), buffer.toString())
+        assertTrue(events.none { it.first.startsWith("commitConfirmed:") })
+
+        controller.close()
+    }
+
+    @Test
+    fun terminalDeferredReplacementAbortsOnEditorSwitchOrResetWithReusedSink() = runTest {
+        val editorABuffer = StringBuilder()
+        val editorBBuffer = StringBuilder()
+        var activeBuffer = editorABuffer
+        var rejectConfirm = false
+        val reusedSink = object : InputSink {
+            override val capabilities: SinkCapabilities = SinkCapabilities.TERMINAL
+
+            override fun setComposing(text: CharSequence?) = Unit
+
+            override fun commitText(text: CharSequence) {
+                activeBuffer.append(text)
+            }
+
+            override fun commitTextConfirmed(text: CharSequence): Boolean {
+                if (rejectConfirm) return false
+                activeBuffer.append(text)
+                return true
+            }
+
+            override fun deleteBackward(count: Int) {
+                val toDelete = minOf(count, activeBuffer.length)
+                if (toDelete > 0) activeBuffer.delete(activeBuffer.length - toDelete, activeBuffer.length)
+            }
+
+            override fun sendKey(keyCode: Int, metaState: Int) = Unit
+
+            override fun performEditorAction(action: Int) = Unit
+        }
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val controller = KeyboardController(
+            scope = this,
+            engineFactory = { PassThroughEngine() },
+            config = KeyboardControllerConfig(
+                engineDispatcher = dispatcher,
+                sinkDispatcher = dispatcher,
+                initialPrefs = KeyboardPrefs(language = Language.ENGLISH)
+            )
+        )
+        controller.attachSink(reusedSink)
+        controller.updateEditorContext(
+            EditorContext(fieldKind = FieldKind.TERMINAL, packageName = "dev.shelldeck.app"),
+            restarting = false
+        )
+        runCurrent()
+
+        // Editor A: tap a₁, then switch active connection & editor context mid-delay without detaching sink
+        typeText(controller, "a1")
+        controller.selectWindowCandidate(0)
+        runCurrent()
+        assertEquals("a", editorABuffer.toString())
+        activeBuffer = editorBBuffer
+        controller.updateEditorContext(
+            EditorContext(fieldKind = FieldKind.TERMINAL, packageName = "dev.other.term"),
+            restarting = false
+        )
+        advanceUntilIdle()
+        assertEquals("", editorBBuffer.toString())
+
+        // Editor B: tap a₁, then call reset() mid-delay -> replacement must not commit into Editor B
+        typeText(controller, "a1")
+        controller.selectWindowCandidate(0)
+        runCurrent()
+        assertEquals("a", editorBBuffer.toString())
+        controller.reset()
+        advanceUntilIdle()
+        assertEquals("a", editorBBuffer.toString())
+
+        // Multi-backspace selection echoes (onExternalSelectionChanged) do not abort deferred a^n -> aⁿ
+        editorBBuffer.clear()
+        typeText(controller, "a^n")
+        controller.selectWindowCandidate(0)
+        runCurrent()
+        assertEquals("a", editorBBuffer.toString())
+        controller.onExternalSelectionChanged()
+        advanceUntilIdle()
+        assertEquals("aⁿ", editorBBuffer.toString())
+
+        // Rejected commitTextConfirmed after deferred delete returns cleanly without throwing
+        editorBBuffer.clear()
+        typeText(controller, "a1")
+        rejectConfirm = true
+        controller.selectWindowCandidate(0)
+        runCurrent()
+        assertEquals("a", editorBBuffer.toString())
+        advanceUntilIdle()
+        assertEquals("a", editorBBuffer.toString())
+
+        controller.close()
+    }
+
+    @Test
+    fun sequenceTermSuggestionsWorkForAnBnSnTnInTextAndTerminalAndRespectSuppression() = runTest {
+        val (textController, textSink) = createController(initialPrefs = KeyboardPrefs(language = Language.ENGLISH))
+
+        // "an" keeps #1 English completion ("and") followed by aₙ, aⁿ within 6 items
+        typeText(textController, "an")
+        val anCandidates = textController.uiState.value.snapshot.candidates.map { it.text }
+        assertEquals("and", anCandidates[0])
+        assertEquals("aₙ", anCandidates[1])
+        assertEquals("aⁿ", anCandidates[2])
+        assertTrue(anCandidates.size <= 6)
+        textController.selectCandidate(1)
+        advanceUntilIdle()
+        assertEquals("aₙ", textSink.currentText())
+
+        typeText(textController, "an")
+        textController.selectCandidate(2)
+        advanceUntilIdle()
+        assertEquals("aₙaⁿ", textSink.currentText())
+
+        // "bn" -> [bₙ, bⁿ]
+        typeText(textController, "bn")
+        assertEquals(listOf("bₙ", "bⁿ"), textController.uiState.value.snapshot.candidates.map { it.text })
+        textController.selectCandidate(0)
+        advanceUntilIdle()
+        typeText(textController, "bn")
+        textController.selectCandidate(1)
+        advanceUntilIdle()
+        assertEquals("aₙaⁿbₙbⁿ", textSink.currentText())
+
+        // "Sn" -> Sₙ at index 0; "sn" -> Sₙ after index 0 (replaces full "sn")
+        typeText(textController, "Sn")
+        assertEquals("Sₙ", textController.uiState.value.snapshot.candidates.first().text)
+        textController.selectCandidate(0)
+        advanceUntilIdle()
+        typeText(textController, "sn")
+        val snCandidates = textController.uiState.value.snapshot.candidates.map { it.text }
+        val snIdx = snCandidates.indexOf("Sₙ")
+        assertTrue("Expected 'Sₙ' after index 0 in $snCandidates", snIdx > 0)
+        textController.selectCandidate(snIdx)
+        advanceUntilIdle()
+
+        // "Tn" / "tn" -> [Tₙ]
+        typeText(textController, "Tn")
+        assertEquals(listOf("Tₙ"), textController.uiState.value.snapshot.candidates.map { it.text })
+        textController.selectCandidate(0)
+        advanceUntilIdle()
+        typeText(textController, "tn")
+        assertEquals(listOf("Tₙ"), textController.uiState.value.snapshot.candidates.map { it.text })
+        textController.selectCandidate(0)
+        advanceUntilIdle()
+        assertEquals("aₙaⁿbₙbⁿSₙSₙTₙTₙ", textSink.currentText())
+
+        // Negative guards: non-matching casings and longer words never emit sequence scripts
+        for (token in listOf("An", "AN", "BN", "SN", "TN", "and")) {
+            textController.dispatchKeyAction(KeyAction.Space)
+            typeText(textController, token)
+            val cands = textController.uiState.value.snapshot.candidates.map { it.text }
+            assertTrue(
+                "Expected no sequence script for '$token', got $cands",
+                cands.none { it.contains('ₙ') || it.contains('ⁿ') }
+            )
+        }
+        assertSequenceTermsSuppressed(textController)
+        textController.close()
+
+        // Terminal field with DuoIME extension supports an, bn, Sn, Tn
+        val (termController, termSink) = createController(
+            initialPrefs = KeyboardPrefs(language = Language.ENGLISH),
+            sinkCapabilities = SinkCapabilities.TERMINAL
+        )
+        termController.updateEditorContext(
+            EditorContext(
+                fieldKind = FieldKind.TERMINAL,
+                inputType = EmbedEditorInfoMapper.TYPE_CLASS_TEXT or
+                    EmbedEditorInfoMapper.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+                extension = ExtensionConfig(fieldKind = FieldKind.TERMINAL)
+            ),
+            restarting = false
+        )
+        advanceUntilIdle()
+        for ((typed, label) in listOf("an" to "aₙ", "bn" to "bₙ", "Sn" to "Sₙ", "Tn" to "Tₙ")) {
+            typeText(termController, typed)
+            val idx = termController.uiState.value.snapshot.candidates.indexOfFirst { it.text == label }
+            assertTrue("Expected '$label' for '$typed' in terminal", idx >= 0)
+            termController.selectWindowCandidate(idx)
+            advanceUntilIdle()
+        }
+        assertEquals("aₙbₙSₙTₙ", termSink.currentText())
+        termController.close()
+
+        // Chinese T9 and 26-key stay strictly pass-through
+        for (scheme in listOf(ChineseScheme.PINYIN_T9, ChineseScheme.PINYIN_26)) {
+            val (cnController, _) = createController(
+                initialPrefs = KeyboardPrefs(language = Language.CHINESE, chineseScheme = scheme),
+                engineFactory = { LiteInputEngine.createDefault() }
+            )
+            for (token in listOf("an", "bn", "Sn", "Tn")) {
+                typeText(cnController, token)
+                assertTrue(cnController.uiState.value.snapshot.candidates.isEmpty())
+            }
+            cnController.close()
+        }
+    }
+
+    private fun TestScope.assertSequenceTermsSuppressed(controller: KeyboardController) {
+        controller.updateEditorContext(
+            EditorContext(fieldKind = FieldKind.PASSWORD, isPassword = true),
+            restarting = false
+        )
+        advanceUntilIdle()
+        for (token in listOf("an", "bn", "Sn", "Tn")) {
+            typeText(controller, token)
+            assertTrue(controller.uiState.value.snapshot.candidates.isEmpty())
+        }
+        controller.updateEditorContext(EditorContext(fieldKind = FieldKind.TEXT), restarting = false)
+        controller.dispatchKeyAction(KeyAction.ToggleIncognito)
+        advanceUntilIdle()
+        for (token in listOf("an", "bn", "Sn", "Tn")) {
+            typeText(controller, token)
+            assertTrue(controller.uiState.value.snapshot.candidates.isEmpty())
+        }
     }
 }

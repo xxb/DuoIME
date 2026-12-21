@@ -51,7 +51,8 @@ private data class PassiveSuggestion(
 /**
  * Pure-Kotlin, terminal- and Vim-safe passive English word predictor backed by the bundled
  * offline [EnglishLexicon], unified with lightweight mathematical superscript/subscript
- * suggestions (`a1` -> `a₁`/`a¹`, `x2` -> `x²`/`x₂`, `a^n` -> `aⁿ`, `a_n` -> `aₙ`).
+ * suggestions (`a1` -> `a₁`/`a¹`, `x2` -> `x²`/`x₂`, `a^n` -> `aⁿ`, `a_n` -> `aₙ`, and
+ * sequence terms `an` -> `aₙ`/`aⁿ`, `bn` -> `bₙ`/`bⁿ`, `Sn` -> `Sₙ`, `Tn` -> `Tₙ`).
  *
  * Design invariants:
  * - Zero pre-edit buffering: keystrokes commit immediately to the editor/terminal without delay.
@@ -238,7 +239,9 @@ internal class PassiveEnglishPredictor(
         resolveExplicitScriptSuggestions(raw)?.let { return it }
         resolveShorthandScriptSuggestions(raw)?.let { return it }
         if (raw.length < MIN_PREFIX_LEN || !raw.all(::isAsciiLetter)) return emptyList()
-        return resolveEnglishLexiconSuggestions(raw)
+        val english = resolveEnglishLexiconSuggestions(raw)
+        val sequence = resolveSequenceTermSuggestions(raw)
+        return mergeSequenceTermSuggestions(raw, english, sequence, MAX_SUGGESTIONS)
     }
 
     private fun resolveEnglishLexiconSuggestions(raw: String): List<PassiveSuggestion> {
@@ -418,4 +421,57 @@ private fun resolveShorthandScriptSuggestions(raw: String): List<PassiveSuggesti
 private fun preferSuperscriptFirst(base: String, digits: String): Boolean {
     val lower = base.lowercase(Locale.ROOT)
     return lower in POWER_FIRST_BASES || (lower in POWER_FIRST_VARIABLES && (digits == "2" || digits == "3"))
+}
+
+private fun resolveSequenceTermSuggestions(raw: String): List<PassiveSuggestion> = when (raw) {
+    "an" -> listOf(
+        sequenceScriptSuggestion(display = "aₙ", expectedPrefix = "n", replacement = "ₙ"),
+        sequenceScriptSuggestion(display = "aⁿ", expectedPrefix = "n", replacement = "ⁿ")
+    )
+    "bn" -> listOf(
+        sequenceScriptSuggestion(display = "bₙ", expectedPrefix = "n", replacement = "ₙ"),
+        sequenceScriptSuggestion(display = "bⁿ", expectedPrefix = "n", replacement = "ⁿ")
+    )
+    "Sn" -> listOf(sequenceScriptSuggestion(display = "Sₙ", expectedPrefix = "n", replacement = "ₙ"))
+    "sn" -> listOf(sequenceScriptSuggestion(display = "Sₙ", expectedPrefix = "sn", replacement = "Sₙ"))
+    "Tn" -> listOf(sequenceScriptSuggestion(display = "Tₙ", expectedPrefix = "n", replacement = "ₙ"))
+    "tn" -> listOf(sequenceScriptSuggestion(display = "Tₙ", expectedPrefix = "tn", replacement = "Tₙ"))
+    else -> emptyList()
+}
+
+private fun sequenceScriptSuggestion(display: String, expectedPrefix: String, replacement: String): PassiveSuggestion =
+    PassiveSuggestion(
+        display = display,
+        commit = PassiveEnglishCommit.ReplacePrefix(
+            expectedPrefix = expectedPrefix,
+            replacement = replacement,
+            requireReplacement = true
+        )
+    )
+
+private fun mergeSequenceTermSuggestions(
+    raw: String,
+    english: List<PassiveSuggestion>,
+    sequence: List<PassiveSuggestion>,
+    maxSuggestions: Int
+): List<PassiveSuggestion> {
+    if (sequence.isEmpty()) return english
+    if (english.isEmpty()) return sequence.take(maxSuggestions)
+    val out = ArrayList<PassiveSuggestion>(maxSuggestions)
+    val seen = HashSet<String>(maxSuggestions * 2)
+    fun appendUnique(items: List<PassiveSuggestion>) {
+        for (item in items) {
+            if (out.size >= maxSuggestions) break
+            if (seen.add(item.display)) out.add(item)
+        }
+    }
+    if (raw[0] in 'A'..'Z') {
+        appendUnique(sequence)
+        appendUnique(english)
+    } else {
+        appendUnique(english.take(1))
+        appendUnique(sequence)
+        appendUnique(english.drop(1))
+    }
+    return out
 }
