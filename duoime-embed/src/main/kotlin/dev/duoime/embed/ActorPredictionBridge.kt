@@ -95,44 +95,17 @@ internal class ActorPredictionBridge(
     private val expressiveHooks: ExpressiveRecentsHooks = ExpressiveRecentsHooks()
 ) {
     private var lastEnglishSuppressed: Boolean? = null
-    private val overlayNav = OverlayCandidateNavController(
-        OverlayCandidateNavHooks(
-            candidateWindow = candidateWindow,
-            currentDerived = currentDerived,
-            buildDisplayedWindow = { rawSnap, derived ->
-                val t9Items = t9Overlay.augmentWindowCandidates(
-                    candidateWindow.items,
-                    rawSnap,
-                    derived,
-                    isEnglishSuppressed(derived)
-                )
-                expressiveOverlay.augmentWindowCandidates(
-                    baseWindowItems = t9Items,
-                    rawEngineSnap = rawSnap,
-                    derived = derived,
-                    editorContext = currentEditorContext(),
-                    recentEmojis = expressiveHooks.recentEmojis(),
-                    recentKaomoji = expressiveHooks.recentKaomoji()
-                )
-            },
-            resolveDisplayedItemTarget = { targetIdx, rawSnap, derived ->
-                resolveOverlayTargetEngineIndex(
-                    displayedIndex = targetIdx,
-                    baseWindowItems = candidateWindow.items,
-                    rawSnap = rawSnap,
-                    derived = derived,
-                    t9Overlay = t9Overlay,
-                    expressiveOverlay = expressiveOverlay,
-                    editorContext = currentEditorContext(),
-                    recentEmojis = expressiveHooks.recentEmojis(),
-                    recentKaomoji = expressiveHooks.recentKaomoji(),
-                    englishSuppressed = isEnglishSuppressed(derived)
-                )
-            },
-            commitDisplayedIndex = { engine, idx ->
-                tryHandleCandidateSelection(engine, ControllerEvent.SelectWindowCandidate(idx)) == null
-            }
-        )
+    private val overlayNav = createOverlayNavController(
+        candidateWindow = candidateWindow,
+        t9Overlay = t9Overlay,
+        expressiveOverlay = expressiveOverlay,
+        expressiveHooks = expressiveHooks,
+        currentDerived = currentDerived,
+        currentEditorContext = currentEditorContext,
+        isEnglishSuppressed = ::isEnglishSuppressed,
+        commitDisplayedIndex = { engine, idx ->
+            tryHandleCandidateSelection(engine, ControllerEvent.SelectWindowCandidate(idx)) == null
+        }
     )
 
     val overlayNavDelegate: OverlayCandidateNavDelegate
@@ -294,12 +267,14 @@ internal class ActorPredictionBridge(
     }
 
     fun onComposingBackspace() {
+        overlayNav.clearOverlayHighlight()
         if (currentDerived().activeMode == InputMode.PINYIN_T9) {
             t9Overlay.onT9Backspace()
         }
     }
 
     fun onNonComposingBackspace() {
+        overlayNav.clearOverlayHighlight()
         passiveEnglish.onBackspace()
         reconversion.clear()
     }
@@ -506,6 +481,7 @@ internal class ActorPredictionBridge(
         hwShowing: Boolean
     ): Pair<List<WindowCandidateItem>, Boolean> {
         val suppressed = isEnglishSuppressed(derived)
+        val page0Triggers = cachedPage0TriggerTexts(baseWindowItems)
         val t9Items = if (hwShowing) {
             baseWindowItems
         } else {
@@ -520,7 +496,8 @@ internal class ActorPredictionBridge(
                 derived = derived,
                 editorContext = currentEditorContext(),
                 recentEmojis = expressiveHooks.recentEmojis(),
-                recentKaomoji = expressiveHooks.recentKaomoji()
+                recentKaomoji = expressiveHooks.recentKaomoji(),
+                page0TriggerTexts = page0Triggers
             )
         }
         val highlightedItems = if (hwShowing) expressiveItems else overlayNav.projectWindowHighlight(expressiveItems)
@@ -623,6 +600,7 @@ internal class ActorPredictionBridge(
                 )
             }
             is ControllerEvent.SelectWindowCandidate -> {
+                val page0Triggers = cachedPage0TriggerTexts(candidateWindow.items)
                 val baseWindowBeforeExpressive =
                     t9Overlay.augmentWindowCandidates(candidateWindow.items, engineSnap, derived, suppressed)
                 expressiveOverlay.resolveWindowSelection(
@@ -632,7 +610,8 @@ internal class ActorPredictionBridge(
                     derived = derived,
                     editorContext = currentEditorContext(),
                     recentEmojis = expressiveHooks.recentEmojis(),
-                    recentKaomoji = expressiveHooks.recentKaomoji()
+                    recentKaomoji = expressiveHooks.recentKaomoji(),
+                    page0TriggerTexts = page0Triggers
                 )
             }
             else -> return event
@@ -699,6 +678,59 @@ internal class ActorPredictionBridge(
         }
     }
 }
+
+@Suppress("LongParameterList")
+private fun createOverlayNavController(
+    candidateWindow: CandidateWindowTracker,
+    t9Overlay: T9EnglishOverlay,
+    expressiveOverlay: ExpressiveCandidateOverlay,
+    expressiveHooks: ExpressiveRecentsHooks,
+    currentDerived: () -> DerivedKeyboardState,
+    currentEditorContext: () -> EditorContext,
+    isEnglishSuppressed: (DerivedKeyboardState) -> Boolean,
+    commitDisplayedIndex: suspend (InputEngine, Int) -> Boolean
+): OverlayCandidateNavController = OverlayCandidateNavController(
+    OverlayCandidateNavHooks(
+        candidateWindow = candidateWindow,
+        currentDerived = currentDerived,
+        buildDisplayedWindow = { rawSnap, derived ->
+            val page0Triggers = cachedPage0TriggerTexts(candidateWindow.items)
+            val t9Items = t9Overlay.augmentWindowCandidates(
+                candidateWindow.items,
+                rawSnap,
+                derived,
+                isEnglishSuppressed(derived)
+            )
+            expressiveOverlay.augmentWindowCandidates(
+                baseWindowItems = t9Items,
+                rawEngineSnap = rawSnap,
+                derived = derived,
+                editorContext = currentEditorContext(),
+                recentEmojis = expressiveHooks.recentEmojis(),
+                recentKaomoji = expressiveHooks.recentKaomoji(),
+                page0TriggerTexts = page0Triggers
+            )
+        },
+        resolveDisplayedItemTarget = { targetIdx, rawSnap, derived ->
+            resolveOverlayTargetEngineIndex(
+                displayedIndex = targetIdx,
+                baseWindowItems = candidateWindow.items,
+                rawSnap = rawSnap,
+                derived = derived,
+                t9Overlay = t9Overlay,
+                expressiveOverlay = expressiveOverlay,
+                editorContext = currentEditorContext(),
+                recentEmojis = expressiveHooks.recentEmojis(),
+                recentKaomoji = expressiveHooks.recentKaomoji(),
+                englishSuppressed = isEnglishSuppressed(derived)
+            )
+        },
+        commitDisplayedIndex = commitDisplayedIndex
+    )
+)
+
+private fun cachedPage0TriggerTexts(baseWindowItems: List<WindowCandidateItem>): List<String> =
+    baseWindowItems.asSequence().filter { it.pageIndex == 0 }.take(2).map { it.text }.toList()
 
 private fun resolveTappedCandidateIndex(event: ControllerEvent): Int? = when (event) {
     is ControllerEvent.SelectCandidate -> event.indexOnPage

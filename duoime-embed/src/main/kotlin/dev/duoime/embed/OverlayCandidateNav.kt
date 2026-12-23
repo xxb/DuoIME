@@ -4,6 +4,7 @@ package dev.duoime.embed
 
 import dev.duoime.core.engine.InputEngine
 import dev.duoime.core.model.CandidateGridGeometry
+import dev.duoime.core.model.ChineseVariant
 import dev.duoime.core.model.DerivedKeyboardState
 import dev.duoime.core.model.EngineSnapshot
 import dev.duoime.core.model.InputMode
@@ -49,19 +50,33 @@ internal class OverlayCandidateNavHooks(
 internal class OverlayCandidateNavController(
     private val hooks: OverlayCandidateNavHooks
 ) : OverlayCandidateNavDelegate {
+    private data class CompositionKey(
+        val mode: InputMode,
+        val variant: ChineseVariant,
+        val schemaId: String,
+        val preedit: String,
+        val selectedSyllableIndex: Int,
+        val syllables: List<String>,
+        val lockedSyllables: List<String>
+    )
+
     private var highlightedIndex: Int? = null
+    private var lastCompositionKey: CompositionKey? = null
 
     override val hasOverlayHighlight: Boolean
         get() = highlightedIndex != null
 
     override fun clearOverlayHighlight() {
         highlightedIndex = null
+        lastCompositionKey = null
     }
 
     fun syncHighlightBounds(rawEngineSnap: EngineSnapshot, displayedSize: Int) {
         val current = highlightedIndex ?: return
-        if (!rawEngineSnap.isComposing || current !in 0 until displayedSize) {
+        val key = compositionKey(rawEngineSnap)
+        if (!rawEngineSnap.isComposing || key != lastCompositionKey || current !in 0 until displayedSize) {
             highlightedIndex = null
+            lastCompositionKey = null
         }
     }
 
@@ -184,11 +199,23 @@ internal class OverlayCandidateNavController(
         if (engineGlobalIdx == null) {
             hooks.candidateWindow.focusPageForOverlay(engine, targetPage = 0)
             highlightedIndex = targetIdx
+            lastCompositionKey = compositionKey(rawSnap)
         } else {
             highlightedIndex = null
+            lastCompositionKey = null
             hooks.candidateWindow.setHighlightGlobalIndex(engine, engineGlobalIdx)
         }
     }
+
+    private fun compositionKey(snapshot: EngineSnapshot): CompositionKey = CompositionKey(
+        mode = snapshot.mode,
+        variant = snapshot.variant,
+        schemaId = snapshot.schemaId,
+        preedit = snapshot.preedit,
+        selectedSyllableIndex = snapshot.selectedSyllableIndex,
+        syllables = snapshot.syllables,
+        lockedSyllables = snapshot.lockedSyllables
+    )
 
     private companion object {
         private const val MAX_NAV_PREFETCH_STEPS: Int = 4
@@ -209,6 +236,11 @@ internal fun resolveOverlayTargetEngineIndex(
     recentKaomoji: List<String>,
     englishSuppressed: Boolean
 ): Int? {
+    val page0TriggerTexts = baseWindowItems.asSequence()
+        .filter { it.pageIndex == 0 }
+        .take(2)
+        .map { it.text }
+        .toList()
     val t9Items = t9Overlay.augmentWindowCandidates(baseWindowItems, rawSnap, derived, englishSuppressed)
     val exprSel = expressiveOverlay.resolveWindowSelection(
         globalIndex = displayedIndex,
@@ -217,7 +249,8 @@ internal fun resolveOverlayTargetEngineIndex(
         derived = derived,
         editorContext = editorContext,
         recentEmojis = recentEmojis,
-        recentKaomoji = recentKaomoji
+        recentKaomoji = recentKaomoji,
+        page0TriggerTexts = page0TriggerTexts
     )
     if (exprSel !is ExpressiveOverlaySelection.ForwardToPrevious) return null
     if (derived.activeMode != InputMode.PINYIN_T9) return exprSel.index

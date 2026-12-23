@@ -76,6 +76,12 @@ class ExpressiveCandidateOverlayTest {
             if (event.keysym == KeyCodes.KEYSYM_SPACE && raw.isNotEmpty()) {
                 return selectCandidate(0)
             }
+            if (event.keysym == KeyCodes.KEYSYM_BACKSPACE && raw.isNotEmpty()) {
+                raw.deleteCharAt(raw.length - 1)
+                pageIndex = 0
+                publish()
+                return KeyProcessResult.Consumed
+            }
             val ch = KeyCodes.charForKeysym(event.keysym) ?: return KeyProcessResult.PassThrough
             raw.append(ch)
             pageIndex = 0
@@ -564,6 +570,72 @@ class ExpressiveCandidateOverlayTest {
         advanceUntilIdle()
         assertEquals(incogEmoji, sink.committed.last())
         assertEquals(incogPrevEmojis, controller.uiState.value.recentEmojis)
+
+        controller.close()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun abbreviatedWordTriggerStaysStableOnPage1AndBackspaceClearsOverlayHighlight() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val sink = RecordingSink()
+        // Abbreviated query "kx" does NOT match pinyin table — trigger comes solely from page-0 Chinese word "开心"
+        val engine = FakeChineseEngine(
+            wordsByInput = mapOf(
+                "kx" to listOf("开心", "开信", "开新", "凯心", "凯信", "楷心", "凯新", "开欣", "开鑫", "凯欣"),
+                "k" to listOf("开", "看", "快", "可", "考", "口")
+            ),
+            pageSize = 6
+        )
+        val controller = KeyboardController(
+            scope = this,
+            config = KeyboardControllerConfig(
+                engineDispatcher = dispatcher,
+                sinkDispatcher = dispatcher,
+                initialPrefs = KeyboardPrefs(language = Language.CHINESE, chineseScheme = ChineseScheme.PINYIN_26)
+            ),
+            engineFactory = { engine }
+        )
+        controller.attachSink(sink)
+        advanceUntilIdle()
+
+        for (ch in "kx") {
+            controller.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar(ch)))
+        }
+        advanceUntilIdle()
+
+        // Navigate across page boundary onto page 1 (where rawEngineSnap.candidates has NO "开心")
+        repeat(10) {
+            controller.dispatchNav(CandidateNavAction.MoveRight)
+            advanceUntilIdle()
+        }
+        val stateOnPage1 = controller.uiState.value
+        assertEquals(1, stateOnPage1.snapshot.pageIndex)
+        assertTrue(
+            "Cached page-0 expressive slice must stay present while browsing page 1",
+            ExpressiveCatalog.isKnownEmoji(stateOnPage1.windowCandidates[4].text)
+        )
+        assertEquals(10, stateOnPage1.windowCandidates.indexOfFirst { it.highlighted })
+        assertEquals("凯新", stateOnPage1.windowCandidates[10].text)
+
+        // Move back to expressive emoji (idx 4), then Backspace -> "k" (trigger removed, 6 ordinary words left)
+        repeat(6) {
+            controller.dispatchNav(CandidateNavAction.MoveLeft)
+            advanceUntilIdle()
+        }
+        assertEquals(4, controller.uiState.value.snapshot.highlightedIndex)
+        controller.dispatchKeyAction(KeyAction.Backspace)
+        advanceUntilIdle()
+
+        val afterBackspace = controller.uiState.value
+        assertEquals("k", afterBackspace.snapshot.preedit)
+        assertEquals(0, afterBackspace.snapshot.highlightedIndex)
+        assertEquals(0, afterBackspace.windowCandidates.indexOfFirst { it.highlighted })
+
+        // Space commits the displayed highlighted candidate ("开") rather than a stale overlay index
+        controller.dispatchKeyAction(KeyAction.Space)
+        advanceUntilIdle()
+        assertEquals(listOf("开"), sink.committed)
 
         controller.close()
         advanceUntilIdle()

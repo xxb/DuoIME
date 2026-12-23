@@ -198,7 +198,8 @@ internal class ExpressiveCandidateOverlay(
         derived: DerivedKeyboardState,
         editorContext: EditorContext,
         recentEmojis: List<String>,
-        recentKaomoji: List<String>
+        recentKaomoji: List<String>,
+        page0TriggerTexts: List<String>? = null
     ): List<WindowCandidateItem> {
         if (baseWindowItems.isEmpty() || baseWindowItems.first().pageIndex != 0) return baseWindowItems
         val page0Items = baseWindowItems.filter { it.pageIndex == 0 }
@@ -208,7 +209,8 @@ internal class ExpressiveCandidateOverlay(
             derived = derived,
             editorContext = editorContext,
             recentEmojis = recentEmojis,
-            recentKaomoji = recentKaomoji
+            recentKaomoji = recentKaomoji,
+            triggerCandidateTexts = page0TriggerTexts ?: page0Items.take(2).map { it.text }
         )
         if (injected.isEmpty()) return baseWindowItems
 
@@ -266,7 +268,8 @@ internal class ExpressiveCandidateOverlay(
         derived: DerivedKeyboardState,
         editorContext: EditorContext,
         recentEmojis: List<String>,
-        recentKaomoji: List<String>
+        recentKaomoji: List<String>,
+        page0TriggerTexts: List<String>? = null
     ): ExpressiveOverlaySelection {
         if (baseWindowItemsBeforeExpressive.isEmpty() || baseWindowItemsBeforeExpressive.first().pageIndex != 0) {
             return ExpressiveOverlaySelection.ForwardToPrevious(globalIndex)
@@ -278,7 +281,8 @@ internal class ExpressiveCandidateOverlay(
             derived = derived,
             editorContext = editorContext,
             recentEmojis = recentEmojis,
-            recentKaomoji = recentKaomoji
+            recentKaomoji = recentKaomoji,
+            triggerCandidateTexts = page0TriggerTexts ?: page0Items.take(2).map { it.text }
         )
         return mapSelectionIndex(globalIndex, page0Items.size, injected)
     }
@@ -306,7 +310,8 @@ internal class ExpressiveCandidateOverlay(
         derived: DerivedKeyboardState,
         editorContext: EditorContext,
         recentEmojis: List<String>,
-        recentKaomoji: List<String>
+        recentKaomoji: List<String>,
+        triggerCandidateTexts: List<String> = rawEngineSnap.candidates.take(2).map { it.text }
     ): List<String> {
         val blocked = suppressedForCurrentComposition ||
             derived.panel != KeyboardPanel.PRIMARY ||
@@ -314,7 +319,7 @@ internal class ExpressiveCandidateOverlay(
             derived.fieldKind != FieldKind.TEXT ||
             editorContext.isPassword ||
             !rawEngineSnap.isComposing ||
-            rawEngineSnap.candidates.isEmpty() ||
+            triggerCandidateTexts.isEmpty() ||
             rawEngineSnap.lockedSyllables.isNotEmpty() ||
             hasConfirmedPrefixSegment(rawEngineSnap)
         if (blocked) return emptyList()
@@ -322,7 +327,7 @@ internal class ExpressiveCandidateOverlay(
         val effectiveRecentEmojis = if (derived.effectiveIncognito) emptyList() else recentEmojis
         val effectiveRecentKaomoji = if (derived.effectiveIncognito) emptyList() else recentKaomoji
         return ExpressiveTriggerCatalog.matchCandidates(
-            topCandidateTexts = rawEngineSnap.candidates.take(2).map { it.text },
+            topCandidateTexts = triggerCandidateTexts.take(2),
             rawPreedit = rawEngineSnap.preedit,
             recentEmojis = effectiveRecentEmojis,
             recentKaomoji = effectiveRecentKaomoji,
