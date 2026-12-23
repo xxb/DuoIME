@@ -78,7 +78,9 @@ public data class KeyboardUiState(
     public val brakedHoldToken: Long? = null,
     public val asciiLatchActive: Boolean = false,
     public val activePostureKey: String? = null,
-    public val symbolUsageCounts: Map<String, Int> = emptyMap()
+    public val symbolUsageCounts: Map<String, Int> = emptyMap(),
+    public val recentEmojis: List<String> = emptyList(),
+    public val recentKaomoji: List<String> = emptyList()
 )
 
 /**
@@ -119,7 +121,9 @@ public data class KeyboardControllerConfig(
     public val externalWhiteboardBoard: SketchBoardState? = null,
     public val initialPostureKey: String? = null,
     public val initialPostureScheme: ChineseScheme? = null,
-    public val initialSymbolUsageCounts: Map<String, Int> = emptyMap()
+    public val initialSymbolUsageCounts: Map<String, Int> = emptyMap(),
+    public val initialRecentEmojis: List<String> = emptyList(),
+    public val initialRecentKaomoji: List<String> = emptyList()
 ) {
     public companion object {
         public const val DEFAULT_HANDWRITING_DEBOUNCE_MS: Long = 500L
@@ -149,5 +153,7 @@ public data class KeyboardHostCallbacks(
     public val onFlickArmed: (FeedbackKey) -> Unit = {},
     public val shouldStartAsciiLatch: (committedText: String) -> Boolean = { false },
     public val onPostureSchemeChanged: (postureKey: String, scheme: ChineseScheme) -> Unit = { _, _ -> },
-    public val onSymbolUsed: (symbol: String) -> Unit = {}
+    public val onSymbolUsed: (symbol: String) -> Unit = {},
+    public val onEmojiUsed: (emoji: String) -> Unit = {},
+    public val onKaomojiUsed: (kaomoji: String) -> Unit = {}
 )

@@ -21,7 +21,21 @@ public enum class SymbolTilePlacement {
 public enum class SymbolSectionKind {
     SUPERSCRIPT,
     SUBSCRIPT,
-    VARIABLES
+    VARIABLES,
+    RECENT,
+    EMOJI_SMILEYS,
+    EMOJI_GESTURES,
+    EMOJI_HEARTS,
+    EMOJI_NATURE,
+    EMOJI_FOOD,
+    EMOJI_ACTIVITIES,
+    EMOJI_SYMBOLS,
+    KAOMOJI_HAPPY,
+    KAOMOJI_CUTE,
+    KAOMOJI_SAD,
+    KAOMOJI_SPEECHLESS,
+    KAOMOJI_ANGRY,
+    KAOMOJI_ACTION
 }
 
 /**
@@ -56,7 +70,9 @@ public object SymbolCatalog {
         SymbolTabId.SUPERSCRIPT_SUBSCRIPT to "上下标",
         SymbolTabId.SEQUENCE to "序号",
         SymbolTabId.ARROW_SPECIAL to "箭头",
-        SymbolTabId.GREEK_PHONETIC to "希腊"
+        SymbolTabId.GREEK_PHONETIC to "希腊",
+        SymbolTabId.EMOJI to "表情",
+        SymbolTabId.KAOMOJI to "颜文字"
     )
 
     private val commonChinese = listOf(
@@ -160,11 +176,15 @@ public object SymbolCatalog {
                 SymbolTabId.SUPERSCRIPT_SUBSCRIPT,
                 SymbolTabId.ARROW_SPECIAL,
                 SymbolTabId.SEQUENCE,
-                SymbolTabId.GREEK_PHONETIC
+                SymbolTabId.GREEK_PHONETIC,
+                SymbolTabId.EMOJI,
+                SymbolTabId.KAOMOJI
             )
             language == Language.CHINESE -> listOf(
                 SymbolTabId.COMMON,
                 SymbolTabId.CHINESE,
+                SymbolTabId.EMOJI,
+                SymbolTabId.KAOMOJI,
                 SymbolTabId.ENGLISH,
                 SymbolTabId.PAIR,
                 SymbolTabId.CLI,
@@ -177,6 +197,8 @@ public object SymbolCatalog {
             else -> listOf(
                 SymbolTabId.COMMON,
                 SymbolTabId.ENGLISH,
+                SymbolTabId.EMOJI,
+                SymbolTabId.KAOMOJI,
                 SymbolTabId.PAIR,
                 SymbolTabId.CLI,
                 SymbolTabId.CHINESE,
@@ -198,23 +220,65 @@ public object SymbolCatalog {
     public fun sectionsFor(tab: SymbolTabId, fieldKind: FieldKind, language: Language): List<SymbolSection> =
         when (tab) {
             SymbolTabId.SUPERSCRIPT_SUBSCRIPT -> superscriptSubscriptSections
+            SymbolTabId.EMOJI -> ExpressiveCatalog.emojiSections
+            SymbolTabId.KAOMOJI -> ExpressiveCatalog.kaomojiSections
             else -> emptyList()
         }
 
-    public fun symbolsFor(tab: SymbolTabId, fieldKind: FieldKind, language: Language): List<String> = when (tab) {
-        SymbolTabId.COMMON -> when {
-            fieldKind == FieldKind.TERMINAL -> cliSymbols
-            language == Language.CHINESE -> commonChinese
-            else -> commonEnglish
+    /**
+     * Returns structured labeled sections for [tab], prepending a [SymbolSectionKind.RECENT]
+     * section for [SymbolTabId.EMOJI] or [SymbolTabId.KAOMOJI] when sanitized recents exist.
+     */
+    public fun sectionsFor(
+        tab: SymbolTabId,
+        fieldKind: FieldKind,
+        language: Language,
+        recentEmojis: List<String>,
+        recentKaomoji: List<String>
+    ): List<SymbolSection> {
+        val base = sectionsFor(tab, fieldKind, language)
+        val recents = when (tab) {
+            SymbolTabId.EMOJI -> ExpressiveCatalog.sanitizeRecentExpressive(
+                recentEmojis,
+                ExpressiveCatalog.MAX_RECENT_EMOJIS,
+                ExpressiveCatalog::isKnownEmoji
+            )
+            SymbolTabId.KAOMOJI -> ExpressiveCatalog.sanitizeRecentExpressive(
+                recentKaomoji,
+                ExpressiveCatalog.MAX_RECENT_KAOMOJI,
+                ExpressiveCatalog::isKnownKaomoji
+            )
+            else -> emptyList()
         }
-        SymbolTabId.CLI -> cliSymbols
-        SymbolTabId.CHINESE -> chinesePunctuation
-        SymbolTabId.ENGLISH -> englishPunctuation
-        SymbolTabId.PAIR -> pairSymbols
-        SymbolTabId.MATH_UNIT -> mathUnitSymbols
-        SymbolTabId.SUPERSCRIPT_SUBSCRIPT -> superscriptSubscriptSymbols
-        SymbolTabId.SEQUENCE -> sequenceSymbols
-        SymbolTabId.ARROW_SPECIAL -> arrowSpecialSymbols
-        SymbolTabId.GREEK_PHONETIC -> greekPhoneticSymbols
+        return if (recents.isEmpty()) {
+            base
+        } else {
+            listOf(SymbolSection(SymbolSectionKind.RECENT, SymbolTilePlacement.CENTER, recents)) + base
+        }
     }
+
+    private val staticTabSymbols: Map<SymbolTabId, List<String>> = mapOf(
+        SymbolTabId.CLI to cliSymbols,
+        SymbolTabId.CHINESE to chinesePunctuation,
+        SymbolTabId.ENGLISH to englishPunctuation,
+        SymbolTabId.PAIR to pairSymbols,
+        SymbolTabId.MATH_UNIT to mathUnitSymbols,
+        SymbolTabId.SUPERSCRIPT_SUBSCRIPT to superscriptSubscriptSymbols,
+        SymbolTabId.SEQUENCE to sequenceSymbols,
+        SymbolTabId.ARROW_SPECIAL to arrowSpecialSymbols,
+        SymbolTabId.GREEK_PHONETIC to greekPhoneticSymbols,
+        SymbolTabId.EMOJI to ExpressiveCatalog.allEmojis,
+        SymbolTabId.KAOMOJI to ExpressiveCatalog.allKaomoji
+    )
+
+    public fun symbolsFor(tab: SymbolTabId, fieldKind: FieldKind, language: Language): List<String> =
+        if (tab == SymbolTabId.COMMON) {
+            when {
+                fieldKind == FieldKind.TERMINAL -> cliSymbols
+                language == Language.CHINESE -> commonChinese
+                else -> commonEnglish
+            }
+        } else {
+            staticTabSymbols[tab].orEmpty()
+        }
 }

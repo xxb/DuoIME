@@ -1368,7 +1368,9 @@ internal fun buildControllerUiState(
     asciiLatchActive: Boolean = false,
     activePostureKey: String? = null,
     symbolUsageCounts: Map<String, Int> = emptyMap(),
-    prefixEnglishActive: Boolean = false
+    prefixEnglishActive: Boolean = false,
+    recentEmojis: List<String> = emptyList(),
+    recentKaomoji: List<String> = emptyList()
 ): KeyboardUiState = KeyboardUiState(
     isEngineReady = isEngineReady,
     engineIssue = engineIssue,
@@ -1399,5 +1401,7 @@ internal fun buildControllerUiState(
     brakedHoldToken = brakedHoldToken,
     asciiLatchActive = asciiLatchActive,
     activePostureKey = activePostureKey,
-    symbolUsageCounts = symbolUsageCounts
+    symbolUsageCounts = symbolUsageCounts,
+    recentEmojis = recentEmojis,
+    recentKaomoji = recentKaomoji
 )

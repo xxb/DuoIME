@@ -22,13 +22,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,11 +46,14 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.duoime.core.layout.ExpressiveCatalog
 import dev.duoime.core.layout.KeySpec
 import dev.duoime.core.layout.SymbolCatalog
+import dev.duoime.core.layout.SymbolSection
 import dev.duoime.core.layout.SymbolTilePlacement
 import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FeedbackZone
@@ -65,6 +71,8 @@ import dev.duoime.ui.theme.LocalDuoColors
 import dev.duoime.ui.theme.LocalDuoDimensions
 import dev.duoime.ui.theme.LocalDuoThemePreset
 
+private const val SYMBOL_GRID_COLUMNS: Int = 6
+
 /**
  * Immutable render state for [DuoSymbolPanel].
  */
@@ -73,7 +81,9 @@ internal data class DuoSymbolPanelState(
     val activeTab: SymbolTabId,
     val fieldKind: FieldKind,
     val language: Language,
-    val panelLocked: Boolean
+    val panelLocked: Boolean,
+    val recentEmojis: List<String> = emptyList(),
+    val recentKaomoji: List<String> = emptyList()
 )
 
 /**
@@ -117,8 +127,33 @@ internal fun DuoSymbolPanel(
     val colors = LocalDuoColors.current
     val dimensions = LocalDuoDimensions.current
     val tabs = SymbolCatalog.orderedTabsFor(state.fieldKind, state.language)
-    val sections = SymbolCatalog.sectionsFor(state.activeTab, state.fieldKind, state.language)
+    val rawSections = remember(
+        state.activeTab,
+        state.fieldKind,
+        state.language,
+        state.recentEmojis,
+        state.recentKaomoji
+    ) {
+        SymbolCatalog.sectionsFor(
+            tab = state.activeTab,
+            fieldKind = state.fieldKind,
+            language = state.language,
+            recentEmojis = state.recentEmojis,
+            recentKaomoji = state.recentKaomoji
+        )
+    }
+    val sections = remember(state.activeTab, rawSections) {
+        if (state.activeTab == SymbolTabId.EMOJI) {
+            EmojiGlyphFilter.filterSymbolSections(rawSections, EmojiGlyphFilter::isSupported)
+        } else {
+            rawSections
+        }
+    }
     val symbols = SymbolCatalog.symbolsFor(state.activeTab, state.fieldKind, state.language)
+    val gridState = rememberLazyGridState()
+    LaunchedEffect(state.activeTab) {
+        gridState.scrollToItem(0)
+    }
 
     Column(
         modifier = modifier
@@ -153,7 +188,8 @@ internal fun DuoSymbolPanel(
         }
 
         LazyVerticalGrid(
-            columns = GridCells.Fixed(6),
+            state = gridState,
+            columns = GridCells.Fixed(SYMBOL_GRID_COLUMNS),
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
@@ -161,60 +197,13 @@ internal fun DuoSymbolPanel(
             horizontalArrangement = Arrangement.spacedBy(dimensions.keyHorizontalGap),
             verticalArrangement = Arrangement.spacedBy(dimensions.keyVerticalGap)
         ) {
-            if (sections.isNotEmpty()) {
-                sections.forEachIndexed { sectionIdx, section ->
-                    item(
-                        key = "sec:${state.activeTab.name}:${section.kind.name}",
-                        span = { GridItemSpan(maxLineSpan) }
-                    ) {
-                        SymbolSectionHeader(
-                            label = stringResource(symbolSectionLabelRes(section.kind)),
-                            colors = colors,
-                            topPadding = if (sectionIdx == 0) 0.dp else 4.dp
-                        )
-                    }
-                    itemsIndexed(
-                        items = section.symbols,
-                        key = { idx, sym -> "${state.activeTab.name}:${section.kind.name}:$idx:$sym" }
-                    ) { _, sym ->
-                        SymbolTile(
-                            symbol = sym,
-                            colors = colors,
-                            placement = section.placement,
-                            onTap = {
-                                val action = KeyAction.CommitPanelSymbol(sym, keepOpen = false)
-                                onKeyPressDown(FeedbackKey(action, sym, FeedbackZone.SYMBOL))
-                                onAction(action)
-                            },
-                            onLongPress = {
-                                val action = KeyAction.CommitPanelSymbol(sym, keepOpen = true)
-                                onKeyPressDown(FeedbackKey(action, sym, FeedbackZone.SYMBOL))
-                                onAction(action)
-                            }
-                        )
-                    }
-                }
-            } else {
-                itemsIndexed(
-                    items = symbols,
-                    key = { idx, sym -> "${state.activeTab.name}:$idx:$sym" }
-                ) { _, sym ->
-                    SymbolTile(
-                        symbol = sym,
-                        colors = colors,
-                        onTap = {
-                            val action = KeyAction.CommitPanelSymbol(sym, keepOpen = false)
-                            onKeyPressDown(FeedbackKey(action, sym, FeedbackZone.SYMBOL))
-                            onAction(action)
-                        },
-                        onLongPress = {
-                            val action = KeyAction.CommitPanelSymbol(sym, keepOpen = true)
-                            onKeyPressDown(FeedbackKey(action, sym, FeedbackZone.SYMBOL))
-                            onAction(action)
-                        }
-                    )
-                }
-            }
+            symbolPanelGridItems(
+                activeTab = state.activeTab,
+                sections = sections,
+                symbols = symbols,
+                onAction = onAction,
+                onKeyPressDown = onKeyPressDown
+            )
         }
 
         SymbolBottomActionBar(
@@ -223,6 +212,74 @@ internal fun DuoSymbolPanel(
             onKeyPressDown = onKeyPressDown,
             onKeyRepeat = onKeyRepeat
         )
+    }
+}
+
+private fun LazyGridScope.symbolPanelGridItems(
+    activeTab: SymbolTabId,
+    sections: List<SymbolSection>,
+    symbols: List<String>,
+    onAction: (KeyAction) -> Unit,
+    onKeyPressDown: (FeedbackKey) -> Unit
+) {
+    if (sections.isNotEmpty()) {
+        sections.forEachIndexed { sectionIdx, section ->
+            item(
+                key = "sec:${activeTab.name}:${section.kind.name}",
+                span = { GridItemSpan(maxLineSpan) }
+            ) {
+                SymbolSectionHeader(
+                    label = stringResource(symbolSectionLabelRes(section.kind)),
+                    colors = LocalDuoColors.current,
+                    topPadding = if (sectionIdx == 0) 0.dp else 4.dp
+                )
+            }
+            itemsIndexed(
+                items = section.symbols,
+                key = { idx, sym -> "${activeTab.name}:${section.kind.name}:$idx:$sym" },
+                span = { _, sym ->
+                    GridItemSpan(
+                        ExpressiveCatalog.resolveSymbolTileSpan(activeTab, sym, SYMBOL_GRID_COLUMNS)
+                    )
+                }
+            ) { _, sym ->
+                SymbolTile(
+                    symbol = sym,
+                    tab = activeTab,
+                    placement = section.placement,
+                    onTap = {
+                        val action = KeyAction.CommitPanelSymbol(sym, keepOpen = false)
+                        onKeyPressDown(FeedbackKey(action, sym, FeedbackZone.SYMBOL))
+                        onAction(action)
+                    },
+                    onLongPress = {
+                        val action = KeyAction.CommitPanelSymbol(sym, keepOpen = true)
+                        onKeyPressDown(FeedbackKey(action, sym, FeedbackZone.SYMBOL))
+                        onAction(action)
+                    }
+                )
+            }
+        }
+    } else {
+        itemsIndexed(
+            items = symbols,
+            key = { idx, sym -> "${activeTab.name}:$idx:$sym" }
+        ) { _, sym ->
+            SymbolTile(
+                symbol = sym,
+                tab = activeTab,
+                onTap = {
+                    val action = KeyAction.CommitPanelSymbol(sym, keepOpen = false)
+                    onKeyPressDown(FeedbackKey(action, sym, FeedbackZone.SYMBOL))
+                    onAction(action)
+                },
+                onLongPress = {
+                    val action = KeyAction.CommitPanelSymbol(sym, keepOpen = true)
+                    onKeyPressDown(FeedbackKey(action, sym, FeedbackZone.SYMBOL))
+                    onAction(action)
+                }
+            )
+        }
     }
 }
 
@@ -282,11 +339,12 @@ private fun SymbolSectionHeader(label: String, colors: DuoColorTokens, topPaddin
 @Composable
 private fun SymbolTile(
     symbol: String,
-    colors: DuoColorTokens,
+    tab: SymbolTabId,
     placement: SymbolTilePlacement = SymbolTilePlacement.CENTER,
     onTap: () -> Unit,
     onLongPress: () -> Unit
 ) {
+    val colors = LocalDuoColors.current
     val dimensions = LocalDuoDimensions.current
     val indication = if (LocalDuoThemePreset.current == DuoThemePreset.EINK) null else LocalIndication.current
     val corner = RoundedCornerShape(dimensions.keyCornerRadius)
@@ -295,24 +353,8 @@ private fun SymbolTile(
         SymbolTilePlacement.TOP_END -> Alignment.TopEnd
         SymbolTilePlacement.BOTTOM_END -> Alignment.BottomEnd
     }
-    val innerPadding = when (placement) {
-        SymbolTilePlacement.CENTER -> PaddingValues(0.dp)
-        SymbolTilePlacement.TOP_END -> PaddingValues(top = 3.dp, end = 7.dp)
-        SymbolTilePlacement.BOTTOM_END -> PaddingValues(bottom = 3.dp, end = 7.dp)
-    }
-    val textStyle = when (placement) {
-        SymbolTilePlacement.CENTER -> TextStyle(
-            color = colors.keyText,
-            fontSize = dimensions.candidateFontSp.sp,
-            fontWeight = FontWeight.Medium
-        )
-        SymbolTilePlacement.TOP_END, SymbolTilePlacement.BOTTOM_END -> TextStyle(
-            color = colors.keyText,
-            fontSize = (dimensions.candidateFontSp * 1.15f).sp,
-            fontWeight = FontWeight.Medium,
-            platformStyle = PlatformTextStyle(includeFontPadding = false)
-        )
-    }
+    val innerPadding = resolveSymbolTilePadding(tab, placement)
+    val textStyle = resolveSymbolTileTextStyle(tab, placement, colors, dimensions.candidateFontSp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -333,9 +375,48 @@ private fun SymbolTile(
         BasicText(
             text = symbol,
             maxLines = 1,
+            softWrap = false,
+            overflow = if (tab == SymbolTabId.KAOMOJI) TextOverflow.Ellipsis else TextOverflow.Clip,
             style = textStyle
         )
     }
+}
+
+private fun resolveSymbolTilePadding(tab: SymbolTabId, placement: SymbolTilePlacement): PaddingValues = when {
+    tab == SymbolTabId.KAOMOJI -> PaddingValues(horizontal = 4.dp)
+    placement == SymbolTilePlacement.TOP_END -> PaddingValues(top = 3.dp, end = 7.dp)
+    placement == SymbolTilePlacement.BOTTOM_END -> PaddingValues(bottom = 3.dp, end = 7.dp)
+    else -> PaddingValues(0.dp)
+}
+
+private fun resolveSymbolTileTextStyle(
+    tab: SymbolTabId,
+    placement: SymbolTilePlacement,
+    colors: DuoColorTokens,
+    baseFontSp: Float
+): TextStyle = when {
+    tab == SymbolTabId.EMOJI -> TextStyle(
+        color = colors.keyText,
+        fontSize = (baseFontSp * 1.3f).sp,
+        fontWeight = FontWeight.Normal,
+        platformStyle = PlatformTextStyle(includeFontPadding = false)
+    )
+    tab == SymbolTabId.KAOMOJI -> TextStyle(
+        color = colors.keyText,
+        fontSize = (baseFontSp * 0.85f).sp,
+        fontWeight = FontWeight.Medium
+    )
+    placement == SymbolTilePlacement.TOP_END || placement == SymbolTilePlacement.BOTTOM_END -> TextStyle(
+        color = colors.keyText,
+        fontSize = (baseFontSp * 1.15f).sp,
+        fontWeight = FontWeight.Medium,
+        platformStyle = PlatformTextStyle(includeFontPadding = false)
+    )
+    else -> TextStyle(
+        color = colors.keyText,
+        fontSize = baseFontSp.sp,
+        fontWeight = FontWeight.Medium
+    )
 }
 
 @Composable

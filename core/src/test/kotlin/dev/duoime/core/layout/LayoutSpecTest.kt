@@ -421,6 +421,47 @@ class LayoutSpecTest {
         assertEquals(supSubSections.flatMap { it.symbols }, supSubSymbols)
         assertEquals(60, supSubSymbols.size)
         assertEquals(60, supSubSymbols.toSet().size)
+
+        // EMOJI & KAOMOJI tab ordering across Chinese, English, and Terminal
+        assertEquals(SymbolTabId.EMOJI, cnTabs[2].id)
+        assertEquals(SymbolTabId.KAOMOJI, cnTabs[3].id)
+        assertEquals(SymbolTabId.EMOJI, enTabs[2].id)
+        assertEquals(SymbolTabId.KAOMOJI, enTabs[3].id)
+        assertEquals(SymbolTabId.EMOJI, termTabs[termTabs.size - 2].id)
+        assertEquals(SymbolTabId.KAOMOJI, termTabs.last().id)
+
+        // sectionsFor overload prepends RECENT section only when sanitized recents are present
+        val emojiNoRecents = SymbolCatalog.sectionsFor(
+            SymbolTabId.EMOJI,
+            FieldKind.TEXT,
+            Language.CHINESE,
+            recentEmojis = emptyList(),
+            recentKaomoji = emptyList()
+        )
+        assertEquals(7, emojiNoRecents.size)
+        assertTrue(emojiNoRecents.none { it.kind == SymbolSectionKind.RECENT })
+
+        val emojiWithRecents = SymbolCatalog.sectionsFor(
+            SymbolTabId.EMOJI,
+            FieldKind.TEXT,
+            Language.CHINESE,
+            recentEmojis = listOf("😂", "bogus"),
+            recentKaomoji = emptyList()
+        )
+        assertEquals(8, emojiWithRecents.size)
+        assertEquals(SymbolSectionKind.RECENT, emojiWithRecents.first().kind)
+        assertEquals(listOf("😂"), emojiWithRecents.first().symbols)
+
+        val kaomojiWithRecents = SymbolCatalog.sectionsFor(
+            SymbolTabId.KAOMOJI,
+            FieldKind.TEXT,
+            Language.CHINESE,
+            recentEmojis = emptyList(),
+            recentKaomoji = listOf("QAQ", "invalid")
+        )
+        assertEquals(7, kaomojiWithRecents.size)
+        assertEquals(SymbolSectionKind.RECENT, kaomojiWithRecents.first().kind)
+        assertEquals(listOf("QAQ"), kaomojiWithRecents.first().symbols)
     }
 
     @Test

@@ -270,7 +270,9 @@ public class DuoImeRuntime internal constructor(
                 externalWhiteboardBoard = sessionConfig.externalWhiteboardBoard,
                 initialPostureKey = initialPostureKey,
                 initialPostureScheme = initialPostureScheme,
-                initialSymbolUsageCounts = sessionConfig.initialSettings.symbolUsageCounts
+                initialSymbolUsageCounts = sessionConfig.initialSettings.symbolUsageCounts,
+                initialRecentEmojis = sessionConfig.initialSettings.recentEmojis,
+                initialRecentKaomoji = sessionConfig.initialSettings.recentKaomoji
             ),
             engineFactory = plan.primaryFactory,
             hostCallbacks = resolvedCallbacks,
@@ -568,6 +570,18 @@ public class DuoImeRuntime internal constructor(
                     settingsStore.recordSymbolUsage(symbol)
                 }
                 raw.onSymbolUsed(symbol)
+            },
+            onEmojiUsed = { emoji ->
+                if (!closed.get()) {
+                    settingsStore.recordEmojiUsage(emoji)
+                }
+                raw.onEmojiUsed(emoji)
+            },
+            onKaomojiUsed = { kaomoji ->
+                if (!closed.get()) {
+                    settingsStore.recordKaomojiUsage(kaomoji)
+                }
+                raw.onKaomojiUsed(kaomoji)
             }
         )
     }

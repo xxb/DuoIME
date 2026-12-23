@@ -131,22 +131,43 @@ internal fun rememberKeyGridLabels(): KeyGridLabels {
     }
 }
 
-@StringRes
-internal fun symbolTabLabelRes(tab: SymbolTabId): Int = when (tab) {
-    SymbolTabId.COMMON -> R.string.duo_symbol_tab_common
-    SymbolTabId.CHINESE -> R.string.duo_symbol_tab_chinese
-    SymbolTabId.CLI -> R.string.duo_symbol_tab_cli
-    SymbolTabId.ENGLISH -> R.string.duo_symbol_tab_english
-    SymbolTabId.PAIR -> R.string.duo_symbol_tab_pair
-    SymbolTabId.MATH_UNIT -> R.string.duo_symbol_tab_math_unit
-    SymbolTabId.SUPERSCRIPT_SUBSCRIPT -> R.string.duo_symbol_tab_superscript_subscript
-    SymbolTabId.SEQUENCE -> R.string.duo_symbol_tab_sequence
-    SymbolTabId.ARROW_SPECIAL -> R.string.duo_symbol_tab_arrow_special
-    SymbolTabId.GREEK_PHONETIC -> R.string.duo_symbol_tab_greek_phonetic
-}
+private val SYMBOL_TAB_LABEL_RES: Map<SymbolTabId, Int> = mapOf(
+    SymbolTabId.COMMON to R.string.duo_symbol_tab_common,
+    SymbolTabId.CHINESE to R.string.duo_symbol_tab_chinese,
+    SymbolTabId.CLI to R.string.duo_symbol_tab_cli,
+    SymbolTabId.ENGLISH to R.string.duo_symbol_tab_english,
+    SymbolTabId.PAIR to R.string.duo_symbol_tab_pair,
+    SymbolTabId.MATH_UNIT to R.string.duo_symbol_tab_math_unit,
+    SymbolTabId.SUPERSCRIPT_SUBSCRIPT to R.string.duo_symbol_tab_superscript_subscript,
+    SymbolTabId.SEQUENCE to R.string.duo_symbol_tab_sequence,
+    SymbolTabId.ARROW_SPECIAL to R.string.duo_symbol_tab_arrow_special,
+    SymbolTabId.GREEK_PHONETIC to R.string.duo_symbol_tab_greek_phonetic,
+    SymbolTabId.EMOJI to R.string.duo_symbol_tab_emoji,
+    SymbolTabId.KAOMOJI to R.string.duo_symbol_tab_kaomoji
+)
 
-internal fun symbolSectionLabelRes(kind: SymbolSectionKind): Int = when (kind) {
-    SymbolSectionKind.SUPERSCRIPT -> R.string.duo_symbol_section_superscript
-    SymbolSectionKind.SUBSCRIPT -> R.string.duo_symbol_section_subscript
-    SymbolSectionKind.VARIABLES -> R.string.duo_symbol_section_variables
-}
+private val SYMBOL_SECTION_LABEL_RES: Map<SymbolSectionKind, Int> = mapOf(
+    SymbolSectionKind.SUPERSCRIPT to R.string.duo_symbol_section_superscript,
+    SymbolSectionKind.SUBSCRIPT to R.string.duo_symbol_section_subscript,
+    SymbolSectionKind.VARIABLES to R.string.duo_symbol_section_variables,
+    SymbolSectionKind.RECENT to R.string.duo_symbol_section_recent,
+    SymbolSectionKind.EMOJI_SMILEYS to R.string.duo_symbol_section_emoji_smileys,
+    SymbolSectionKind.EMOJI_GESTURES to R.string.duo_symbol_section_emoji_gestures,
+    SymbolSectionKind.EMOJI_HEARTS to R.string.duo_symbol_section_emoji_hearts,
+    SymbolSectionKind.EMOJI_NATURE to R.string.duo_symbol_section_emoji_nature,
+    SymbolSectionKind.EMOJI_FOOD to R.string.duo_symbol_section_emoji_food,
+    SymbolSectionKind.EMOJI_ACTIVITIES to R.string.duo_symbol_section_emoji_activities,
+    SymbolSectionKind.EMOJI_SYMBOLS to R.string.duo_symbol_section_emoji_symbols,
+    SymbolSectionKind.KAOMOJI_HAPPY to R.string.duo_symbol_section_kaomoji_happy,
+    SymbolSectionKind.KAOMOJI_CUTE to R.string.duo_symbol_section_kaomoji_cute,
+    SymbolSectionKind.KAOMOJI_SAD to R.string.duo_symbol_section_kaomoji_sad,
+    SymbolSectionKind.KAOMOJI_SPEECHLESS to R.string.duo_symbol_section_kaomoji_speechless,
+    SymbolSectionKind.KAOMOJI_ANGRY to R.string.duo_symbol_section_kaomoji_angry,
+    SymbolSectionKind.KAOMOJI_ACTION to R.string.duo_symbol_section_kaomoji_action
+)
+
+@StringRes
+internal fun symbolTabLabelRes(tab: SymbolTabId): Int = SYMBOL_TAB_LABEL_RES.getValue(tab)
+
+@StringRes
+internal fun symbolSectionLabelRes(kind: SymbolSectionKind): Int = SYMBOL_SECTION_LABEL_RES.getValue(kind)

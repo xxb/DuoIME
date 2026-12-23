@@ -315,6 +315,29 @@ public final class dev/duoime/core/layout/BuiltInLayouts {
 	public static synthetic fun t9$default (Ldev/duoime/core/layout/BuiltInLayouts;ZLdev/duoime/core/model/ChineseVariant;ZLdev/duoime/core/model/LangKeyPlacement;Ldev/duoime/core/model/Language;ZILjava/lang/Object;)Ldev/duoime/core/layout/LayoutSpec;
 }
 
+public final class dev/duoime/core/layout/ExpressiveCatalog {
+	public static final field INSTANCE Ldev/duoime/core/layout/ExpressiveCatalog;
+	public static final field MAX_RECENT_EMOJIS I
+	public static final field MAX_RECENT_KAOMOJI I
+	public final fun getAllEmojis ()Ljava/util/List;
+	public final fun getAllKaomoji ()Ljava/util/List;
+	public final fun getEmojiSections ()Ljava/util/List;
+	public final fun getKaomojiSections ()Ljava/util/List;
+	public final fun isKnownEmoji (Ljava/lang/String;)Z
+	public final fun isKnownKaomoji (Ljava/lang/String;)Z
+	public final fun recordRecentExpressive (Ljava/util/List;Ljava/lang/String;ILkotlin/jvm/functions/Function1;)Ljava/util/List;
+	public final fun resolveSymbolTileSpan (Ldev/duoime/core/model/SymbolTabId;Ljava/lang/String;I)I
+	public static synthetic fun resolveSymbolTileSpan$default (Ldev/duoime/core/layout/ExpressiveCatalog;Ldev/duoime/core/model/SymbolTabId;Ljava/lang/String;IILjava/lang/Object;)I
+	public final fun sanitizeRecentExpressive (Ljava/util/List;ILkotlin/jvm/functions/Function1;)Ljava/util/List;
+}
+
+public final class dev/duoime/core/layout/ExpressiveTriggerCatalog {
+	public static final field DEFAULT_MAX_SUGGESTIONS I
+	public static final field INSTANCE Ldev/duoime/core/layout/ExpressiveTriggerCatalog;
+	public final fun matchCandidates (Ljava/util/List;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/Set;Lkotlin/jvm/functions/Function1;I)Ljava/util/List;
+	public static synthetic fun matchCandidates$default (Ldev/duoime/core/layout/ExpressiveTriggerCatalog;Ljava/util/List;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/Set;Lkotlin/jvm/functions/Function1;IILjava/lang/Object;)Ljava/util/List;
+}
+
 public final class dev/duoime/core/layout/KeyCodes {
 	public static final field INSTANCE Ldev/duoime/core/layout/KeyCodes;
 	public static final field KEYCODE_0 I
@@ -504,6 +527,7 @@ public final class dev/duoime/core/layout/SymbolCatalog {
 	public static final field INSTANCE Ldev/duoime/core/layout/SymbolCatalog;
 	public final fun orderedTabsFor (Ldev/duoime/core/model/FieldKind;Ldev/duoime/core/model/Language;)Ljava/util/List;
 	public final fun sectionsFor (Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/FieldKind;Ldev/duoime/core/model/Language;)Ljava/util/List;
+	public final fun sectionsFor (Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/FieldKind;Ldev/duoime/core/model/Language;Ljava/util/List;Ljava/util/List;)Ljava/util/List;
 	public final fun symbolsFor (Ldev/duoime/core/model/SymbolTabId;Ldev/duoime/core/model/FieldKind;Ldev/duoime/core/model/Language;)Ljava/util/List;
 }
 
@@ -523,6 +547,20 @@ public final class dev/duoime/core/layout/SymbolSection {
 }
 
 public final class dev/duoime/core/layout/SymbolSectionKind : java/lang/Enum {
+	public static final field EMOJI_ACTIVITIES Ldev/duoime/core/layout/SymbolSectionKind;
+	public static final field EMOJI_FOOD Ldev/duoime/core/layout/SymbolSectionKind;
+	public static final field EMOJI_GESTURES Ldev/duoime/core/layout/SymbolSectionKind;
+	public static final field EMOJI_HEARTS Ldev/duoime/core/layout/SymbolSectionKind;
+	public static final field EMOJI_NATURE Ldev/duoime/core/layout/SymbolSectionKind;
+	public static final field EMOJI_SMILEYS Ldev/duoime/core/layout/SymbolSectionKind;
+	public static final field EMOJI_SYMBOLS Ldev/duoime/core/layout/SymbolSectionKind;
+	public static final field KAOMOJI_ACTION Ldev/duoime/core/layout/SymbolSectionKind;
+	public static final field KAOMOJI_ANGRY Ldev/duoime/core/layout/SymbolSectionKind;
+	public static final field KAOMOJI_CUTE Ldev/duoime/core/layout/SymbolSectionKind;
+	public static final field KAOMOJI_HAPPY Ldev/duoime/core/layout/SymbolSectionKind;
+	public static final field KAOMOJI_SAD Ldev/duoime/core/layout/SymbolSectionKind;
+	public static final field KAOMOJI_SPEECHLESS Ldev/duoime/core/layout/SymbolSectionKind;
+	public static final field RECENT Ldev/duoime/core/layout/SymbolSectionKind;
 	public static final field SUBSCRIPT Ldev/duoime/core/layout/SymbolSectionKind;
 	public static final field SUPERSCRIPT Ldev/duoime/core/layout/SymbolSectionKind;
 	public static final field VARIABLES Ldev/duoime/core/layout/SymbolSectionKind;
@@ -1871,8 +1909,10 @@ public final class dev/duoime/core/model/SymbolTabId : java/lang/Enum {
 	public static final field CHINESE Ldev/duoime/core/model/SymbolTabId;
 	public static final field CLI Ldev/duoime/core/model/SymbolTabId;
 	public static final field COMMON Ldev/duoime/core/model/SymbolTabId;
+	public static final field EMOJI Ldev/duoime/core/model/SymbolTabId;
 	public static final field ENGLISH Ldev/duoime/core/model/SymbolTabId;
 	public static final field GREEK_PHONETIC Ldev/duoime/core/model/SymbolTabId;
+	public static final field KAOMOJI Ldev/duoime/core/model/SymbolTabId;
 	public static final field MATH_UNIT Ldev/duoime/core/model/SymbolTabId;
 	public static final field PAIR Ldev/duoime/core/model/SymbolTabId;
 	public static final field SEQUENCE Ldev/duoime/core/model/SymbolTabId;

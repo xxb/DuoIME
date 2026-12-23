@@ -310,6 +310,8 @@ public object ExtensionConfigParser {
         "sequence" -> SymbolTabId.SEQUENCE
         "arrow_special" -> SymbolTabId.ARROW_SPECIAL
         "greek_phonetic" -> SymbolTabId.GREEK_PHONETIC
+        "emoji", "emojis" -> SymbolTabId.EMOJI
+        "kaomoji", "emoticon", "emoticons" -> SymbolTabId.KAOMOJI
         else -> null
     }
 

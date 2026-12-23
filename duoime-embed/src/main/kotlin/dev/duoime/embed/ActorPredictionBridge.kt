@@ -40,7 +40,8 @@ internal fun createActorPredictionBridge(
     collapseExpanded: () -> Unit,
     syncSchemaWithComposingCleanup: suspend (InputEngine, DerivedKeyboardState, DerivedKeyboardState) -> Unit,
     publishState: (InputEngine) -> Unit,
-    currentEditorSessionEpoch: () -> Long = { 0L }
+    currentEditorSessionEpoch: () -> Long = { 0L },
+    expressiveHooks: ExpressiveRecentsHooks = ExpressiveRecentsHooks()
 ): ActorPredictionBridge = ActorPredictionBridge(
     candidateWindow = candidateWindow,
     currentPrefs = currentPrefs,
@@ -57,7 +58,8 @@ internal fun createActorPredictionBridge(
     collapseExpanded = collapseExpanded,
     syncSchemaWithComposingCleanup = syncSchemaWithComposingCleanup,
     publishState = publishState,
-    currentEditorSessionEpoch = currentEditorSessionEpoch
+    currentEditorSessionEpoch = currentEditorSessionEpoch,
+    expressiveHooks = expressiveHooks
 )
 
 /**
@@ -68,6 +70,7 @@ internal fun createActorPredictionBridge(
 internal class ActorPredictionBridge(
     private val passiveEnglish: PassiveEnglishPredictor = PassiveEnglishPredictor(),
     private val t9Overlay: T9EnglishOverlay = T9EnglishOverlay(),
+    private val expressiveOverlay: ExpressiveCandidateOverlay = ExpressiveCandidateOverlay(),
     private val reconversion: ChineseReconversionOverlay = ChineseReconversionOverlay(),
     private val candidateWindow: CandidateWindowTracker,
     private val currentPrefs: () -> KeyboardPrefs,
@@ -88,7 +91,8 @@ internal class ActorPredictionBridge(
         DerivedKeyboardState
     ) -> Unit,
     private val publishState: (InputEngine) -> Unit,
-    private val currentEditorSessionEpoch: () -> Long = { 0L }
+    private val currentEditorSessionEpoch: () -> Long = { 0L },
+    private val expressiveHooks: ExpressiveRecentsHooks = ExpressiveRecentsHooks()
 ) {
     private var lastEnglishSuppressed: Boolean? = null
 
@@ -102,6 +106,7 @@ internal class ActorPredictionBridge(
     fun clearOverlays(): Boolean {
         val hadPassive = clearPassiveOnly()
         t9Overlay.clearDigits()
+        expressiveOverlay.clearSuppression()
         return hadPassive
     }
 
@@ -177,8 +182,10 @@ internal class ActorPredictionBridge(
         clearPassiveOnly()
         if (engineIsComposing) {
             t9Overlay.suppressForCurrentComposition()
+            expressiveOverlay.suppressForCurrentComposition()
         } else {
             t9Overlay.clearDigits()
+            expressiveOverlay.clearSuppression()
         }
     }
 
@@ -190,8 +197,10 @@ internal class ActorPredictionBridge(
         if (!isCandidatePanelToggle) {
             if (engineIsComposing) {
                 t9Overlay.suppressForCurrentComposition()
+                expressiveOverlay.suppressForCurrentComposition()
             } else {
                 t9Overlay.clearDigits()
+                expressiveOverlay.clearSuppression()
             }
         }
         if (!sessionProvider().oneShotEnglishFromT9) t9Overlay.resetOneShotBurst()
@@ -225,6 +234,7 @@ internal class ActorPredictionBridge(
 
     fun onSpaceWithLocalHighlight() {
         t9Overlay.suppressForCurrentComposition()
+        expressiveOverlay.suppressForCurrentComposition()
         reconversion.clear()
     }
 
@@ -353,10 +363,14 @@ internal class ActorPredictionBridge(
             commitReconversionSelection(engine, event, reconvCtx)
             return null
         }
-        if (hwShowing || derived.activeMode != InputMode.PINYIN_T9 || !engineSnap.isComposing) {
+        if (hwShowing || !engineSnap.isComposing) {
             return event
         }
-        return routeT9OverlaySelection(engine, event, engineSnap, derived)
+        val routedAfterExpressive = routeExpressiveOverlaySelection(engine, event, engineSnap, derived) ?: return null
+        if (derived.activeMode != InputMode.PINYIN_T9) {
+            return routedAfterExpressive
+        }
+        return routeT9OverlaySelection(engine, routedAfterExpressive, engineSnap, derived)
     }
 
     fun resolvePublishedSnapshot(
@@ -399,10 +413,23 @@ internal class ActorPredictionBridge(
         hwShowing: Boolean
     ): EngineSnapshot {
         t9Overlay.syncWithEngineSnapshot(rawEngineSnap, derived)
+        expressiveOverlay.syncWithEngineSnapshot(rawEngineSnap, derived)
         if (!sessionProvider().oneShotEnglishFromT9) t9Overlay.resetOneShotBurst()
         val suppressed = isEnglishSuppressed(derived)
         val t9Snap = if (hwShowing) baseSnapshot else t9Overlay.augmentSnapshot(baseSnapshot, derived, suppressed)
-        val passiveSnap = passiveEnglish.effectiveSnapshot(t9Snap, buildContext(derived, hwShowing))
+        val expressiveSnap = if (hwShowing) {
+            t9Snap
+        } else {
+            expressiveOverlay.augmentSnapshot(
+                baseSnap = t9Snap,
+                rawEngineSnap = rawEngineSnap,
+                derived = derived,
+                editorContext = currentEditorContext(),
+                recentEmojis = expressiveHooks.recentEmojis(),
+                recentKaomoji = expressiveHooks.recentKaomoji()
+            )
+        }
+        val passiveSnap = passiveEnglish.effectiveSnapshot(expressiveSnap, buildContext(derived, hwShowing))
         return reconversion.effectiveSnapshot(passiveSnap, buildReconversionContext(derived, hwShowing))
     }
 
@@ -419,8 +446,20 @@ internal class ActorPredictionBridge(
         } else {
             t9Overlay.augmentWindowCandidates(baseWindowItems, rawEngineSnap, derived, suppressed)
         }
+        val expressiveItems = if (hwShowing) {
+            t9Items
+        } else {
+            expressiveOverlay.augmentWindowCandidates(
+                baseWindowItems = t9Items,
+                rawEngineSnap = rawEngineSnap,
+                derived = derived,
+                editorContext = currentEditorContext(),
+                recentEmojis = expressiveHooks.recentEmojis(),
+                recentKaomoji = expressiveHooks.recentKaomoji()
+            )
+        }
         val (passiveItems, passiveHasMore) = passiveEnglish.effectiveWindowCandidates(
-            t9Items,
+            expressiveItems,
             baseHasMore,
             rawEngineSnap,
             buildContext(derived, hwShowing)
@@ -493,6 +532,63 @@ internal class ActorPredictionBridge(
             val committedText = applyPassiveEnglishCommit(withSink, currentEditorSessionEpoch, commit)
             if (committedText.isNotEmpty() && sessionProvider().oneShotEnglishFromT9) {
                 t9Overlay.recordOneShotCommittedText(committedText)
+            }
+        }
+    }
+
+    private suspend fun routeExpressiveOverlaySelection(
+        engine: InputEngine,
+        event: ControllerEvent,
+        engineSnap: EngineSnapshot,
+        derived: DerivedKeyboardState
+    ): ControllerEvent? {
+        val suppressed = isEnglishSuppressed(derived)
+        val selection = when (event) {
+            is ControllerEvent.SelectCandidate -> {
+                val baseSnapBeforeExpressive = t9Overlay.augmentSnapshot(engineSnap, derived, suppressed)
+                expressiveOverlay.resolvePageSelection(
+                    indexOnPage = event.indexOnPage,
+                    baseSnapBeforeExpressive = baseSnapBeforeExpressive,
+                    rawEngineSnap = engineSnap,
+                    derived = derived,
+                    editorContext = currentEditorContext(),
+                    recentEmojis = expressiveHooks.recentEmojis(),
+                    recentKaomoji = expressiveHooks.recentKaomoji()
+                )
+            }
+            is ControllerEvent.SelectWindowCandidate -> {
+                val baseWindowBeforeExpressive =
+                    t9Overlay.augmentWindowCandidates(candidateWindow.items, engineSnap, derived, suppressed)
+                expressiveOverlay.resolveWindowSelection(
+                    globalIndex = event.globalIndex,
+                    baseWindowItemsBeforeExpressive = baseWindowBeforeExpressive,
+                    rawEngineSnap = engineSnap,
+                    derived = derived,
+                    editorContext = currentEditorContext(),
+                    recentEmojis = expressiveHooks.recentEmojis(),
+                    recentKaomoji = expressiveHooks.recentKaomoji()
+                )
+            }
+            else -> return event
+        }
+        return when (selection) {
+            is ExpressiveOverlaySelection.CommitInjectedExpressive -> {
+                engine.reset()
+                candidateWindow.reset()
+                t9Overlay.clearDigits()
+                expressiveOverlay.clearSuppression()
+                collapseExpanded()
+                withSink { sink ->
+                    sink.commitText(selection.text)
+                    if (sink.capabilities.composing) sink.setComposing(null)
+                }
+                expressiveHooks.onCommitted(selection.text, derived.effectiveIncognito)
+                publishState(engine)
+                null
+            }
+            is ExpressiveOverlaySelection.ForwardToPrevious -> {
+                expressiveOverlay.suppressForCurrentComposition()
+                remapCandidateSelectionEvent(event, selection.index)
             }
         }
     }

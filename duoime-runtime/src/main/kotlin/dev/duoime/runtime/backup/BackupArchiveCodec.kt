@@ -2,6 +2,7 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.runtime.backup
 
+import dev.duoime.core.layout.ExpressiveCatalog
 import dev.duoime.core.model.ChineseScheme
 import dev.duoime.core.model.ChineseVariant
 import dev.duoime.core.model.KeyboardPrefs
@@ -102,7 +103,9 @@ internal data class DuoImeSettingsBackup(
     val darkSkinId: String = DuoThemeCatalog.SKIN_MIDNIGHT,
     val lightSkinId: String = DuoThemeCatalog.SKIN_PARCHMENT,
     val allowHostThemeOverride: Boolean = true,
-    val perAppSkinIds: Map<String, String> = emptyMap()
+    val perAppSkinIds: Map<String, String> = emptyMap(),
+    val recentEmojis: List<String> = emptyList(),
+    val recentKaomoji: List<String> = emptyList()
 ) {
     fun toSettings(): DuoImeSettings = DuoImeSettings(
         engineBackend = parseEnumOrDefault(engineBackend, EngineBackend.RIME),
@@ -113,6 +116,16 @@ internal data class DuoImeSettingsBackup(
         lightSkinId = DuoThemeCatalog.skinById(lightSkinId.trim())?.id ?: DuoThemeCatalog.SKIN_PARCHMENT,
         allowHostThemeOverride = allowHostThemeOverride,
         perAppSkinIds = sanitizeBackupPerAppSkinIds(perAppSkinIds),
+        recentEmojis = ExpressiveCatalog.sanitizeRecentExpressive(
+            recentEmojis,
+            ExpressiveCatalog.MAX_RECENT_EMOJIS,
+            ExpressiveCatalog::isKnownEmoji
+        ),
+        recentKaomoji = ExpressiveCatalog.sanitizeRecentExpressive(
+            recentKaomoji,
+            ExpressiveCatalog.MAX_RECENT_KAOMOJI,
+            ExpressiveCatalog::isKnownKaomoji
+        ),
         appLanguage = parseEnumOrDefault(appLanguage, AppLanguage.SYSTEM),
         includeNumberRow = includeNumberRow,
         reverseFlickDirection = reverseFlickDirection,
@@ -198,7 +211,17 @@ internal fun DuoImeSettings.toBackup(): DuoImeSettingsBackup = DuoImeSettingsBac
     darkSkinId = DuoThemeCatalog.skinById(darkSkinId.trim())?.id ?: DuoThemeCatalog.SKIN_MIDNIGHT,
     lightSkinId = DuoThemeCatalog.skinById(lightSkinId.trim())?.id ?: DuoThemeCatalog.SKIN_PARCHMENT,
     allowHostThemeOverride = allowHostThemeOverride,
-    perAppSkinIds = sanitizeBackupPerAppSkinIds(perAppSkinIds).toSortedMap()
+    perAppSkinIds = sanitizeBackupPerAppSkinIds(perAppSkinIds).toSortedMap(),
+    recentEmojis = ExpressiveCatalog.sanitizeRecentExpressive(
+        recentEmojis,
+        ExpressiveCatalog.MAX_RECENT_EMOJIS,
+        ExpressiveCatalog::isKnownEmoji
+    ),
+    recentKaomoji = ExpressiveCatalog.sanitizeRecentExpressive(
+        recentKaomoji,
+        ExpressiveCatalog.MAX_RECENT_KAOMOJI,
+        ExpressiveCatalog::isKnownKaomoji
+    )
 )
 
 private fun sanitizeBackupPerAppSkinIds(raw: Map<String, String>): Map<String, String> =

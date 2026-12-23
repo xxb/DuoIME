@@ -92,7 +92,9 @@ class BackupArchiveCodecTest {
                 voiceLanguageHint = VoiceLanguageHint.CHINESE,
                 voicePolishPreset = VoicePolishPreset.CLEAN,
                 voiceSttBaseUrl = "https://stt.example.com/v1",
-                voiceSttModel = "whisper-1"
+                voiceSttModel = "whisper-1",
+                recentEmojis = listOf("😂", "✨", "👍"),
+                recentKaomoji = listOf("¯\\_(ツ)_/¯", "(╯°□°）╯︵ ┻━┻", "QAQ")
             )
 
             val out = ByteArrayOutputStream()

@@ -7,6 +7,7 @@ import dev.duoime.core.engine.InputEngine
 import dev.duoime.core.engine.InputSink
 import dev.duoime.core.engine.TrailingDeleteResult
 import dev.duoime.core.handwriting.HandwritingResult
+import dev.duoime.core.layout.ExpressiveCatalog
 import dev.duoime.core.layout.isTrackableSymbol
 import dev.duoime.core.layout.recordSymbolUsageInMap
 import dev.duoime.core.model.ChineseScheme
@@ -115,6 +116,7 @@ internal class KeyboardControllerActor(
     private val shiftHoldTracker = ShiftHoldTracker()
     private val asciiLatch = AsciiLatchTracker()
     private var symbolUsageCounts: Map<String, Int> = config.initialSymbolUsageCounts
+    private val expressiveRecents = createExpressiveRecentsTracker(config, hostCallbacks)
     private val postureTracker = PostureSchemeTracker(config.initialPostureKey, config.initialPostureScheme)
     private val postureBridge = ActorPostureBridge(
         postureTracker,
@@ -136,7 +138,8 @@ internal class KeyboardControllerActor(
         candidateWindow, { prefs }, { prefs = it }, { session }, { session = it }, { effectiveConstraints() },
         ::currentDerived, { editorContext }, { extensionModifierTracker.hasTransientEnglish(hostModifiers) },
         handwriting::isShowingCandidates, { activeSinkRef.get()?.capabilities?.composing == true }, { withSink(it) },
-        ::collapseExpanded, ::syncSchemaWithComposingCleanup, ::publishState, currentEditorSessionEpoch
+        ::collapseExpanded, ::syncSchemaWithComposingCleanup, ::publishState, currentEditorSessionEpoch,
+        expressiveRecents.toHooks()
     )
     private val chordBridge = createActorChordBridge(
         { prefs }, ::currentDerived, { effectiveConstraints() }, candidateNav, handwriting, sketchBoardState,
@@ -584,7 +587,8 @@ internal class KeyboardControllerActor(
             return commitActorDirectTextAndTrackSymbol(
                 engine, action, text, keepPanelOpen, currentDerived().effectiveIncognito,
                 ::handleDirectText, { symbolUsageCounts }, { symbolUsageCounts = it },
-                ::publishState, config.sinkDispatcher, hostCallbacks.onSymbolUsed
+                ::publishState, config.sinkDispatcher, hostCallbacks.onSymbolUsed,
+                onExpressiveCommitted = expressiveRecents::recordIfAllowed
             )
         }
         val hwOutcome = handwriting.handleKeyAction(
@@ -630,13 +634,8 @@ internal class KeyboardControllerActor(
         withContext(config.sinkDispatcher) { block(sink) }
     }
 
-    private fun effectiveConstraints(base: InputConstraints = constraints): InputConstraints = applyHostPolicyDefaults(
-        base,
-        editorContext,
-        hostState.langKeyPlacement,
-        hostState.initialSymbolTab,
-        hostState.toolbarMode
-    )
+    private fun effectiveConstraints(base: InputConstraints = constraints): InputConstraints =
+        resolveActorConstraints(base, editorContext, hostState)
 
     private fun currentDerived(effective: InputConstraints = effectiveConstraints()): DerivedKeyboardState =
         deriveKeyboardState(
@@ -695,7 +694,8 @@ internal class KeyboardControllerActor(
             hasMoreWindow, hostState.clipboardEntries, hostState.clipboardRecordingEnabled,
             handwriting.status, hostState.ownsHeight, hostModifiers, extensionModifierTracker.state,
             backspaceHoldBrake.brakedHoldToken, asciiLatch.active, postureTracker.activePostureKey,
-            symbolUsageCounts, extensionModifierTracker.prefixEnglishActive
+            symbolUsageCounts, extensionModifierTracker.prefixEnglishActive,
+            expressiveRecents.recentEmojis, expressiveRecents.recentKaomoji
         )
     }
 }
@@ -740,10 +740,19 @@ private suspend fun commitActorDirectTextAndTrackSymbol(
     updateSymbolUsageCounts: (Map<String, Int>) -> Unit,
     publishState: (InputEngine) -> Unit,
     sinkDispatcher: CoroutineDispatcher,
-    onSymbolUsed: (String) -> Unit
+    onSymbolUsed: (String) -> Unit,
+    onExpressiveCommitted: suspend (text: String, effectiveIncognito: Boolean) -> Unit = { _, _ -> }
 ) {
     val committed = handleDirectText(engine, text, DirectTextOptions(keepPanelOpen = keepPanelOpen))
-    if (committed && shouldTrackSymbolUsage(action, text, effectiveIncognito)) {
+    if (!committed) return
+    val isExpressive = action is KeyAction.CommitPanelSymbol &&
+        (ExpressiveCatalog.isKnownEmoji(text) || ExpressiveCatalog.isKnownKaomoji(text))
+    if (isExpressive) {
+        if (!effectiveIncognito) {
+            onExpressiveCommitted(text, false)
+            publishState(engine)
+        }
+    } else if (shouldTrackSymbolUsage(action, text, effectiveIncognito)) {
         updateSymbolUsageCounts(recordSymbolUsageInMap(symbolUsageCounts(), text))
         publishState(engine)
         withContext(sinkDispatcher) { onSymbolUsed(text) }
@@ -1471,9 +1480,23 @@ private fun reducePostureAwareNavTransition(
     )
 }
 
+private fun resolveActorConstraints(
+    base: InputConstraints,
+    editorContext: EditorContext,
+    hostState: ActorHostPresentationState
+): InputConstraints = applyHostPolicyDefaults(
+    base,
+    editorContext,
+    hostState.langKeyPlacement,
+    hostState.initialSymbolTab,
+    hostState.toolbarMode
+)
+
 private fun shouldTrackSymbolUsage(action: KeyAction, text: String, effectiveIncognito: Boolean): Boolean =
     !effectiveIncognito &&
         (action is KeyAction.Text || action is KeyAction.CommitPanelSymbol) &&
+        !ExpressiveCatalog.isKnownEmoji(text) &&
+        !ExpressiveCatalog.isKnownKaomoji(text) &&
         isTrackableSymbol(text)
 
 @Suppress("LongParameterList")

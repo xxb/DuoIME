@@ -4,6 +4,7 @@ package dev.duoime.runtime.settings
 
 import android.content.Context
 import android.content.SharedPreferences
+import dev.duoime.core.layout.ExpressiveCatalog
 import dev.duoime.core.layout.MAX_TRACKED_SYMBOLS
 import dev.duoime.core.layout.isTrackableSymbol
 import dev.duoime.core.layout.recordSymbolUsageInMap
@@ -145,6 +146,8 @@ public data class DuoImeSettings(
     public val showHostAccessoryBar: Boolean = true,
     public val postureSchemes: Map<String, ChineseScheme> = emptyMap(),
     public val symbolUsageCounts: Map<String, Int> = emptyMap(),
+    public val recentEmojis: List<String> = emptyList(),
+    public val recentKaomoji: List<String> = emptyList(),
     public val rimeSyncTreeUri: String? = null,
     public val rimeSyncFolderLabel: String? = null,
     public val rimeSyncAutoEnabled: Boolean = true,
@@ -259,6 +262,8 @@ public interface DuoImeSettingsStore {
             voicePolishPreset = live.voicePolishPreset,
             postureSchemes = live.postureSchemes,
             symbolUsageCounts = live.symbolUsageCounts,
+            recentEmojis = live.recentEmojis,
+            recentKaomoji = live.recentKaomoji,
             showHostAccessoryBar = live.showHostAccessoryBar,
             rimeSyncTreeUri = live.rimeSyncTreeUri,
             rimeSyncFolderLabel = live.rimeSyncFolderLabel,
@@ -328,6 +333,42 @@ public interface DuoImeSettingsStore {
         val updatedCounts = recordSymbolUsageInMap(current.symbolUsageCounts, symbol)
         if (updatedCounts.entries.toList() == current.symbolUsageCounts.entries.toList()) return current
         val updated = current.copy(symbolUsageCounts = updatedCounts)
+        save(updated)
+        return updated
+    }
+
+    /**
+     * Records a committed emoji into bounded MRU storage without mutating [KeyboardPrefs] or
+     * polluting the T9 dynamic punctuation rail.
+     */
+    public fun recordEmojiUsage(emoji: String): DuoImeSettings {
+        val current = load()
+        val updatedRecents = ExpressiveCatalog.recordRecentExpressive(
+            current.recentEmojis,
+            emoji,
+            ExpressiveCatalog.MAX_RECENT_EMOJIS,
+            ExpressiveCatalog::isKnownEmoji
+        )
+        if (updatedRecents == current.recentEmojis) return current
+        val updated = current.copy(recentEmojis = updatedRecents)
+        save(updated)
+        return updated
+    }
+
+    /**
+     * Records a committed kaomoji into bounded MRU storage without mutating [KeyboardPrefs] or
+     * polluting the T9 dynamic punctuation rail.
+     */
+    public fun recordKaomojiUsage(kaomoji: String): DuoImeSettings {
+        val current = load()
+        val updatedRecents = ExpressiveCatalog.recordRecentExpressive(
+            current.recentKaomoji,
+            kaomoji,
+            ExpressiveCatalog.MAX_RECENT_KAOMOJI,
+            ExpressiveCatalog::isKnownKaomoji
+        )
+        if (updatedRecents == current.recentKaomoji) return current
+        val updated = current.copy(recentKaomoji = updatedRecents)
         save(updated)
         return updated
     }
@@ -509,6 +550,16 @@ public class SharedPreferencesDuoImeSettingsStore(
             showHostAccessoryBar = keyboardPrefs.showHostAccessoryBar,
             postureSchemes = decodePostureSchemes(prefs.getString(KEY_POSTURE_SCHEMES, null)),
             symbolUsageCounts = decodeSymbolUsageCounts(prefs.getString(KEY_SYMBOL_USAGE_COUNTS, null)),
+            recentEmojis = ExpressiveRecentsCodec.decode(
+                prefs.getString(KEY_RECENT_EMOJIS, null),
+                ExpressiveCatalog.MAX_RECENT_EMOJIS,
+                ExpressiveCatalog::isKnownEmoji
+            ),
+            recentKaomoji = ExpressiveRecentsCodec.decode(
+                prefs.getString(KEY_RECENT_KAOMOJI, null),
+                ExpressiveCatalog.MAX_RECENT_KAOMOJI,
+                ExpressiveCatalog::isKnownKaomoji
+            ),
             rimeSyncTreeUri = prefs.getString(KEY_RIME_SYNC_TREE_URI, null)?.trim()?.takeIf { it.isNotEmpty() },
             rimeSyncFolderLabel = prefs.getString(KEY_RIME_SYNC_FOLDER_LABEL, null)?.trim()?.takeIf { it.isNotEmpty() },
             rimeSyncAutoEnabled = prefs.getBoolean(KEY_RIME_SYNC_AUTO_ENABLED, true),
@@ -591,49 +642,33 @@ public class SharedPreferencesDuoImeSettingsStore(
             .putBoolean(KEY_RIME_SYNC_AUTO_ENABLED, settings.rimeSyncAutoEnabled)
             .putLong(KEY_RIME_LAST_SYNC_EPOCH_MS, settings.rimeLastSyncEpochMs.coerceAtLeast(0L))
         val sanitizedSyncUri = settings.rimeSyncTreeUri?.trim()?.takeIf { it.isNotEmpty() }
-        if (sanitizedSyncUri == null) {
-            editor.remove(KEY_RIME_SYNC_TREE_URI)
-        } else {
-            editor.putString(KEY_RIME_SYNC_TREE_URI, sanitizedSyncUri)
-        }
         val sanitizedSyncLabel = settings.rimeSyncFolderLabel?.trim()?.takeIf { it.isNotEmpty() }
-        if (sanitizedSyncLabel == null) {
-            editor.remove(KEY_RIME_SYNC_FOLDER_LABEL)
-        } else {
-            editor.putString(KEY_RIME_SYNC_FOLDER_LABEL, sanitizedSyncLabel)
-        }
         val sanitizedSyncInstallId = settings.rimeSyncInstallationId?.trim()?.takeIf { it.isNotEmpty() }
-        if (sanitizedSyncInstallId == null) {
-            editor.remove(KEY_RIME_SYNC_INSTALLATION_ID)
-        } else {
-            editor.putString(KEY_RIME_SYNC_INSTALLATION_ID, sanitizedSyncInstallId)
-        }
-        if (sanitizedCustomSchema == null) {
-            editor.remove(KEY_CUSTOM_RIME_SCHEMA_ID)
-        } else {
-            editor.putString(KEY_CUSTOM_RIME_SCHEMA_ID, sanitizedCustomSchema)
-        }
-        if (encodedPostureSchemes == null) {
-            editor.remove(KEY_POSTURE_SCHEMES)
-        } else {
-            editor.putString(KEY_POSTURE_SCHEMES, encodedPostureSchemes)
-        }
-        if (encodedSymbolCounts == null) {
-            editor.remove(KEY_SYMBOL_USAGE_COUNTS)
-        } else {
-            editor.putString(KEY_SYMBOL_USAGE_COUNTS, encodedSymbolCounts)
-        }
-        if (encodedPerAppSkins == null) {
-            editor.remove(KEY_PER_APP_SKIN_IDS)
-        } else {
-            editor.putString(KEY_PER_APP_SKIN_IDS, encodedPerAppSkins)
-        }
-        if (encodedRecentHosts == null) {
-            editor.remove(KEY_RECENT_HOST_PACKAGES)
-        } else {
-            editor.putString(KEY_RECENT_HOST_PACKAGES, encodedRecentHosts)
-        }
+        val encodedRecentEmojis = ExpressiveRecentsCodec.encode(
+            settings.recentEmojis,
+            ExpressiveCatalog.MAX_RECENT_EMOJIS,
+            ExpressiveCatalog::isKnownEmoji
+        )
+        val encodedRecentKaomoji = ExpressiveRecentsCodec.encode(
+            settings.recentKaomoji,
+            ExpressiveCatalog.MAX_RECENT_KAOMOJI,
+            ExpressiveCatalog::isKnownKaomoji
+        )
+        putOrRemoveString(editor, KEY_RIME_SYNC_TREE_URI, sanitizedSyncUri)
+        putOrRemoveString(editor, KEY_RIME_SYNC_FOLDER_LABEL, sanitizedSyncLabel)
+        putOrRemoveString(editor, KEY_RIME_SYNC_INSTALLATION_ID, sanitizedSyncInstallId)
+        putOrRemoveString(editor, KEY_CUSTOM_RIME_SCHEMA_ID, sanitizedCustomSchema)
+        putOrRemoveString(editor, KEY_POSTURE_SCHEMES, encodedPostureSchemes)
+        putOrRemoveString(editor, KEY_SYMBOL_USAGE_COUNTS, encodedSymbolCounts)
+        putOrRemoveString(editor, KEY_RECENT_EMOJIS, encodedRecentEmojis)
+        putOrRemoveString(editor, KEY_RECENT_KAOMOJI, encodedRecentKaomoji)
+        putOrRemoveString(editor, KEY_PER_APP_SKIN_IDS, encodedPerAppSkins)
+        putOrRemoveString(editor, KEY_RECENT_HOST_PACKAGES, encodedRecentHosts)
         editor.apply()
+    }
+
+    private fun putOrRemoveString(editor: SharedPreferences.Editor, key: String, value: String?) {
+        if (value == null) editor.remove(key) else editor.putString(key, value)
     }
 
     public override fun updateKeyboardPrefs(keyboardPrefs: KeyboardPrefs): DuoImeSettings {
@@ -719,6 +754,8 @@ public class SharedPreferencesDuoImeSettingsStore(
         public const val KEY_POSTURE_SCHEMES: String = "posture_schemes"
         public const val MAX_POSTURE_SCHEMES: Int = 8
         public const val KEY_SYMBOL_USAGE_COUNTS: String = "symbol_usage_counts"
+        public const val KEY_RECENT_EMOJIS: String = "recent_emojis"
+        public const val KEY_RECENT_KAOMOJI: String = "recent_kaomoji"
 
         private const val NO_PAIRED_DISPLAY: Int = -1
 

@@ -157,7 +157,9 @@ public data class DuoKeyboardSurfaceState(
     public val canToggleHaptic: Boolean = false,
     public val soundEnabled: Boolean = false,
     public val canToggleSound: Boolean = false,
-    public val compactHardwareStrip: Boolean = false
+    public val compactHardwareStrip: Boolean = false,
+    public val recentEmojis: List<String> = emptyList(),
+    public val recentKaomoji: List<String> = emptyList()
 ) {
     public companion object {
         public val DEFAULT_SURFACE_TOOLBAR_PINS: List<QuickPin> = DEFAULT_TOOLBAR_PINS
@@ -802,7 +804,9 @@ private fun SurfaceBody(
                 activeTab = state.symbolTab,
                 fieldKind = state.fieldKind,
                 language = state.effectiveLanguage,
-                panelLocked = state.panelLocked
+                panelLocked = state.panelLocked,
+                recentEmojis = state.recentEmojis,
+                recentKaomoji = state.recentKaomoji
             ),
             onAction = callbacks.onKeyAction,
             onKeyPressDown = callbacks.onKeyPressDown,
