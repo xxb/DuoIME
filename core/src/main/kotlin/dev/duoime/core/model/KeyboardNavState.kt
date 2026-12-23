@@ -63,7 +63,9 @@ public enum class SymbolTabId {
     SUPERSCRIPT_SUBSCRIPT,
     SEQUENCE,
     ARROW_SPECIAL,
-    GREEK_PHONETIC
+    GREEK_PHONETIC,
+    EMOJI,
+    KAOMOJI
 }
 
 /**

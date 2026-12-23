@@ -469,4 +469,37 @@ class DuoImeSettingsStoreTest {
         store.updateRimeSyncAutoEnabled(true)
         assertTrue(SharedPreferencesDuoImeSettingsStore(backing).load().rimeSyncAutoEnabled)
     }
+
+    @Test
+    fun recentExpressiveListsRoundTripDelimiterSafelyAndSurviveGeneralSettingsSave() {
+        val backing = InMemorySharedPreferences()
+        val store = SharedPreferencesDuoImeSettingsStore(backing)
+
+        store.recordEmojiUsage("✨")
+        store.recordEmojiUsage("😂")
+        store.recordEmojiUsage("✨")
+        store.recordKaomojiUsage("¯\\_(ツ)_/¯")
+        store.recordKaomojiUsage("(╯°□°）╯︵ ┻━┻")
+        store.recordKaomojiUsage("(=^･ω･^=)")
+        store.recordKaomojiUsage("(:з」∠)_")
+        store.recordKaomojiUsage("unknown_not_saved")
+        store.recordEmojiUsage("invalid_emoji")
+
+        val reloaded = SharedPreferencesDuoImeSettingsStore(backing).load()
+        assertEquals(listOf("✨", "😂"), reloaded.recentEmojis)
+        assertEquals(
+            listOf("(:з」∠)_", "(=^･ω･^=)", "(╯°□°）╯︵ ┻━┻", "¯\\_(ツ)_/¯"),
+            reloaded.recentKaomoji
+        )
+
+        val generalSaved = store.saveGeneralSettingsPreservingKeyboardPrefs(
+            DuoImeSettings(alwaysIncognito = true)
+        )
+        assertEquals(reloaded.recentEmojis, generalSaved.recentEmojis)
+        assertEquals(reloaded.recentKaomoji, generalSaved.recentKaomoji)
+
+        // Malformed lines are silently dropped during decode
+        backing.putRawString(SharedPreferencesDuoImeSettingsStore.KEY_RECENT_EMOJIS, "!!!not-base64!!!\n")
+        assertTrue(SharedPreferencesDuoImeSettingsStore(backing).load().recentEmojis.isEmpty())
+    }
 }

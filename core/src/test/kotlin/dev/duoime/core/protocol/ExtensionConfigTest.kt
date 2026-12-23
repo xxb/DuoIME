@@ -239,6 +239,16 @@ class ExtensionConfigTest {
             requireNotNull(parsedAlias)
             assertEquals(SymbolTabId.SUPERSCRIPT_SUBSCRIPT, parsedAlias.defaultSymbolTab)
         }
+        for (alias in listOf("emoji", "emojis")) {
+            val parsedAlias = ExtensionConfigParser.parse("""{"version": 1, "defaultSymbolTab": "$alias"}""")
+            requireNotNull(parsedAlias)
+            assertEquals(SymbolTabId.EMOJI, parsedAlias.defaultSymbolTab)
+        }
+        for (alias in listOf("kaomoji", "emoticon", "emoticons")) {
+            val parsedAlias = ExtensionConfigParser.parse("""{"version": 1, "defaultSymbolTab": "$alias"}""")
+            requireNotNull(parsedAlias)
+            assertEquals(SymbolTabId.KAOMOJI, parsedAlias.defaultSymbolTab)
+        }
 
         // Explicit boolean false parses cleanly (security fail-closed is enforced when merging constraints)
         val explicitFalse = ExtensionConfigParser.parse("""{"version": 1, "noLearning": false}""")
