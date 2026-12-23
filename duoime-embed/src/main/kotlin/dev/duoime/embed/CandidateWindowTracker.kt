@@ -294,7 +294,14 @@ internal class CandidateWindowTracker(
         return pageItems.any { it.indexOnPage == highlightedIndexOnPage }
     }
 
-    private fun setHighlightGlobalIndex(engine: InputEngine, globalIndex: Int): Boolean {
+    fun focusPageForOverlay(engine: InputEngine, targetPage: Int = 0) {
+        if (engine.state.value.pageIndex != targetPage) {
+            stepEngineToPage(engine, targetPage)
+        }
+        localHighlightActive = false
+    }
+
+    internal fun setHighlightGlobalIndex(engine: InputEngine, globalIndex: Int): Boolean {
         val target = items.getOrNull(globalIndex) ?: return false
         val changed = !localHighlightActive ||
             target.pageIndex != highlightedPageIndex ||

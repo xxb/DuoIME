@@ -178,13 +178,15 @@ internal class CandidateNavResources(
     val sinkCoroutineDispatcher: CoroutineDispatcher
 )
 
+@Suppress("LongParameterList")
 internal class CandidateNavHooks(
     val currentDerived: () -> DerivedKeyboardState,
     val currentPrefs: () -> KeyboardPrefs,
     val withSink: suspend ((InputSink) -> Unit) -> Unit,
     val toggleExpanded: () -> Unit,
     val collapseExpanded: () -> Unit,
-    val publishState: (InputEngine) -> Unit
+    val publishState: (InputEngine) -> Unit,
+    val overlayNav: () -> OverlayCandidateNavDelegate = { NoOpOverlayCandidateNavDelegate }
 )
 
 /**
@@ -222,6 +224,7 @@ internal class CandidateNavCoordinator(
         when (event) {
             is ControllerEvent.Page -> {
                 res.candidateWindow.clearLocalHighlight()
+                hooks.overlayNav().clearOverlayHighlight()
                 if (engine.page(event.forward)) hooks.publishState(engine)
             }
             is ControllerEvent.CandidateNav -> handleCandidateNav(engine, event.action, event.onPassThrough)
@@ -232,6 +235,7 @@ internal class CandidateNavCoordinator(
     }
 
     suspend fun handleReset(engine: InputEngine) {
+        hooks.overlayNav().clearOverlayHighlight()
         engine.reset()
         res.sinkDispatcher.syncComposingOnly(engine.state.value)
         res.handwriting.clearCandidates(bumpRevision = true)
@@ -246,6 +250,7 @@ internal class CandidateNavCoordinator(
 
     suspend fun handleSyllableMutation(engine: InputEngine, mutate: () -> Boolean) {
         if (mutate()) {
+            hooks.overlayNav().clearOverlayHighlight()
             res.sinkDispatcher.syncComposingOnly(engine.state.value)
             hooks.publishState(engine)
         }
@@ -259,6 +264,7 @@ internal class CandidateNavCoordinator(
     }
 
     private suspend fun handleSelectCandidate(engine: InputEngine, indexOnPage: Int) {
+        hooks.overlayNav().clearOverlayHighlight()
         if (res.handwriting.isShowingCandidates(hooks.currentDerived())) {
             if (res.handwriting.commitCandidate(
                     indexOnPage,
@@ -278,6 +284,7 @@ internal class CandidateNavCoordinator(
     }
 
     private suspend fun handleSelectWindowCandidate(engine: InputEngine, globalIndex: Int) {
+        hooks.overlayNav().clearOverlayHighlight()
         if (res.handwriting.isShowingCandidates(hooks.currentDerived())) {
             handleSelectCandidate(engine, globalIndex)
             return
@@ -393,6 +400,7 @@ internal class CandidateNavCoordinator(
     }
 
     private suspend fun resetEngineComposition(engine: InputEngine) {
+        hooks.overlayNav().clearOverlayHighlight()
         engine.reset()
         res.candidateWindow.reset()
         hooks.collapseExpanded()
@@ -464,6 +472,7 @@ internal class CandidateNavCoordinator(
 
     private fun executePageStep(engine: InputEngine, derived: DerivedKeyboardState, forward: Boolean) {
         if (!res.handwriting.isShowingCandidates(derived)) {
+            hooks.overlayNav().clearOverlayHighlight()
             res.candidateWindow.stepPage(engine, forward)
         }
     }
@@ -492,7 +501,7 @@ internal class CandidateNavCoordinator(
     private fun executeHorizontalMove(engine: InputEngine, derived: DerivedKeyboardState, delta: Int) {
         if (res.handwriting.isShowingCandidates(derived)) {
             res.handwriting.moveHighlightHorizontal(delta)
-        } else {
+        } else if (!hooks.overlayNav().moveHorizontal(engine, delta)) {
             res.candidateWindow.moveHighlightHorizontal(engine, delta)
         }
     }
@@ -503,7 +512,8 @@ internal class CandidateNavCoordinator(
         val outcome = if (res.handwriting.isShowingCandidates(derived)) {
             res.handwriting.moveHighlightVertical(deltaRows = -1, columns = columns)
         } else {
-            res.candidateWindow.moveHighlightVertical(engine, deltaRows = -1, columns = columns)
+            hooks.overlayNav().moveVertical(engine, deltaRows = -1, columns = columns)
+                ?: res.candidateWindow.moveHighlightVertical(engine, deltaRows = -1, columns = columns)
         }
         if (outcome == VerticalNavResult.AT_TOP_BOUNDARY) hooks.collapseExpanded()
     }
@@ -516,7 +526,7 @@ internal class CandidateNavCoordinator(
         val columns = resolveColumns(derived)
         if (res.handwriting.isShowingCandidates(derived)) {
             res.handwriting.moveHighlightVertical(deltaRows = 1, columns = columns)
-        } else {
+        } else if (hooks.overlayNav().moveVertical(engine, deltaRows = 1, columns = columns) == null) {
             res.candidateWindow.moveHighlightVertical(engine, deltaRows = 1, columns = columns)
         }
     }
@@ -525,7 +535,7 @@ internal class CandidateNavCoordinator(
         val delta = if (forward) step else -step
         if (res.handwriting.isShowingCandidates(derived)) {
             res.handwriting.moveHighlightHorizontal(delta)
-        } else {
+        } else if (!hooks.overlayNav().moveHorizontal(engine, delta)) {
             res.candidateWindow.stepSubPage(engine, forward, step)
         }
     }
@@ -535,6 +545,7 @@ internal class CandidateNavCoordinator(
             res.handwriting.commitHighlighted(res.sketchBoardState, hooks.withSink, hooks.collapseExpanded)
             return
         }
+        if (hooks.overlayNav().commitHighlightedIfOverlay(engine)) return
         if (res.candidateWindow.items.isNotEmpty()) {
             val result = res.candidateWindow.commitHighlighted(engine)
             if (result !is KeyProcessResult.PassThrough) {

@@ -9,6 +9,7 @@ import dev.duoime.core.engine.InputSink
 import dev.duoime.core.layout.ExpressiveCatalog
 import dev.duoime.core.layout.KeyCodes
 import dev.duoime.core.model.CandidateItem
+import dev.duoime.core.model.CandidateNavAction
 import dev.duoime.core.model.ChineseScheme
 import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.EngineSnapshot
@@ -59,6 +60,7 @@ class ExpressiveCandidateOverlayTest {
     private class FakeChineseEngine(
         initialSchema: String = EngineSchemas.PINYIN_26,
         private val wordsByInput: Map<String, List<String>> = emptyMap(),
+        private val pageSize: Int = Int.MAX_VALUE,
         private val modeProvider: (String) -> InputMode = {
             if (it == EngineSchemas.T9_PINYIN) InputMode.PINYIN_T9 else InputMode.PINYIN_26
         }
@@ -67,6 +69,7 @@ class ExpressiveCandidateOverlayTest {
         override val state: StateFlow<EngineSnapshot> = _state
         private var schemaId: String = initialSchema
         private val raw = StringBuilder()
+        private var pageIndex: Int = 0
         val selectedIndices = mutableListOf<Int>()
 
         override fun onKey(event: EngineKeyEvent): KeyProcessResult {
@@ -75,19 +78,30 @@ class ExpressiveCandidateOverlayTest {
             }
             val ch = KeyCodes.charForKeysym(event.keysym) ?: return KeyProcessResult.PassThrough
             raw.append(ch)
+            pageIndex = 0
             publish()
             return KeyProcessResult.Consumed
         }
 
         override fun selectCandidate(indexOnPage: Int): KeyProcessResult {
-            selectedIndices += indexOnPage
+            selectedIndices += (pageIndex * if (pageSize == Int.MAX_VALUE) 0 else pageSize) + indexOnPage
             val text = _state.value.candidates.getOrNull(indexOnPage)?.text ?: return KeyProcessResult.PassThrough
             raw.clear()
+            pageIndex = 0
             publish()
             return KeyProcessResult.CommitText(text)
         }
 
-        override fun page(forward: Boolean): Boolean = false
+        override fun page(forward: Boolean): Boolean {
+            val allWords = currentWords()
+            if (allWords.isEmpty() || pageSize == Int.MAX_VALUE) return false
+            val maxPage = (allWords.size - 1) / pageSize
+            val target = if (forward) pageIndex + 1 else pageIndex - 1
+            if (target !in 0..maxPage) return false
+            pageIndex = target
+            publish()
+            return true
+        }
 
         override fun setOption(name: String, on: Boolean) = Unit
 
@@ -99,25 +113,39 @@ class ExpressiveCandidateOverlayTest {
 
         override fun reset() {
             raw.clear()
+            pageIndex = 0
             publish()
         }
 
         override fun close() = Unit
 
+        private fun currentWords(): List<String> {
+            val query = raw.toString()
+            if (query.isEmpty()) return emptyList()
+            return wordsByInput[query] ?: listOf("词一", "词二", "词三", "词四", "词五", "词六")
+        }
+
         private fun publish() {
             val query = raw.toString()
-            if (query.isEmpty()) {
+            val allWords = currentWords()
+            if (query.isEmpty() || allWords.isEmpty()) {
                 _state.value = EngineSnapshot.EMPTY
                 return
             }
-            val words = wordsByInput[query] ?: listOf("词一", "词二", "词三", "词四", "词五", "词六")
+            val effectivePageSize = if (pageSize == Int.MAX_VALUE) allWords.size else pageSize
+            val start = (pageIndex * effectivePageSize).coerceAtMost(allWords.size)
+            val end = (start + effectivePageSize).coerceAtMost(allWords.size)
+            val pageWords = allWords.subList(start, end)
             _state.value = EngineSnapshot(
                 mode = modeProvider(schemaId),
                 schemaId = schemaId,
                 preedit = query,
                 composingText = query,
-                candidates = words.mapIndexed { idx, word -> CandidateItem(word, indexOnPage = idx) },
+                candidates = pageWords.mapIndexed { idx, word -> CandidateItem(word, indexOnPage = idx) },
                 highlightedIndex = 0,
+                pageIndex = pageIndex,
+                hasPrevPage = pageIndex > 0,
+                hasNextPage = end < allWords.size,
                 isComposing = true
             )
         }
@@ -400,6 +428,142 @@ class ExpressiveCandidateOverlayTest {
         assertEquals(listOf("✨", "😂"), emojiUsed)
         assertTrue("BMP/surrogate emojis must NOT pollute T9 punctuation rail", symbolUsed.isEmpty())
         assertTrue(controller.uiState.value.symbolUsageCounts.isEmpty())
+
+        controller.close()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun directionalNavigationHighlightsAndCommitsExpressiveCandidatesAcrossPagesAndExpandedGrid() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val sink = RecordingSink()
+        val engine = FakeChineseEngine(
+            wordsByInput = mapOf(
+                "kaixin" to listOf("开心", "开信", "开新", "凯心", "凯信", "楷心", "凯新", "开欣", "开鑫", "凯欣")
+            ),
+            pageSize = 6
+        )
+        val controller = KeyboardController(
+            scope = this,
+            config = KeyboardControllerConfig(
+                engineDispatcher = dispatcher,
+                sinkDispatcher = dispatcher,
+                initialPrefs = KeyboardPrefs(language = Language.CHINESE, chineseScheme = ChineseScheme.PINYIN_26)
+            ),
+            engineFactory = { engine }
+        )
+        controller.attachSink(sink)
+        advanceUntilIdle()
+
+        // 1. Horizontal MoveRight steps from Chinese idx 3 -> expressive emoji 4 -> kaomoji 6 -> Chinese idx 8
+        for (ch in "kaixin") {
+            controller.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar(ch)))
+        }
+        advanceUntilIdle()
+        repeat(4) {
+            controller.dispatchNav(CandidateNavAction.MoveRight)
+            advanceUntilIdle()
+        }
+        var state = controller.uiState.value
+        assertEquals(4, state.snapshot.highlightedIndex)
+        assertEquals(4, state.windowCandidates.indexOfFirst { it.highlighted })
+        val firstEmoji = state.snapshot.candidates[4].text
+        assertTrue(ExpressiveCatalog.isKnownEmoji(firstEmoji))
+
+        repeat(2) {
+            controller.dispatchNav(CandidateNavAction.MoveRight)
+            advanceUntilIdle()
+        }
+        state = controller.uiState.value
+        assertEquals(6, state.snapshot.highlightedIndex)
+        assertEquals(6, state.windowCandidates.indexOfFirst { it.highlighted })
+        val firstKaomoji = state.snapshot.candidates[6].text
+        assertTrue(ExpressiveCatalog.isKnownKaomoji(firstKaomoji))
+
+        // Commit highlighted kaomoji via CommitHighlighted
+        controller.dispatchNav(CandidateNavAction.CommitHighlighted)
+        advanceUntilIdle()
+        assertEquals(listOf(firstKaomoji), sink.committed)
+        assertEquals(listOf(firstKaomoji), controller.uiState.value.recentKaomoji)
+
+        // 2. Commit highlighted emoji via Spacebar (and verify expand/collapse preserves overlay highlight)
+        for (ch in "kaixin") {
+            controller.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar(ch)))
+        }
+        advanceUntilIdle()
+        repeat(4) {
+            controller.dispatchNav(CandidateNavAction.MoveRight)
+            advanceUntilIdle()
+        }
+        val highlightedEmoji = controller.uiState.value.snapshot.candidates[4].text
+        controller.dispatchNav(CandidateNavAction.ToggleExpand)
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.derived.candidatesExpanded)
+        assertEquals(4, controller.uiState.value.snapshot.highlightedIndex)
+        assertEquals(4, controller.uiState.value.windowCandidates.indexOfFirst { it.highlighted })
+        // MoveUp from row 0 collapses cleanly while keeping expressive highlight intact
+        controller.dispatchNav(CandidateNavAction.MoveUp)
+        advanceUntilIdle()
+        assertTrue(!controller.uiState.value.derived.candidatesExpanded)
+        assertEquals(4, controller.uiState.value.snapshot.highlightedIndex)
+
+        controller.dispatchKeyAction(KeyAction.Space)
+        advanceUntilIdle()
+        assertEquals(listOf(firstKaomoji, highlightedEmoji), sink.committed)
+        assertEquals(listOf(highlightedEmoji), controller.uiState.value.recentEmojis)
+
+        // 3. Cross-page navigation: page 0 (6 engine + 4 expressive = 10) -> page 1 idx 10 -> MoveLeft back to idx 9
+        for (ch in "kaixin") {
+            controller.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar(ch)))
+        }
+        advanceUntilIdle()
+        repeat(10) {
+            controller.dispatchNav(CandidateNavAction.MoveRight)
+            advanceUntilIdle()
+        }
+        state = controller.uiState.value
+        assertEquals(1, state.snapshot.pageIndex)
+        assertEquals(10, state.windowCandidates.indexOfFirst { it.highlighted })
+        assertEquals("凯新", state.windowCandidates[10].text)
+
+        controller.dispatchNav(CandidateNavAction.MoveLeft)
+        advanceUntilIdle()
+        state = controller.uiState.value
+        assertEquals(0, state.snapshot.pageIndex)
+        assertEquals(9, state.snapshot.highlightedIndex)
+        assertEquals(9, state.windowCandidates.indexOfFirst { it.highlighted })
+        assertEquals("楷心", state.windowCandidates[9].text)
+
+        // 4. Expanded 2D grid MoveDown uses the displayed augmented window (with emojis & kaomoji spans)
+        controller.dispatchNav(CandidateNavAction.MoveLeft)
+        controller.dispatchNav(CandidateNavAction.MoveLeft)
+        advanceUntilIdle()
+        assertEquals(7, controller.uiState.value.snapshot.highlightedIndex)
+        controller.dispatchNav(CandidateNavAction.ToggleExpand)
+        advanceUntilIdle()
+        controller.dispatchNav(CandidateNavAction.MoveDown)
+        advanceUntilIdle()
+        val movedDownIdx = controller.uiState.value.windowCandidates.indexOfFirst { it.highlighted }
+        assertTrue("Expected vertical move down past row containing idx 7, got $movedDownIdx", movedDownIdx > 7)
+
+        // Verify Incognito Spacebar commit on expressive item does NOT add to recentEmojis
+        val incogPrevEmojis = controller.uiState.value.recentEmojis
+        controller.dispatchNav(CandidateNavAction.Cancel)
+        controller.setIncognito(true)
+        for (ch in "kaixin") {
+            controller.dispatchKeyAction(KeyAction.Engine(KeyCodes.keysymForChar(ch)))
+        }
+        advanceUntilIdle()
+        repeat(5) {
+            controller.dispatchNav(CandidateNavAction.MoveRight)
+            advanceUntilIdle()
+        }
+        val incogEmoji = controller.uiState.value.snapshot.candidates[5].text
+        assertTrue(ExpressiveCatalog.isKnownEmoji(incogEmoji))
+        controller.dispatchKeyAction(KeyAction.Space)
+        advanceUntilIdle()
+        assertEquals(incogEmoji, sink.committed.last())
+        assertEquals(incogPrevEmojis, controller.uiState.value.recentEmojis)
 
         controller.close()
         advanceUntilIdle()
