@@ -369,7 +369,7 @@ public fun DuoSketchPanel(
     var exportInFlight by remember { mutableStateOf(false) }
 
     val triggerInProcessPngExport: () -> Unit = {
-        val onBytes = currentCallbacks.onExportPngBytes
+        val onBytes = currentCallbacks.takeIf { it.canExportPngBytes }?.onExportPngBytes
         if (onBytes != null && !exportInFlight) {
             val snapshot = boardState.exportSnapshot()
             if (snapshot.isEmpty) {

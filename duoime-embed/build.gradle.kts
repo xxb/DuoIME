@@ -91,14 +91,17 @@ tasks.register("verifyNoMaterial3") {
     description = "Verifies :duoime-embed Android and KMP/iOS classpaths contain zero Material 3 or Material Components."
     doLast {
         val forbidden = listOf("material3", "com.google.android.material")
-        val requiredConfigs = listOf(
-            "debugRuntimeClasspath",
-            "releaseRuntimeClasspath",
-            "metadataCommonMainCompileClasspath",
-            "metadataIosMainCompileClasspath",
-            "iosArm64CompileKlibraries",
-            "iosSimulatorArm64CompileKlibraries"
-        )
+        val isMacOs = System.getProperty("os.name").orEmpty().contains("Mac", ignoreCase = true)
+        val requiredConfigs = buildList {
+            add("debugRuntimeClasspath")
+            add("releaseRuntimeClasspath")
+            add("metadataCommonMainCompileClasspath")
+            if (isMacOs) {
+                add("metadataIosMainCompileClasspath")
+                add("iosArm64CompileKlibraries")
+                add("iosSimulatorArm64CompileKlibraries")
+            }
+        }
         val violations = mutableListOf<String>()
         for (configName in requiredConfigs) {
             val config = configurations.findByName(configName)
@@ -106,7 +109,11 @@ tasks.register("verifyNoMaterial3") {
             require(config.isCanBeResolved) {
                 "Configuration $configName in :duoime-embed must be resolvable for Material 3 verification"
             }
-            for (component in config.incoming.resolutionResult.allComponents) {
+            val components = config.incoming.resolutionResult.allComponents
+            require(components.size > 1) {
+                "Configuration $configName in :duoime-embed resolved empty component graph (vacuous Material 3 check)"
+            }
+            for (component in components) {
                 val coords = component.id.displayName
                 if (forbidden.any { coords.contains(it, ignoreCase = true) }) {
                     violations += "$configName -> $coords"

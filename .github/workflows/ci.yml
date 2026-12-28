@@ -347,3 +347,31 @@ jobs:
             :duoime-embed:verifyNoMaterial3 \
             -PappVersionName=0.0.0-ci \
             -PappVersionCode=1
+
+      - name: Verify iOS KMP static Maven publication (all 8 Apple klibs)
+        run: |
+          IOS_REPO_DIR="${RUNNER_TEMP}/ci-ios-maven-repo"
+          mkdir -p "$IOS_REPO_DIR"
+          ./gradlew \
+            :core:publishIosArm64PublicationToStaticRepoRepository \
+            :core:publishIosSimulatorArm64PublicationToStaticRepoRepository \
+            :engine-lite:publishIosArm64PublicationToStaticRepoRepository \
+            :engine-lite:publishIosSimulatorArm64PublicationToStaticRepoRepository \
+            :keyboard-ui:publishIosArm64PublicationToStaticRepoRepository \
+            :keyboard-ui:publishIosSimulatorArm64PublicationToStaticRepoRepository \
+            :duoime-embed:publishIosArm64PublicationToStaticRepoRepository \
+            :duoime-embed:publishIosSimulatorArm64PublicationToStaticRepoRepository \
+            -PduoimeVersion=0.0.0-ci \
+            -Pduoime.mavenRepoDir="$IOS_REPO_DIR" \
+            -PappVersionName=0.0.0-ci \
+            -PappVersionCode=1
+          for mod in core engine-lite keyboard-ui duoime-embed; do
+            for target in iosarm64 iossimulatorarm64; do
+              art="${mod}-${target}"
+              base="${IOS_REPO_DIR}/dev/duoime/${art}/0.0.0-ci/${art}-0.0.0-ci"
+              test -s "${base}.klib"
+              test -s "${base}.module"
+              test -s "${base}.pom"
+              echo "Verified iOS Maven artifact: ${art}-0.0.0-ci.klib"
+            done
+          done

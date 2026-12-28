@@ -13,6 +13,9 @@ public expect class PlatformBitmap
 
 /**
  * Creates a [PlatformBitmap] from a Compose [ImageBitmap] uniformly across Android and Apple/iOS.
+ *
+ * On Android this delegates to `ImageBitmap.asAndroidBitmap()`, so [imageBitmap] must be backed by
+ * an `android.graphics.Bitmap` (otherwise Android Compose throws `UnsupportedOperationException`).
  */
 public expect fun platformBitmapFromImageBitmap(imageBitmap: ImageBitmap): PlatformBitmap
 

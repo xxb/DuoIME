@@ -10,8 +10,9 @@ import platform.Foundation.stringWithContentsOfFile
 
 /**
  * Apple/iOS [LiteBundledResources] resolving dictionary TSVs across `NSBundle.mainBundle`,
- * extension/test bundles (`NSBundle.allBundles`), and embedded frameworks (`NSBundle.allFrameworks`),
- * gracefully falling back to empty dictionaries when absent.
+ * extension/test bundles (`NSBundle.allBundles`), and embedded frameworks (`NSBundle.allFrameworks`)
+ * first, and falling back to the dictionaries compiled directly into `:engine-lite` (`IosBundledDictData`)
+ * so `LiteInputEngine.createDefault()` works out of the box on iOS without manual host asset copying.
  */
 public actual object LiteBundledResources {
     public actual const val CORE_DICT_RESOURCE: String = "duoime/dict/core_dict.tsv"
@@ -20,18 +21,21 @@ public actual object LiteBundledResources {
 
     private val sharedDefaultBundle: LiteDictionaryBundle by lazy {
         loadFromLines(
-            coreDictLines = readBundleLines("core_dict"),
-            s2tLines = readBundleLines("s2t"),
-            englishWordsLines = readBundleLines("en_words")
+            coreDictLines = readBundleOrEmbeddedLines("core_dict", IosBundledDictData::coreDictLines),
+            s2tLines = readBundleOrEmbeddedLines("s2t", IosBundledDictData::s2tLines),
+            englishWordsLines = readBundleOrEmbeddedLines("en_words", IosBundledDictData::englishWordsLines)
         )
     }
 
     private val sharedEnglishLexicon: EnglishLexicon by lazy {
-        EnglishLexicon.fromLines(readBundleLines("en_words"))
+        EnglishLexicon.fromLines(readBundleOrEmbeddedLines("en_words", IosBundledDictData::englishWordsLines))
     }
 
     private val sharedReconversionIndex: ChineseReconversionIndex by lazy {
-        ChineseReconversionIndex.fromLines(readBundleLines("core_dict"), readBundleLines("s2t"))
+        ChineseReconversionIndex.fromLines(
+            readBundleOrEmbeddedLines("core_dict", IosBundledDictData::coreDictLines),
+            readBundleOrEmbeddedLines("s2t", IosBundledDictData::s2tLines)
+        )
     }
 
     public actual fun defaultBundle(): LiteDictionaryBundle = sharedDefaultBundle
@@ -51,7 +55,10 @@ public actual object LiteBundledResources {
     )
 
     @OptIn(ExperimentalForeignApi::class)
-    private fun readBundleLines(baseName: String): Sequence<String> {
+    private fun readBundleOrEmbeddedLines(
+        baseName: String,
+        embeddedFallback: () -> Sequence<String>
+    ): Sequence<String> {
         val bundles = (listOf(NSBundle.mainBundle) + NSBundle.allBundles + NSBundle.allFrameworks)
             .asSequence()
             .filterIsInstance<NSBundle>()
@@ -59,9 +66,13 @@ public actual object LiteBundledResources {
         val path = bundles.firstNotNullOfOrNull { bundle ->
             bundle.pathForResource(baseName, ofType = "tsv", inDirectory = "duoime/dict")
                 ?: bundle.pathForResource(baseName, ofType = "tsv")
-        } ?: return emptySequence()
-        val content = NSString.stringWithContentsOfFile(path, encoding = NSUTF8StringEncoding, error = null)
-            ?: return emptySequence()
-        return content.lineSequence()
+        }
+        if (path != null) {
+            val content = NSString.stringWithContentsOfFile(path, encoding = NSUTF8StringEncoding, error = null)
+            if (content != null) {
+                return content.lineSequence()
+            }
+        }
+        return embeddedFallback()
     }
 }

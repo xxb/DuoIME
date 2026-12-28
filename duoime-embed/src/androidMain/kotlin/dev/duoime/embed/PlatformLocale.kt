@@ -8,7 +8,7 @@ import dev.duoime.ui.i18n.ProvideDuoLocale
 public actual typealias PlatformLocale = java.util.Locale
 
 public actual fun platformLocaleForTag(languageTag: String): PlatformLocale =
-    java.util.Locale.forLanguageTag(languageTag)
+    java.util.Locale.forLanguageTag(languageTag.trim())
 
 internal actual fun PlatformLocale.toBcp47Tag(): String = toLanguageTag()
 

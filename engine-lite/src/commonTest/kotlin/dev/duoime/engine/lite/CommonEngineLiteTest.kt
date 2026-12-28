@@ -49,11 +49,31 @@ class CommonEngineLiteTest {
         assertFalse(isIsoControlChar('a'))
         assertTrue(isIsoControlChar('\u0007'))
 
-        // Default maxCandidates (80) must not truncate below 80 (regression guard for KMP expect defaults)
+        // Default limits parity: PinyinDictionary=80, EnglishLexicon=3, ChineseReconversionIndex=12
         val manyShi = (1..35).asSequence().map { idx -> "shi\t字$idx\t${1000 - idx}" }
         val shiDict = PinyinDictionary.fromLines(manyShi)
         val shiTokens = PinyinTokenizer.tokenizeQuanpin("shi")
-        val results = shiDict.query(shiTokens, ChineseVariant.SIMPLIFIED, ChineseConverter())
-        assertEquals(35, results.size)
+        assertEquals(35, shiDict.query(shiTokens, ChineseVariant.SIMPLIFIED, ChineseConverter()).size)
+
+        val manyEn = (1..6).asSequence().map { idx -> "test${'a' + idx}\t${1000 - idx}" }
+        val enLex = EnglishLexicon.fromLines(manyEn)
+        assertEquals(3, enLex.suggestPrefixCompletions("test").size)
+        assertEquals(3, enLex.suggest("test").suggestions.size)
+
+        val manyHomophones = (1..20).asSequence().map { idx -> "shi\t${(0x4E00 + idx).toChar()}\t${1000 - idx}" }
+        val bigReconv = ChineseReconversionIndex.fromLines(manyHomophones, emptySequence())
+        val reconvMatch = bigReconv.lookup("\u4E01", "", ChineseVariant.SIMPLIFIED)
+        assertNotNull(reconvMatch)
+        assertEquals(12, reconvMatch.candidates.size)
+    }
+
+    @Test
+    fun bundledDefaultDictionariesAreNonEmptyOnAllKmpTargets() {
+        val defaultBundle = LiteBundledResources.defaultBundle()
+        assertTrue(defaultBundle.pinyinDictionary.entryCount > 10_000)
+        assertTrue(defaultBundle.englishLexicon.entryCount > 10_000)
+        assertEquals("國", defaultBundle.chineseConverter.toTraditional("国"))
+        assertTrue(LiteBundledResources.defaultEnglishLexicon().entryCount > 10_000)
+        assertTrue(LiteBundledResources.defaultReconversionIndex().indexedWordCount > 10_000)
     }
 }

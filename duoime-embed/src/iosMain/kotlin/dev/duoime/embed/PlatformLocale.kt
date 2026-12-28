@@ -6,7 +6,7 @@ import androidx.compose.runtime.Composable
 import dev.duoime.ui.i18n.ProvideDuoLocaleTag
 
 public actual class PlatformLocale internal constructor(
-    public val languageTag: String
+    internal val languageTag: String
 ) {
     override fun equals(other: Any?): Boolean =
         this === other || (other is PlatformLocale && languageTag == other.languageTag)
@@ -16,7 +16,7 @@ public actual class PlatformLocale internal constructor(
     override fun toString(): String = "PlatformLocale($languageTag)"
 }
 
-public actual fun platformLocaleForTag(languageTag: String): PlatformLocale = PlatformLocale(languageTag)
+public actual fun platformLocaleForTag(languageTag: String): PlatformLocale = PlatformLocale(languageTag.trim())
 
 internal actual fun PlatformLocale.toBcp47Tag(): String = languageTag
 

@@ -20,6 +20,10 @@ val requireRimeAarNative = providers.gradleProperty("requireRimeAarNative")
     .orNull
     ?.toBoolean() == true
 
+val requireIosKlibs = providers.gradleProperty("requireIosKlibs")
+    .orNull
+    ?.toBoolean() == true
+
 val aarVerification by configurations.creating {
     isCanBeConsumed = false
     isCanBeResolved = true
@@ -27,6 +31,12 @@ val aarVerification by configurations.creating {
 }
 
 val kmpMetadataVerification by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+}
+
+val iosKlibVerification by configurations.creating {
     isCanBeConsumed = false
     isCanBeResolved = true
     isTransitive = false
@@ -42,6 +52,13 @@ dependencies {
     kmpMetadataVerification("dev.duoime:engine-lite:$duoimeVersion@module")
     kmpMetadataVerification("dev.duoime:keyboard-ui:$duoimeVersion@module")
     kmpMetadataVerification("dev.duoime:duoime-embed:$duoimeVersion@module")
+
+    if (requireIosKlibs) {
+        for (mod in listOf("core", "engine-lite", "keyboard-ui", "duoime-embed")) {
+            iosKlibVerification("dev.duoime:$mod-iosarm64:$duoimeVersion@klib")
+            iosKlibVerification("dev.duoime:$mod-iossimulatorarm64:$duoimeVersion@klib")
+        }
+    }
 
     aarVerification("dev.duoime:keyboard-ui-android:$duoimeVersion@aar")
     aarVerification("dev.duoime:duoime-embed-android:$duoimeVersion@aar")
@@ -65,8 +82,11 @@ kotlin {
 
 val verifyKmpMetadata by tasks.registering {
     inputs.files(kmpMetadataVerification)
+    if (requireIosKlibs) {
+        inputs.files(iosKlibVerification)
+    }
     doLast {
-        val resolvedModules = inputs.files.files
+        val resolvedModules = kmpMetadataVerification.files
         require(resolvedModules.size == 4) {
             "Expected 4 KMP root .module files (core, engine-lite, keyboard-ui, duoime-embed), got ${resolvedModules.map { it.name }}"
         }
@@ -75,8 +95,8 @@ val verifyKmpMetadata by tasks.registering {
                 "Resolved non-module metadata artifact: ${moduleFile.absolutePath}"
             }
             val text = moduleFile.readText(Charsets.UTF_8)
-            require("\"iosArm64" in text && "\"iosSimulatorArm64" in text) {
-                "${moduleFile.name} missing expected iOS KMP variants"
+            require("\"metadataApiElements\"" in text) {
+                "${moduleFile.name} missing metadataApiElements variant"
             }
             val isJvmModule = moduleFile.name.startsWith("core-") || moduleFile.name.startsWith("engine-lite-")
             if (isJvmModule) {
@@ -88,7 +108,24 @@ val verifyKmpMetadata by tasks.registering {
                     "${moduleFile.name} missing expected Android release KMP variants"
                 }
             }
+            if (requireIosKlibs) {
+                require("\"iosArm64" in text && "\"iosSimulatorArm64" in text) {
+                    "${moduleFile.name} missing expected iOS KMP variants"
+                }
+            }
             logger.lifecycle("Verified KMP root metadata: ${moduleFile.name} (${moduleFile.length()} bytes)")
+        }
+        if (requireIosKlibs) {
+            val resolvedKlibs = iosKlibVerification.files
+            require(resolvedKlibs.size == 8) {
+                "Expected 8 iOS KMP .klib artifacts, got ${resolvedKlibs.map { it.name }}"
+            }
+            resolvedKlibs.forEach { klib ->
+                require(klib.isFile && klib.extension == "klib" && klib.length() > 0L) {
+                    "Invalid iOS .klib artifact: ${klib.absolutePath}"
+                }
+                logger.lifecycle("Verified iOS KMP klib: ${klib.name} (${klib.length()} bytes)")
+            }
         }
     }
 }
