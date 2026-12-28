@@ -2,9 +2,6 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.core.engine
 
-import dev.duoime.core.util.codePointAtUtf16
-import dev.duoime.core.util.utf16CharCount
-
 /**
  * Pure-Kotlin grapheme-cluster utilities backed by the active platform [GraphemeBreakProvider]
  * (ICU/JDK `BreakIterator` on JVM/Android; UAX #29 fallback on non-JVM targets).
@@ -12,23 +9,10 @@ import dev.duoime.core.util.utf16CharCount
 public object GraphemeClusters {
     private const val GRAPHEME_SLICE_RADIUS: Int = 256
 
-    /** Returns the number of extended grapheme clusters in [text]. */
+    /** Returns the number of extended grapheme clusters in [text] in a single O(N) pass. */
     public fun count(text: CharSequence): Int {
         if (text.isEmpty()) return 0
-        val source = text.toString()
-        val provider = GraphemeBreakProviders.default
-        var clusters = 0
-        var offset = 0
-        while (offset < source.length) {
-            val next = provider.followingBoundary(source, offset)
-            offset = if (next <= offset) {
-                offset + utf16CharCount(codePointAtUtf16(source, offset))
-            } else {
-                next
-            }
-            clusters++
-        }
-        return clusters
+        return GraphemeBreakProviders.default.countClusters(text.toString())
     }
 
     /** Returns the UTF-16 index of the grapheme cluster boundary preceding [offset]. */

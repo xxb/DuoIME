@@ -303,6 +303,18 @@ class PlatformContractsTest {
         assertTrue(realChecker.isSupported("🚀"))
         assertEquals(4, opsQueries.size)
 
+        // Transient exception on baseline probe fails open once without latching filtering off
+        var throwOnFirstProbe = true
+        val recoveringChecker = AndroidPaintGlyphSupportChecker { glyph ->
+            if (throwOnFirstProbe) {
+                throwOnFirstProbe = false
+                error("transient Paint init failure")
+            }
+            glyph != "UNSUPPORTED"
+        }
+        assertTrue(recoveringChecker.isSupported("UNSUPPORTED"))
+        assertFalse(recoveringChecker.isSupported("UNSUPPORTED"))
+
         // No-op audio backend compiles and executes cleanly
         NoOpKeyAudioNoteBackend.enqueue(KeySoundStyle.MECHANICAL, KeySoundSlot.ALPHA, 0.5f, 1f, false)
         NoOpKeyAudioNoteBackend.releaseAfterIdleTail()

@@ -239,5 +239,11 @@ class UnicodeTextUtilsTest {
         val famEnd = famStart + "👨‍👩‍👧‍👦".length
         assertEquals(famEnd, dev.duoime.core.engine.GraphemeClusters.followingBoundary(longSeq, famStart))
         assertEquals(famStart, dev.duoime.core.engine.GraphemeClusters.precedingBoundary(longSeq, famEnd))
+
+        // Large 10,000-char single-pass O(N) cluster counting matches exact count
+        val tenThousand = "a".repeat(10_000)
+        assertEquals(10_000, dev.duoime.core.engine.GraphemeClusters.count(tenThousand))
+        assertEquals(10_000, PureKotlinGraphemeBreakProvider.countClusters(tenThousand))
+        assertEquals(4, PureKotlinGraphemeBreakProvider.countClusters(emojiText))
     }
 }

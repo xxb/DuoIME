@@ -8,7 +8,8 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Android [GlyphSupportChecker] backed by `Paint.hasGlyph(String)` with a bounded thread-safe
  * cache and a fail-open baseline check so pure-JVM unit tests (where Android stubs return `false`)
- * gracefully keep all curated emojis visible.
+ * gracefully keep all curated emojis visible, while transient exceptions do not permanently latch
+ * filtering off.
  */
 internal class AndroidPaintGlyphSupportChecker(
     private val maxCacheEntries: Int = DEFAULT_MAX_CACHE_ENTRIES,
@@ -25,7 +26,9 @@ internal class AndroidPaintGlyphSupportChecker(
     override fun isSupported(glyph: String): Boolean {
         if (!isOperational()) return true
         cache[glyph]?.let { return it }
-        val supported = runCatching { hasGlyphQuery(glyph) }.getOrDefault(false)
+        val result = runCatching { hasGlyphQuery(glyph) }
+        if (result.isFailure) return true
+        val supported = result.getOrDefault(false)
         if (cache.size >= maxCacheEntries) {
             cache.clear()
         }
@@ -37,7 +40,9 @@ internal class AndroidPaintGlyphSupportChecker(
         if (baselineChecked) return glyphCheckOperational
         synchronized(this) {
             if (!baselineChecked) {
-                glyphCheckOperational = runCatching { hasGlyphQuery(BASELINE_EMOJI) }.getOrDefault(false)
+                val probe = runCatching { hasGlyphQuery(BASELINE_EMOJI) }
+                if (probe.isFailure) return false
+                glyphCheckOperational = probe.getOrDefault(false)
                 baselineChecked = true
             }
         }
@@ -49,9 +54,7 @@ internal class AndroidPaintGlyphSupportChecker(
         private const val DEFAULT_MAX_CACHE_ENTRIES: Int = 2_048
         private val paint = ThreadLocal.withInitial { Paint() }
 
-        private fun queryAndroidPaintHasGlyph(text: String): Boolean = runCatching {
-            paint.get()?.hasGlyph(text) ?: false
-        }.getOrDefault(false)
+        private fun queryAndroidPaintHasGlyph(text: String): Boolean = paint.get()?.hasGlyph(text) ?: false
     }
 }
 
