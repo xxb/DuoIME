@@ -8,10 +8,9 @@ import dev.duoime.core.model.FieldKind
 import dev.duoime.core.model.LangKeyPlacement
 import dev.duoime.core.model.Language
 import dev.duoime.core.model.SymbolTabId
-import java.io.ByteArrayOutputStream
-import java.nio.ByteBuffer
-import java.nio.charset.CodingErrorAction
-import java.util.Base64
+import dev.duoime.core.util.countCodePoints
+import dev.duoime.core.util.decodeBase64Strict
+import dev.duoime.core.util.utf16OffsetByCodePoints
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -181,7 +180,7 @@ public object ExtensionConfigParser {
      */
     public fun extractJsonFromPrivateImeOptions(privateImeOptions: String?): String? {
         if (privateImeOptions.isNullOrBlank()) return null
-        if (privateImeOptions.toByteArray(Charsets.UTF_8).size > MAX_PRIVATE_IME_OPTIONS_BYTES) return null
+        if (privateImeOptions.encodeToByteArray().size > MAX_PRIVATE_IME_OPTIONS_BYTES) return null
 
         var idx = 0
         val length = privateImeOptions.length
@@ -207,7 +206,7 @@ public object ExtensionConfigParser {
      */
     public fun parse(rawJson: String?): ExtensionConfig? {
         if (rawJson.isNullOrBlank()) return null
-        if (rawJson.toByteArray(Charsets.UTF_8).size > MAX_RAW_JSON_BYTES) return null
+        if (rawJson.encodeToByteArray().size > MAX_RAW_JSON_BYTES) return null
 
         val root = runCatching { json.parseToJsonElement(rawJson) }.getOrNull() as? JsonObject
             ?: return null
@@ -490,10 +489,10 @@ public object ExtensionConfigParser {
      */
     private fun sanitizePlainText(raw: String, maxCodePoints: Int): String {
         val cleaned = controlCharRegex.replace(raw, "").trim()
-        if (cleaned.codePointCount(0, cleaned.length) <= maxCodePoints) {
+        if (countCodePoints(cleaned) <= maxCodePoints) {
             return cleaned
         }
-        val endIndex = cleaned.offsetByCodePoints(0, maxCodePoints)
+        val endIndex = utf16OffsetByCodePoints(cleaned, 0, maxCodePoints)
         return cleaned.substring(0, endIndex)
     }
 
@@ -556,29 +555,59 @@ public object ExtensionConfigParser {
         else -> decodeBase64Utf8(token)
     }
 
+    private class BoundedByteBuffer(initialCapacity: Int, private val maxBytes: Int) {
+        var bytes: ByteArray = ByteArray(initialCapacity.coerceIn(16, maxBytes))
+            private set
+        var size: Int = 0
+            private set
+
+        fun append(byteVal: Byte): Boolean {
+            if (size >= maxBytes) return false
+            if (size == bytes.size) {
+                bytes = bytes.copyOf(minOf(bytes.size * 2, maxBytes))
+            }
+            bytes[size++] = byteVal
+            return true
+        }
+
+        fun appendAll(source: ByteArray): Boolean {
+            for (b in source) {
+                if (!append(b)) return false
+            }
+            return true
+        }
+    }
+
     private fun decodePercentEncodedUtf8(raw: String): String? {
-        val out = ByteArrayOutputStream(minOf(raw.length, MAX_RAW_JSON_BYTES))
+        val out = BoundedByteBuffer(initialCapacity = raw.length, maxBytes = MAX_RAW_JSON_BYTES)
         var i = 0
         while (i < raw.length) {
             val ch = raw[i]
-            if (ch == '%') {
-                if (i + 2 >= raw.length) return null
-                val hi = hexDigitValue(raw[i + 1])
-                val lo = hexDigitValue(raw[i + 2])
-                if (hi < 0 || lo < 0) return null
-                out.write((hi shl 4) or lo)
-                i += 3
-            } else if (ch.code < 0x80) {
-                out.write(ch.code)
-                i++
-            } else {
-                val utf8 = ch.toString().toByteArray(Charsets.UTF_8)
-                out.write(utf8, 0, utf8.size)
-                i++
+            val nextIdx = when {
+                ch == '%' -> appendPercentEscape(raw, i, out)
+                ch.code < 0x80 -> if (out.append(ch.code.toByte())) i + 1 else -1
+                else -> appendUtf8CodePoint(raw, i, out)
             }
-            if (out.size() > MAX_RAW_JSON_BYTES) return null
+            if (nextIdx < 0) return null
+            i = nextIdx
         }
-        return decodeStrictUtf8(out.toByteArray())
+        return decodeStrictUtf8(out.bytes, out.size)
+    }
+
+    private fun appendPercentEscape(raw: String, index: Int, out: BoundedByteBuffer): Int {
+        if (index + 2 >= raw.length) return -1
+        val hi = hexDigitValue(raw[index + 1])
+        val lo = hexDigitValue(raw[index + 2])
+        if (hi < 0 || lo < 0) return -1
+        return if (out.append(((hi shl 4) or lo).toByte())) index + 3 else -1
+    }
+
+    private fun appendUtf8CodePoint(raw: String, index: Int, out: BoundedByteBuffer): Int {
+        val ch = raw[index]
+        val isSurrogatePair = ch.isHighSurrogate() && index + 1 < raw.length && raw[index + 1].isLowSurrogate()
+        val endIndex = if (isSurrogatePair) index + 2 else index + 1
+        val utf8 = raw.substring(index, endIndex).encodeToByteArray()
+        return if (out.appendAll(utf8)) endIndex else -1
     }
 
     private fun hexDigitValue(ch: Char): Int = when (ch) {
@@ -590,17 +619,11 @@ public object ExtensionConfigParser {
 
     private fun decodeBase64Utf8(raw: String): String? {
         if (raw.isEmpty() || !base64TokenRegex.matches(raw)) return null
-        val decoder = if ('-' in raw || '_' in raw) Base64.getUrlDecoder() else Base64.getDecoder()
-        val bytes = runCatching { decoder.decode(raw) }.getOrNull() ?: return null
-        if (bytes.size > MAX_RAW_JSON_BYTES) return null
-        return decodeStrictUtf8(bytes)
+        val bytes = decodeBase64Strict(raw, MAX_RAW_JSON_BYTES) ?: return null
+        return decodeStrictUtf8(bytes, bytes.size)
     }
 
-    private fun decodeStrictUtf8(bytes: ByteArray): String? = runCatching {
-        Charsets.UTF_8.newDecoder()
-            .onMalformedInput(CodingErrorAction.REPORT)
-            .onUnmappableCharacter(CodingErrorAction.REPORT)
-            .decode(ByteBuffer.wrap(bytes))
-            .toString()
+    private fun decodeStrictUtf8(bytes: ByteArray, length: Int): String? = runCatching {
+        bytes.decodeToString(startIndex = 0, endIndex = length, throwOnInvalidSequence = true)
     }.getOrNull()
 }

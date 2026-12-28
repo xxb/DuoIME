@@ -51,27 +51,28 @@ public class ChineseConverter(
     }
 
     public companion object {
-        public fun fromStream(inputStream: InputStream): ChineseConverter {
+        public fun fromLines(lines: Sequence<String>): ChineseConverter {
             val chars = HashMap<Char, String>(2600)
             val phrases = HashMap<String, String>(1024)
             var maxLen = 2
-            BufferedReader(InputStreamReader(inputStream, Charsets.UTF_8)).useLines { lines ->
-                for (line in lines) {
-                    if (line.isEmpty() || line[0] == '#') continue
-                    val tab = line.indexOf('\t')
-                    if (tab <= 0) continue
-                    val simp = line.substring(0, tab)
-                    val trad = line.substring(tab + 1).trim()
-                    if (simp.isEmpty() || trad.isEmpty()) continue
-                    if (simp.length == 1) {
-                        chars[simp[0]] = trad
-                    } else {
-                        phrases[simp] = trad
-                        if (simp.length > maxLen) maxLen = simp.length
-                    }
+            for (line in lines) {
+                if (line.isEmpty() || line[0] == '#') continue
+                val tab = line.indexOf('\t')
+                if (tab <= 0) continue
+                val simp = line.substring(0, tab)
+                val trad = line.substring(tab + 1).trim()
+                if (simp.isEmpty() || trad.isEmpty()) continue
+                if (simp.length == 1) {
+                    chars[simp[0]] = trad
+                } else {
+                    phrases[simp] = trad
+                    if (simp.length > maxLen) maxLen = simp.length
                 }
             }
             return ChineseConverter(chars, phrases, maxLen)
         }
+
+        public fun fromStream(inputStream: InputStream): ChineseConverter =
+            BufferedReader(InputStreamReader(inputStream, Charsets.UTF_8)).useLines(::fromLines)
     }
 }

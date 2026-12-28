@@ -221,14 +221,14 @@ public class ChineseReconversionIndex private constructor(
             maxTradPhraseLen = 2
         )
 
-        public fun fromStreams(coreDictStream: InputStream, s2tStream: InputStream): ChineseReconversionIndex {
+        public fun fromLines(coreDictLines: Sequence<String>, s2tLines: Sequence<String>): ChineseReconversionIndex {
             val rawWordToPinyins = HashMap<String, ArrayList<WeightedPinyin>>(INITIAL_WORD_CAPACITY)
             val rawPinyinToWords = HashMap<String, ArrayList<WeightedWord>>(INITIAL_PINYIN_CAPACITY)
-            parseCoreDict(coreDictStream, rawWordToPinyins, rawPinyinToWords)
+            parseCoreDictLines(coreDictLines, rawWordToPinyins, rawPinyinToWords)
 
-            val s2tLines = BufferedReader(InputStreamReader(s2tStream, Charsets.UTF_8)).use { it.readLines() }
-            val converter = buildS2tConverter(s2tLines)
-            val (tradCharMap, tradPhraseMap, maxTradLen) = buildT2sReverseMaps(s2tLines)
+            val materializedS2tLines = s2tLines.toList()
+            val converter = ChineseConverter.fromLines(materializedS2tLines.asSequence())
+            val (tradCharMap, tradPhraseMap, maxTradLen) = buildT2sReverseMaps(materializedS2tLines)
 
             val wordToPinyins = HashMap<String, List<String>>(rawWordToPinyins.size)
             for ((word, list) in rawWordToPinyins) {
@@ -252,17 +252,22 @@ public class ChineseReconversionIndex private constructor(
             )
         }
 
-        private fun parseCoreDict(
-            stream: InputStream,
+        public fun fromStreams(coreDictStream: InputStream, s2tStream: InputStream): ChineseReconversionIndex =
+            BufferedReader(InputStreamReader(coreDictStream, Charsets.UTF_8)).useLines { coreLines ->
+                BufferedReader(InputStreamReader(s2tStream, Charsets.UTF_8)).useLines { s2tLines ->
+                    fromLines(coreLines, s2tLines)
+                }
+            }
+
+        private fun parseCoreDictLines(
+            lines: Sequence<String>,
             wordToPinyins: HashMap<String, ArrayList<WeightedPinyin>>,
             pinyinToWords: HashMap<String, ArrayList<WeightedWord>>
         ) {
-            BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).useLines { lines ->
-                for (line in lines) {
-                    val (py, word, freq) = parseCoreDictLine(line) ?: continue
-                    wordToPinyins.getOrPut(word) { ArrayList(2) }.add(WeightedPinyin(py, freq))
-                    pinyinToWords.getOrPut(py) { ArrayList(4) }.add(WeightedWord(word, freq))
-                }
+            for (line in lines) {
+                val (py, word, freq) = parseCoreDictLine(line) ?: continue
+                wordToPinyins.getOrPut(word) { ArrayList(2) }.add(WeightedPinyin(py, freq))
+                pinyinToWords.getOrPut(py) { ArrayList(4) }.add(WeightedWord(word, freq))
             }
         }
 
@@ -279,27 +284,6 @@ public class ChineseReconversionIndex private constructor(
             return if (py.isEmpty()) null else Triple(py, word, freq)
         }
 
-        private fun buildS2tConverter(lines: List<String>): ChineseConverter {
-            val chars = HashMap<Char, String>(2600)
-            val phrases = HashMap<String, String>(1024)
-            var maxLen = 2
-            for (line in lines) {
-                if (line.isEmpty() || line[0] == '#') continue
-                val tab = line.indexOf('\t')
-                if (tab <= 0) continue
-                val simp = line.substring(0, tab)
-                val trad = line.substring(tab + 1).trim()
-                if (simp.isEmpty() || trad.isEmpty()) continue
-                if (simp.length == 1) {
-                    chars[simp[0]] = trad
-                } else {
-                    phrases[simp] = trad
-                    if (simp.length > maxLen) maxLen = simp.length
-                }
-            }
-            return ChineseConverter(chars, phrases, maxLen)
-        }
-
         private fun buildT2sReverseMaps(lines: List<String>): Triple<Map<Char, Char>, Map<String, String>, Int> {
             val tradCharMap = HashMap<Char, Char>(2600)
             val tradPhraseMap = HashMap<String, String>(1024)
@@ -312,9 +296,9 @@ public class ChineseReconversionIndex private constructor(
                 val trad = line.substring(tab + 1).trim()
                 if (simp.isEmpty() || trad.isEmpty()) continue
                 if (simp.length == 1 && trad.length == 1) {
-                    tradCharMap.putIfAbsent(trad[0], simp[0])
+                    tradCharMap.getOrPut(trad[0]) { simp[0] }
                 } else if (trad.length >= 2) {
-                    tradPhraseMap.putIfAbsent(trad, simp)
+                    tradPhraseMap.getOrPut(trad) { simp }
                     if (trad.length > maxLen) maxLen = trad.length
                 }
             }

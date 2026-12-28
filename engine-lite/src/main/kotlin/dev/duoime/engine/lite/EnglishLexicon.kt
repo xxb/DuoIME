@@ -9,7 +9,6 @@ package dev.duoime.engine.lite
 import java.io.BufferedReader
 import java.io.InputStream
 import java.io.InputStreamReader
-import java.util.Locale
 import kotlin.math.abs
 
 /**
@@ -71,7 +70,7 @@ public class EnglishLexicon private constructor(
      * Returns the canonical display casing for [word] when it is a curated proper noun / brand
      * (e.g. `"iphone"` -> `"iPhone"`, `"github"` -> `"GitHub"`), or [word] unchanged otherwise.
      */
-    public fun canonicalDisplayOf(word: String): String = canonicalDisplay[word.lowercase(Locale.ROOT)] ?: word
+    public fun canonicalDisplayOf(word: String): String = canonicalDisplay[asciiLowercase(word)] ?: word
 
     public fun isProtectedCliToken(word: String): Boolean = word in PROTECTED_CLI_TOKENS
 
@@ -477,22 +476,20 @@ public class EnglishLexicon private constructor(
             maxFrequency = 1L
         )
 
-        public fun fromStream(inputStream: InputStream): EnglishLexicon {
+        public fun fromLines(lines: Sequence<String>): EnglishLexicon {
             val wordFreq = HashMap<String, Long>(INITIAL_WORD_CAPACITY)
             val canonicalDisplay = HashMap<String, String>(INITIAL_CANONICAL_CAPACITY)
             var maxFrequency = 1L
 
-            BufferedReader(InputStreamReader(inputStream, Charsets.UTF_8)).useLines { lines ->
-                for (rawLine in lines) {
-                    val parsed = parseLine(rawLine) ?: continue
-                    val prev = wordFreq[parsed.word] ?: 0L
-                    val nextFreq = maxOf(prev, parsed.frequency)
-                    wordFreq[parsed.word] = nextFreq
-                    if (parsed.canonicalDisplay != null) {
-                        canonicalDisplay[parsed.word] = parsed.canonicalDisplay
-                    }
-                    if (nextFreq > maxFrequency) maxFrequency = nextFreq
+            for (rawLine in lines) {
+                val parsed = parseLine(rawLine) ?: continue
+                val prev = wordFreq[parsed.word] ?: 0L
+                val nextFreq = maxOf(prev, parsed.frequency)
+                wordFreq[parsed.word] = nextFreq
+                if (parsed.canonicalDisplay != null) {
+                    canonicalDisplay[parsed.word] = parsed.canonicalDisplay
                 }
+                if (nextFreq > maxFrequency) maxFrequency = nextFreq
             }
 
             val wordsByLength = HashMap<Int, ArrayList<WordEntry>>()
@@ -518,6 +515,9 @@ public class EnglishLexicon private constructor(
             )
         }
 
+        public fun fromStream(inputStream: InputStream): EnglishLexicon =
+            BufferedReader(InputStreamReader(inputStream, Charsets.UTF_8)).useLines(::fromLines)
+
         private const val INITIAL_WORD_CAPACITY = 48_000
         private const val INITIAL_CANONICAL_CAPACITY = 256
 
@@ -527,7 +527,7 @@ public class EnglishLexicon private constructor(
             val sep = trimmed.indexOfFirst { it == '\t' || it == ' ' }
             if (sep <= 0) return null
             val rawWord = trimmed.substring(0, sep).trim()
-            val word = rawWord.lowercase(Locale.ROOT)
+            val word = asciiLowercase(rawWord)
             if (word.isEmpty() || !isAsciiLowercaseWord(word)) return null
             val freq = trimmed.substring(sep + 1).trim().toLongOrNull()?.coerceAtLeast(1L) ?: return null
             return ParsedLine(

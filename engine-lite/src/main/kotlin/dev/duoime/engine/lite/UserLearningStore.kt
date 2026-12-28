@@ -7,9 +7,6 @@
 package dev.duoime.engine.lite
 
 import java.io.File
-import java.nio.file.AtomicMoveNotSupportedException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.serialization.Serializable
@@ -29,35 +26,54 @@ public data class LearnedEntry(
 
 /**
  * Pure local user frequency & custom phrase learning store.
- * Persists to a local JSON file when provided; zero network activity.
+ * Persists via [UserLearningStorage] (or a local JSON file on JVM/Android) when provided; zero
+ * network activity.
  */
 public class UserLearningStore(
-    private val backingFile: File? = null,
-    private val asyncSaveExecutor: Executor? = null
+    private val storage: UserLearningStorage,
+    private val asyncSaveScheduler: ((() -> Unit) -> Unit)? = null
 ) {
+    public constructor() : this(
+        storage = NoOpUserLearningStorage,
+        asyncSaveScheduler = null
+    )
+
+    public constructor(
+        backingFile: File? = null,
+        asyncSaveExecutor: Executor? = null
+    ) : this(
+        storage = backingFile?.let(::FileUserLearningStorage) ?: NoOpUserLearningStorage,
+        asyncSaveScheduler = asyncSaveExecutor?.let { executor -> { task -> executor.execute(task) } }
+    )
+
     private val json = Json {
         ignoreUnknownKeys = true
         prettyPrint = false
     }
     private val map = HashMap<String, LearnedEntry>()
-    private val fileIoLock = Any()
+    private val writeIoLock = Any()
     private val saveScheduled = AtomicBoolean(false)
     private var saveDirty = false
+    private var mutationVersion = 0L
+    private var lastWrittenVersion = -1L
 
     init {
-        backingFile?.let { file ->
-            require(file.parentFile != null) {
-                "UserLearningStore backingFile must specify an explicit parent directory: ${file.path}"
-            }
-        }
         load()
     }
 
     private fun compositeKey(pinyinKey: String, word: String): String = "$pinyinKey|$word"
 
-    @Synchronized
     public fun recordCommit(pinyinKey: String, simplifiedWord: String, nowMs: Long = System.currentTimeMillis()) {
         if (pinyinKey.isBlank() || simplifiedWord.isBlank()) return
+        val schedulerToInvoke = synchronized(this) {
+            recordCommitLocked(pinyinKey, simplifiedWord, nowMs)
+        }
+        if (schedulerToInvoke != null) {
+            dispatchDrainTask(schedulerToInvoke)
+        }
+    }
+
+    private fun recordCommitLocked(pinyinKey: String, simplifiedWord: String, nowMs: Long): ((() -> Unit) -> Unit)? {
         val k = compositeKey(pinyinKey, simplifiedWord)
         val prev = map[k]
         map[k] = LearnedEntry(
@@ -66,14 +82,15 @@ public class UserLearningStore(
             count = (prev?.count ?: 0) + 1,
             lastUsedEpochMs = nowMs
         )
-        val file = backingFile ?: return
-        val executor = asyncSaveExecutor
-        if (executor == null) {
-            writeTrimmedEntries(file, buildTrimmedEntriesLocked())
-        } else {
-            saveDirty = true
-            enqueueAsyncSaveLocked(executor)
+        mutationVersion++
+        if (storage === NoOpUserLearningStorage) return null
+        val scheduler = asyncSaveScheduler
+        if (scheduler == null) {
+            writeTrimmedEntries(mutationVersion, buildTrimmedEntriesLocked())
+            return null
         }
+        saveDirty = true
+        return if (saveScheduled.compareAndSet(false, true)) scheduler else null
     }
 
     @Synchronized
@@ -97,47 +114,46 @@ public class UserLearningStore(
 
     @Synchronized
     public fun load() {
-        val file = backingFile ?: return
-        if (!file.exists()) return
+        if (storage === NoOpUserLearningStorage) return
         runCatching {
-            val list = json.decodeFromString<List<LearnedEntry>>(file.readText(Charsets.UTF_8))
-            map.clear()
-            for (item in list) {
-                map[compositeKey(item.pinyinKey, item.word)] = item
+            synchronized(writeIoLock) {
+                val raw = storage.readPayload() ?: return
+                val list = json.decodeFromString<List<LearnedEntry>>(raw)
+                map.clear()
+                for (item in list) {
+                    map[compositeKey(item.pinyinKey, item.word)] = item
+                }
+                saveDirty = false
+                mutationVersion++
+                lastWrittenVersion = mutationVersion
             }
         }
     }
 
     public fun save() {
-        val file = backingFile ?: return
-        val trimmed = synchronized(this) {
+        if (storage === NoOpUserLearningStorage) return
+        val snapshot = synchronized(this) {
             saveDirty = false
-            buildTrimmedEntriesLocked()
+            mutationVersion to buildTrimmedEntriesLocked()
         }
-        writeTrimmedEntries(file, trimmed)
+        writeTrimmedEntries(snapshot.first, snapshot.second)
     }
 
     private fun buildTrimmedEntriesLocked(): List<LearnedEntry> = map.values
         .sortedByDescending { it.lastUsedEpochMs }
         .take(MAX_PERSISTED_ENTRIES)
 
-    private fun enqueueAsyncSaveLocked(executor: Executor) {
-        if (!saveScheduled.compareAndSet(false, true)) return
-        dispatchDrainTaskLocked(executor)
-    }
-
-    private fun dispatchDrainTaskLocked(executor: Executor) {
+    private fun dispatchDrainTask(scheduler: (() -> Unit) -> Unit) {
         runCatching {
-            executor.execute(::drainAsyncSaves)
+            scheduler(::drainAsyncSaves)
         }.onFailure {
             saveScheduled.set(false)
         }
     }
 
     private fun drainAsyncSaves() {
-        val file = backingFile
         try {
-            if (file == null) {
+            if (storage === NoOpUserLearningStorage) {
                 synchronized(this) {
                     saveDirty = false
                 }
@@ -149,10 +165,10 @@ public class UserLearningStore(
                         null
                     } else {
                         saveDirty = false
-                        buildTrimmedEntriesLocked()
+                        mutationVersion to buildTrimmedEntriesLocked()
                     }
                 } ?: break
-                writeTrimmedEntries(file, snapshot)
+                writeTrimmedEntries(snapshot.first, snapshot.second)
             }
         } finally {
             releaseOrRescheduleDrain()
@@ -160,50 +176,28 @@ public class UserLearningStore(
     }
 
     private fun releaseOrRescheduleDrain() {
-        synchronized(this) {
-            val executor = asyncSaveExecutor
-            if (saveDirty && executor != null) {
-                dispatchDrainTaskLocked(executor)
+        val schedulerToInvoke = synchronized(this) {
+            val scheduler = asyncSaveScheduler
+            if (saveDirty && scheduler != null) {
+                scheduler
             } else {
                 saveScheduled.set(false)
+                null
             }
+        }
+        if (schedulerToInvoke != null) {
+            dispatchDrainTask(schedulerToInvoke)
         }
     }
 
-    private fun writeTrimmedEntries(file: File, trimmed: List<LearnedEntry>) {
+    private fun writeTrimmedEntries(version: Long, trimmed: List<LearnedEntry>) {
         runCatching {
             val encoded = json.encodeToString(trimmed)
-            synchronized(fileIoLock) {
-                val parent = requireNotNull(file.parentFile) {
-                    "UserLearningStore backingFile must specify an explicit parent directory: ${file.path}"
-                }.apply { mkdirs() }
-                val tmpFile = File.createTempFile("${file.nameWithoutExtension}_", ".json.tmp", parent)
-                try {
-                    tmpFile.writeText(encoded, Charsets.UTF_8)
-                    moveReplacingTarget(tmpFile, file)
-                } finally {
-                    if (tmpFile.exists()) {
-                        tmpFile.delete()
-                    }
-                }
+            synchronized(writeIoLock) {
+                if (version < lastWrittenVersion) return
+                storage.writePayload(encoded)
+                lastWrittenVersion = version
             }
-        }
-    }
-
-    private fun moveReplacingTarget(tmpFile: File, targetFile: File) {
-        try {
-            Files.move(
-                tmpFile.toPath(),
-                targetFile.toPath(),
-                StandardCopyOption.REPLACE_EXISTING,
-                StandardCopyOption.ATOMIC_MOVE
-            )
-        } catch (_: AtomicMoveNotSupportedException) {
-            Files.move(
-                tmpFile.toPath(),
-                targetFile.toPath(),
-                StandardCopyOption.REPLACE_EXISTING
-            )
         }
     }
 

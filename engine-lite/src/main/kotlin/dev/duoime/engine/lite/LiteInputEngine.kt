@@ -161,7 +161,7 @@ public class LiteInputEngine(
 
     private fun handleCharacterKey(event: EngineKeyEvent): KeyProcessResult {
         val ch = KeyCodes.charForKeysym(event.keysym) ?: return KeyProcessResult.PassThrough
-        if (Character.isISOControl(ch)) return KeyProcessResult.PassThrough
+        if (isIsoControlChar(ch)) return KeyProcessResult.PassThrough
         return convertResult(localEngine.onCharacter(ch))
     }
 

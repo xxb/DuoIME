@@ -86,6 +86,20 @@ public object LiteBundledResources {
     }
 
     /**
+     * Loads a [LiteDictionaryBundle] from caller-provided line sequences without JVM `InputStream`
+     * dependencies, suitable for Kotlin Multiplatform hosts.
+     */
+    public fun loadFromLines(
+        coreDictLines: Sequence<String>,
+        s2tLines: Sequence<String>,
+        englishWordsLines: Sequence<String>? = null
+    ): LiteDictionaryBundle = LiteDictionaryBundle(
+        pinyinDictionary = PinyinDictionary.fromLines(coreDictLines),
+        chineseConverter = ChineseConverter.fromLines(s2tLines),
+        englishLexicon = englishWordsLines?.let { EnglishLexicon.fromLines(it) } ?: EnglishLexicon.empty()
+    )
+
+    /**
      * Loads a [LiteDictionaryBundle] from caller-provided streams, guaranteeing all provided
      * streams are closed even if an earlier stream fails during parsing.
      */

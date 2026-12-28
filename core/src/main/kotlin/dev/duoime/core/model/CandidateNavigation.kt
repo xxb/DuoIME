@@ -3,6 +3,7 @@
 package dev.duoime.core.model
 
 import dev.duoime.core.layout.KeyCodes
+import dev.duoime.core.util.countCodePoints
 import kotlin.math.abs
 
 /**
@@ -319,7 +320,7 @@ public object CandidateGridGeometry {
      */
     public fun resolveItemSpan(text: String, columns: Int): Int {
         val safeColumns = columns.coerceAtLeast(1)
-        val codePoints = text.codePointCount(0, text.length)
+        val codePoints = countCodePoints(text)
         val desired = when {
             codePoints <= SHORT_CODEPOINTS_MAX -> 1
             codePoints <= MEDIUM_CODEPOINTS_MAX -> 2
