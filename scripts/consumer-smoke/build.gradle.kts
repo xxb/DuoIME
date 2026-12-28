@@ -4,6 +4,10 @@
  */
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
+import org.gradle.api.attributes.Attribute
+import org.gradle.api.attributes.Category
+import org.gradle.api.attributes.Usage
+import org.gradle.api.attributes.java.TargetJvmEnvironment
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -36,10 +40,33 @@ val kmpMetadataVerification by configurations.creating {
     isTransitive = false
 }
 
-val iosKlibVerification by configurations.creating {
+val kotlinPlatformTypeAttr = Attribute.of("org.jetbrains.kotlin.platform.type", String::class.java)
+val kotlinNativeTargetAttr = Attribute.of("org.jetbrains.kotlin.native.target", String::class.java)
+
+val iosArm64KlibVerification by configurations.creating {
     isCanBeConsumed = false
     isCanBeResolved = true
     isTransitive = false
+    attributes {
+        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named("kotlin-api"))
+        attribute(TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE, objects.named("non-jvm"))
+        attribute(kotlinPlatformTypeAttr, "native")
+        attribute(kotlinNativeTargetAttr, "ios_arm64")
+    }
+}
+
+val iosSimulatorArm64KlibVerification by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+    attributes {
+        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named("kotlin-api"))
+        attribute(TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE, objects.named("non-jvm"))
+        attribute(kotlinPlatformTypeAttr, "native")
+        attribute(kotlinNativeTargetAttr, "ios_simulator_arm64")
+    }
 }
 
 dependencies {
@@ -55,10 +82,8 @@ dependencies {
 
     if (requireIosKlibs) {
         for (mod in listOf("core", "engine-lite", "keyboard-ui", "duoime-embed")) {
-            iosKlibVerification("dev.duoime:$mod-iosarm64:$duoimeVersion@klib")
-            iosKlibVerification("dev.duoime:$mod-iosarm64:$duoimeVersion@module")
-            iosKlibVerification("dev.duoime:$mod-iossimulatorarm64:$duoimeVersion@klib")
-            iosKlibVerification("dev.duoime:$mod-iossimulatorarm64:$duoimeVersion@module")
+            iosArm64KlibVerification("dev.duoime:$mod:$duoimeVersion")
+            iosSimulatorArm64KlibVerification("dev.duoime:$mod:$duoimeVersion")
         }
     }
 
@@ -85,15 +110,13 @@ kotlin {
 val verifyKmpMetadata by tasks.registering {
     inputs.files(kmpMetadataVerification)
     if (requireIosKlibs) {
-        inputs.files(iosKlibVerification)
+        inputs.files(iosArm64KlibVerification, iosSimulatorArm64KlibVerification)
     }
     doLast {
         val resolvedModules = kmpMetadataVerification.files
         require(resolvedModules.size == 4) {
             "Expected 4 KMP root .module files (core, engine-lite, keyboard-ui, duoime-embed), got ${resolvedModules.map { it.name }}"
         }
-        val resolvedIosArtifacts = if (requireIosKlibs) iosKlibVerification.files else emptySet()
-        val resolvedIosByName = resolvedIosArtifacts.associateBy { it.name }
         resolvedModules.forEach { moduleFile ->
             require(moduleFile.isFile && moduleFile.extension == "module") {
                 "Resolved non-module metadata artifact: ${moduleFile.absolutePath}"
@@ -112,31 +135,23 @@ val verifyKmpMetadata by tasks.registering {
                     "${moduleFile.name} missing expected Android release KMP variants"
                 }
             }
-            if (requireIosKlibs) {
-                val modName = moduleFile.name.removeSuffix("-$duoimeVersion.module")
-                for (target in listOf("iosarm64", "iossimulatorarm64")) {
-                    val targetModuleName = "$modName-$target-$duoimeVersion.module"
-                    val targetKlibName = "$modName-$target-$duoimeVersion.klib"
-                    require("\"$modName-$target\"" in text && "\"available-at\"" in text) {
-                        "${moduleFile.name} missing available-at pointer to $modName-$target"
-                    }
-                    val targetMod = resolvedIosByName[targetModuleName]
-                    require(targetMod != null && targetMod.length() > 0L) {
-                        "Missing resolved iOS target metadata $targetModuleName referenced by ${moduleFile.name}"
-                    }
-                    val targetKlib = resolvedIosByName[targetKlibName]
-                    require(targetKlib != null && targetKlib.length() > 0L) {
-                        "Missing resolved iOS target klib $targetKlibName referenced by ${moduleFile.name}"
-                    }
-                }
-            }
             logger.lifecycle("Verified KMP root metadata: ${moduleFile.name} (${moduleFile.length()} bytes)")
         }
         if (requireIosKlibs) {
-            require(resolvedIosArtifacts.size == 16) {
-                "Expected 16 iOS KMP artifacts (8 .klib + 8 .module), got ${resolvedIosArtifacts.map { it.name }}"
+            val arm64Klibs = iosArm64KlibVerification.files
+            val simKlibs = iosSimulatorArm64KlibVerification.files
+            require(arm64Klibs.size == 4) {
+                "Expected 4 iosArm64 .klib files resolved via root metadata, got ${arm64Klibs.map { it.name }}"
             }
-            logger.lifecycle("Verified all 8 iOS KMP .klib + 8 .module target publications referenced by root metadata.")
+            require(simKlibs.size == 4) {
+                "Expected 4 iosSimulatorArm64 .klib files resolved via root metadata, got ${simKlibs.map { it.name }}"
+            }
+            (arm64Klibs + simKlibs).forEach { klib ->
+                require(klib.isFile && klib.extension == "klib" && klib.length() > 0L) {
+                    "Invalid resolved iOS .klib artifact: ${klib.absolutePath}"
+                }
+                logger.lifecycle("Verified iOS KMP klib via root metadata: ${klib.name} (${klib.length()} bytes)")
+            }
         }
     }
 }
