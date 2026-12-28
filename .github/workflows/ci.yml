@@ -348,30 +348,44 @@ jobs:
             -PappVersionName=0.0.0-ci \
             -PappVersionCode=1
 
-      - name: Verify iOS KMP static Maven publication (all 8 Apple klibs)
+      - name: Verify iOS KMP static Maven publication (root metadata + all 8 Apple klibs)
         run: |
           IOS_REPO_DIR="${RUNNER_TEMP}/ci-ios-maven-repo"
           mkdir -p "$IOS_REPO_DIR"
           ./gradlew \
+            :core:publishKotlinMultiplatformPublicationToStaticRepoRepository \
             :core:publishIosArm64PublicationToStaticRepoRepository \
             :core:publishIosSimulatorArm64PublicationToStaticRepoRepository \
+            :engine-lite:publishKotlinMultiplatformPublicationToStaticRepoRepository \
             :engine-lite:publishIosArm64PublicationToStaticRepoRepository \
             :engine-lite:publishIosSimulatorArm64PublicationToStaticRepoRepository \
+            :keyboard-ui:publishKotlinMultiplatformPublicationToStaticRepoRepository \
             :keyboard-ui:publishIosArm64PublicationToStaticRepoRepository \
             :keyboard-ui:publishIosSimulatorArm64PublicationToStaticRepoRepository \
+            :duoime-embed:publishKotlinMultiplatformPublicationToStaticRepoRepository \
             :duoime-embed:publishIosArm64PublicationToStaticRepoRepository \
             :duoime-embed:publishIosSimulatorArm64PublicationToStaticRepoRepository \
             -PduoimeVersion=0.0.0-ci \
             -Pduoime.mavenRepoDir="$IOS_REPO_DIR" \
             -PappVersionName=0.0.0-ci \
             -PappVersionCode=1
-          for mod in core engine-lite keyboard-ui duoime-embed; do
-            for target in iosarm64 iossimulatorarm64; do
-              art="${mod}-${target}"
-              base="${IOS_REPO_DIR}/dev/duoime/${art}/0.0.0-ci/${art}-0.0.0-ci"
-              test -s "${base}.klib"
-              test -s "${base}.module"
-              test -s "${base}.pom"
-              echo "Verified iOS Maven artifact: ${art}-0.0.0-ci.klib"
-            done
-          done
+          python3 - "$IOS_REPO_DIR" <<'PY'
+          import json, pathlib, sys
+          repo = pathlib.Path(sys.argv[1])
+          for mod in ("core", "engine-lite", "keyboard-ui", "duoime-embed"):
+              root_mod = repo / f"dev/duoime/{mod}/0.0.0-ci/{mod}-0.0.0-ci.module"
+              assert root_mod.is_file() and root_mod.stat().st_size > 0, f"Missing {root_mod}"
+              data = json.loads(root_mod.read_text(encoding="utf-8"))
+              ios_variants = [v for v in data.get("variants", []) if v["name"].startswith(("iosArm64", "iosSimulatorArm64"))]
+              assert len(ios_variants) >= 4, f"{mod} missing iOS variants: {[v['name'] for v in ios_variants]}"
+              for variant in ios_variants:
+                  avail = variant.get("available-at")
+                  assert avail, f"{mod} variant {variant['name']} missing available-at"
+                  target_mod_file = (root_mod.parent / avail["url"]).resolve()
+                  assert target_mod_file.is_file() and target_mod_file.stat().st_size > 0, f"Broken available-at: {target_mod_file}"
+              for target in ("iosarm64", "iossimulatorarm64"):
+                  art = f"{mod}-{target}"
+                  klib = repo / f"dev/duoime/{art}/0.0.0-ci/{art}-0.0.0-ci.klib"
+                  assert klib.is_file() and klib.stat().st_size > 0, f"Missing {klib}"
+              print(f"Verified macOS root .module + available-at targets + klibs for dev.duoime:{mod}:0.0.0-ci")
+          PY

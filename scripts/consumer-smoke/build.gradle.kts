@@ -56,7 +56,9 @@ dependencies {
     if (requireIosKlibs) {
         for (mod in listOf("core", "engine-lite", "keyboard-ui", "duoime-embed")) {
             iosKlibVerification("dev.duoime:$mod-iosarm64:$duoimeVersion@klib")
+            iosKlibVerification("dev.duoime:$mod-iosarm64:$duoimeVersion@module")
             iosKlibVerification("dev.duoime:$mod-iossimulatorarm64:$duoimeVersion@klib")
+            iosKlibVerification("dev.duoime:$mod-iossimulatorarm64:$duoimeVersion@module")
         }
     }
 
@@ -90,6 +92,8 @@ val verifyKmpMetadata by tasks.registering {
         require(resolvedModules.size == 4) {
             "Expected 4 KMP root .module files (core, engine-lite, keyboard-ui, duoime-embed), got ${resolvedModules.map { it.name }}"
         }
+        val resolvedIosArtifacts = if (requireIosKlibs) iosKlibVerification.files else emptySet()
+        val resolvedIosByName = resolvedIosArtifacts.associateBy { it.name }
         resolvedModules.forEach { moduleFile ->
             require(moduleFile.isFile && moduleFile.extension == "module") {
                 "Resolved non-module metadata artifact: ${moduleFile.absolutePath}"
@@ -109,23 +113,30 @@ val verifyKmpMetadata by tasks.registering {
                 }
             }
             if (requireIosKlibs) {
-                require("\"iosArm64" in text && "\"iosSimulatorArm64" in text) {
-                    "${moduleFile.name} missing expected iOS KMP variants"
+                val modName = moduleFile.name.removeSuffix("-$duoimeVersion.module")
+                for (target in listOf("iosarm64", "iossimulatorarm64")) {
+                    val targetModuleName = "$modName-$target-$duoimeVersion.module"
+                    val targetKlibName = "$modName-$target-$duoimeVersion.klib"
+                    require("\"$modName-$target\"" in text && "\"available-at\"" in text) {
+                        "${moduleFile.name} missing available-at pointer to $modName-$target"
+                    }
+                    val targetMod = resolvedIosByName[targetModuleName]
+                    require(targetMod != null && targetMod.length() > 0L) {
+                        "Missing resolved iOS target metadata $targetModuleName referenced by ${moduleFile.name}"
+                    }
+                    val targetKlib = resolvedIosByName[targetKlibName]
+                    require(targetKlib != null && targetKlib.length() > 0L) {
+                        "Missing resolved iOS target klib $targetKlibName referenced by ${moduleFile.name}"
+                    }
                 }
             }
             logger.lifecycle("Verified KMP root metadata: ${moduleFile.name} (${moduleFile.length()} bytes)")
         }
         if (requireIosKlibs) {
-            val resolvedKlibs = iosKlibVerification.files
-            require(resolvedKlibs.size == 8) {
-                "Expected 8 iOS KMP .klib artifacts, got ${resolvedKlibs.map { it.name }}"
+            require(resolvedIosArtifacts.size == 16) {
+                "Expected 16 iOS KMP artifacts (8 .klib + 8 .module), got ${resolvedIosArtifacts.map { it.name }}"
             }
-            resolvedKlibs.forEach { klib ->
-                require(klib.isFile && klib.extension == "klib" && klib.length() > 0L) {
-                    "Invalid iOS .klib artifact: ${klib.absolutePath}"
-                }
-                logger.lifecycle("Verified iOS KMP klib: ${klib.name} (${klib.length()} bytes)")
-            }
+            logger.lifecycle("Verified all 8 iOS KMP .klib + 8 .module target publications referenced by root metadata.")
         }
     }
 }

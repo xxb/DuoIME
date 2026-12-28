@@ -102,12 +102,16 @@ jobs:
             :keyboard-ui:iosSimulatorArm64Test \
             :duoime-embed:iosSimulatorArm64Test \
             :duoime-embed:verifyNoMaterial3 \
+            :core:publishKotlinMultiplatformPublicationToStaticRepoRepository \
             :core:publishIosArm64PublicationToStaticRepoRepository \
             :core:publishIosSimulatorArm64PublicationToStaticRepoRepository \
+            :engine-lite:publishKotlinMultiplatformPublicationToStaticRepoRepository \
             :engine-lite:publishIosArm64PublicationToStaticRepoRepository \
             :engine-lite:publishIosSimulatorArm64PublicationToStaticRepoRepository \
+            :keyboard-ui:publishKotlinMultiplatformPublicationToStaticRepoRepository \
             :keyboard-ui:publishIosArm64PublicationToStaticRepoRepository \
             :keyboard-ui:publishIosSimulatorArm64PublicationToStaticRepoRepository \
+            :duoime-embed:publishKotlinMultiplatformPublicationToStaticRepoRepository \
             :duoime-embed:publishIosArm64PublicationToStaticRepoRepository \
             :duoime-embed:publishIosSimulatorArm64PublicationToStaticRepoRepository \
             -PduoimeVersion="${VERSION_NAME}" \

@@ -137,12 +137,6 @@ kotlin {
     }
 }
 
-tasks.configureEach {
-    if (name.startsWith("runKtlintCheckOver") || name.startsWith("runKtlintFormatOver")) {
-        // Keep generated dictionary chunks out of ktlint; hand-written sources stay strictly checked.
-    }
-}
-
 ktlint {
     filter {
         exclude { entry -> entry.file.path.contains("/build/generated/") }
