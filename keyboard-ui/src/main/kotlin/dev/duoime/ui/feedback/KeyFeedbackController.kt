@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalView
 import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
+import dev.duoime.ui.util.DuoMonotonicClock
 import java.io.File
 import java.lang.ref.WeakReference
 import java.util.concurrent.ConcurrentHashMap
@@ -98,6 +99,15 @@ private data class SoundTriggerSpec(
 internal fun resolveRingerMode(audioManager: AudioManager?): Int =
     runCatching { audioManager?.ringerMode }.getOrNull() ?: AudioManager.RINGER_MODE_SILENT
 
+internal class KeyFeedbackPlatformDeps(
+    val hapticDriver: KeyHapticBackend,
+    val audioDriverFactory: ((KeySoundStyle, KeySoundSlot) -> ShortArray) -> KeyAudioNoteBackend,
+    val fallbackHapticPerformer: FallbackHapticPerformer,
+    val ringerModeProvider: () -> Int,
+    val pcmStore: KeySoundPcmStore = NoOpKeySoundPcmStore,
+    val clockNanos: () -> Long = DuoMonotonicClock::nowNanos
+)
+
 /**
  * Low-latency tactile & acoustic feedback controller decoupled strictly via `:core` [FeedbackKey]:
  * 1. Acoustic: Lazily creates a streaming `AudioTrack` on first sound (never in `Service.onCreate`),
@@ -111,37 +121,42 @@ internal fun resolveRingerMode(audioManager: AudioManager?): Int =
  *    granted, and falls back to `View.performHapticFeedback` (no permission required) for embed hosts.
  */
 @Stable
-public class KeyFeedbackController(
-    context: Context,
-    fallbackView: View? = null
+public class KeyFeedbackController internal constructor(
+    deps: KeyFeedbackPlatformDeps,
+    private val fallbackViewRef: AtomicReference<WeakReference<View>?> = AtomicReference(null)
 ) {
-    private val appContext = context.applicationContext
-    private val fallbackViewRef = AtomicReference<WeakReference<View>?>(fallbackView?.let(::WeakReference))
+    public constructor(
+        context: Context,
+        fallbackView: View? = null
+    ) : this(androidDepsPair(context.applicationContext, fallbackView))
+
+    private constructor(
+        pair: Pair<KeyFeedbackPlatformDeps, AtomicReference<WeakReference<View>?>>
+    ) : this(pair.first, pair.second)
+
+    private val hapticDriver: KeyHapticBackend = deps.hapticDriver
+    private val fallbackHapticPerformer: FallbackHapticPerformer = deps.fallbackHapticPerformer
+    private val ringerModeProvider: () -> Int = deps.ringerModeProvider
+    private val pcmStore: KeySoundPcmStore = deps.pcmStore
+    private val clockNanos: () -> Long = deps.clockNanos
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val cacheDir = File(appContext.cacheDir, CACHE_DIR_NAME)
 
     private val released = AtomicBoolean(false)
     private val preloadStarted = AtomicBoolean(false)
     private val pcmBank = ConcurrentHashMap<SoundCacheKey, ShortArray>()
     private val scheduledDiskWrites = ConcurrentHashMap.newKeySet<SoundCacheKey>()
     private val lastStrikeBySignature = ConcurrentHashMap<Long, Long>()
-    private val lastHapticNs = AtomicLong(0L)
+    private val lastHapticNs = AtomicLong(Long.MIN_VALUE)
     private val comboEscalator = ComboPitchEscalator()
 
-    private val audioManager by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        runCatching { appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }.getOrNull()
-    }
-    private val ringerModeGate = RingerModeGate {
-        resolveRingerMode(audioManager)
-    }
-    private val hapticDriver = AsyncHapticDriver(appContext)
-    private val audioDriver = StreamingKeyAudioDriver(appContext, ::loadOrSynthesizePcm)
+    private val ringerModeGate = RingerModeGate(queryRingerMode = ringerModeProvider)
+    private val audioDriver: KeyAudioNoteBackend = deps.audioDriverFactory(::loadOrSynthesizePcm)
 
     public fun attachFallbackView(view: View?) {
         fallbackViewRef.set(view?.let(::WeakReference))
     }
 
-    public fun isSystemRingerMuted(): Boolean = resolveRingerMode(audioManager) != AudioManager.RINGER_MODE_NORMAL
+    public fun isSystemRingerMuted(): Boolean = ringerModeProvider() != RINGER_MODE_NORMAL
 
     public fun onKeyPress(key: FeedbackKey, options: KeyFeedbackOptions) {
         if (released.get()) return
@@ -207,7 +222,7 @@ public class KeyFeedbackController(
                 profile = KeyFeedbackProfile.MODIFIER,
                 strength = (options.hapticStrength - 1).coerceAtLeast(1),
                 minGapNs = 12_000_000L,
-                fallbackHapticConstant = HapticFeedbackConstants.CLOCK_TICK
+                fallbackKind = FallbackHapticKind.CLOCK_TICK
             )
         }
     }
@@ -271,10 +286,14 @@ public class KeyFeedbackController(
     public fun previewHapticStrength(strength: Int) {
         val clean = KeyFeedbackOptions.clampHapticStrength(strength)
         if (clean <= 0 || released.get()) return
-        lastHapticNs.set(System.nanoTime())
-        if (!hapticDriver.trigger(profile = KeyFeedbackProfile.ALPHA, strength = clean)) {
-            performFallbackViewHaptic()
-        }
+        val now = clockNanos()
+        if (released.get()) return
+        lastHapticNs.set(now)
+        dispatchHapticIfActive(
+            profile = KeyFeedbackProfile.ALPHA,
+            strength = clean,
+            fallbackKind = FallbackHapticKind.KEYBOARD_TAP
+        )
     }
 
     /**
@@ -282,8 +301,10 @@ public class KeyFeedbackController(
      * invalidates the cached ringer mode and releases `AudioTrack` cleanly after any active silent tail.
      */
     public fun onInputHidden() {
+        if (released.get()) return
         ringerModeGate.invalidate()
         comboEscalator.reset()
+        if (released.get()) return
         audioDriver.releaseAfterIdleTail()
     }
 
@@ -353,9 +374,10 @@ public class KeyFeedbackController(
 
     private fun triggerSound(request: SoundTriggerSpec) {
         if (released.get()) return
-        val nowNs = System.nanoTime()
+        val nowNs = clockNanos()
         if (!shouldAllowSound(request.useSonificationUsage, nowNs / NANOS_PER_MILLI, ringerModeGate)) return
         ensureSoundBankPreload(request.style)
+        if (released.get()) return
 
         val coercedSlot = KeySoundPitchRouter.coerceSlotForStyle(request.slot, request.style)
         val signature = buildStrikeSignature(request.style, coercedSlot, request.baseRate)
@@ -375,6 +397,7 @@ public class KeyFeedbackController(
             request.baseRate
         }
         val gain = KeyFeedbackOptions.clampSoundVolume(request.volume)
+        if (released.get()) return
         audioDriver.enqueue(
             style = request.style,
             slot = coercedSlot,
@@ -385,6 +408,7 @@ public class KeyFeedbackController(
     }
 
     private fun ensureSoundBankPreload(priorityStyle: KeySoundStyle) {
+        if (released.get() || pcmStore === NoOpKeySoundPcmStore) return
         if (!preloadStarted.compareAndSet(false, true)) return
         ioScope.launch {
             preloadSoundBank(priorityStyle)
@@ -393,8 +417,7 @@ public class KeyFeedbackController(
 
     private fun preloadSoundBank(priorityStyle: KeySoundStyle) {
         runCatching {
-            cacheDir.mkdirs()
-            cleanupTempCacheFiles(cacheDir)
+            pcmStore.prepareCacheDir()
             val orderedStyles = buildList {
                 if (!priorityStyle.isBandMode) add(priorityStyle)
                 KeySoundStyle.entries.forEach { if (it != priorityStyle) add(it) }
@@ -411,17 +434,16 @@ public class KeyFeedbackController(
     private fun preloadSlot(style: KeySoundStyle, slot: KeySoundSlot) {
         val coercedSlot = KeySoundPitchRouter.coerceSlotForStyle(slot, style)
         val key = SoundCacheKey(style, coercedSlot)
-        val wavFile = wavFileFor(style, coercedSlot)
         val existingPcm = pcmBank[key]
         if (existingPcm != null) {
-            if (!KeySoundSynthesizer.isValidCachedWavFile(wavFile)) {
-                KeySoundSynthesizer.writeWavAtomically(wavFile, KeySoundSynthesizer.encodePcm16ToWav(existingPcm))
+            if (!pcmStore.hasValidCache(style, coercedSlot)) {
+                pcmStore.writePcm16(style, coercedSlot, existingPcm)
             }
             return
         }
-        val diskPcm = KeySoundSynthesizer.decodeWavPcm16OrNull(wavFile)
+        val diskPcm = pcmStore.readPcm16(style, coercedSlot)
         val pcm = diskPcm ?: KeySoundSynthesizer.synthesizePcm16(coercedSlot, style).also { fresh ->
-            KeySoundSynthesizer.writeWavAtomically(wavFile, KeySoundSynthesizer.encodePcm16ToWav(fresh))
+            pcmStore.writePcm16(style, coercedSlot, fresh)
         }
         pcmBank.putIfAbsent(key, pcm)
     }
@@ -431,37 +453,25 @@ public class KeyFeedbackController(
         val key = SoundCacheKey(style, coercedSlot)
         pcmBank[key]?.let { return it }
 
-        val wavFile = wavFileFor(style, coercedSlot)
-        val diskPcm = KeySoundSynthesizer.decodeWavPcm16OrNull(wavFile)
+        val diskPcm = pcmStore.readPcm16(style, coercedSlot)
         val resolved = if (diskPcm != null) {
             diskPcm
         } else {
             val fresh = KeySoundSynthesizer.synthesizePcm16(coercedSlot, style)
-            scheduleWavCacheWrite(wavFile, fresh, key)
+            scheduleWavCacheWrite(style, coercedSlot, fresh, key)
             fresh
         }
         return pcmBank.putIfAbsent(key, resolved) ?: resolved
     }
 
-    private fun scheduleWavCacheWrite(wavFile: File, pcm: ShortArray, key: SoundCacheKey) {
+    private fun scheduleWavCacheWrite(style: KeySoundStyle, slot: KeySoundSlot, pcm: ShortArray, key: SoundCacheKey) {
+        if (pcmStore === NoOpKeySoundPcmStore) return
         if (released.get() || !scheduledDiskWrites.add(key)) return
         ioScope.launch {
             runCatching {
                 if (!released.get()) {
-                    cacheDir.mkdirs()
-                    KeySoundSynthesizer.writeWavAtomically(wavFile, KeySoundSynthesizer.encodePcm16ToWav(pcm))
+                    pcmStore.writePcm16(style, slot, pcm)
                 }
-            }
-        }
-    }
-
-    private fun wavFileFor(style: KeySoundStyle, slot: KeySoundSlot): File =
-        File(cacheDir, "${style.name.lowercase()}_${slot.name.lowercase()}.wav")
-
-    private fun cleanupTempCacheFiles(dir: File) {
-        dir.listFiles()?.forEach { file ->
-            if (file.name.endsWith(".tmp")) {
-                file.delete()
             }
         }
     }
@@ -477,26 +487,30 @@ public class KeyFeedbackController(
         profile: KeyFeedbackProfile,
         strength: Int,
         minGapNs: Long,
-        fallbackHapticConstant: Int = HapticFeedbackConstants.KEYBOARD_TAP
+        fallbackKind: FallbackHapticKind = FallbackHapticKind.KEYBOARD_TAP
     ) {
-        if (strength <= 0) return
-        val now = System.nanoTime()
+        if (released.get() || strength <= 0) return
+        val now = clockNanos()
+        if (released.get()) return
         val prev = lastHapticNs.get()
-        if (now - prev < minGapNs || !lastHapticNs.compareAndSet(prev, now)) return
+        if ((prev != Long.MIN_VALUE && now >= prev && (now - prev) < minGapNs) ||
+            !lastHapticNs.compareAndSet(prev, now)
+        ) {
+            return
+        }
+        dispatchHapticIfActive(profile = profile, strength = strength, fallbackKind = fallbackKind)
+    }
 
+    private fun dispatchHapticIfActive(profile: KeyFeedbackProfile, strength: Int, fallbackKind: FallbackHapticKind) {
+        if (released.get()) return
         if (!hapticDriver.trigger(profile = profile, strength = strength)) {
-            performFallbackViewHaptic(fallbackHapticConstant)
+            performFallbackTap(fallbackKind)
         }
     }
 
-    private fun performFallbackViewHaptic(hapticConstant: Int = HapticFeedbackConstants.KEYBOARD_TAP) {
-        val view = fallbackViewRef.get()?.get() ?: return
-        runCatching {
-            view.performHapticFeedback(
-                hapticConstant,
-                HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
-            )
-        }
+    private fun performFallbackTap(kind: FallbackHapticKind = FallbackHapticKind.KEYBOARD_TAP) {
+        if (released.get()) return
+        fallbackHapticPerformer.perform(kind)
     }
 
     private companion object {
@@ -504,6 +518,7 @@ public class KeyFeedbackController(
         private const val MAX_SIGNATURE_ENTRIES = 256
         private const val UINT32_MASK = 0xFFFF_FFFFL
         private const val NANOS_PER_MILLI = 1_000_000L
+        private const val RINGER_MODE_NORMAL = AudioManager.RINGER_MODE_NORMAL
         private val PENTATONIC_PREVIEW_DEGREES = intArrayOf(5, 6, 7, 8, 9, 10, 11, 12)
         private val MAJOR_PREVIEW_DEGREES = intArrayOf(7, 9, 11, 14, 16, 18, 16, 14)
         private val DRUM_PREVIEW_SLOTS = listOf(
@@ -512,6 +527,35 @@ public class KeyFeedbackController(
             KeySoundSlot.ALPHA,
             KeySoundSlot.ENTER_HEAVY
         )
+
+        private fun androidDepsPair(
+            appContext: Context,
+            fallbackView: View?
+        ): Pair<KeyFeedbackPlatformDeps, AtomicReference<WeakReference<View>?>> {
+            val viewRef = AtomicReference<WeakReference<View>?>(fallbackView?.let(::WeakReference))
+            val audioManagerLazy = lazy(LazyThreadSafetyMode.PUBLICATION) {
+                runCatching { appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }.getOrNull()
+            }
+            val performer = FallbackHapticPerformer { kind ->
+                val view = viewRef.get()?.get() ?: return@FallbackHapticPerformer
+                val constant = when (kind) {
+                    FallbackHapticKind.KEYBOARD_TAP -> HapticFeedbackConstants.KEYBOARD_TAP
+                    FallbackHapticKind.CLOCK_TICK -> HapticFeedbackConstants.CLOCK_TICK
+                }
+                runCatching {
+                    view.performHapticFeedback(constant, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
+                }
+            }
+            val deps = KeyFeedbackPlatformDeps(
+                hapticDriver = AsyncHapticDriver(appContext),
+                audioDriverFactory = { resolver -> StreamingKeyAudioDriver(appContext, resolver) },
+                fallbackHapticPerformer = performer,
+                ringerModeProvider = { resolveRingerMode(audioManagerLazy.value) },
+                pcmStore = FileKeySoundPcmStore(File(appContext.cacheDir, CACHE_DIR_NAME)),
+                clockNanos = DuoMonotonicClock::nowNanos
+            )
+            return deps to viewRef
+        }
     }
 }
 

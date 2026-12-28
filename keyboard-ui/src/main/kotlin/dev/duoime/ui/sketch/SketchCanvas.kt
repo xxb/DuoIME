@@ -133,7 +133,7 @@ public fun SketchCanvas(
 
 internal class GestureHoldAnchor(
     initialPoint: SketchPoint,
-    private val clockMs: () -> Long = { System.nanoTime() / 1_000_000L }
+    private val clockMs: () -> Long = dev.duoime.ui.util.DuoMonotonicClock::nowMillis
 ) {
     var anchorPoint: SketchPoint = initialPoint
     var anchorStartMs: Long = clockMs()

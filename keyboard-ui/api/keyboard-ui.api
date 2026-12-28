@@ -327,6 +327,24 @@ public final class dev/duoime/ui/feedback/KeySoundStyle$Companion {
 	public static synthetic fun fromNameOrDefault$default (Ldev/duoime/ui/feedback/KeySoundStyle$Companion;Ljava/lang/String;Ldev/duoime/ui/feedback/KeySoundStyle;ILjava/lang/Object;)Ldev/duoime/ui/feedback/KeySoundStyle;
 }
 
+public final class dev/duoime/ui/i18n/DefaultEnglishDuoKeyboardStrings : dev/duoime/ui/i18n/DuoKeyboardStrings {
+	public static final field $stable I
+	public static final field INSTANCE Ldev/duoime/ui/i18n/DefaultEnglishDuoKeyboardStrings;
+	public fun format (Ldev/duoime/ui/i18n/DuoStringKey;[Ljava/lang/Object;Landroidx/compose/runtime/Composer;I)Ljava/lang/String;
+	public final fun formatPlain (Ldev/duoime/ui/i18n/DuoStringKey;[Ljava/lang/Object;)Ljava/lang/String;
+	public fun get (Ldev/duoime/ui/i18n/DuoStringKey;Landroidx/compose/runtime/Composer;I)Ljava/lang/String;
+	public final fun resolve (Ldev/duoime/ui/i18n/DuoStringKey;)Ljava/lang/String;
+}
+
+public abstract interface class dev/duoime/ui/i18n/DuoKeyboardStrings {
+	public abstract fun format (Ldev/duoime/ui/i18n/DuoStringKey;[Ljava/lang/Object;Landroidx/compose/runtime/Composer;I)Ljava/lang/String;
+	public abstract fun get (Ldev/duoime/ui/i18n/DuoStringKey;Landroidx/compose/runtime/Composer;I)Ljava/lang/String;
+}
+
+public final class dev/duoime/ui/i18n/DuoKeyboardStringsKt {
+	public static final fun getLocalDuoKeyboardStrings ()Landroidx/compose/runtime/ProvidableCompositionLocal;
+}
+
 public final class dev/duoime/ui/i18n/DuoLocaleContext {
 	public static final field $stable I
 	public static final field INSTANCE Ldev/duoime/ui/i18n/DuoLocaleContext;
@@ -339,6 +357,272 @@ public final class dev/duoime/ui/i18n/DuoLocaleProviderKt {
 	public static final fun ProvideDuoLocale (Ljava/util/Locale;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)V
 	public static final fun currentDuoLocale (Landroidx/compose/runtime/Composer;I)Ljava/util/Locale;
 	public static final fun getLocalDuoLocale ()Landroidx/compose/runtime/ProvidableCompositionLocal;
+}
+
+public final class dev/duoime/ui/i18n/DuoLocaleTagKt {
+	public static final fun ProvideDuoLocaleTag (Ljava/lang/String;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)V
+	public static final fun getLocalDuoLocaleTag ()Landroidx/compose/runtime/ProvidableCompositionLocal;
+}
+
+public final class dev/duoime/ui/i18n/DuoStringKey : java/lang/Enum {
+	public static final field DUO_ASCII_LATCH_CLEAR Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_CANDIDATE_BACKSPACE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_CANDIDATE_COLLAPSE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_CANDIDATE_COLLAPSE_LABEL Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_CANDIDATE_EXPAND Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_CLIPBOARD_BACK Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_CLIPBOARD_CLEAR_ALL Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_CLIPBOARD_CLEAR_RECENT Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_CLIPBOARD_DELETE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_CLIPBOARD_EMPTY Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_CLIPBOARD_LOCK Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_CLIPBOARD_PAUSED_DISABLED Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_CLIPBOARD_PAUSED_INCOGNITO Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_CLIPBOARD_PAUSED_PASSWORD Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_CLIPBOARD_PIN Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_CLIPBOARD_UNPIN Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_DRAWER_ACCESSORY_BAR_OFF Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_DRAWER_ACCESSORY_BAR_ON Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_DRAWER_HAPTIC_OFF Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_DRAWER_HAPTIC_ON Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_DRAWER_HEIGHT_DECREASE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_DRAWER_HEIGHT_INCREASE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_DRAWER_HEIGHT_RESET Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_DRAWER_HEIGHT_SLIDER Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_DRAWER_LANG_EN Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_DRAWER_LANG_ZH Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_DRAWER_NUMBER_ROW_OFF Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_DRAWER_NUMBER_ROW_ON Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_DRAWER_REVERSE_FLICK_OFF Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_DRAWER_REVERSE_FLICK_ON Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_DRAWER_SCHEME_26 Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_DRAWER_SCHEME_T9 Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_DRAWER_SKETCH Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_DRAWER_SOUND_OFF Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_DRAWER_SOUND_ON Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_DRAWER_SWAP_INLINE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_DRAWER_SWAP_OVERLAY Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_DRAWER_SWITCH_IME Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_DRAWER_VARIANT_SIMP Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_DRAWER_VARIANT_TRAD Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_DRAWER_VOICE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_HEIGHT_PRESET_COMPACT Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_HEIGHT_PRESET_STANDARD Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_HEIGHT_PRESET_TALL Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_KEY_A11Y_ACTION_PREVIOUS Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_KEY_A11Y_CAPITAL_LETTER Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_KEY_A11Y_INPUT_SECONDARY Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_KEY_A11Y_LANG_CHINESE_TRADITIONAL Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_KEY_A11Y_NUMBERS Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_KEY_A11Y_SHIFT Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_KEY_A11Y_SHIFT_OFF Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_KEY_A11Y_SHIFT_ON Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_KEY_A11Y_SPACE_WITH_MODE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_KEY_A11Y_SYMBOLS Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_KEY_A11Y_T9_DIGIT_LETTERS Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_KEY_BACK Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_KEY_DISMISS Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_KEY_LANG_TOGGLE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_KEY_NEWLINE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_KEY_SPACE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_KEY_SPACE_ENGLISH Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_KEY_SPACE_PINYIN Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_KEY_SWAP Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_KEY_SYM Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_KEY_T9_CLEAR Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_KEY_T9_SPLIT Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_LANG_CHIP_ACTION_SWITCH_TO_26 Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_LANG_CHIP_ACTION_SWITCH_TO_T9 Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_LANG_CHIP_ACTION_SWITCH_VARIANT Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_LANG_CHIP_ACTION_TOGGLE_LANGUAGE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_LANG_CHIP_DESCRIPTION Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_LANG_CHIP_LANG_EN Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_LANG_CHIP_LANG_ZH Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_LANG_CHIP_SCHEME_26 Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_LANG_CHIP_SCHEME_T9 Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_LANG_CHIP_SCHEME_XIAOHE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_LANG_CHIP_SHORT_EN Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_LANG_CHIP_SHORT_TRAD Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_LANG_CHIP_SHORT_XIAOHE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_LANG_CHIP_SHORT_ZH Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_LANG_CHIP_VARIANT_SIMPLIFIED Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_LANG_CHIP_VARIANT_TRADITIONAL Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_BACK Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_CLEAR Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_COLLAPSE_HEIGHT Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_COLOR_AMBER Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_COLOR_CYAN Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_COLOR_PRIMARY Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_COLOR_RED Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_EXPAND_HEIGHT Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_EXPORT_COPY Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_EXPORT_SAVE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_EXPORT_SEND Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_HANDWRITING_HINT Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_HW_ERROR Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_HW_INITIALIZING Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_HW_MODEL_MISSING Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_HW_OPEN_SETTINGS Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_MODE_HANDWRITING Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_MODE_WHITEBOARD Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_PASTE_BG Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_PICK_BG Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_STATUS_BG_IMPORTED Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_STATUS_BG_LOAD_FAILED Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_STATUS_BG_NO_CLIPBOARD_IMAGE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_STATUS_BG_PASTED Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_STATUS_BOARD_CLEARED Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_STATUS_ERASED_STROKES Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_STATUS_EXPORT_COPIED Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_STATUS_EXPORT_COPIED_FALLBACK Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_STATUS_EXPORT_EMPTY Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_STATUS_EXPORT_FAILED Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_STATUS_EXPORT_SAVED_GALLERY Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_STATUS_EXPORT_SENT Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_STATUS_EXPORT_SHARED Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_STATUS_SNAPPED_CIRCLE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_STATUS_SNAPPED_LINE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_STATUS_SNAPPED_RECT Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_STATUS_SNAPPED_TRAPEZOID Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_STATUS_SNAPPED_TRIANGLE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_TOOL_ARROW Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_TOOL_ERASER Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_TOOL_LASSO Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_TOOL_PEN Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SKETCH_UNDO Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_BACK Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_LOCK Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_LOCK_OFF Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_LOCK_ON Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_SECTION_EMOJI_ACTIVITIES Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_SECTION_EMOJI_FOOD Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_SECTION_EMOJI_GESTURES Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_SECTION_EMOJI_HEARTS Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_SECTION_EMOJI_NATURE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_SECTION_EMOJI_SMILEYS Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_SECTION_EMOJI_SYMBOLS Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_SECTION_KAOMOJI_ACTION Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_SECTION_KAOMOJI_ANGRY Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_SECTION_KAOMOJI_CUTE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_SECTION_KAOMOJI_HAPPY Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_SECTION_KAOMOJI_SAD Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_SECTION_KAOMOJI_SPEECHLESS Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_SECTION_RECENT Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_SECTION_SUBSCRIPT Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_SECTION_SUPERSCRIPT Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_SECTION_VARIABLES Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_SPACE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_TAB_ARROW_SPECIAL Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_TAB_CHINESE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_TAB_CLI Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_TAB_COMMON Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_TAB_EMOJI Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_TAB_ENGLISH Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_TAB_GREEK_PHONETIC Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_TAB_KAOMOJI Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_TAB_MATH_UNIT Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_TAB_PAIR Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_TAB_SEQUENCE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_SYMBOL_TAB_SUPERSCRIPT_SUBSCRIPT Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_TOOLBAR_CLIPBOARD Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_TOOLBAR_CLIPBOARD_CLOSE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_TOOLBAR_CLIPBOARD_HISTORY Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_TOOLBAR_CLIPBOARD_PASTE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_TOOLBAR_DIRECTION_DOWN Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_TOOLBAR_DIRECTION_LEFT Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_TOOLBAR_DIRECTION_PAD Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_TOOLBAR_DIRECTION_RIGHT Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_TOOLBAR_DIRECTION_UP Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_TOOLBAR_DISMISS Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_TOOLBAR_DISMISS_ENGINE_WARNING Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_TOOLBAR_DRAWER Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_TOOLBAR_HEIGHT Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_TOOLBAR_NUMBER_ROW Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_TOOLBAR_SKETCH Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_TOOLBAR_SWAP_SCREEN Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_TOOLBAR_SWAP_SCREEN_OVERLAY Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_TOOLBAR_SWITCH_IME Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_TOOLBAR_VARIANT_SIMP Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_TOOLBAR_VARIANT_TRAD Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_TOOLBAR_VOICE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_A11Y_SPACEBAR_ACTION Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_ACTION_CONFIRM Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_ACTION_DONE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_ACTION_ENTER Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_ACTION_GO Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_ACTION_NEXT Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_ACTION_PREVIOUS Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_ACTION_SEARCH Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_ACTION_SEND Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_CANCEL Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_CLOSE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_CTA_GRANT_PERMISSION Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_CTA_OPEN_APP_SETTINGS Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_CTA_OPEN_SETTINGS Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_ENGINE_OFFLINE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_ENGINE_ONLINE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_ERR_AUDIO_UNAVAILABLE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_ERR_EMPTY_SPEECH Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_ERR_NETWORK Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_ERR_NOT_CONFIGURED Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_ERR_NO_MODEL Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_ERR_NO_PERMISSION Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_ERR_PERMISSION_DENIED Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_ERR_RECOGNITION_FAILED Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_ERR_TIMEOUT Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_ERR_TOO_SHORT Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_IDLE_HINT Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_INSERT Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_INSERTED_BANNER Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_INSERT_RAW Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_LANG_AUTO Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_LANG_EN Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_LANG_ZH Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_LATENCY_ASR Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_LATENCY_ASR_POLISH Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_LOCKED_HOST Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_LOCKED_INCOGNITO Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_NEWLINE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_PERMISSION_READY Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_POLISHING_BADGE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_POLISH_CLEAN Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_POLISH_CONCISE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_POLISH_CUSTOM Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_POLISH_FALLBACK_NOTICE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_POLISH_OFF Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_POLISH_TRANSLATE Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_PTT_RELEASE_CANCEL Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_PTT_SLIDE_CANCEL Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_RECORDING_HINT Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_RECORDING_NEAR_LIMIT Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_RECORDING_PTT_HINT Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_REDO Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_SETTINGS Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_SPEAK Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_STOP Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_TAB_POLISHED Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_TAB_RAW Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_TRANSCRIBING Ldev/duoime/ui/i18n/DuoStringKey;
+	public static final field DUO_VOICE_UNDO Ldev/duoime/ui/i18n/DuoStringKey;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/ui/i18n/DuoStringKey;
+	public static fun values ()[Ldev/duoime/ui/i18n/DuoStringKey;
+}
+
+public final class dev/duoime/ui/panel/AllowAllGlyphSupportChecker : dev/duoime/ui/panel/GlyphSupportChecker {
+	public static final field $stable I
+	public static final field INSTANCE Ldev/duoime/ui/panel/AllowAllGlyphSupportChecker;
+	public fun isSupported (Ljava/lang/String;)Z
+}
+
+public final class dev/duoime/ui/panel/DuoGlyphSupport {
+	public static final field $stable I
+	public static final field INSTANCE Ldev/duoime/ui/panel/DuoGlyphSupport;
+	public final fun getDefault ()Ldev/duoime/ui/panel/GlyphSupportChecker;
+}
+
+public abstract interface class dev/duoime/ui/panel/GlyphSupportChecker {
+	public abstract fun isSupported (Ljava/lang/String;)Z
 }
 
 public final class dev/duoime/ui/sketch/DuoSketchCallbacks {
@@ -804,5 +1088,12 @@ public final class dev/duoime/ui/theme/DuoThemeSkin {
 	public final fun getPreviewKey-0d7_KjU ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/ui/util/DuoMonotonicClock {
+	public static final field $stable I
+	public static final field INSTANCE Ldev/duoime/ui/util/DuoMonotonicClock;
+	public final fun nowMillis ()J
+	public final fun nowNanos ()J
 }
 

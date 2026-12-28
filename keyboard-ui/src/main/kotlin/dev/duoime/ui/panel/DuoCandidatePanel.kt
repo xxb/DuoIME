@@ -34,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,12 +46,13 @@ import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.WindowCandidateItem
-import dev.duoime.ui.R
 import dev.duoime.ui.bar.CandidateChipVisualStyle
 import dev.duoime.ui.bar.resolveCandidateChipStyle
 import dev.duoime.ui.bar.resolveScrollTargetIndex
 import dev.duoime.ui.grid.T9LeftRail
 import dev.duoime.ui.grid.T9LeftRailState
+import dev.duoime.ui.i18n.DuoStringKey
+import dev.duoime.ui.i18n.duoString
 import dev.duoime.ui.theme.DuoColorTokens
 import dev.duoime.ui.theme.DuoThemePreset
 import dev.duoime.ui.theme.LocalDuoColors
@@ -379,9 +379,9 @@ private fun ExpandedCandidateTile(text: String, highlighted: Boolean, colors: Du
 @Composable
 private fun CandidatePanelBottomBar(callbacks: DuoCandidatePanelCallbacks, colors: DuoColorTokens) {
     val dimensions = LocalDuoDimensions.current
-    val backLabel = stringResource(R.string.duo_candidate_collapse_label)
-    val clearLabel = stringResource(R.string.duo_key_t9_clear)
-    val backspaceDesc = stringResource(R.string.duo_candidate_backspace)
+    val backLabel = duoString(DuoStringKey.DUO_CANDIDATE_COLLAPSE_LABEL)
+    val clearLabel = duoString(DuoStringKey.DUO_KEY_T9_CLEAR)
+    val backspaceDesc = duoString(DuoStringKey.DUO_CANDIDATE_BACKSPACE)
 
     Row(
         modifier = Modifier

@@ -26,8 +26,6 @@ import dev.duoime.core.protocol.ExtensionToolbarButton
 import dev.duoime.core.sketch.SketchMode
 import dev.duoime.engine.lite.LiteInputEngine
 import dev.duoime.ui.sketch.SketchBoardState
-import java.util.concurrent.atomic.AtomicLong
-import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -61,9 +59,9 @@ public class KeyboardController(
     private val hostCallbacks: KeyboardHostCallbacks = KeyboardHostCallbacks(),
     private val fallbackEngineFactory: (suspend () -> InputEngine)? = DEFAULT_ENGINE_FACTORY
 ) {
-    private val activeSinkRef = AtomicReference<InputSink?>(null)
-    private val editorSessionEpoch = AtomicLong(0L)
-    private val gamepadKeymapRef = AtomicReference(config.gamepadKeymap)
+    private val activeSinkRef = EmbedAtomicRef<InputSink?>(null)
+    private val editorSessionEpoch = EmbedAtomicLong(0L)
+    private val gamepadKeymapRef = EmbedAtomicRef(config.gamepadKeymap)
     private val eventChannel = Channel<ControllerEvent>(Channel.UNLIMITED)
 
     /**

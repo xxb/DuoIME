@@ -87,6 +87,14 @@ public data class ChromePolicy(
         pins
     }
 
+    /**
+     * Returns the normalized BCP-47 language tag for [uiLocale], or `null` when unset or
+     * undetermined (`"und"`), so shared cross-platform code can inspect locale intent without
+     * coupling directly to `java.util.Locale`.
+     */
+    public fun effectiveLocaleTag(): String? =
+        uiLocale?.toLanguageTag()?.trim()?.takeIf { it.isNotEmpty() && !it.equals("und", ignoreCase = true) }
+
     public companion object {
         public val EMBED_DEFAULT_PINS: List<QuickPin> = listOf(QuickPin.SCHEME_SWITCH)
         public val APP_DEFAULT_PINS: List<QuickPin> = listOf(

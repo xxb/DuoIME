@@ -31,7 +31,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -58,7 +57,8 @@ import dev.duoime.core.protocol.ExtensionActionType
 import dev.duoime.core.protocol.ExtensionToolbarButton
 import dev.duoime.core.voice.VoiceUiAction
 import dev.duoime.ui.FeedbackBoundsHolder
-import dev.duoime.ui.R
+import dev.duoime.ui.i18n.DuoStringKey
+import dev.duoime.ui.i18n.duoString
 import dev.duoime.ui.icon.DismissKeyboardIcon
 import dev.duoime.ui.icon.DrawerIcon
 import dev.duoime.ui.icon.HeightIcon
@@ -262,17 +262,17 @@ internal fun DuoToolbar(
     val colors = LocalDuoColors.current
     val dimensions = LocalDuoDimensions.current
     val descriptions = ToolbarIconDescriptions(
-        drawer = stringResource(R.string.duo_toolbar_drawer),
-        sketch = stringResource(R.string.duo_toolbar_sketch),
-        voice = stringResource(R.string.duo_toolbar_voice),
-        swap = stringResource(R.string.duo_toolbar_swap_screen),
-        swapOverlay = stringResource(R.string.duo_toolbar_swap_screen_overlay),
-        dismiss = stringResource(R.string.duo_toolbar_dismiss),
-        numberRow = stringResource(R.string.duo_toolbar_number_row),
-        height = stringResource(R.string.duo_toolbar_height),
-        switchIme = stringResource(R.string.duo_toolbar_switch_ime),
-        variantSimp = stringResource(R.string.duo_toolbar_variant_simp),
-        variantTrad = stringResource(R.string.duo_toolbar_variant_trad)
+        drawer = duoString(DuoStringKey.DUO_TOOLBAR_DRAWER),
+        sketch = duoString(DuoStringKey.DUO_TOOLBAR_SKETCH),
+        voice = duoString(DuoStringKey.DUO_TOOLBAR_VOICE),
+        swap = duoString(DuoStringKey.DUO_TOOLBAR_SWAP_SCREEN),
+        swapOverlay = duoString(DuoStringKey.DUO_TOOLBAR_SWAP_SCREEN_OVERLAY),
+        dismiss = duoString(DuoStringKey.DUO_TOOLBAR_DISMISS),
+        numberRow = duoString(DuoStringKey.DUO_TOOLBAR_NUMBER_ROW),
+        height = duoString(DuoStringKey.DUO_TOOLBAR_HEIGHT),
+        switchIme = duoString(DuoStringKey.DUO_TOOLBAR_SWITCH_IME),
+        variantSimp = duoString(DuoStringKey.DUO_TOOLBAR_VARIANT_SIMP),
+        variantTrad = duoString(DuoStringKey.DUO_TOOLBAR_VARIANT_TRAD)
     )
     val extensionCallbacks = remember(onExtensionButton, onExtensionButtonLongPress, onKeyPressDown, onKeyRepeat) {
         DuoHostAccessoryBarCallbacks(
@@ -395,7 +395,7 @@ internal fun SplitCandidateToolbarRow(
     onKeyRepeat: (FeedbackKey) -> Unit = {}
 ) {
     val colors = LocalDuoColors.current
-    val dismissDesc = stringResource(R.string.duo_toolbar_dismiss)
+    val dismissDesc = duoString(DuoStringKey.DUO_TOOLBAR_DISMISS)
     val extensionCallbacks = remember(onExtensionButton, onExtensionButtonLongPress, onKeyPressDown, onKeyRepeat) {
         DuoHostAccessoryBarCallbacks(
             onButtonClick = onExtensionButton,
@@ -987,7 +987,7 @@ private fun EngineIssueChip(tag: String, colors: DuoColorTokens, onDismiss: () -
         fontSize = fontSizeSp.sp,
         fontWeight = FontWeight.SemiBold
     )
-    val dismissDesc = stringResource(R.string.duo_toolbar_dismiss_engine_warning, tag)
+    val dismissDesc = duoString(DuoStringKey.DUO_TOOLBAR_DISMISS_ENGINE_WARNING, tag)
     val indication = if (LocalDuoThemePreset.current == DuoThemePreset.EINK) null else LocalIndication.current
     Row(
         modifier = Modifier

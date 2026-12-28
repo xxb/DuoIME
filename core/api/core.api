@@ -148,6 +148,13 @@ public final class dev/duoime/core/engine/EngineSchemas {
 	public final fun getDEFAULT_MODE_MAP ()Ljava/util/Map;
 }
 
+public final class dev/duoime/core/engine/GraphemeClusters {
+	public static final field INSTANCE Ldev/duoime/core/engine/GraphemeClusters;
+	public final fun count (Ljava/lang/CharSequence;)I
+	public final fun followingBoundary (Ljava/lang/CharSequence;I)I
+	public final fun precedingBoundary (Ljava/lang/CharSequence;I)I
+}
+
 public abstract interface class dev/duoime/core/engine/InputEngine : java/lang/AutoCloseable {
 	public abstract fun close ()V
 	public abstract fun getState ()Lkotlinx/coroutines/flow/StateFlow;

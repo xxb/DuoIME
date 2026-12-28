@@ -14,6 +14,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import dev.duoime.core.model.KeyboardPrefs
 import dev.duoime.ui.theme.DuoThemePreset
+import dev.duoime.ui.util.DuoMonotonicClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -28,7 +29,7 @@ import kotlinx.coroutines.launch
 internal class KeycapStampTracker(
     private val scope: CoroutineScope,
     private val onVisualChanged: () -> Unit,
-    private val clockMs: () -> Long = { System.nanoTime() / NANOS_PER_MS }
+    private val clockMs: () -> Long = DuoMonotonicClock::nowMillis
 ) {
     private data class PointerStamp(
         val keyId: String,
@@ -113,10 +114,6 @@ internal class KeycapStampTracker(
         } else {
             activeKeyIds[keyId] = count - 1
         }
-    }
-
-    private companion object {
-        private const val NANOS_PER_MS = 1_000_000L
     }
 }
 

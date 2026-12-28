@@ -7,11 +7,6 @@ package dev.duoime.ui.feedback
 
 import dev.duoime.core.model.FeedbackKey
 import java.io.File
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import java.nio.file.AtomicMoveNotSupportedException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
@@ -78,86 +73,44 @@ internal object KeySoundSynthesizer {
     fun generateWavBytes(slot: KeySoundSlot, style: KeySoundStyle): ByteArray =
         encodePcm16ToWav(synthesizePcm16(slot, style))
 
-    internal fun isValidCachedWavFile(file: File): Boolean {
-        if (!file.isFile) return false
-        val fileLen = file.length()
-        if (fileLen <= WAV_HEADER_BYTES || fileLen > Int.MAX_VALUE) return false
-        val header = readHeaderBytes(file) ?: return false
-        return hasValidWavHeader(header, fileLen)
-    }
+    internal fun isValidCachedWavFile(file: File): Boolean = KeySoundDiskCache.isValidCachedWavFile(file)
 
-    internal fun decodeWavPcm16OrNull(file: File): ShortArray? {
-        if (!isValidCachedWavFile(file)) return null
-        return runCatching {
-            val bytes = file.readBytes()
-            val pcmByteCount = bytes.size - WAV_HEADER_BYTES
-            if (pcmByteCount <= 0 || pcmByteCount % 2 != 0) return null
-            val buf = ByteBuffer.wrap(bytes, WAV_HEADER_BYTES, pcmByteCount).order(ByteOrder.LITTLE_ENDIAN)
-            ShortArray(pcmByteCount / 2) { buf.short }
-        }.getOrNull()
-    }
+    internal fun decodeWavPcm16OrNull(file: File): ShortArray? = KeySoundDiskCache.decodeWavPcm16OrNull(file)
 
-    internal fun writeWavAtomically(targetFile: File, wavBytes: ByteArray) {
-        val parent = targetFile.parentFile?.apply { mkdirs() } ?: File(".")
-        val tmpFile = File.createTempFile("${targetFile.nameWithoutExtension}_", ".wav.tmp", parent)
-        try {
-            tmpFile.writeBytes(wavBytes)
-            try {
-                Files.move(
-                    tmpFile.toPath(),
-                    targetFile.toPath(),
-                    StandardCopyOption.REPLACE_EXISTING,
-                    StandardCopyOption.ATOMIC_MOVE
-                )
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(
-                    tmpFile.toPath(),
-                    targetFile.toPath(),
-                    StandardCopyOption.REPLACE_EXISTING
-                )
-            }
-        } finally {
-            if (tmpFile.exists()) {
-                tmpFile.delete()
-            }
+    internal fun writeWavAtomically(targetFile: File, wavBytes: ByteArray) =
+        KeySoundDiskCache.writeWavAtomically(targetFile, wavBytes)
+
+    internal fun isValidWavBytes(bytes: ByteArray): Boolean =
+        bytes.size > WAV_HEADER_BYTES && hasValidWavHeader(bytes, bytes.size.toLong())
+
+    internal fun decodeWavPcm16OrNull(bytes: ByteArray): ShortArray? {
+        if (!isValidWavBytes(bytes)) return null
+        val pcmByteCount = bytes.size - WAV_HEADER_BYTES
+        if (pcmByteCount <= 0 || pcmByteCount % 2 != 0) return null
+        return ShortArray(pcmByteCount / 2) { idx ->
+            readLeShort(bytes, WAV_HEADER_BYTES + idx * 2)
         }
     }
 
-    private fun readHeaderBytes(file: File): ByteArray? = runCatching {
-        val header = ByteArray(WAV_HEADER_BYTES)
-        file.inputStream().use { input ->
-            var offset = 0
-            while (offset < WAV_HEADER_BYTES) {
-                val n = input.read(header, offset, WAV_HEADER_BYTES - offset)
-                if (n <= 0) break
-                offset += n
-            }
-            if (offset == WAV_HEADER_BYTES) header else null
-        }
-    }.getOrNull()
-
-    private fun hasValidWavHeader(header: ByteArray, fileLen: Long): Boolean {
-        val buf = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
-        val riffTag = readFourCc(buf)
-        val riffChunkSize = buf.int
-        val waveTag = readFourCc(buf)
-        val fmtTag = readFourCc(buf)
-        val validFmt = hasValidPcmFormat(buf)
-        val dataTag = readFourCc(buf)
-        val dataSize = buf.int
-
-        val validTags = riffTag == "RIFF" && waveTag == "WAVE" && fmtTag == "fmt " && dataTag == "data"
-        return validTags && validFmt && hasExactWavLengths(riffChunkSize, dataSize, fileLen)
+    internal fun hasValidWavHeader(header: ByteArray, fileLen: Long): Boolean {
+        if (header.size < WAV_HEADER_BYTES) return false
+        val validTags = matchesAscii4(header, 0, 'R', 'I', 'F', 'F') &&
+            matchesAscii4(header, 8, 'W', 'A', 'V', 'E') &&
+            matchesAscii4(header, 12, 'f', 'm', 't', ' ') &&
+            matchesAscii4(header, 36, 'd', 'a', 't', 'a')
+        val riffChunkSize = readLeInt(header, 4)
+        val dataSize = readLeInt(header, 40)
+        return validTags && hasValidPcmFormat(header) && hasExactWavLengths(riffChunkSize, dataSize, fileLen)
     }
 
-    private fun hasValidPcmFormat(buf: ByteBuffer): Boolean {
-        val fmtChunkSize = buf.int
-        val audioFormat = buf.short.toInt()
-        val channels = buf.short.toInt()
-        val sampleRate = buf.int
-        val byteRate = buf.int
-        val blockAlign = buf.short.toInt()
-        val bitsPerSample = buf.short.toInt()
+    private fun hasValidPcmFormat(header: ByteArray): Boolean {
+        val fmtChunkSize = readLeInt(header, 16)
+        val audioFormat = readLeShort(header, 20).toInt()
+        val channels = readLeShort(header, 22).toInt()
+        val sampleRate = readLeInt(header, 24)
+        val byteRate = readLeInt(header, 28)
+        val blockAlign = readLeShort(header, 32).toInt()
+        val bitsPerSample = readLeShort(header, 34).toInt()
         return fmtChunkSize == 16 &&
             audioFormat == 1 &&
             channels == 1 &&
@@ -173,7 +126,20 @@ internal object KeySoundSynthesizer {
             dataSize % 2 == 0 &&
             WAV_HEADER_BYTES.toLong() + dataSize.toLong() == fileLen
 
-    private fun readFourCc(buf: ByteBuffer): String = ByteArray(4).also { buf.get(it) }.toString(Charsets.US_ASCII)
+    @Suppress("LongParameterList")
+    private fun matchesAscii4(bytes: ByteArray, offset: Int, c0: Char, c1: Char, c2: Char, c3: Char): Boolean =
+        bytes[offset] == c0.code.toByte() &&
+            bytes[offset + 1] == c1.code.toByte() &&
+            bytes[offset + 2] == c2.code.toByte() &&
+            bytes[offset + 3] == c3.code.toByte()
+
+    private fun readLeShort(bytes: ByteArray, offset: Int): Short =
+        ((bytes[offset].toInt() and 0xFF) or ((bytes[offset + 1].toInt() and 0xFF) shl 8)).toShort()
+
+    private fun readLeInt(bytes: ByteArray, offset: Int): Int = (bytes[offset].toInt() and 0xFF) or
+        ((bytes[offset + 1].toInt() and 0xFF) shl 8) or
+        ((bytes[offset + 2].toInt() and 0xFF) shl 16) or
+        ((bytes[offset + 3].toInt() and 0xFF) shl 24)
 
     internal fun synthesizePcm16(profile: KeyFeedbackProfile): ShortArray =
         synthesizePcm16(toSoundSlot(profile), KeySoundStyle.MECHANICAL)
@@ -421,41 +387,52 @@ internal object KeySoundSynthesizer {
 
     internal fun encodePcm16ToWav(pcmSamples: ShortArray): ByteArray {
         val dataBytes = pcmSamples.size * 2
-        val buf = ByteBuffer.allocate(WAV_HEADER_BYTES + dataBytes).order(ByteOrder.LITTLE_ENDIAN)
+        val out = ByteArray(WAV_HEADER_BYTES + dataBytes)
 
         // RIFF header
-        buf.put('R'.code.toByte())
-        buf.put('I'.code.toByte())
-        buf.put('F'.code.toByte())
-        buf.put('F'.code.toByte())
-        buf.putInt(36 + dataBytes)
-        buf.put('W'.code.toByte())
-        buf.put('A'.code.toByte())
-        buf.put('V'.code.toByte())
-        buf.put('E'.code.toByte())
+        writeAscii4(out, 0, 'R', 'I', 'F', 'F')
+        writeLeInt(out, 4, 36 + dataBytes)
+        writeAscii4(out, 8, 'W', 'A', 'V', 'E')
 
         // fmt subchunk (PCM = 1, mono = 1, 44100 Hz, 16-bit)
-        buf.put('f'.code.toByte())
-        buf.put('m'.code.toByte())
-        buf.put('t'.code.toByte())
-        buf.put(' '.code.toByte())
-        buf.putInt(16)
-        buf.putShort(1)
-        buf.putShort(1)
-        buf.putInt(SAMPLE_RATE_HZ)
-        buf.putInt(SAMPLE_RATE_HZ * 2)
-        buf.putShort(2)
-        buf.putShort(16)
+        writeAscii4(out, 12, 'f', 'm', 't', ' ')
+        writeLeInt(out, 16, 16)
+        writeLeShort(out, 20, 1)
+        writeLeShort(out, 22, 1)
+        writeLeInt(out, 24, SAMPLE_RATE_HZ)
+        writeLeInt(out, 28, SAMPLE_RATE_HZ * 2)
+        writeLeShort(out, 32, 2)
+        writeLeShort(out, 34, 16)
 
         // data subchunk
-        buf.put('d'.code.toByte())
-        buf.put('a'.code.toByte())
-        buf.put('t'.code.toByte())
-        buf.put('a'.code.toByte())
-        buf.putInt(dataBytes)
+        writeAscii4(out, 36, 'd', 'a', 't', 'a')
+        writeLeInt(out, 40, dataBytes)
+        var pos = WAV_HEADER_BYTES
         for (sample in pcmSamples) {
-            buf.putShort(sample)
+            writeLeShort(out, pos, sample)
+            pos += 2
         }
-        return buf.array()
+        return out
+    }
+
+    @Suppress("LongParameterList")
+    private fun writeAscii4(out: ByteArray, offset: Int, c0: Char, c1: Char, c2: Char, c3: Char) {
+        out[offset] = c0.code.toByte()
+        out[offset + 1] = c1.code.toByte()
+        out[offset + 2] = c2.code.toByte()
+        out[offset + 3] = c3.code.toByte()
+    }
+
+    private fun writeLeShort(out: ByteArray, offset: Int, value: Short) {
+        val v = value.toInt()
+        out[offset] = (v and 0xFF).toByte()
+        out[offset + 1] = ((v ushr 8) and 0xFF).toByte()
+    }
+
+    private fun writeLeInt(out: ByteArray, offset: Int, value: Int) {
+        out[offset] = (value and 0xFF).toByte()
+        out[offset + 1] = ((value ushr 8) and 0xFF).toByte()
+        out[offset + 2] = ((value ushr 16) and 0xFF).toByte()
+        out[offset + 3] = ((value ushr 24) and 0xFF).toByte()
     }
 }

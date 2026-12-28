@@ -32,7 +32,7 @@ private data class PendingHapticRequest(
  * when an embed host lacks `VIBRATE`, [trigger] returns `false` immediately so
  * [KeyFeedbackController] falls back cleanly to `View.performHapticFeedback`.
  */
-internal class AsyncHapticDriver(context: Context) {
+internal class AsyncHapticDriver(context: Context) : KeyHapticBackend {
     private val appContext = context.applicationContext
     private val pendingRequest = AtomicReference<PendingHapticRequest?>(null)
     private val released = AtomicBoolean(false)
@@ -48,7 +48,7 @@ internal class AsyncHapticDriver(context: Context) {
     @Volatile
     private var workerThread: Thread? = null
 
-    fun trigger(profile: KeyFeedbackProfile, strength: Int): Boolean {
+    override fun trigger(profile: KeyFeedbackProfile, strength: Int): Boolean {
         if (released.get() || !hardwareAvailable.get() || strength <= 0) return false
         if (!checkVibratePermission()) return false
         val thread = ensureWorkerStarted() ?: return false
@@ -62,7 +62,7 @@ internal class AsyncHapticDriver(context: Context) {
         return true
     }
 
-    fun release() {
+    override fun release() {
         if (released.compareAndSet(false, true)) {
             pendingRequest.set(null)
             LockSupport.unpark(workerThread)

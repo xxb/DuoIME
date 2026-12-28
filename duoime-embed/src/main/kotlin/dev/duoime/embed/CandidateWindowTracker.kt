@@ -10,7 +10,6 @@ import dev.duoime.core.model.EngineSnapshot
 import dev.duoime.core.model.InputMode
 import dev.duoime.core.model.KeyProcessResult
 import dev.duoime.core.model.WindowCandidateItem
-import java.util.TreeMap
 
 internal enum class VerticalNavResult {
     MOVED,
@@ -20,7 +19,65 @@ internal enum class VerticalNavResult {
 }
 
 /**
- * Pure-JVM multi-page candidate accumulator layered cleanly on top of the existing [InputEngine]
+ * Pure-Kotlin sorted `Int -> List<CandidateItem>` map preserving exact ascending-key ordering and
+ * O(1) `lastKey()` semantics of `TreeMap` for the small page window (`<= 32` pages).
+ */
+internal class SortedIntPageMap<V> {
+    internal data class Entry<V>(
+        val key: Int,
+        var value: V
+    )
+
+    private val entries = ArrayList<Entry<V>>(8)
+
+    val size: Int
+        get() = entries.size
+
+    fun isEmpty(): Boolean = entries.isEmpty()
+
+    fun clear() {
+        entries.clear()
+    }
+
+    fun lastKey(): Int {
+        if (entries.isEmpty()) throw NoSuchElementException("SortedIntPageMap is empty")
+        return entries[entries.lastIndex].key
+    }
+
+    operator fun get(key: Int): V? {
+        val idx = findIndex(key)
+        return if (idx >= 0) entries[idx].value else null
+    }
+
+    operator fun set(key: Int, value: V) {
+        val idx = findIndex(key)
+        if (idx >= 0) {
+            entries[idx].value = value
+        } else {
+            entries.add(-(idx + 1), Entry(key, value))
+        }
+    }
+
+    operator fun iterator(): Iterator<Entry<V>> = entries.iterator()
+
+    private fun findIndex(key: Int): Int {
+        var lo = 0
+        var hi = entries.lastIndex
+        while (lo <= hi) {
+            val mid = (lo + hi) ushr 1
+            val midKey = entries[mid].key
+            when {
+                midKey < key -> lo = mid + 1
+                midKey > key -> hi = mid - 1
+                else -> return mid
+            }
+        }
+        return -(lo + 1)
+    }
+}
+
+/**
+ * Pure-Kotlin multi-page candidate accumulator layered cleanly on top of the existing [InputEngine]
  * `page(forward)` + `selectCandidate(indexOnPage)` contract (zero changes to [InputEngine]).
  *
  * - Accumulates consecutive pages into [items] for smooth horizontal scrolling (`CandidatePaging.SCROLL`).
@@ -43,7 +100,7 @@ internal class CandidateWindowTracker(
         val lockedSyllables: List<String>
     )
 
-    private val pages = TreeMap<Int, List<CandidateItem>>()
+    private val pages = SortedIntPageMap<List<CandidateItem>>()
     private var lastKey: CompositionKey? = null
     private var exhausted: Boolean = false
     private var highlightedPageIndex: Int = 0

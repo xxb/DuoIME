@@ -2,20 +2,49 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.ui.i18n
 
-import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.res.stringResource
+import androidx.compose.runtime.staticCompositionLocalOf
 import dev.duoime.core.layout.KeySpec
 import dev.duoime.core.layout.SymbolSectionKind
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.SymbolTabId
-import dev.duoime.ui.R
+
+/**
+ * Pure-Kotlin localized string resolver contract for `:keyboard-ui` composables.
+ *
+ * On Android, the default implementation resolves via `R.string.*` under the active
+ * `LocalContext` / `LocalConfiguration` so all 5 locale qualifiers and live [ProvideDuoLocale]
+ * overrides work identically. Non-Android Compose Multiplatform hosts can provide custom
+ * localizations via [LocalDuoKeyboardStrings].
+ */
+@Stable
+public interface DuoKeyboardStrings {
+    @Composable
+    public fun get(key: DuoStringKey): String
+
+    @Composable
+    public fun format(key: DuoStringKey, vararg args: Any): String
+}
+
+/**
+ * CompositionLocal supplying the active [DuoKeyboardStrings] resolver to `:keyboard-ui` composables.
+ */
+public val LocalDuoKeyboardStrings: ProvidableCompositionLocal<DuoKeyboardStrings> =
+    staticCompositionLocalOf { defaultPlatformDuoKeyboardStrings() }
+
+@Composable
+internal fun duoString(key: DuoStringKey): String = LocalDuoKeyboardStrings.current.get(key)
+
+@Composable
+internal fun duoString(key: DuoStringKey, vararg args: Any): String = LocalDuoKeyboardStrings.current.format(key, *args)
 
 /**
  * Immutable bundle of localized key labels for [dev.duoime.ui.grid.KeyGrid], keeping `:core`
- * 100% pure JVM while letting live locale changes invalidate `TextMeasurer` caches via [cacheKey].
+ * 100% pure Kotlin while letting live locale changes invalidate `TextMeasurer` caches via [cacheKey].
  */
 @Immutable
 internal data class KeyGridLabels(
@@ -88,18 +117,18 @@ internal data class KeyGridLabels(
 
 @Composable
 internal fun rememberKeyGridLabels(): KeyGridLabels {
-    val sym = stringResource(R.string.duo_key_sym)
-    val langToggle = stringResource(R.string.duo_key_lang_toggle)
-    val variantTradBadge = stringResource(R.string.duo_lang_chip_short_trad)
-    val pinyinSpace = stringResource(R.string.duo_key_space_pinyin)
-    val englishSpace = stringResource(R.string.duo_key_space_english)
-    val t9Space = stringResource(R.string.duo_key_space)
-    val newline = stringResource(R.string.duo_key_newline)
-    val t9Split = stringResource(R.string.duo_key_t9_split)
-    val t9Clear = stringResource(R.string.duo_key_t9_clear)
-    val back = stringResource(R.string.duo_key_back)
-    val swap = stringResource(R.string.duo_key_swap)
-    val dismiss = stringResource(R.string.duo_key_dismiss)
+    val sym = duoString(DuoStringKey.DUO_KEY_SYM)
+    val langToggle = duoString(DuoStringKey.DUO_KEY_LANG_TOGGLE)
+    val variantTradBadge = duoString(DuoStringKey.DUO_LANG_CHIP_SHORT_TRAD)
+    val pinyinSpace = duoString(DuoStringKey.DUO_KEY_SPACE_PINYIN)
+    val englishSpace = duoString(DuoStringKey.DUO_KEY_SPACE_ENGLISH)
+    val t9Space = duoString(DuoStringKey.DUO_KEY_SPACE)
+    val newline = duoString(DuoStringKey.DUO_KEY_NEWLINE)
+    val t9Split = duoString(DuoStringKey.DUO_KEY_T9_SPLIT)
+    val t9Clear = duoString(DuoStringKey.DUO_KEY_T9_CLEAR)
+    val back = duoString(DuoStringKey.DUO_KEY_BACK)
+    val swap = duoString(DuoStringKey.DUO_KEY_SWAP)
+    val dismiss = duoString(DuoStringKey.DUO_KEY_DISMISS)
     return remember(
         sym,
         langToggle,
@@ -131,43 +160,41 @@ internal fun rememberKeyGridLabels(): KeyGridLabels {
     }
 }
 
-private val SYMBOL_TAB_LABEL_RES: Map<SymbolTabId, Int> = mapOf(
-    SymbolTabId.COMMON to R.string.duo_symbol_tab_common,
-    SymbolTabId.CHINESE to R.string.duo_symbol_tab_chinese,
-    SymbolTabId.CLI to R.string.duo_symbol_tab_cli,
-    SymbolTabId.ENGLISH to R.string.duo_symbol_tab_english,
-    SymbolTabId.PAIR to R.string.duo_symbol_tab_pair,
-    SymbolTabId.MATH_UNIT to R.string.duo_symbol_tab_math_unit,
-    SymbolTabId.SUPERSCRIPT_SUBSCRIPT to R.string.duo_symbol_tab_superscript_subscript,
-    SymbolTabId.SEQUENCE to R.string.duo_symbol_tab_sequence,
-    SymbolTabId.ARROW_SPECIAL to R.string.duo_symbol_tab_arrow_special,
-    SymbolTabId.GREEK_PHONETIC to R.string.duo_symbol_tab_greek_phonetic,
-    SymbolTabId.EMOJI to R.string.duo_symbol_tab_emoji,
-    SymbolTabId.KAOMOJI to R.string.duo_symbol_tab_kaomoji
+private val SYMBOL_TAB_LABEL_KEYS: Map<SymbolTabId, DuoStringKey> = mapOf(
+    SymbolTabId.COMMON to DuoStringKey.DUO_SYMBOL_TAB_COMMON,
+    SymbolTabId.CHINESE to DuoStringKey.DUO_SYMBOL_TAB_CHINESE,
+    SymbolTabId.CLI to DuoStringKey.DUO_SYMBOL_TAB_CLI,
+    SymbolTabId.ENGLISH to DuoStringKey.DUO_SYMBOL_TAB_ENGLISH,
+    SymbolTabId.PAIR to DuoStringKey.DUO_SYMBOL_TAB_PAIR,
+    SymbolTabId.MATH_UNIT to DuoStringKey.DUO_SYMBOL_TAB_MATH_UNIT,
+    SymbolTabId.SUPERSCRIPT_SUBSCRIPT to DuoStringKey.DUO_SYMBOL_TAB_SUPERSCRIPT_SUBSCRIPT,
+    SymbolTabId.SEQUENCE to DuoStringKey.DUO_SYMBOL_TAB_SEQUENCE,
+    SymbolTabId.ARROW_SPECIAL to DuoStringKey.DUO_SYMBOL_TAB_ARROW_SPECIAL,
+    SymbolTabId.GREEK_PHONETIC to DuoStringKey.DUO_SYMBOL_TAB_GREEK_PHONETIC,
+    SymbolTabId.EMOJI to DuoStringKey.DUO_SYMBOL_TAB_EMOJI,
+    SymbolTabId.KAOMOJI to DuoStringKey.DUO_SYMBOL_TAB_KAOMOJI
 )
 
-private val SYMBOL_SECTION_LABEL_RES: Map<SymbolSectionKind, Int> = mapOf(
-    SymbolSectionKind.SUPERSCRIPT to R.string.duo_symbol_section_superscript,
-    SymbolSectionKind.SUBSCRIPT to R.string.duo_symbol_section_subscript,
-    SymbolSectionKind.VARIABLES to R.string.duo_symbol_section_variables,
-    SymbolSectionKind.RECENT to R.string.duo_symbol_section_recent,
-    SymbolSectionKind.EMOJI_SMILEYS to R.string.duo_symbol_section_emoji_smileys,
-    SymbolSectionKind.EMOJI_GESTURES to R.string.duo_symbol_section_emoji_gestures,
-    SymbolSectionKind.EMOJI_HEARTS to R.string.duo_symbol_section_emoji_hearts,
-    SymbolSectionKind.EMOJI_NATURE to R.string.duo_symbol_section_emoji_nature,
-    SymbolSectionKind.EMOJI_FOOD to R.string.duo_symbol_section_emoji_food,
-    SymbolSectionKind.EMOJI_ACTIVITIES to R.string.duo_symbol_section_emoji_activities,
-    SymbolSectionKind.EMOJI_SYMBOLS to R.string.duo_symbol_section_emoji_symbols,
-    SymbolSectionKind.KAOMOJI_HAPPY to R.string.duo_symbol_section_kaomoji_happy,
-    SymbolSectionKind.KAOMOJI_CUTE to R.string.duo_symbol_section_kaomoji_cute,
-    SymbolSectionKind.KAOMOJI_SAD to R.string.duo_symbol_section_kaomoji_sad,
-    SymbolSectionKind.KAOMOJI_SPEECHLESS to R.string.duo_symbol_section_kaomoji_speechless,
-    SymbolSectionKind.KAOMOJI_ANGRY to R.string.duo_symbol_section_kaomoji_angry,
-    SymbolSectionKind.KAOMOJI_ACTION to R.string.duo_symbol_section_kaomoji_action
+private val SYMBOL_SECTION_LABEL_KEYS: Map<SymbolSectionKind, DuoStringKey> = mapOf(
+    SymbolSectionKind.SUPERSCRIPT to DuoStringKey.DUO_SYMBOL_SECTION_SUPERSCRIPT,
+    SymbolSectionKind.SUBSCRIPT to DuoStringKey.DUO_SYMBOL_SECTION_SUBSCRIPT,
+    SymbolSectionKind.VARIABLES to DuoStringKey.DUO_SYMBOL_SECTION_VARIABLES,
+    SymbolSectionKind.RECENT to DuoStringKey.DUO_SYMBOL_SECTION_RECENT,
+    SymbolSectionKind.EMOJI_SMILEYS to DuoStringKey.DUO_SYMBOL_SECTION_EMOJI_SMILEYS,
+    SymbolSectionKind.EMOJI_GESTURES to DuoStringKey.DUO_SYMBOL_SECTION_EMOJI_GESTURES,
+    SymbolSectionKind.EMOJI_HEARTS to DuoStringKey.DUO_SYMBOL_SECTION_EMOJI_HEARTS,
+    SymbolSectionKind.EMOJI_NATURE to DuoStringKey.DUO_SYMBOL_SECTION_EMOJI_NATURE,
+    SymbolSectionKind.EMOJI_FOOD to DuoStringKey.DUO_SYMBOL_SECTION_EMOJI_FOOD,
+    SymbolSectionKind.EMOJI_ACTIVITIES to DuoStringKey.DUO_SYMBOL_SECTION_EMOJI_ACTIVITIES,
+    SymbolSectionKind.EMOJI_SYMBOLS to DuoStringKey.DUO_SYMBOL_SECTION_EMOJI_SYMBOLS,
+    SymbolSectionKind.KAOMOJI_HAPPY to DuoStringKey.DUO_SYMBOL_SECTION_KAOMOJI_HAPPY,
+    SymbolSectionKind.KAOMOJI_CUTE to DuoStringKey.DUO_SYMBOL_SECTION_KAOMOJI_CUTE,
+    SymbolSectionKind.KAOMOJI_SAD to DuoStringKey.DUO_SYMBOL_SECTION_KAOMOJI_SAD,
+    SymbolSectionKind.KAOMOJI_SPEECHLESS to DuoStringKey.DUO_SYMBOL_SECTION_KAOMOJI_SPEECHLESS,
+    SymbolSectionKind.KAOMOJI_ANGRY to DuoStringKey.DUO_SYMBOL_SECTION_KAOMOJI_ANGRY,
+    SymbolSectionKind.KAOMOJI_ACTION to DuoStringKey.DUO_SYMBOL_SECTION_KAOMOJI_ACTION
 )
 
-@StringRes
-internal fun symbolTabLabelRes(tab: SymbolTabId): Int = SYMBOL_TAB_LABEL_RES.getValue(tab)
+internal fun symbolTabLabelKey(tab: SymbolTabId): DuoStringKey = SYMBOL_TAB_LABEL_KEYS.getValue(tab)
 
-@StringRes
-internal fun symbolSectionLabelRes(kind: SymbolSectionKind): Int = SYMBOL_SECTION_LABEL_RES.getValue(kind)
+internal fun symbolSectionLabelKey(kind: SymbolSectionKind): DuoStringKey = SYMBOL_SECTION_LABEL_KEYS.getValue(kind)

@@ -35,7 +35,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -60,9 +59,10 @@ import dev.duoime.core.model.ToolbarMode
 import dev.duoime.core.policy.DisplayPlacementPolicy
 import dev.duoime.core.voice.VoiceUiAction
 import dev.duoime.ui.FeedbackBoundsHolder
-import dev.duoime.ui.R
 import dev.duoime.ui.bar.DEFAULT_TOOLBAR_PINS
 import dev.duoime.ui.bar.VOICE_ENTRY_META_ACTION
+import dev.duoime.ui.i18n.DuoStringKey
+import dev.duoime.ui.i18n.duoString
 import dev.duoime.ui.theme.DuoColorTokens
 import dev.duoime.ui.theme.DuoThemePreset
 import dev.duoime.ui.theme.LocalDuoColors
@@ -266,18 +266,18 @@ private fun DrawerLanguageRow(
     onKeyPressDown: (FeedbackKey) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val langLabel = stringResource(
+    val langLabel = duoString(
         if (state.effectiveLanguage == Language.CHINESE) {
-            R.string.duo_drawer_lang_zh
+            DuoStringKey.DUO_DRAWER_LANG_ZH
         } else {
-            R.string.duo_drawer_lang_en
+            DuoStringKey.DUO_DRAWER_LANG_EN
         }
     )
-    val variantLabel = stringResource(
+    val variantLabel = duoString(
         if (state.variant == ChineseVariant.TRADITIONAL) {
-            R.string.duo_drawer_variant_trad
+            DuoStringKey.DUO_DRAWER_VARIANT_TRAD
         } else {
-            R.string.duo_drawer_variant_simp
+            DuoStringKey.DUO_DRAWER_VARIANT_SIMP
         }
     )
     Row(
@@ -332,10 +332,10 @@ internal fun DuoHeightResizeControl(
     val dimensions = LocalDuoDimensions.current
     val clamped = DisplayPlacementPolicy.clampHeightFraction(heightFraction)
     val pct = (clamped * 100f).roundToInt()
-    val decDesc = stringResource(R.string.duo_drawer_height_decrease)
-    val incDesc = stringResource(R.string.duo_drawer_height_increase)
-    val resetDesc = stringResource(R.string.duo_drawer_height_reset)
-    val sliderDesc = stringResource(R.string.duo_drawer_height_slider)
+    val decDesc = duoString(DuoStringKey.DUO_DRAWER_HEIGHT_DECREASE)
+    val incDesc = duoString(DuoStringKey.DUO_DRAWER_HEIGHT_INCREASE)
+    val resetDesc = duoString(DuoStringKey.DUO_DRAWER_HEIGHT_RESET)
+    val sliderDesc = duoString(DuoStringKey.DUO_DRAWER_HEIGHT_SLIDER)
     val corner = RoundedCornerShape(dimensions.keyCornerRadius)
     val isDefault = abs(clamped - DisplayPlacementPolicy.DEFAULT_HEIGHT_FRACTION) < 0.005f
 
@@ -613,30 +613,30 @@ private data class DrawerUtilityLabels(
 
 @Composable
 private fun rememberDrawerUtilityLabels(state: DuoQuickDrawerState): DrawerUtilityLabels = DrawerUtilityLabels(
-    numRow = stringResource(
-        if (state.includeNumberRow) R.string.duo_drawer_number_row_on else R.string.duo_drawer_number_row_off
+    numRow = duoString(
+        if (state.includeNumberRow) DuoStringKey.DUO_DRAWER_NUMBER_ROW_ON else DuoStringKey.DUO_DRAWER_NUMBER_ROW_OFF
     ),
-    revFlick = stringResource(
-        if (state.reverseFlickDirection) R.string.duo_drawer_reverse_flick_on else R.string.duo_drawer_reverse_flick_off
+    revFlick = duoString(
+        if (state.reverseFlickDirection) DuoStringKey.DUO_DRAWER_REVERSE_FLICK_ON else DuoStringKey.DUO_DRAWER_REVERSE_FLICK_OFF
     ),
-    haptic = stringResource(
-        if (state.hapticEnabled) R.string.duo_drawer_haptic_on else R.string.duo_drawer_haptic_off
+    haptic = duoString(
+        if (state.hapticEnabled) DuoStringKey.DUO_DRAWER_HAPTIC_ON else DuoStringKey.DUO_DRAWER_HAPTIC_OFF
     ),
-    sound = stringResource(
-        if (state.soundEnabled) R.string.duo_drawer_sound_on else R.string.duo_drawer_sound_off
+    sound = duoString(
+        if (state.soundEnabled) DuoStringKey.DUO_DRAWER_SOUND_ON else DuoStringKey.DUO_DRAWER_SOUND_OFF
     ),
-    variant = stringResource(
-        if (state.variant == ChineseVariant.TRADITIONAL) R.string.duo_drawer_variant_trad else R.string.duo_drawer_variant_simp
+    variant = duoString(
+        if (state.variant == ChineseVariant.TRADITIONAL) DuoStringKey.DUO_DRAWER_VARIANT_TRAD else DuoStringKey.DUO_DRAWER_VARIANT_SIMP
     ),
-    accessoryBar = stringResource(
-        if (state.showHostAccessoryBar) R.string.duo_drawer_accessory_bar_on else R.string.duo_drawer_accessory_bar_off
+    accessoryBar = duoString(
+        if (state.showHostAccessoryBar) DuoStringKey.DUO_DRAWER_ACCESSORY_BAR_ON else DuoStringKey.DUO_DRAWER_ACCESSORY_BAR_OFF
     ),
-    swap = stringResource(
-        if (state.isOverlayMode) R.string.duo_drawer_swap_overlay else R.string.duo_drawer_swap_inline
+    swap = duoString(
+        if (state.isOverlayMode) DuoStringKey.DUO_DRAWER_SWAP_OVERLAY else DuoStringKey.DUO_DRAWER_SWAP_INLINE
     ),
-    sketch = stringResource(R.string.duo_drawer_sketch),
-    voice = stringResource(R.string.duo_drawer_voice),
-    switchIme = stringResource(R.string.duo_drawer_switch_ime)
+    sketch = duoString(DuoStringKey.DUO_DRAWER_SKETCH),
+    voice = duoString(DuoStringKey.DUO_DRAWER_VOICE),
+    switchIme = duoString(DuoStringKey.DUO_DRAWER_SWITCH_IME)
 )
 
 @Composable
@@ -771,8 +771,8 @@ private fun SchemeSegmentedRow(
     } else {
         ChineseScheme.PINYIN_26
     }
-    val label26 = stringResource(R.string.duo_drawer_scheme_26)
-    val labelT9 = stringResource(R.string.duo_drawer_scheme_t9)
+    val label26 = duoString(DuoStringKey.DUO_DRAWER_SCHEME_26)
+    val labelT9 = duoString(DuoStringKey.DUO_DRAWER_SCHEME_T9)
 
     Row(
         modifier = modifier

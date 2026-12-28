@@ -178,7 +178,7 @@ internal class KeycapFlickSpringAnimator(
     private val scope: CoroutineScope,
     private val onVisualChanged: () -> Unit,
     private val durationMs: Long = FLICK_SPRING_RETURN_MS,
-    private val clockNanos: () -> Long = { System.nanoTime() }
+    private val clockNanos: () -> Long = dev.duoime.ui.util.DuoMonotonicClock::nowNanos
 ) {
     private data class SpringState(
         val variant: KeyPopupVariant,

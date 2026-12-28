@@ -36,14 +36,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,14 +60,16 @@ import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyboardPanel
 import dev.duoime.core.model.Language
 import dev.duoime.core.model.SymbolTabId
-import dev.duoime.ui.R
-import dev.duoime.ui.i18n.symbolSectionLabelRes
-import dev.duoime.ui.i18n.symbolTabLabelRes
+import dev.duoime.ui.i18n.DuoStringKey
+import dev.duoime.ui.i18n.duoString
+import dev.duoime.ui.i18n.symbolSectionLabelKey
+import dev.duoime.ui.i18n.symbolTabLabelKey
 import dev.duoime.ui.theme.DuoColorTokens
 import dev.duoime.ui.theme.DuoThemePreset
 import dev.duoime.ui.theme.LocalDuoColors
 import dev.duoime.ui.theme.LocalDuoDimensions
 import dev.duoime.ui.theme.LocalDuoThemePreset
+import dev.duoime.ui.util.noFontPaddingPlatformTextStyle
 
 private const val SYMBOL_GRID_COLUMNS: Int = 6
 
@@ -173,7 +173,7 @@ internal fun DuoSymbolPanel(
             verticalAlignment = Alignment.CenterVertically
         ) {
             items(items = tabs, key = { it.id.name }) { tab ->
-                val tabLabel = stringResource(symbolTabLabelRes(tab.id))
+                val tabLabel = duoString(symbolTabLabelKey(tab.id))
                 SymbolTabChip(
                     label = tabLabel,
                     selected = tab.id == state.activeTab,
@@ -229,7 +229,7 @@ private fun LazyGridScope.symbolPanelGridItems(
                 span = { GridItemSpan(maxLineSpan) }
             ) {
                 SymbolSectionHeader(
-                    label = stringResource(symbolSectionLabelRes(section.kind)),
+                    label = duoString(symbolSectionLabelKey(section.kind)),
                     colors = LocalDuoColors.current,
                     topPadding = if (sectionIdx == 0) 0.dp else 4.dp
                 )
@@ -399,7 +399,7 @@ private fun resolveSymbolTileTextStyle(
         color = colors.keyText,
         fontSize = (baseFontSp * 1.3f).sp,
         fontWeight = FontWeight.Normal,
-        platformStyle = PlatformTextStyle(includeFontPadding = false)
+        platformStyle = noFontPaddingPlatformTextStyle()
     )
     tab == SymbolTabId.KAOMOJI -> TextStyle(
         color = colors.keyText,
@@ -410,7 +410,7 @@ private fun resolveSymbolTileTextStyle(
         color = colors.keyText,
         fontSize = (baseFontSp * 1.15f).sp,
         fontWeight = FontWeight.Medium,
-        platformStyle = PlatformTextStyle(includeFontPadding = false)
+        platformStyle = noFontPaddingPlatformTextStyle()
     )
     else -> TextStyle(
         color = colors.keyText,
@@ -428,14 +428,14 @@ private fun SymbolBottomActionBar(
 ) {
     val colors = LocalDuoColors.current
     val dimensions = LocalDuoDimensions.current
-    val backLabel = stringResource(R.string.duo_symbol_back)
-    val spaceLabel = stringResource(R.string.duo_symbol_space)
-    val numbersDesc = stringResource(R.string.duo_key_a11y_numbers)
-    val lockDesc = stringResource(R.string.duo_symbol_lock)
-    val lockStateDesc = stringResource(
-        if (panelLocked) R.string.duo_symbol_lock_on else R.string.duo_symbol_lock_off
+    val backLabel = duoString(DuoStringKey.DUO_SYMBOL_BACK)
+    val spaceLabel = duoString(DuoStringKey.DUO_SYMBOL_SPACE)
+    val numbersDesc = duoString(DuoStringKey.DUO_KEY_A11Y_NUMBERS)
+    val lockDesc = duoString(DuoStringKey.DUO_SYMBOL_LOCK)
+    val lockStateDesc = duoString(
+        if (panelLocked) DuoStringKey.DUO_SYMBOL_LOCK_ON else DuoStringKey.DUO_SYMBOL_LOCK_OFF
     )
-    val backspaceDesc = stringResource(R.string.duo_candidate_backspace)
+    val backspaceDesc = duoString(DuoStringKey.DUO_CANDIDATE_BACKSPACE)
     Row(
         modifier = Modifier
             .fillMaxWidth()

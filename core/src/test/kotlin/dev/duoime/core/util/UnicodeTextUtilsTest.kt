@@ -219,4 +219,25 @@ class UnicodeTextUtilsTest {
         assertTrue(runCatching { utf16OffsetByCodePoints(text, -1, 0) }.exceptionOrNull() is IndexOutOfBoundsException)
         assertTrue(runCatching { utf16OffsetByCodePoints(text, 5, 0) }.exceptionOrNull() is IndexOutOfBoundsException)
     }
+
+    @Test
+    fun graphemeClustersPublicApiHandlesClampedBoundsZwjAndLongCharSequences() {
+        val emojiText = "a👨‍👩‍👧‍👦🇺🇸b"
+        assertEquals(0, dev.duoime.core.engine.GraphemeClusters.count(""))
+        assertEquals(4, dev.duoime.core.engine.GraphemeClusters.count(emojiText))
+        assertEquals(0, dev.duoime.core.engine.GraphemeClusters.precedingBoundary(emojiText, -5))
+        assertEquals(emojiText.length, dev.duoime.core.engine.GraphemeClusters.followingBoundary(emojiText, 999))
+        val afterFamily = 1 + "👨‍👩‍👧‍👦".length
+        assertEquals(1, dev.duoime.core.engine.GraphemeClusters.precedingBoundary(emojiText, afterFamily))
+        assertEquals(afterFamily, dev.duoime.core.engine.GraphemeClusters.followingBoundary(emojiText, 1))
+
+        // Long CharSequence (> 1024 chars) exercises bounded surrogate-aligned slicing around offset
+        val prefix = "x".repeat(600)
+        val suffix = "y".repeat(600)
+        val longSeq: CharSequence = StringBuilder(prefix).append("👨‍👩‍👧‍👦").append(suffix)
+        val famStart = prefix.length
+        val famEnd = famStart + "👨‍👩‍👧‍👦".length
+        assertEquals(famEnd, dev.duoime.core.engine.GraphemeClusters.followingBoundary(longSeq, famStart))
+        assertEquals(famStart, dev.duoime.core.engine.GraphemeClusters.precedingBoundary(longSeq, famEnd))
+    }
 }
