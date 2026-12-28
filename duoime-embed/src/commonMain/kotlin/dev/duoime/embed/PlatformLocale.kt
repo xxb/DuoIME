@@ -10,6 +10,12 @@ import androidx.compose.runtime.Composable
  */
 public expect class PlatformLocale
 
+/**
+ * Creates a [PlatformLocale] from a BCP-47 language tag (e.g. `"zh-CN"`, `"zh-TW"`, `"en-US"`)
+ * uniformly across Android and Apple/iOS.
+ */
+public expect fun platformLocaleForTag(languageTag: String): PlatformLocale
+
 internal expect fun PlatformLocale.toBcp47Tag(): String
 
 @Composable

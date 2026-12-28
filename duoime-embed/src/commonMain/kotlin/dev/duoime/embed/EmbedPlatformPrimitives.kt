@@ -4,7 +4,7 @@ package dev.duoime.embed
 
 private const val ASCII_CASE_DELTA: Int = 'a'.code - 'A'.code
 
-/** Pure-Kotlin ASCII lowercasing (locale-independent equivalent of `lowercase(Locale.ROOT)`). */
+/** Pure-Kotlin ASCII-only (`A`..`Z` -> `a`..`z`) lowercasing for English tokens; non-ASCII chars are unchanged. */
 internal fun asciiLowercase(text: String): String {
     var firstUpper = -1
     for (i in text.indices) {
@@ -23,7 +23,7 @@ internal fun asciiLowercase(text: String): String {
     return chars.concatToString()
 }
 
-/** Pure-Kotlin ASCII uppercasing (locale-independent equivalent of `uppercase(Locale.ROOT)`). */
+/** Pure-Kotlin ASCII-only (`a`..`z` -> `A`..`Z`) uppercasing for English tokens; non-ASCII chars are unchanged. */
 internal fun asciiUppercase(text: String): String {
     var firstLower = -1
     for (i in text.indices) {

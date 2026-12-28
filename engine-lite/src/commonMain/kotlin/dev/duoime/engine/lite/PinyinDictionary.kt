@@ -28,7 +28,7 @@ public expect class PinyinDictionary {
         variant: ChineseVariant,
         converter: ChineseConverter,
         learningStore: UserLearningStore? = null,
-        maxCandidates: Int = 24
+        maxCandidates: Int = 80
     ): List<LiteCandidate>
 
     public fun queryMultiPath(
@@ -36,7 +36,7 @@ public expect class PinyinDictionary {
         variant: ChineseVariant,
         converter: ChineseConverter,
         learningStore: UserLearningStore? = null,
-        maxCandidates: Int = 24
+        maxCandidates: Int = 80
     ): List<LiteCandidate>
 
     public companion object {

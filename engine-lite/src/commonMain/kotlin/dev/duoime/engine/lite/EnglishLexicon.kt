@@ -27,9 +27,9 @@ public expect class EnglishLexicon {
     public fun frequencyOf(word: String): Long
     public fun canonicalDisplayOf(word: String): String
     public fun isProtectedCliToken(word: String): Boolean
-    public fun suggestPrefixCompletions(prefix: String, maxResults: Int = 5): List<String>
-    public fun suggestT9Words(digits: String, maxResults: Int = 4): List<String>
-    public fun suggest(rawToken: String, maxResults: Int = 5): EnglishSuggestionResult
+    public fun suggestPrefixCompletions(prefix: String, maxResults: Int = 3): List<String>
+    public fun suggestT9Words(digits: String, maxResults: Int = 3): List<String>
+    public fun suggest(rawToken: String, maxResults: Int = 3): EnglishSuggestionResult
     public fun resolveAutoCorrection(rawToken: String): String?
 
     public companion object {

@@ -301,8 +301,8 @@ public data class DuoSketchCallbacks(
     public val onShapeSnapped: ((SketchShapeKind) -> Unit)? = null,
     public val onExportPngBytes: ((ByteArray) -> Unit)? = null
 ) {
-    public val canExport: Boolean get() = onRequestExport != null || onExportPngBytes != null
-    public val canExportPngBytes: Boolean get() = onExportPngBytes != null
+    public val canExportPngBytes: Boolean get() = onExportPngBytes != null && isPlatformWhiteboardPngExportSupported
+    public val canExport: Boolean get() = onRequestExport != null || canExportPngBytes
     public val canPasteBackground: Boolean get() = onPasteBackground != null
     public val canPickBackground: Boolean get() = onPickBackground != null
 

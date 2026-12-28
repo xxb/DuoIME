@@ -719,6 +719,10 @@ public final class dev/duoime/ui/sketch/DuoSketchPanelState {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class dev/duoime/ui/sketch/PlatformBitmapKt {
+	public static final fun platformBitmapFromImageBitmap (Landroidx/compose/ui/graphics/ImageBitmap;)Landroid/graphics/Bitmap;
+}
+
 public final class dev/duoime/ui/sketch/RenderedSketchPng {
 	public static final field $stable I
 	public fun <init> ([BII)V

@@ -88,30 +88,24 @@ composeCompiler {
 
 tasks.register("verifyNoMaterial3") {
     group = "verification"
-    description = "Verifies :duoime-embed Android and KMP classpaths contain zero Material 3 or Material Components."
+    description = "Verifies :duoime-embed Android and KMP/iOS classpaths contain zero Material 3 or Material Components."
     doLast {
         val forbidden = listOf("material3", "com.google.android.material")
-        val requiredAndroidConfigs = listOf("debugRuntimeClasspath", "releaseRuntimeClasspath")
-        val optionalKmpConfigs = listOf(
-            "commonMainCompileClasspath",
-            "iosMainCompileClasspath",
+        val requiredConfigs = listOf(
+            "debugRuntimeClasspath",
+            "releaseRuntimeClasspath",
+            "metadataCommonMainCompileClasspath",
+            "metadataIosMainCompileClasspath",
             "iosArm64CompileKlibraries",
             "iosSimulatorArm64CompileKlibraries"
         )
         val violations = mutableListOf<String>()
-        for (configName in requiredAndroidConfigs) {
+        for (configName in requiredConfigs) {
             val config = configurations.findByName(configName)
                 ?: error("Expected configuration $configName in :duoime-embed")
-            for (component in config.incoming.resolutionResult.allComponents) {
-                val coords = component.id.displayName
-                if (forbidden.any { coords.contains(it, ignoreCase = true) }) {
-                    violations += "$configName -> $coords"
-                }
+            require(config.isCanBeResolved) {
+                "Configuration $configName in :duoime-embed must be resolvable for Material 3 verification"
             }
-        }
-        for (configName in optionalKmpConfigs) {
-            val config = configurations.findByName(configName) ?: continue
-            if (!config.isCanBeResolved) continue
             for (component in config.incoming.resolutionResult.allComponents) {
                 val coords = component.id.displayName
                 if (forbidden.any { coords.contains(it, ignoreCase = true) }) {

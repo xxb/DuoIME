@@ -24,7 +24,7 @@ public expect class ChineseReconversionIndex {
         textBeforeCursor: String,
         selectedText: String,
         variant: ChineseVariant,
-        maxCandidates: Int = 24
+        maxCandidates: Int = 12
     ): ReconversionMatch?
 
     public companion object {

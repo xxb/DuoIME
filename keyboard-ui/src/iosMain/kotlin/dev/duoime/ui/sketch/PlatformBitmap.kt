@@ -4,8 +4,8 @@ package dev.duoime.ui.sketch
 
 import androidx.compose.ui.graphics.ImageBitmap
 
-public actual class PlatformBitmap(
-    public val imageBitmap: ImageBitmap
+public actual class PlatformBitmap internal constructor(
+    internal val imageBitmap: ImageBitmap
 ) {
     override fun equals(other: Any?): Boolean =
         this === other || (other is PlatformBitmap && imageBitmap == other.imageBitmap)
@@ -15,6 +15,8 @@ public actual class PlatformBitmap(
     override fun toString(): String = "PlatformBitmap(${imageBitmap.width}x${imageBitmap.height})"
 }
 
+public actual fun platformBitmapFromImageBitmap(imageBitmap: ImageBitmap): PlatformBitmap = PlatformBitmap(imageBitmap)
+
 internal actual fun PlatformBitmap.toComposeImageBitmap(): ImageBitmap = imageBitmap
 
 internal actual fun PlatformBitmap.bitmapWidthPx(): Int = imageBitmap.width
@@ -22,6 +24,8 @@ internal actual fun PlatformBitmap.bitmapWidthPx(): Int = imageBitmap.width
 internal actual fun PlatformBitmap.bitmapHeightPx(): Int = imageBitmap.height
 
 internal actual fun PlatformBitmap.isBitmapRecycled(): Boolean = false
+
+internal actual val isPlatformWhiteboardPngExportSupported: Boolean = false
 
 internal actual fun renderPlatformWhiteboardPngBytes(
     snapshot: SketchExportSnapshot,

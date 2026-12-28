@@ -48,5 +48,12 @@ class CommonEngineLiteTest {
         assertTrue(reloaded.getBoost("ni hao", "你好") > 0L)
         assertFalse(isIsoControlChar('a'))
         assertTrue(isIsoControlChar('\u0007'))
+
+        // Default maxCandidates (80) must not truncate below 80 (regression guard for KMP expect defaults)
+        val manyShi = (1..35).asSequence().map { idx -> "shi\t字$idx\t${1000 - idx}" }
+        val shiDict = PinyinDictionary.fromLines(manyShi)
+        val shiTokens = PinyinTokenizer.tokenizeQuanpin("shi")
+        val results = shiDict.query(shiTokens, ChineseVariant.SIMPLIFIED, ChineseConverter())
+        assertEquals(35, results.size)
     }
 }

@@ -11,6 +11,11 @@ import dev.duoime.core.sketch.SketchStroke
  */
 public expect class PlatformBitmap
 
+/**
+ * Creates a [PlatformBitmap] from a Compose [ImageBitmap] uniformly across Android and Apple/iOS.
+ */
+public expect fun platformBitmapFromImageBitmap(imageBitmap: ImageBitmap): PlatformBitmap
+
 internal expect fun PlatformBitmap.toComposeImageBitmap(): ImageBitmap
 
 internal expect fun PlatformBitmap.bitmapWidthPx(): Int
@@ -18,6 +23,8 @@ internal expect fun PlatformBitmap.bitmapWidthPx(): Int
 internal expect fun PlatformBitmap.bitmapHeightPx(): Int
 
 internal expect fun PlatformBitmap.isBitmapRecycled(): Boolean
+
+internal expect val isPlatformWhiteboardPngExportSupported: Boolean
 
 /**
  * Immutable snapshot captured on the Main thread for off-Main-thread whiteboard PNG export.

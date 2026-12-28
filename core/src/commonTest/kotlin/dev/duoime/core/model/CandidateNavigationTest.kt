@@ -5,10 +5,10 @@ package dev.duoime.core.model
 import dev.duoime.core.layout.KeyCodes
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import org.junit.Assert.assertThrows
 
 class CandidateNavigationTest {
 
@@ -68,10 +68,10 @@ class CandidateNavigationTest {
         assertTrue(nonRepeatable.none { it.isRepeatable })
 
         assertEquals(5, CandidateNavAction.SubPageStep(forward = true).step)
-        assertThrows(IllegalArgumentException::class.java) {
+        assertFailsWith<IllegalArgumentException> {
             CandidateNavAction.SubPageStep(forward = true, step = 0)
         }
-        assertThrows(IllegalArgumentException::class.java) {
+        assertFailsWith<IllegalArgumentException> {
             CandidateNavAction.SubPageStep(forward = false, step = -2)
         }
     }
