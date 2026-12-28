@@ -2,7 +2,6 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.embed
 
-import android.graphics.Paint
 import dev.duoime.core.layout.ExpressiveCatalog
 import dev.duoime.core.layout.ExpressiveTriggerCatalog
 import dev.duoime.core.model.CandidateItem
@@ -13,7 +12,7 @@ import dev.duoime.core.model.FieldKind
 import dev.duoime.core.model.KeyboardPanel
 import dev.duoime.core.model.Language
 import dev.duoime.core.model.WindowCandidateItem
-import java.util.concurrent.ConcurrentHashMap
+import dev.duoime.ui.panel.DuoGlyphSupport
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
@@ -87,38 +86,6 @@ internal class ExpressiveRecentsHooks(
     val onCommitted: suspend (text: String, effectiveIncognito: Boolean) -> Unit = { _, _ -> }
 )
 
-internal object AndroidEmojiGlyphChecker {
-    private const val BASELINE_EMOJI: String = "\uD83D\uDE00"
-    private val paint = ThreadLocal.withInitial { Paint() }
-    private val cache = ConcurrentHashMap<String, Boolean>()
-
-    @Volatile
-    private var baselineChecked: Boolean = false
-
-    @Volatile
-    private var glyphCheckOperational: Boolean = false
-
-    fun isSupported(emoji: String): Boolean {
-        if (!isOperational()) return true
-        return cache.computeIfAbsent(emoji, ::queryHasGlyph)
-    }
-
-    private fun isOperational(): Boolean {
-        if (baselineChecked) return glyphCheckOperational
-        synchronized(this) {
-            if (!baselineChecked) {
-                glyphCheckOperational = queryHasGlyph(BASELINE_EMOJI)
-                baselineChecked = true
-            }
-        }
-        return glyphCheckOperational
-    }
-
-    private fun queryHasGlyph(text: String): Boolean = runCatching {
-        paint.get()?.hasGlyph(text) ?: false
-    }.getOrDefault(false)
-}
-
 /**
  * Pure-Kotlin trailing expressive candidate overlay for Pinyin & Chinese word triggers.
  *
@@ -130,7 +97,7 @@ internal object AndroidEmojiGlyphChecker {
  *   commit never discards already-confirmed text.
  */
 internal class ExpressiveCandidateOverlay(
-    private val isEmojiSupported: (String) -> Boolean = AndroidEmojiGlyphChecker::isSupported
+    private val isEmojiSupported: (String) -> Boolean = DuoGlyphSupport.default::isSupported
 ) {
     private var suppressedForCurrentComposition: Boolean = false
 

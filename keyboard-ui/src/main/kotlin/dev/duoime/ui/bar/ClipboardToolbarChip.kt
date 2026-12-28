@@ -27,7 +27,6 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
@@ -42,7 +41,8 @@ import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyboardPanel
-import dev.duoime.ui.R
+import dev.duoime.ui.i18n.DuoStringKey
+import dev.duoime.ui.i18n.duoString
 import dev.duoime.ui.icon.ClipboardIcon
 import dev.duoime.ui.theme.DuoColorTokens
 import dev.duoime.ui.theme.DuoThemePreset
@@ -296,10 +296,10 @@ internal fun ClipboardToolbarChip(
     val flickThresholdPx = with(density) { CLIPBOARD_FLICK_THRESHOLD_DP.dp.toPx() }
     val coroutineScope = rememberCoroutineScope()
 
-    val clipDesc = stringResource(R.string.duo_toolbar_clipboard)
-    val pasteLabel = stringResource(R.string.duo_toolbar_clipboard_paste)
-    val historyLabel = stringResource(R.string.duo_toolbar_clipboard_history)
-    val closeLabel = stringResource(R.string.duo_toolbar_clipboard_close)
+    val clipDesc = duoString(DuoStringKey.DUO_TOOLBAR_CLIPBOARD)
+    val pasteLabel = duoString(DuoStringKey.DUO_TOOLBAR_CLIPBOARD_PASTE)
+    val historyLabel = duoString(DuoStringKey.DUO_TOOLBAR_CLIPBOARD_HISTORY)
+    val closeLabel = duoString(DuoStringKey.DUO_TOOLBAR_CLIPBOARD_CLOSE)
     val isPanelOpen = state.activePanel == KeyboardPanel.CLIPBOARD
 
     val currentState = rememberUpdatedState(state)

@@ -2,7 +2,6 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.ui.voice
 
-import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -38,7 +37,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -57,13 +55,15 @@ import dev.duoime.core.voice.VoiceLockoutReason
 import dev.duoime.core.voice.VoicePanelState
 import dev.duoime.core.voice.VoicePhase
 import dev.duoime.core.voice.VoiceUiAction
-import dev.duoime.ui.R
+import dev.duoime.ui.i18n.DuoStringKey
+import dev.duoime.ui.i18n.duoString
 import dev.duoime.ui.theme.DuoColorTokens
 import dev.duoime.ui.theme.DuoThemePreset
 import dev.duoime.ui.theme.LocalDuoColors
 import dev.duoime.ui.theme.LocalDuoDimensions
 import dev.duoime.ui.theme.LocalDuoThemePreset
 import dev.duoime.ui.theme.surfaceBackground
+import dev.duoime.ui.util.DuoMonotonicClock
 
 @Immutable
 private data class InlineWaveformDisplay(
@@ -150,7 +150,7 @@ internal fun DuoInlineVoiceStrip(
 @Composable
 private fun RowScope.InlineCancelWarningContent(colors: DuoColorTokens) {
     BasicText(
-        text = stringResource(R.string.duo_voice_ptt_release_cancel),
+        text = duoString(DuoStringKey.DUO_VOICE_PTT_RELEASE_CANCEL),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         style = TextStyle(
@@ -178,7 +178,7 @@ private fun RowScope.InlineRecordingContent(
         if (!isEink) {
             display = InlineWaveformDisplay(state.waveformLevels, state.elapsedMs)
         } else {
-            val nowMs = SystemClock.uptimeMillis()
+            val nowMs = DuoMonotonicClock.nowMillis()
             if (shouldEmitEinkWaveformFrame(lastEinkRenderMs, nowMs)) {
                 lastEinkRenderMs = nowMs
                 display = InlineWaveformDisplay(
@@ -191,7 +191,7 @@ private fun RowScope.InlineRecordingContent(
 
     if (!state.isPushToTalkActive) {
         InlineDismissChip(
-            contentDesc = stringResource(R.string.duo_voice_cancel),
+            contentDesc = duoString(DuoStringKey.DUO_VOICE_CANCEL),
             colors = colors,
             onClick = {
                 onKeyPressDown(FeedbackKey(KeyAction.Custom("voice_cancel"), "✕", FeedbackZone.TOOLBAR))
@@ -223,9 +223,9 @@ private fun RowScope.InlineRecordingContent(
 
     val centerText = when {
         state.interimText.isNotBlank() -> state.interimText
-        state.isNearLimit -> stringResource(R.string.duo_voice_recording_near_limit)
-        state.isPushToTalkActive -> stringResource(R.string.duo_voice_ptt_slide_cancel)
-        else -> stringResource(R.string.duo_voice_recording_hint)
+        state.isNearLimit -> duoString(DuoStringKey.DUO_VOICE_RECORDING_NEAR_LIMIT)
+        state.isPushToTalkActive -> duoString(DuoStringKey.DUO_VOICE_PTT_SLIDE_CANCEL)
+        else -> duoString(DuoStringKey.DUO_VOICE_RECORDING_HINT)
     }
     InlineTailScrollText(
         text = centerText,
@@ -234,7 +234,7 @@ private fun RowScope.InlineRecordingContent(
     )
 
     if (!state.isPushToTalkActive) {
-        val stopLabel = stringResource(R.string.duo_voice_stop)
+        val stopLabel = duoString(DuoStringKey.DUO_VOICE_STOP)
         InlineStopButton(
             contentDesc = stopLabel,
             colors = colors,
@@ -253,7 +253,7 @@ private fun RowScope.InlineTranscribingContent(
     onVoiceAction: (VoiceUiAction) -> Unit,
     onKeyPressDown: (FeedbackKey) -> Unit
 ) {
-    val label = stringResource(R.string.duo_voice_transcribing)
+    val label = duoString(DuoStringKey.DUO_VOICE_TRANSCRIBING)
     val displayText = if (state.interimText.isNotBlank()) "$label ${state.interimText}" else label
     InlineTailScrollText(
         text = displayText,
@@ -264,7 +264,7 @@ private fun RowScope.InlineTranscribingContent(
             .padding(start = 4.dp)
     )
     InlineDismissChip(
-        contentDesc = stringResource(R.string.duo_voice_cancel),
+        contentDesc = duoString(DuoStringKey.DUO_VOICE_CANCEL),
         colors = colors,
         onClick = {
             onKeyPressDown(FeedbackKey(KeyAction.Custom("voice_cancel"), "✕", FeedbackZone.TOOLBAR))
@@ -280,7 +280,7 @@ private fun RowScope.InlinePolishingContent(
     onVoiceAction: (VoiceUiAction) -> Unit,
     onKeyPressDown: (FeedbackKey) -> Unit
 ) {
-    val badge = stringResource(R.string.duo_voice_polishing_badge)
+    val badge = duoString(DuoStringKey.DUO_VOICE_POLISHING_BADGE)
     val text = if (state.rawText.isNotBlank()) "$badge ${state.rawText}" else badge
     InlineTailScrollText(
         text = text,
@@ -291,7 +291,7 @@ private fun RowScope.InlinePolishingContent(
             .padding(start = 4.dp)
     )
     if (state.rawText.isNotBlank()) {
-        val insertRawLabel = stringResource(R.string.duo_voice_insert_raw)
+        val insertRawLabel = duoString(DuoStringKey.DUO_VOICE_INSERT_RAW)
         InlineActionChip(
             label = insertRawLabel,
             highlighted = false,
@@ -305,7 +305,7 @@ private fun RowScope.InlinePolishingContent(
         )
     }
     InlineDismissChip(
-        contentDesc = stringResource(R.string.duo_voice_cancel),
+        contentDesc = duoString(DuoStringKey.DUO_VOICE_CANCEL),
         colors = colors,
         onClick = {
             onKeyPressDown(FeedbackKey(KeyAction.Custom("voice_cancel"), "✕", FeedbackZone.TOOLBAR))
@@ -354,7 +354,7 @@ private fun RowScope.InlineErrorContent(
         )
     }
     InlineDismissChip(
-        contentDesc = stringResource(R.string.duo_voice_cancel),
+        contentDesc = duoString(DuoStringKey.DUO_VOICE_CANCEL),
         colors = colors,
         onClick = {
             onKeyPressDown(FeedbackKey(KeyAction.Custom("voice_dismiss"), "✕", FeedbackZone.TOOLBAR))
@@ -371,7 +371,7 @@ private fun RowScope.InlineUndoContent(
     onKeyPressDown: (FeedbackKey) -> Unit
 ) {
     BasicText(
-        text = stringResource(R.string.duo_voice_inserted_banner, insertedText),
+        text = duoString(DuoStringKey.DUO_VOICE_INSERTED_BANNER, insertedText),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         style = TextStyle(
@@ -383,7 +383,7 @@ private fun RowScope.InlineUndoContent(
             .weight(1f)
             .padding(start = 4.dp)
     )
-    val undoLabel = stringResource(R.string.duo_voice_undo)
+    val undoLabel = duoString(DuoStringKey.DUO_VOICE_UNDO)
     InlineActionChip(
         label = undoLabel,
         highlighted = false,
@@ -394,7 +394,7 @@ private fun RowScope.InlineUndoContent(
         }
     )
     InlineDismissChip(
-        contentDesc = stringResource(R.string.duo_voice_cancel),
+        contentDesc = duoString(DuoStringKey.DUO_VOICE_CANCEL),
         colors = colors,
         onClick = {
             onKeyPressDown(FeedbackKey(KeyAction.Custom("voice_dismiss"), "✕", FeedbackZone.TOOLBAR))
@@ -410,7 +410,7 @@ private fun RowScope.InlineReadyNoticeContent(
     onKeyPressDown: (FeedbackKey) -> Unit
 ) {
     BasicText(
-        text = stringResource(R.string.duo_voice_permission_ready),
+        text = duoString(DuoStringKey.DUO_VOICE_PERMISSION_READY),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         style = TextStyle(
@@ -423,7 +423,7 @@ private fun RowScope.InlineReadyNoticeContent(
             .padding(start = 4.dp)
     )
     InlineDismissChip(
-        contentDesc = stringResource(R.string.duo_voice_cancel),
+        contentDesc = duoString(DuoStringKey.DUO_VOICE_CANCEL),
         colors = colors,
         onClick = {
             onKeyPressDown(FeedbackKey(KeyAction.Custom("voice_dismiss"), "✕", FeedbackZone.TOOLBAR))
@@ -605,24 +605,24 @@ private fun resolveInlineVoiceErrorMessage(
     lockoutReason: VoiceLockoutReason,
     detail: String?
 ): String = when (code) {
-    VoiceErrorCode.NO_PERMISSION -> stringResource(R.string.duo_voice_err_no_permission)
-    VoiceErrorCode.PERMISSION_PERMANENTLY_DENIED -> stringResource(R.string.duo_voice_err_permission_denied)
-    VoiceErrorCode.NO_MODEL -> stringResource(R.string.duo_voice_err_no_model)
-    VoiceErrorCode.NOT_CONFIGURED -> stringResource(R.string.duo_voice_err_not_configured)
-    VoiceErrorCode.LOCKED_OUT -> stringResource(
+    VoiceErrorCode.NO_PERMISSION -> duoString(DuoStringKey.DUO_VOICE_ERR_NO_PERMISSION)
+    VoiceErrorCode.PERMISSION_PERMANENTLY_DENIED -> duoString(DuoStringKey.DUO_VOICE_ERR_PERMISSION_DENIED)
+    VoiceErrorCode.NO_MODEL -> duoString(DuoStringKey.DUO_VOICE_ERR_NO_MODEL)
+    VoiceErrorCode.NOT_CONFIGURED -> duoString(DuoStringKey.DUO_VOICE_ERR_NOT_CONFIGURED)
+    VoiceErrorCode.LOCKED_OUT -> duoString(
         if (lockoutReason == VoiceLockoutReason.HOST_DISABLED) {
-            R.string.duo_voice_locked_host
+            DuoStringKey.DUO_VOICE_LOCKED_HOST
         } else {
-            R.string.duo_voice_locked_incognito
+            DuoStringKey.DUO_VOICE_LOCKED_INCOGNITO
         }
     )
-    VoiceErrorCode.AUDIO_UNAVAILABLE -> stringResource(R.string.duo_voice_err_audio_unavailable)
-    VoiceErrorCode.TOO_SHORT -> stringResource(R.string.duo_voice_err_too_short)
-    VoiceErrorCode.EMPTY_SPEECH -> stringResource(R.string.duo_voice_err_empty_speech)
-    VoiceErrorCode.NETWORK_ERROR -> stringResource(R.string.duo_voice_err_network)
-    VoiceErrorCode.TIMEOUT -> stringResource(R.string.duo_voice_err_timeout)
+    VoiceErrorCode.AUDIO_UNAVAILABLE -> duoString(DuoStringKey.DUO_VOICE_ERR_AUDIO_UNAVAILABLE)
+    VoiceErrorCode.TOO_SHORT -> duoString(DuoStringKey.DUO_VOICE_ERR_TOO_SHORT)
+    VoiceErrorCode.EMPTY_SPEECH -> duoString(DuoStringKey.DUO_VOICE_ERR_EMPTY_SPEECH)
+    VoiceErrorCode.NETWORK_ERROR -> duoString(DuoStringKey.DUO_VOICE_ERR_NETWORK)
+    VoiceErrorCode.TIMEOUT -> duoString(DuoStringKey.DUO_VOICE_ERR_TIMEOUT)
     VoiceErrorCode.RECOGNITION_FAILED -> {
-        val base = stringResource(R.string.duo_voice_err_recognition_failed)
+        val base = duoString(DuoStringKey.DUO_VOICE_ERR_RECOGNITION_FAILED)
         if (detail.isNullOrBlank()) base else "$base ($detail)"
     }
 }
@@ -631,19 +631,19 @@ private fun resolveInlineVoiceErrorMessage(
 private fun resolveInlineVoiceErrorCta(code: VoiceErrorCode, canOpenSettings: Boolean): Pair<String, VoiceUiAction>? =
     when (code) {
         VoiceErrorCode.NO_PERMISSION ->
-            stringResource(R.string.duo_voice_cta_grant_permission) to VoiceUiAction.RequestPermission
+            duoString(DuoStringKey.DUO_VOICE_CTA_GRANT_PERMISSION) to VoiceUiAction.RequestPermission
         VoiceErrorCode.PERMISSION_PERMANENTLY_DENIED ->
-            stringResource(R.string.duo_voice_cta_open_app_settings) to VoiceUiAction.OpenAppSettings
+            duoString(DuoStringKey.DUO_VOICE_CTA_OPEN_APP_SETTINGS) to VoiceUiAction.OpenAppSettings
         VoiceErrorCode.NO_MODEL, VoiceErrorCode.NOT_CONFIGURED ->
             if (canOpenSettings) {
-                stringResource(R.string.duo_voice_cta_open_settings) to VoiceUiAction.OpenVoiceSettings
+                duoString(DuoStringKey.DUO_VOICE_CTA_OPEN_SETTINGS) to VoiceUiAction.OpenVoiceSettings
             } else {
                 null
             }
         VoiceErrorCode.AUDIO_UNAVAILABLE,
         VoiceErrorCode.RECOGNITION_FAILED,
         VoiceErrorCode.NETWORK_ERROR,
-        VoiceErrorCode.TIMEOUT -> stringResource(R.string.duo_voice_redo) to VoiceUiAction.StartRecording
+        VoiceErrorCode.TIMEOUT -> duoString(DuoStringKey.DUO_VOICE_REDO) to VoiceUiAction.StartRecording
         VoiceErrorCode.TOO_SHORT,
         VoiceErrorCode.EMPTY_SPEECH,
         VoiceErrorCode.LOCKED_OUT -> null

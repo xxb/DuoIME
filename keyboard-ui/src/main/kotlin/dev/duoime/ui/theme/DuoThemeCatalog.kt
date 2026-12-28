@@ -10,7 +10,6 @@ import dev.duoime.ui.sketch.DuoDarkSketchPalette
 import dev.duoime.ui.sketch.DuoEinkSketchPalette
 import dev.duoime.ui.sketch.DuoSketchPalette
 import dev.duoime.ui.sketch.toSketchPalette
-import java.util.Locale
 
 /**
  * Grouping category for built-in curated DuoIME visual skins.
@@ -182,7 +181,12 @@ public object DuoThemeCatalog {
     private val skinsById: Map<String, DuoThemeSkin> = skins.associateBy { it.id }
 
     public fun skinById(id: String?): DuoThemeSkin? {
-        val normalized = id?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
+        val trimmed = id?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val normalized = buildString(trimmed.length) {
+            for (ch in trimmed) {
+                append(if (ch in 'A'..'Z') (ch.code + ('a'.code - 'A'.code)).toChar() else ch)
+            }
+        }
         return skinsById[normalized]
     }
 

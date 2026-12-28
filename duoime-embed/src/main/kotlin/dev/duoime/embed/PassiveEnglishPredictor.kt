@@ -14,7 +14,6 @@ import dev.duoime.core.model.KeyboardPrefs
 import dev.duoime.core.model.WindowCandidateItem
 import dev.duoime.engine.lite.EnglishLexicon
 import dev.duoime.engine.lite.LiteBundledResources
-import java.util.Locale
 
 internal data class PassiveEnglishContext(
     val derived: DerivedKeyboardState,
@@ -245,7 +244,7 @@ internal class PassiveEnglishPredictor(
     }
 
     private fun resolveEnglishLexiconSuggestions(raw: String): List<PassiveSuggestion> {
-        val lower = raw.lowercase(Locale.ROOT)
+        val lower = asciiLowercase(raw)
         val lexicon = lexiconProvider() ?: return emptyList()
         val out = ArrayList<PassiveSuggestion>(MAX_SUGGESTIONS)
         val seen = HashSet<String>(MAX_SUGGESTIONS * 2)
@@ -284,9 +283,9 @@ internal class PassiveEnglishPredictor(
     private fun formatSuggestion(rawPrefix: String, canonicalCompletion: String): String {
         if (canonicalCompletion.length <= rawPrefix.length) return rawPrefix
         val isAllUpper = rawPrefix.length >= 2 && rawPrefix.all { it in 'A'..'Z' }
-        val hasCanonicalCase = canonicalCompletion != canonicalCompletion.lowercase(Locale.ROOT)
+        val hasCanonicalCase = canonicalCompletion != asciiLowercase(canonicalCompletion)
         return when {
-            isAllUpper -> canonicalCompletion.uppercase(Locale.ROOT)
+            isAllUpper -> asciiUppercase(canonicalCompletion)
             hasCanonicalCase -> canonicalCompletion
             else -> rawPrefix + canonicalCompletion.substring(rawPrefix.length)
         }
@@ -419,7 +418,7 @@ private fun resolveShorthandScriptSuggestions(raw: String): List<PassiveSuggesti
 }
 
 private fun preferSuperscriptFirst(base: String, digits: String): Boolean {
-    val lower = base.lowercase(Locale.ROOT)
+    val lower = asciiLowercase(base)
     return lower in POWER_FIRST_BASES || (lower in POWER_FIRST_VARIABLES && (digits == "2" || digits == "3"))
 }
 

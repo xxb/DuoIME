@@ -22,7 +22,6 @@ import dev.duoime.core.sketch.SketchMode
 import dev.duoime.core.sketch.SketchStroke
 import dev.duoime.ui.sketch.SketchBoardState
 import dev.duoime.ui.sketch.SketchStrokeListener
-import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -52,7 +51,7 @@ internal class HandwritingSessionCoordinator(
     private val s2tTransform: ((String) -> String)?,
     private val debounceMs: Long
 ) {
-    private val revisionCounter = AtomicLong(0L)
+    private val revisionCounter = EmbedAtomicLong(0L)
     private val recognizerMutex = Mutex()
     private var recognizer: HandwritingRecognizer? = null
     private var activeJob: Job? = null

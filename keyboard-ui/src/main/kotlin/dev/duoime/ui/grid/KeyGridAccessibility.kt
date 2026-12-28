@@ -19,7 +19,6 @@ import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
@@ -44,8 +43,9 @@ import dev.duoime.core.model.FeedbackKeyBounds
 import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.KeyboardPanel
-import dev.duoime.ui.R
+import dev.duoime.ui.i18n.DuoStringKey
 import dev.duoime.ui.i18n.KeyGridLabels
+import dev.duoime.ui.i18n.duoString
 import kotlin.math.roundToInt
 
 private const val TOKEN_1: String = "\u0001"
@@ -202,33 +202,33 @@ internal data class KeyGridAccessibilityStrings(
 
 @Composable
 internal fun rememberKeyGridAccessibilityStrings(): KeyGridAccessibilityStrings {
-    val shift = stringResource(R.string.duo_key_a11y_shift)
-    val shiftOn = stringResource(R.string.duo_key_a11y_shift_on)
-    val shiftOff = stringResource(R.string.duo_key_a11y_shift_off)
-    val capitalLetterTemplate = stringResource(R.string.duo_key_a11y_capital_letter, TOKEN_1)
-    val backspace = stringResource(R.string.duo_candidate_backspace)
-    val space = stringResource(R.string.duo_key_space)
-    val spaceWithModeTemplate = stringResource(R.string.duo_key_a11y_space_with_mode, TOKEN_1)
-    val symbols = stringResource(R.string.duo_key_a11y_symbols)
-    val numbers = stringResource(R.string.duo_key_a11y_numbers)
-    val t9DigitLettersTemplate = stringResource(R.string.duo_key_a11y_t9_digit_letters, TOKEN_1, TOKEN_2)
-    val toggleLanguage = stringResource(R.string.duo_lang_chip_action_toggle_language)
-    val langChinese = stringResource(R.string.duo_lang_chip_lang_zh)
-    val langChineseTraditional = stringResource(R.string.duo_key_a11y_lang_chinese_traditional)
-    val langEnglish = stringResource(R.string.duo_lang_chip_lang_en)
-    val inputSecondaryTemplate = stringResource(R.string.duo_key_a11y_input_secondary, TOKEN_1)
-    val drawer = stringResource(R.string.duo_toolbar_drawer)
-    val swapScreen = stringResource(R.string.duo_toolbar_swap_screen)
-    val dismiss = stringResource(R.string.duo_toolbar_dismiss)
-    val actionSend = stringResource(R.string.duo_voice_action_send)
-    val actionSearch = stringResource(R.string.duo_voice_action_search)
-    val actionGo = stringResource(R.string.duo_voice_action_go)
-    val actionDone = stringResource(R.string.duo_voice_action_done)
-    val actionNext = stringResource(R.string.duo_voice_action_next)
-    val actionPrevious = stringResource(R.string.duo_key_a11y_action_previous)
-    val actionConfirm = stringResource(R.string.duo_voice_action_confirm)
-    val actionEnter = stringResource(R.string.duo_voice_action_enter)
-    val voiceInput = stringResource(R.string.duo_voice_a11y_spacebar_action)
+    val shift = duoString(DuoStringKey.DUO_KEY_A11Y_SHIFT)
+    val shiftOn = duoString(DuoStringKey.DUO_KEY_A11Y_SHIFT_ON)
+    val shiftOff = duoString(DuoStringKey.DUO_KEY_A11Y_SHIFT_OFF)
+    val capitalLetterTemplate = duoString(DuoStringKey.DUO_KEY_A11Y_CAPITAL_LETTER, TOKEN_1)
+    val backspace = duoString(DuoStringKey.DUO_CANDIDATE_BACKSPACE)
+    val space = duoString(DuoStringKey.DUO_KEY_SPACE)
+    val spaceWithModeTemplate = duoString(DuoStringKey.DUO_KEY_A11Y_SPACE_WITH_MODE, TOKEN_1)
+    val symbols = duoString(DuoStringKey.DUO_KEY_A11Y_SYMBOLS)
+    val numbers = duoString(DuoStringKey.DUO_KEY_A11Y_NUMBERS)
+    val t9DigitLettersTemplate = duoString(DuoStringKey.DUO_KEY_A11Y_T9_DIGIT_LETTERS, TOKEN_1, TOKEN_2)
+    val toggleLanguage = duoString(DuoStringKey.DUO_LANG_CHIP_ACTION_TOGGLE_LANGUAGE)
+    val langChinese = duoString(DuoStringKey.DUO_LANG_CHIP_LANG_ZH)
+    val langChineseTraditional = duoString(DuoStringKey.DUO_KEY_A11Y_LANG_CHINESE_TRADITIONAL)
+    val langEnglish = duoString(DuoStringKey.DUO_LANG_CHIP_LANG_EN)
+    val inputSecondaryTemplate = duoString(DuoStringKey.DUO_KEY_A11Y_INPUT_SECONDARY, TOKEN_1)
+    val drawer = duoString(DuoStringKey.DUO_TOOLBAR_DRAWER)
+    val swapScreen = duoString(DuoStringKey.DUO_TOOLBAR_SWAP_SCREEN)
+    val dismiss = duoString(DuoStringKey.DUO_TOOLBAR_DISMISS)
+    val actionSend = duoString(DuoStringKey.DUO_VOICE_ACTION_SEND)
+    val actionSearch = duoString(DuoStringKey.DUO_VOICE_ACTION_SEARCH)
+    val actionGo = duoString(DuoStringKey.DUO_VOICE_ACTION_GO)
+    val actionDone = duoString(DuoStringKey.DUO_VOICE_ACTION_DONE)
+    val actionNext = duoString(DuoStringKey.DUO_VOICE_ACTION_NEXT)
+    val actionPrevious = duoString(DuoStringKey.DUO_KEY_A11Y_ACTION_PREVIOUS)
+    val actionConfirm = duoString(DuoStringKey.DUO_VOICE_ACTION_CONFIRM)
+    val actionEnter = duoString(DuoStringKey.DUO_VOICE_ACTION_ENTER)
+    val voiceInput = duoString(DuoStringKey.DUO_VOICE_A11Y_SPACEBAR_ACTION)
 
     return remember(
         shift,

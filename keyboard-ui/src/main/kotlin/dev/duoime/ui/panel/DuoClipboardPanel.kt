@@ -30,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -44,7 +43,8 @@ import dev.duoime.core.model.ClipboardState
 import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
-import dev.duoime.ui.R
+import dev.duoime.ui.i18n.DuoStringKey
+import dev.duoime.ui.i18n.duoString
 import dev.duoime.ui.theme.DuoColorTokens
 import dev.duoime.ui.theme.DuoThemePreset
 import dev.duoime.ui.theme.LocalDuoColors
@@ -96,9 +96,9 @@ internal fun DuoClipboardPanel(
     val colors = LocalDuoColors.current
     val dimensions = LocalDuoDimensions.current
     val clipboard = state.clipboard
-    val pinDesc = stringResource(R.string.duo_clipboard_pin)
-    val unpinDesc = stringResource(R.string.duo_clipboard_unpin)
-    val deleteDesc = stringResource(R.string.duo_clipboard_delete)
+    val pinDesc = duoString(DuoStringKey.DUO_CLIPBOARD_PIN)
+    val unpinDesc = duoString(DuoStringKey.DUO_CLIPBOARD_UNPIN)
+    val deleteDesc = duoString(DuoStringKey.DUO_CLIPBOARD_DELETE)
 
     Column(
         modifier = modifier
@@ -125,7 +125,7 @@ internal fun DuoClipboardPanel(
                 contentAlignment = Alignment.Center
             ) {
                 BasicText(
-                    text = stringResource(R.string.duo_clipboard_empty),
+                    text = duoString(DuoStringKey.DUO_CLIPBOARD_EMPTY),
                     maxLines = 2,
                     style = TextStyle(
                         color = colors.keySecondaryText,
@@ -170,9 +170,9 @@ internal fun DuoClipboardPanel(
 @Composable
 private fun ClipboardPauseBanner(reason: ClipboardPauseReason, colors: DuoColorTokens) {
     val message = when (reason) {
-        ClipboardPauseReason.DISABLED -> stringResource(R.string.duo_clipboard_paused_disabled)
-        ClipboardPauseReason.PASSWORD_FIELD -> stringResource(R.string.duo_clipboard_paused_password)
-        ClipboardPauseReason.INCOGNITO -> stringResource(R.string.duo_clipboard_paused_incognito)
+        ClipboardPauseReason.DISABLED -> duoString(DuoStringKey.DUO_CLIPBOARD_PAUSED_DISABLED)
+        ClipboardPauseReason.PASSWORD_FIELD -> duoString(DuoStringKey.DUO_CLIPBOARD_PAUSED_PASSWORD)
+        ClipboardPauseReason.INCOGNITO -> duoString(DuoStringKey.DUO_CLIPBOARD_PAUSED_INCOGNITO)
         ClipboardPauseReason.NONE -> return
     }
     val shape = RoundedCornerShape(6.dp)
@@ -332,13 +332,13 @@ private fun ClipboardBottomActionBar(
 ) {
     val colors = LocalDuoColors.current
     val dimensions = LocalDuoDimensions.current
-    val backLabel = stringResource(R.string.duo_clipboard_back)
-    val lockDesc = stringResource(R.string.duo_clipboard_lock)
+    val backLabel = duoString(DuoStringKey.DUO_CLIPBOARD_BACK)
+    val lockDesc = duoString(DuoStringKey.DUO_CLIPBOARD_LOCK)
     val clearAction = DuoClipboardPanelMeta.clearActionFor(clipboard)
     val clearLabel = if (clearAction.includePinned) {
-        stringResource(R.string.duo_clipboard_clear_all)
+        duoString(DuoStringKey.DUO_CLIPBOARD_CLEAR_ALL)
     } else {
-        stringResource(R.string.duo_clipboard_clear_recent)
+        duoString(DuoStringKey.DUO_CLIPBOARD_CLEAR_RECENT)
     }
     val hasEntries = clipboard.entries.isNotEmpty()
 

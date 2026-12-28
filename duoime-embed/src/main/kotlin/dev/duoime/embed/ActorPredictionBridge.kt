@@ -20,7 +20,6 @@ import dev.duoime.core.model.SessionState
 import dev.duoime.core.model.WindowCandidateItem
 import dev.duoime.core.protocol.ExtensionActionType
 import dev.duoime.core.protocol.ExtensionToolbarButton
-import java.util.Locale
 import kotlinx.coroutines.delay
 
 @Suppress("LongParameterList")
@@ -852,6 +851,6 @@ private fun resolveUnsupportedReplaceFallbackSuffix(commit: PassiveEnglishCommit
     return if (commit.replacement.startsWith(commit.expectedPrefix)) {
         commit.replacement.substring(commit.expectedPrefix.length)
     } else {
-        commit.replacement.lowercase(Locale.ROOT).substring(commit.expectedPrefix.length)
+        asciiLowercase(commit.replacement).substring(commit.expectedPrefix.length)
     }
 }

@@ -13,6 +13,7 @@ import dev.duoime.core.util.utf16CharCount
 internal interface GraphemeBreakProvider {
     fun precedingBoundary(text: String, offset: Int): Int
     fun followingBoundary(text: String, offset: Int): Int
+    fun countClusters(text: String): Int
 }
 
 internal object GraphemeBreakProviders {
@@ -59,6 +60,19 @@ internal object PureKotlinGraphemeBreakProvider : GraphemeBreakProvider {
             boundary = next
         }
         return len
+    }
+
+    override fun countClusters(text: String): Int {
+        val len = text.length
+        if (len == 0) return 0
+        var count = 0
+        var boundary = 0
+        while (boundary < len) {
+            val next = nextClusterEnd(text, boundary)
+            boundary = if (next <= boundary) boundary + utf16CharCount(codePointAtUtf16(text, boundary)) else next
+            count++
+        }
+        return count
     }
 
     private fun nextClusterEnd(text: String, start: Int): Int {

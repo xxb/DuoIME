@@ -49,7 +49,7 @@ private data class PredictedSelection(
  *   with zero counter drift.
  */
 public class EmbedSelectionTracker(
-    private val clockMs: () -> Long = { System.nanoTime() / NANOS_PER_MS }
+    private val clockMs: () -> Long = dev.duoime.ui.util.DuoMonotonicClock::nowMillis
 ) {
     private var baseline: SelectionState? = null
     private val predictions = ArrayDeque<PredictedSelection>()
@@ -268,6 +268,5 @@ public class EmbedSelectionTracker(
     public companion object {
         public const val PREDICTION_TTL_MS: Long = 1_000L
         public const val MAX_PREDICTIONS: Int = 16
-        private const val NANOS_PER_MS: Long = 1_000_000L
     }
 }

@@ -12,7 +12,6 @@ import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.Build
 import android.os.Process
-import java.util.Arrays
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -162,7 +161,7 @@ internal class PolyphonicVoiceEngine(
         val count = minOf(frameCount, outPcm.size)
         if (count <= 0) return hasActiveVoices
         ensureAccumCapacity(count)
-        Arrays.fill(mixAccum, 0, count, 0f)
+        mixAccum.fill(0f, 0, count)
 
         var anyMixed = false
         for (slot in voices) {
@@ -172,7 +171,7 @@ internal class PolyphonicVoiceEngine(
         }
 
         if (!anyMixed) {
-            Arrays.fill(outPcm, 0, count, 0)
+            outPcm.fill(0, 0, count)
             return false
         }
 
@@ -367,7 +366,7 @@ private class AudioStreamSession(
 internal class StreamingKeyAudioDriver(
     context: Context,
     private val sampleResolver: (KeySoundStyle, KeySoundSlot) -> ShortArray
-) {
+) : KeyAudioNoteBackend {
     private val appContext = context.applicationContext
     private val noteQueue = ConcurrentLinkedQueue<QueuedAudioNote>()
     private val queuedCount = AtomicInteger(0)
@@ -379,12 +378,12 @@ internal class StreamingKeyAudioDriver(
     @Volatile
     private var workerThread: Thread? = null
 
-    fun enqueue(
+    override fun enqueue(
         style: KeySoundStyle,
         slot: KeySoundSlot,
         gain: Float,
         rate: Float,
-        useSonificationUsage: Boolean = false
+        useSonificationUsage: Boolean
     ) {
         if (released.get()) return
         requestedAudioUsage.set(resolveAudioUsage(useSonificationUsage))
@@ -399,14 +398,14 @@ internal class StreamingKeyAudioDriver(
         LockSupport.unpark(thread)
     }
 
-    fun releaseAfterIdleTail() {
+    override fun releaseAfterIdleTail() {
         val thread = workerThread ?: return
         if (released.get()) return
         releaseTrackWhenIdle.set(true)
         LockSupport.unpark(thread)
     }
 
-    fun release() {
+    override fun release() {
         if (released.compareAndSet(false, true)) {
             noteQueue.clear()
             queuedCount.set(0)

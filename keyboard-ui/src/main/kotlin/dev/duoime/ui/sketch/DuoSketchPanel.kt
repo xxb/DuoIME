@@ -38,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -58,7 +57,8 @@ import dev.duoime.core.sketch.SketchMode
 import dev.duoime.core.sketch.SketchShapeKind
 import dev.duoime.core.sketch.SketchStatusCode
 import dev.duoime.core.sketch.SketchTool
-import dev.duoime.ui.R
+import dev.duoime.ui.i18n.DuoStringKey
+import dev.duoime.ui.i18n.duoString
 import dev.duoime.ui.theme.DuoColorTokens
 import dev.duoime.ui.theme.DuoThemePreset
 import dev.duoime.ui.theme.LocalDuoColors
@@ -632,10 +632,10 @@ private fun SketchHeaderBar(
     onAction: (KeyAction) -> Unit,
     onKeyPressDown: (FeedbackKey) -> Unit
 ) {
-    val hwLabel = stringResource(R.string.duo_sketch_mode_handwriting)
-    val wbLabel = stringResource(R.string.duo_sketch_mode_whiteboard)
-    val expandDesc = stringResource(
-        if (state.expanded) R.string.duo_sketch_collapse_height else R.string.duo_sketch_expand_height
+    val hwLabel = duoString(DuoStringKey.DUO_SKETCH_MODE_HANDWRITING)
+    val wbLabel = duoString(DuoStringKey.DUO_SKETCH_MODE_WHITEBOARD)
+    val expandDesc = duoString(
+        if (state.expanded) DuoStringKey.DUO_SKETCH_COLLAPSE_HEIGHT else DuoStringKey.DUO_SKETCH_EXPAND_HEIGHT
     )
     val headerFontSp = minOf(LocalDuoDimensions.current.toolbarFontSp, metrics.headerRowHeightDp * 0.48f)
         .coerceAtLeast(9f)
@@ -706,7 +706,7 @@ private fun SketchCompactStripBar(
 ) {
     val toolFontSp = minOf(LocalDuoDimensions.current.toolbarFontSp, metrics.toolRowHeightDp * 0.52f)
         .coerceAtLeast(8f)
-    val sendLabel = stringResource(R.string.duo_sketch_export_send)
+    val sendLabel = duoString(DuoStringKey.DUO_SKETCH_EXPORT_SEND)
 
     Row(
         modifier = Modifier
@@ -785,11 +785,11 @@ private fun HandwritingStripItems(
     onAction: (KeyAction) -> Unit,
     onKeyPressDown: (FeedbackKey) -> Unit
 ) {
-    val undoDesc = stringResource(R.string.duo_sketch_undo)
-    val clearDesc = stringResource(R.string.duo_sketch_clear)
-    val backspaceDesc = stringResource(R.string.duo_candidate_backspace)
-    val spaceLabel = stringResource(R.string.duo_symbol_space)
-    val enterLabel = stringResource(R.string.duo_key_newline)
+    val undoDesc = duoString(DuoStringKey.DUO_SKETCH_UNDO)
+    val clearDesc = duoString(DuoStringKey.DUO_SKETCH_CLEAR)
+    val backspaceDesc = duoString(DuoStringKey.DUO_CANDIDATE_BACKSPACE)
+    val spaceLabel = duoString(DuoStringKey.DUO_SYMBOL_SPACE)
+    val enterLabel = duoString(DuoStringKey.DUO_KEY_NEWLINE)
 
     SketchChipButton(
         label = "↺",
@@ -976,12 +976,12 @@ private fun WhiteboardToolStripItems(
     inputEnabled: Boolean,
     onKeyPressDown: (FeedbackKey) -> Unit
 ) {
-    val penLabel = stringResource(R.string.duo_sketch_tool_pen)
-    val arrowLabel = stringResource(R.string.duo_sketch_tool_arrow)
-    val eraserLabel = stringResource(R.string.duo_sketch_tool_eraser)
-    val lassoLabel = stringResource(R.string.duo_sketch_tool_lasso)
-    val undoDesc = stringResource(R.string.duo_sketch_undo)
-    val clearDesc = stringResource(R.string.duo_sketch_clear)
+    val penLabel = duoString(DuoStringKey.DUO_SKETCH_TOOL_PEN)
+    val arrowLabel = duoString(DuoStringKey.DUO_SKETCH_TOOL_ARROW)
+    val eraserLabel = duoString(DuoStringKey.DUO_SKETCH_TOOL_ERASER)
+    val lassoLabel = duoString(DuoStringKey.DUO_SKETCH_TOOL_LASSO)
+    val undoDesc = duoString(DuoStringKey.DUO_SKETCH_UNDO)
+    val clearDesc = duoString(DuoStringKey.DUO_SKETCH_CLEAR)
     val dotSizeDp = (toolRowHeightDp - 2f).coerceIn(14f, 28f)
 
     val toolItems = listOf(
@@ -1058,12 +1058,12 @@ private fun SketchColorDot(
     onClick: () -> Unit
 ) {
     val indication = if (LocalDuoThemePreset.current == DuoThemePreset.EINK) null else LocalIndication.current
-    val colorDesc = stringResource(
+    val colorDesc = duoString(
         when (colorId) {
-            SketchColorId.INK_PRIMARY -> R.string.duo_sketch_color_primary
-            SketchColorId.ACCENT_CYAN -> R.string.duo_sketch_color_cyan
-            SketchColorId.ACCENT_RED -> R.string.duo_sketch_color_red
-            SketchColorId.ACCENT_AMBER -> R.string.duo_sketch_color_amber
+            SketchColorId.INK_PRIMARY -> DuoStringKey.DUO_SKETCH_COLOR_PRIMARY
+            SketchColorId.ACCENT_CYAN -> DuoStringKey.DUO_SKETCH_COLOR_CYAN
+            SketchColorId.ACCENT_RED -> DuoStringKey.DUO_SKETCH_COLOR_RED
+            SketchColorId.ACCENT_AMBER -> DuoStringKey.DUO_SKETCH_COLOR_AMBER
         }
     )
     val ringColor = if (selected && enabled) colors.chipSelectedBackground else colors.keyBorder
@@ -1110,12 +1110,12 @@ private fun HandwritingBottomBar(
     onKeyPressDown: (FeedbackKey) -> Unit
 ) {
     val dimensions = LocalDuoDimensions.current
-    val backLabel = stringResource(R.string.duo_sketch_back)
-    val undoDesc = stringResource(R.string.duo_sketch_undo)
-    val clearDesc = stringResource(R.string.duo_sketch_clear)
-    val backspaceDesc = stringResource(R.string.duo_candidate_backspace)
-    val spaceLabel = stringResource(R.string.duo_symbol_space)
-    val enterLabel = stringResource(R.string.duo_key_newline)
+    val backLabel = duoString(DuoStringKey.DUO_SKETCH_BACK)
+    val undoDesc = duoString(DuoStringKey.DUO_SKETCH_UNDO)
+    val clearDesc = duoString(DuoStringKey.DUO_SKETCH_CLEAR)
+    val backspaceDesc = duoString(DuoStringKey.DUO_CANDIDATE_BACKSPACE)
+    val spaceLabel = duoString(DuoStringKey.DUO_SYMBOL_SPACE)
+    val enterLabel = duoString(DuoStringKey.DUO_KEY_NEWLINE)
     val canUndo = inputEnabled && boardState.hasHandwritingStrokes
     val canClear = inputEnabled && (boardState.hasHandwritingStrokes || boardState.activeStroke != null)
     val bottomFontSp = minOf(dimensions.barButtonFontSp, metrics.bottomBarHeightDp * 0.45f).coerceAtLeast(9f)
@@ -1235,9 +1235,9 @@ private fun WhiteboardBottomBar(
     onExportPngBytesClick: () -> Unit
 ) {
     val dimensions = LocalDuoDimensions.current
-    val backLabel = stringResource(R.string.duo_sketch_back)
-    val pasteLabel = stringResource(R.string.duo_sketch_paste_bg)
-    val pickLabel = stringResource(R.string.duo_sketch_pick_bg)
+    val backLabel = duoString(DuoStringKey.DUO_SKETCH_BACK)
+    val pasteLabel = duoString(DuoStringKey.DUO_SKETCH_PASTE_BG)
+    val pickLabel = duoString(DuoStringKey.DUO_SKETCH_PICK_BG)
     val bottomFontSp = minOf(dimensions.barButtonFontSp, metrics.bottomBarHeightDp * 0.45f).coerceAtLeast(9f)
 
     Row(
@@ -1322,9 +1322,9 @@ private fun RowScope.WhiteboardExportBottomKeys(
     onKeyPressDown: (FeedbackKey) -> Unit,
     onExportPngBytesClick: () -> Unit
 ) {
-    val copyLabel = stringResource(R.string.duo_sketch_export_copy)
-    val saveLabel = stringResource(R.string.duo_sketch_export_save)
-    val sendLabel = stringResource(R.string.duo_sketch_export_send)
+    val copyLabel = duoString(DuoStringKey.DUO_SKETCH_EXPORT_COPY)
+    val saveLabel = duoString(DuoStringKey.DUO_SKETCH_EXPORT_SAVE)
+    val sendLabel = duoString(DuoStringKey.DUO_SKETCH_EXPORT_SEND)
     val onExport = callbacks.onRequestExport
     if (onExport != null) {
         SketchBottomActionKey(
@@ -1510,7 +1510,7 @@ private fun BoxScope.HandwritingCanvasOverlay(
 ) {
     when (handwritingStatus) {
         HandwritingStatus.MODEL_NOT_INSTALLED -> HandwritingModelStatusBanner(
-            message = stringResource(R.string.duo_sketch_hw_model_missing),
+            message = duoString(DuoStringKey.DUO_SKETCH_HW_MODEL_MISSING),
             isError = false,
             showWhiteboardShortcut = showWhiteboardShortcut,
             callbacks = callbacks,
@@ -1522,7 +1522,7 @@ private fun BoxScope.HandwritingCanvasOverlay(
                 .padding(top = 6.dp, start = 10.dp, end = 10.dp)
         )
         HandwritingStatus.ERROR -> HandwritingModelStatusBanner(
-            message = stringResource(R.string.duo_sketch_hw_error),
+            message = duoString(DuoStringKey.DUO_SKETCH_HW_ERROR),
             isError = true,
             showWhiteboardShortcut = showWhiteboardShortcut,
             callbacks = callbacks,
@@ -1535,7 +1535,7 @@ private fun BoxScope.HandwritingCanvasOverlay(
         )
         HandwritingStatus.INITIALIZING -> if (!hasContent) {
             SketchSubtleHint(
-                text = stringResource(R.string.duo_sketch_hw_initializing),
+                text = duoString(DuoStringKey.DUO_SKETCH_HW_INITIALIZING),
                 colors = colors,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -1544,7 +1544,7 @@ private fun BoxScope.HandwritingCanvasOverlay(
         }
         HandwritingStatus.READY -> if (!hasContent) {
             SketchSubtleHint(
-                text = stringResource(R.string.duo_sketch_handwriting_hint),
+                text = duoString(DuoStringKey.DUO_SKETCH_HANDWRITING_HINT),
                 colors = colors,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -1570,8 +1570,8 @@ private fun HandwritingModelStatusBanner(
     val bg = if (isError) colors.warningBackground else colors.barBackground
     val fg = if (isError) colors.warningText else colors.chipText
     val fontSp = (LocalDuoDimensions.current.toolbarFontSp - 1f).coerceAtLeast(10f)
-    val settingsLabel = stringResource(R.string.duo_sketch_hw_open_settings)
-    val whiteboardLabel = stringResource(R.string.duo_sketch_mode_whiteboard)
+    val settingsLabel = duoString(DuoStringKey.DUO_SKETCH_HW_OPEN_SETTINGS)
+    val whiteboardLabel = duoString(DuoStringKey.DUO_SKETCH_MODE_WHITEBOARD)
 
     Column(
         modifier = modifier
@@ -1705,30 +1705,30 @@ private fun SketchStatusBanner(text: String, isError: Boolean, colors: DuoColorT
     }
 }
 
-private val SKETCH_STATUS_STRING_RES: Map<SketchStatusCode, Int> = mapOf(
-    SketchStatusCode.SNAPPED_LINE to R.string.duo_sketch_status_snapped_line,
-    SketchStatusCode.SNAPPED_CIRCLE to R.string.duo_sketch_status_snapped_circle,
-    SketchStatusCode.SNAPPED_RECTANGLE to R.string.duo_sketch_status_snapped_rect,
-    SketchStatusCode.SNAPPED_TRIANGLE to R.string.duo_sketch_status_snapped_triangle,
-    SketchStatusCode.SNAPPED_TRAPEZOID to R.string.duo_sketch_status_snapped_trapezoid,
-    SketchStatusCode.BOARD_CLEARED to R.string.duo_sketch_status_board_cleared,
-    SketchStatusCode.EXPORT_EMPTY to R.string.duo_sketch_status_export_empty,
-    SketchStatusCode.EXPORT_SENT to R.string.duo_sketch_status_export_sent,
-    SketchStatusCode.EXPORT_COPIED to R.string.duo_sketch_status_export_copied,
-    SketchStatusCode.EXPORT_COPIED_FALLBACK to R.string.duo_sketch_status_export_copied_fallback,
-    SketchStatusCode.EXPORT_SAVED_GALLERY to R.string.duo_sketch_status_export_saved_gallery,
-    SketchStatusCode.EXPORT_SHARED to R.string.duo_sketch_status_export_shared,
-    SketchStatusCode.EXPORT_FAILED to R.string.duo_sketch_status_export_failed,
-    SketchStatusCode.BG_PASTED to R.string.duo_sketch_status_bg_pasted,
-    SketchStatusCode.BG_IMPORTED to R.string.duo_sketch_status_bg_imported,
-    SketchStatusCode.BG_NO_CLIPBOARD_IMAGE to R.string.duo_sketch_status_bg_no_clipboard_image,
-    SketchStatusCode.BG_LOAD_FAILED to R.string.duo_sketch_status_bg_load_failed
+private val SKETCH_STATUS_STRING_KEYS: Map<SketchStatusCode, DuoStringKey> = mapOf(
+    SketchStatusCode.SNAPPED_LINE to DuoStringKey.DUO_SKETCH_STATUS_SNAPPED_LINE,
+    SketchStatusCode.SNAPPED_CIRCLE to DuoStringKey.DUO_SKETCH_STATUS_SNAPPED_CIRCLE,
+    SketchStatusCode.SNAPPED_RECTANGLE to DuoStringKey.DUO_SKETCH_STATUS_SNAPPED_RECT,
+    SketchStatusCode.SNAPPED_TRIANGLE to DuoStringKey.DUO_SKETCH_STATUS_SNAPPED_TRIANGLE,
+    SketchStatusCode.SNAPPED_TRAPEZOID to DuoStringKey.DUO_SKETCH_STATUS_SNAPPED_TRAPEZOID,
+    SketchStatusCode.BOARD_CLEARED to DuoStringKey.DUO_SKETCH_STATUS_BOARD_CLEARED,
+    SketchStatusCode.EXPORT_EMPTY to DuoStringKey.DUO_SKETCH_STATUS_EXPORT_EMPTY,
+    SketchStatusCode.EXPORT_SENT to DuoStringKey.DUO_SKETCH_STATUS_EXPORT_SENT,
+    SketchStatusCode.EXPORT_COPIED to DuoStringKey.DUO_SKETCH_STATUS_EXPORT_COPIED,
+    SketchStatusCode.EXPORT_COPIED_FALLBACK to DuoStringKey.DUO_SKETCH_STATUS_EXPORT_COPIED_FALLBACK,
+    SketchStatusCode.EXPORT_SAVED_GALLERY to DuoStringKey.DUO_SKETCH_STATUS_EXPORT_SAVED_GALLERY,
+    SketchStatusCode.EXPORT_SHARED to DuoStringKey.DUO_SKETCH_STATUS_EXPORT_SHARED,
+    SketchStatusCode.EXPORT_FAILED to DuoStringKey.DUO_SKETCH_STATUS_EXPORT_FAILED,
+    SketchStatusCode.BG_PASTED to DuoStringKey.DUO_SKETCH_STATUS_BG_PASTED,
+    SketchStatusCode.BG_IMPORTED to DuoStringKey.DUO_SKETCH_STATUS_BG_IMPORTED,
+    SketchStatusCode.BG_NO_CLIPBOARD_IMAGE to DuoStringKey.DUO_SKETCH_STATUS_BG_NO_CLIPBOARD_IMAGE,
+    SketchStatusCode.BG_LOAD_FAILED to DuoStringKey.DUO_SKETCH_STATUS_BG_LOAD_FAILED
 )
 
 @Composable
 private fun resolveSketchStatusText(code: SketchStatusCode, arg: Int): String =
     if (code == SketchStatusCode.ERASED_STROKES) {
-        stringResource(R.string.duo_sketch_status_erased_strokes, arg)
+        duoString(DuoStringKey.DUO_SKETCH_STATUS_ERASED_STROKES, arg)
     } else {
-        stringResource(SKETCH_STATUS_STRING_RES.getValue(code))
+        duoString(SKETCH_STATUS_STRING_KEYS.getValue(code))
     }

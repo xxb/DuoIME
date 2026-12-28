@@ -4,6 +4,7 @@ package dev.duoime.ui.grid
 
 import dev.duoime.core.layout.KeySpec
 import dev.duoime.core.model.KeyAction
+import dev.duoime.ui.util.DuoMonotonicClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -21,7 +22,7 @@ import kotlinx.coroutines.launch
 internal class OrderedKeyDispatcher(
     private val scope: CoroutineScope,
     private val onDispatch: (KeyAction) -> Unit,
-    private val clockMs: () -> Long = { System.nanoTime() / NANOS_PER_MS }
+    private val clockMs: () -> Long = DuoMonotonicClock::nowMillis
 ) {
     private class TrackedEntry(
         val pointerId: Long,
@@ -155,7 +156,6 @@ internal class OrderedKeyDispatcher(
         const val BUFFER_TIMEOUT_MS: Long = 200L
         const val RESTING_HOLD_SKIP_MS: Long = 380L
         private const val INITIAL_CAPACITY: Int = 8
-        private const val NANOS_PER_MS: Long = 1_000_000L
 
         fun isTypingKey(key: KeySpec): Boolean = key.enabled && !key.repeatable && isTypingAction(key.action)
 

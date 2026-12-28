@@ -5,10 +5,6 @@
  */
 package dev.duoime.ui.feedback
 
-import android.annotation.SuppressLint
-import android.os.Build
-import android.os.VibrationEffect
-
 internal enum class HapticMotorTier {
     PRIMITIVES_API31,
     AMPLITUDE_ONESHOT,
@@ -54,6 +50,10 @@ internal object HapticEffectPlanner {
     const val MIN_ACTIVE_STRENGTH = 1
     const val MAX_STRENGTH = 5
     const val DEFAULT_STRENGTH = 3
+    const val MIN_PRIMITIVE_COMPOSITION_SDK_INT = 31
+    const val PRIMITIVE_ID_CLICK = 1
+    const val PRIMITIVE_ID_TICK = 7
+    const val PRIMITIVE_ID_LOW_TICK = 8
 
     private val DURATION_ONLY_TABLE: List<ProfileTriplet<Long>> = listOf(
         ProfileTriplet(modifier = 4L, alpha = 4L, stabilized = 5L),
@@ -91,53 +91,50 @@ internal object HapticEffectPlanner {
         )
     )
 
-    @SuppressLint("InlinedApi")
     private val PRIMITIVE_TABLE_WITH_LOW_TICK: List<ProfileTriplet<HapticPrimitiveSpec>> = listOf(
         ProfileTriplet(
-            modifier = HapticPrimitiveSpec(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.24f),
-            alpha = HapticPrimitiveSpec(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.28f),
-            stabilized = HapticPrimitiveSpec(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.34f)
+            modifier = HapticPrimitiveSpec(PRIMITIVE_ID_LOW_TICK, 0.24f),
+            alpha = HapticPrimitiveSpec(PRIMITIVE_ID_LOW_TICK, 0.28f),
+            stabilized = HapticPrimitiveSpec(PRIMITIVE_ID_LOW_TICK, 0.34f)
         ),
         ProfileTriplet(
-            modifier = HapticPrimitiveSpec(VibrationEffect.Composition.PRIMITIVE_TICK, 0.40f),
-            alpha = HapticPrimitiveSpec(VibrationEffect.Composition.PRIMITIVE_TICK, 0.48f),
-            stabilized = HapticPrimitiveSpec(VibrationEffect.Composition.PRIMITIVE_TICK, 0.56f)
+            modifier = HapticPrimitiveSpec(PRIMITIVE_ID_TICK, 0.40f),
+            alpha = HapticPrimitiveSpec(PRIMITIVE_ID_TICK, 0.48f),
+            stabilized = HapticPrimitiveSpec(PRIMITIVE_ID_TICK, 0.56f)
         ),
         ProfileTriplet(
-            modifier = HapticPrimitiveSpec(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.50f),
-            alpha = HapticPrimitiveSpec(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.58f),
-            stabilized = HapticPrimitiveSpec(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.68f)
+            modifier = HapticPrimitiveSpec(PRIMITIVE_ID_CLICK, 0.50f),
+            alpha = HapticPrimitiveSpec(PRIMITIVE_ID_CLICK, 0.58f),
+            stabilized = HapticPrimitiveSpec(PRIMITIVE_ID_CLICK, 0.68f)
         ),
         ProfileTriplet(
-            modifier = HapticPrimitiveSpec(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.72f),
-            alpha = HapticPrimitiveSpec(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.82f),
-            stabilized = HapticPrimitiveSpec(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.92f)
+            modifier = HapticPrimitiveSpec(PRIMITIVE_ID_CLICK, 0.72f),
+            alpha = HapticPrimitiveSpec(PRIMITIVE_ID_CLICK, 0.82f),
+            stabilized = HapticPrimitiveSpec(PRIMITIVE_ID_CLICK, 0.92f)
         ),
         ProfileTriplet(
-            modifier = HapticPrimitiveSpec(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.88f),
-            alpha = HapticPrimitiveSpec(VibrationEffect.Composition.PRIMITIVE_CLICK, 1.00f),
-            stabilized = HapticPrimitiveSpec(VibrationEffect.Composition.PRIMITIVE_CLICK, 1.00f)
+            modifier = HapticPrimitiveSpec(PRIMITIVE_ID_CLICK, 0.88f),
+            alpha = HapticPrimitiveSpec(PRIMITIVE_ID_CLICK, 1.00f),
+            stabilized = HapticPrimitiveSpec(PRIMITIVE_ID_CLICK, 1.00f)
         )
     )
 
-    @SuppressLint("InlinedApi")
     private val PRIMITIVE_LEVEL1_TICK_FALLBACK = ProfileTriplet(
-        modifier = HapticPrimitiveSpec(VibrationEffect.Composition.PRIMITIVE_TICK, 0.18f),
-        alpha = HapticPrimitiveSpec(VibrationEffect.Composition.PRIMITIVE_TICK, 0.20f),
-        stabilized = HapticPrimitiveSpec(VibrationEffect.Composition.PRIMITIVE_TICK, 0.25f)
+        modifier = HapticPrimitiveSpec(PRIMITIVE_ID_TICK, 0.18f),
+        alpha = HapticPrimitiveSpec(PRIMITIVE_ID_TICK, 0.20f),
+        stabilized = HapticPrimitiveSpec(PRIMITIVE_ID_TICK, 0.25f)
     )
 
     fun clampActiveStrength(strength: Int): Int = strength.coerceIn(MIN_ACTIVE_STRENGTH, MAX_STRENGTH)
 
     fun resolveMotorTier(probe: HapticCapabilityProbe): HapticMotorTier = when {
-        probe.sdkInt >= Build.VERSION_CODES.S &&
+        probe.sdkInt >= MIN_PRIMITIVE_COMPOSITION_SDK_INT &&
             probe.supportsTickAndClickPrimitives &&
             probe.minPrimitiveDurationMs > 0 -> HapticMotorTier.PRIMITIVES_API31
         probe.hasAmplitudeControl -> HapticMotorTier.AMPLITUDE_ONESHOT
         else -> HapticMotorTier.DURATION_ONESHOT
     }
 
-    @SuppressLint("InlinedApi")
     fun resolvePrimitiveSpec(
         profile: KeyFeedbackProfile,
         strength: Int,

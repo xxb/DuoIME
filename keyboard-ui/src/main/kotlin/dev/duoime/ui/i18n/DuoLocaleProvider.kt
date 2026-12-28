@@ -120,6 +120,7 @@ public fun ProvideDuoLocale(locale: Locale?, content: @Composable () -> Unit) {
         LocalContext provides localizedContext,
         LocalConfiguration provides localizedContext.resources.configuration,
         LocalDuoLocale provides target,
+        LocalDuoLocaleTag provides target.toLanguageTag(),
         content = content
     )
 }

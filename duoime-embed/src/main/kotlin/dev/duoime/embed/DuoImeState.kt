@@ -14,7 +14,7 @@ import dev.duoime.core.model.ChineseScheme
 import dev.duoime.core.model.EditorContext
 import dev.duoime.core.model.GamepadKeymap
 import dev.duoime.core.model.HostModifiers
-import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.Volatile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,7 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 @Stable
 public class DuoImeState(public val controller: KeyboardController) {
     private val _isInputSessionActive = MutableStateFlow(false)
-    private val activeSinkRef = AtomicReference<InputSink?>(null)
+    private val activeSinkRef = EmbedAtomicRef<InputSink?>(null)
 
     @Volatile
     private var externalResetPending: Boolean = false

@@ -831,7 +831,7 @@ internal fun createActorCandidateNav(
 )
 
 internal class ExtensionModifierTracker(
-    private val clockMs: () -> Long = { System.nanoTime() / NANOS_PER_MS }
+    private val clockMs: () -> Long = dev.duoime.ui.util.DuoMonotonicClock::nowMillis
 ) {
     var state: ExtensionModifierState = ExtensionModifierState.NONE
         private set
@@ -906,7 +906,6 @@ internal class ExtensionModifierTracker(
 
     private companion object {
         private const val DOUBLE_TAP_WINDOW_MS: Long = 380L
-        private const val NANOS_PER_MS: Long = 1_000_000L
     }
 }
 
@@ -1168,7 +1167,7 @@ internal class EngineSinkDispatcher(
             is KeyProcessResult.PassThrough -> applyPassThrough(engine, wasComposing, isChord) { sink ->
                 if (!isChord) {
                     KeyCodes.charForKeysym(event.keysym)?.let { ch ->
-                        if (!Character.isISOControl(ch)) {
+                        if (!isIsoControlChar(ch)) {
                             sink.commitText(ch.toString())
                         }
                     }

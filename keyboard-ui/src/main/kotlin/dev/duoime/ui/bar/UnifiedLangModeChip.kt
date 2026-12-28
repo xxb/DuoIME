@@ -28,7 +28,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
@@ -53,7 +52,8 @@ import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.Language
-import dev.duoime.ui.R
+import dev.duoime.ui.i18n.DuoStringKey
+import dev.duoime.ui.i18n.duoString
 import dev.duoime.ui.theme.DuoColorTokens
 import dev.duoime.ui.theme.DuoThemePreset
 import dev.duoime.ui.theme.LocalDuoDimensions
@@ -293,37 +293,37 @@ internal fun SemanticsPropertyReceiver.applyUnifiedLangSemantics(
 
 @Composable
 private fun rememberUnifiedLangAccessibilitySpec(state: DuoToolbarState): UnifiedLangAccessibilitySpec {
-    val langLabel = stringResource(
+    val langLabel = duoString(
         if (state.effectiveLanguage == Language.CHINESE) {
-            R.string.duo_lang_chip_lang_zh
+            DuoStringKey.DUO_LANG_CHIP_LANG_ZH
         } else {
-            R.string.duo_lang_chip_lang_en
+            DuoStringKey.DUO_LANG_CHIP_LANG_EN
         }
     )
-    val schemeLabel = stringResource(
+    val schemeLabel = duoString(
         when (state.activeChineseScheme) {
-            ChineseScheme.PINYIN_26 -> R.string.duo_lang_chip_scheme_26
-            ChineseScheme.PINYIN_T9 -> R.string.duo_lang_chip_scheme_t9
-            ChineseScheme.XIAOHE_SHUANGPIN -> R.string.duo_lang_chip_scheme_xiaohe
+            ChineseScheme.PINYIN_26 -> DuoStringKey.DUO_LANG_CHIP_SCHEME_26
+            ChineseScheme.PINYIN_T9 -> DuoStringKey.DUO_LANG_CHIP_SCHEME_T9
+            ChineseScheme.XIAOHE_SHUANGPIN -> DuoStringKey.DUO_LANG_CHIP_SCHEME_XIAOHE
         }
     )
-    val variantLabel = stringResource(
+    val variantLabel = duoString(
         if (state.variant == ChineseVariant.TRADITIONAL) {
-            R.string.duo_lang_chip_variant_traditional
+            DuoStringKey.DUO_LANG_CHIP_VARIANT_TRADITIONAL
         } else {
-            R.string.duo_lang_chip_variant_simplified
+            DuoStringKey.DUO_LANG_CHIP_VARIANT_SIMPLIFIED
         }
     )
-    val description = stringResource(R.string.duo_lang_chip_description, langLabel, schemeLabel, variantLabel)
-    val toggleLabel = stringResource(R.string.duo_lang_chip_action_toggle_language)
-    val switchSchemeLabel = stringResource(
+    val description = duoString(DuoStringKey.DUO_LANG_CHIP_DESCRIPTION, langLabel, schemeLabel, variantLabel)
+    val toggleLabel = duoString(DuoStringKey.DUO_LANG_CHIP_ACTION_TOGGLE_LANGUAGE)
+    val switchSchemeLabel = duoString(
         if (nextQuickChineseScheme(state.activeChineseScheme) == ChineseScheme.PINYIN_T9) {
-            R.string.duo_lang_chip_action_switch_to_t9
+            DuoStringKey.DUO_LANG_CHIP_ACTION_SWITCH_TO_T9
         } else {
-            R.string.duo_lang_chip_action_switch_to_26
+            DuoStringKey.DUO_LANG_CHIP_ACTION_SWITCH_TO_26
         }
     )
-    val switchVariantLabel = stringResource(R.string.duo_lang_chip_action_switch_variant)
+    val switchVariantLabel = duoString(DuoStringKey.DUO_LANG_CHIP_ACTION_SWITCH_VARIANT)
     return remember(description, toggleLabel, switchSchemeLabel, switchVariantLabel) {
         UnifiedLangAccessibilitySpec(
             contentDescription = description,
@@ -406,11 +406,11 @@ internal data class UnifiedLangShortTokens(
 
 @Composable
 private fun rememberUnifiedLangShortTokens(): UnifiedLangShortTokens {
-    val zh = stringResource(R.string.duo_lang_chip_short_zh)
-    val en = stringResource(R.string.duo_lang_chip_short_en)
-    val xiaohe = stringResource(R.string.duo_lang_chip_short_xiaohe)
-    val simp = stringResource(R.string.duo_toolbar_variant_simp)
-    val trad = stringResource(R.string.duo_lang_chip_short_trad)
+    val zh = duoString(DuoStringKey.DUO_LANG_CHIP_SHORT_ZH)
+    val en = duoString(DuoStringKey.DUO_LANG_CHIP_SHORT_EN)
+    val xiaohe = duoString(DuoStringKey.DUO_LANG_CHIP_SHORT_XIAOHE)
+    val simp = duoString(DuoStringKey.DUO_TOOLBAR_VARIANT_SIMP)
+    val trad = duoString(DuoStringKey.DUO_LANG_CHIP_SHORT_TRAD)
     return remember(zh, en, xiaohe, simp, trad) {
         UnifiedLangShortTokens(zh = zh, en = en, xiaohe = xiaohe, simp = simp, trad = trad)
     }

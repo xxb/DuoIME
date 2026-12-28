@@ -3,6 +3,7 @@
 package dev.duoime.embed
 
 import dev.duoime.core.engine.EngineOptions
+import dev.duoime.core.engine.GraphemeClusters
 import dev.duoime.core.engine.InputEngine
 import dev.duoime.core.engine.InputSink
 import dev.duoime.core.engine.TrailingDeleteResult
@@ -35,9 +36,6 @@ import dev.duoime.core.model.deriveKeyboardState
 import dev.duoime.core.model.toInputConstraints
 import dev.duoime.core.policy.DisplayPlacementPolicy
 import dev.duoime.ui.sketch.SketchBoardState
-import java.text.BreakIterator
-import java.util.Locale
-import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -75,7 +73,7 @@ internal class KeyboardControllerActor(
     private val engineFactory: suspend () -> InputEngine,
     private val hostCallbacks: KeyboardHostCallbacks,
     private val fallbackEngineFactory: (suspend () -> InputEngine)?,
-    private val activeSinkRef: AtomicReference<InputSink?>,
+    private val activeSinkRef: EmbedAtomicRef<InputSink?>,
     private val eventChannel: Channel<ControllerEvent>,
     val sketchBoardState: SketchBoardState,
     private val currentEditorSessionEpoch: () -> Long = { 0L }
@@ -1203,19 +1201,7 @@ private suspend fun performGuardedVoiceUndo(
     return undone
 }
 
-internal fun countGraphemeClusters(text: String): Int {
-    if (text.isEmpty()) return 0
-    val iterator = BreakIterator.getCharacterInstance(Locale.ROOT)
-    iterator.setText(text)
-    var count = 0
-    var boundary = iterator.first()
-    while (boundary != BreakIterator.DONE) {
-        val next = iterator.next()
-        if (next != BreakIterator.DONE) count++
-        boundary = next
-    }
-    return count
-}
+internal fun countGraphemeClusters(text: String): Int = GraphemeClusters.count(text)
 
 @Suppress("LongParameterList")
 private suspend fun executeActorRunWithEngine(

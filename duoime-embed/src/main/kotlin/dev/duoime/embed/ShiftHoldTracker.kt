@@ -9,13 +9,14 @@ import dev.duoime.core.model.KeyboardPanel
 import dev.duoime.core.model.Language
 import dev.duoime.core.model.SessionState
 import dev.duoime.core.model.ShiftState
+import dev.duoime.ui.util.DuoMonotonicClock
 
 /**
  * Actor-side tracker for Shift chord holds and double-tap Caps Lock (`380 ms` first lift -> second
  * touch down, matching [ExtensionModifierTracker]).
  */
 internal class ShiftHoldTracker(
-    private val clockMs: () -> Long = { System.nanoTime() / NANOS_PER_MS }
+    private val clockMs: () -> Long = DuoMonotonicClock::nowMillis
 ) {
     private var lastTapLiftMs: Long = 0L
     private var armedDoubleTap: Boolean = false
@@ -79,7 +80,6 @@ internal class ShiftHoldTracker(
 
     internal companion object {
         const val DOUBLE_TAP_WINDOW_MS: Long = 380L
-        private const val NANOS_PER_MS: Long = 1_000_000L
     }
 }
 

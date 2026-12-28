@@ -33,12 +33,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
@@ -51,7 +49,8 @@ import dev.duoime.core.model.FeedbackKey
 import dev.duoime.core.model.FeedbackZone
 import dev.duoime.core.model.KeyAction
 import dev.duoime.core.model.WindowCandidateItem
-import dev.duoime.ui.R
+import dev.duoime.ui.i18n.DuoStringKey
+import dev.duoime.ui.i18n.duoString
 import dev.duoime.ui.icon.ChevronDownIcon
 import dev.duoime.ui.icon.ChevronUpIcon
 import dev.duoime.ui.theme.DuoColorTokens
@@ -61,6 +60,7 @@ import dev.duoime.ui.theme.LocalDuoDimensions
 import dev.duoime.ui.theme.LocalDuoThemePreset
 import dev.duoime.ui.theme.disabledTextColor
 import dev.duoime.ui.theme.surfaceBackground
+import dev.duoime.ui.util.noFontPaddingPlatformTextStyle
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
@@ -310,7 +310,7 @@ private fun CandidateBarMainColumn(
 @Composable
 private fun AsciiLatchChip(colors: DuoColorTokens, callbacks: CandidateBarCallbacks, modifier: Modifier = Modifier) {
     val dimensions = LocalDuoDimensions.current
-    val clearDesc = stringResource(R.string.duo_ascii_latch_clear)
+    val clearDesc = duoString(DuoStringKey.DUO_ASCII_LATCH_CLEAR)
     val isEink = LocalDuoThemePreset.current == DuoThemePreset.EINK
     val indication = if (isEink) null else LocalIndication.current
     val style = resolveCandidateChipStyle(
@@ -372,7 +372,7 @@ private fun CandidatePreeditOverline(preedit: String, colors: DuoColorTokens, mo
             fontSize = CandidateBarLayout.PREEDIT_OVERLINE_FONT_SP.sp,
             lineHeight = CandidateBarLayout.PREEDIT_OVERLINE_LINE_HEIGHT_SP.sp,
             fontWeight = FontWeight.Medium,
-            platformStyle = PlatformTextStyle(includeFontPadding = false),
+            platformStyle = noFontPaddingPlatformTextStyle(),
             lineHeightStyle = LineHeightStyle(
                 alignment = LineHeightStyle.Alignment.Center,
                 trim = LineHeightStyle.Trim.Both
@@ -404,8 +404,8 @@ private fun ExpandedCandidatePreeditHeader(preedit: String, colors: DuoColorToke
 
 @Composable
 private fun CandidateExpandButton(expanded: Boolean, colors: DuoColorTokens, callbacks: CandidateBarCallbacks) {
-    val description = stringResource(
-        if (expanded) R.string.duo_candidate_collapse else R.string.duo_candidate_expand
+    val description = duoString(
+        if (expanded) DuoStringKey.DUO_CANDIDATE_COLLAPSE else DuoStringKey.DUO_CANDIDATE_EXPAND
     )
     val action = if (expanded) KeyAction.CollapseCandidates else KeyAction.ToggleCandidateExpand
     val indication = if (LocalDuoThemePreset.current == DuoThemePreset.EINK) null else LocalIndication.current

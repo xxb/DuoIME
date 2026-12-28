@@ -77,7 +77,6 @@ public interface CursorNavigationBridge {
  */
 public object CursorNavigation {
     public const val SURROUNDING_WINDOW_CHARS: Int = 1024
-    private const val GRAPHEME_SLICE_RADIUS: Int = 256
     private const val BOUNDARY_PEEK_CHARS: Int = 32
 
     public fun isDpadKeyCode(keyCode: Int): Boolean = keyCode in KeyCodes.KEYCODE_DPAD_UP..KeyCodes.KEYCODE_DPAD_RIGHT
@@ -291,34 +290,9 @@ public object CursorNavigation {
             CursorMoveDecision.FallbackKeyEvent
         }
 
-    private fun previousGraphemeBoundary(text: CharSequence, offset: Int): Int {
-        if (offset <= 0 || text.isEmpty()) return 0
-        val (slice, sliceStart) = graphemeSliceAround(text, offset)
-        val local = (offset - sliceStart).coerceIn(0, slice.length)
-        return sliceStart + GraphemeBreakProviders.default.precedingBoundary(slice, local)
-    }
+    private fun previousGraphemeBoundary(text: CharSequence, offset: Int): Int =
+        GraphemeClusters.precedingBoundary(text, offset)
 
-    private fun nextGraphemeBoundary(text: CharSequence, offset: Int): Int {
-        val len = text.length
-        if (offset >= len || len == 0) return len
-        val (slice, sliceStart) = graphemeSliceAround(text, offset)
-        val local = (offset - sliceStart).coerceIn(0, slice.length)
-        return sliceStart + GraphemeBreakProviders.default.followingBoundary(slice, local)
-    }
-
-    private fun graphemeSliceAround(text: CharSequence, offset: Int): Pair<String, Int> {
-        val len = text.length
-        if (len <= GRAPHEME_SLICE_RADIUS * 2) {
-            return text.toString() to 0
-        }
-        var start = (offset - GRAPHEME_SLICE_RADIUS).coerceAtLeast(0)
-        while (start > 0 && text[start].isLowSurrogate()) {
-            start--
-        }
-        var end = (offset + GRAPHEME_SLICE_RADIUS).coerceAtMost(len)
-        while (end < len && text[end].isLowSurrogate()) {
-            end++
-        }
-        return text.subSequence(start, end).toString() to start
-    }
+    private fun nextGraphemeBoundary(text: CharSequence, offset: Int): Int =
+        GraphemeClusters.followingBoundary(text, offset)
 }

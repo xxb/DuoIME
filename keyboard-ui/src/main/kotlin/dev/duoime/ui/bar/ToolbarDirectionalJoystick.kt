@@ -27,7 +27,6 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
@@ -51,8 +50,9 @@ import dev.duoime.core.model.QuickPin
 import dev.duoime.core.protocol.ExtensionActionType
 import dev.duoime.core.protocol.ExtensionToolbarButton
 import dev.duoime.ui.FeedbackBoundsHolder
-import dev.duoime.ui.R
 import dev.duoime.ui.grid.CursorDirection
+import dev.duoime.ui.i18n.DuoStringKey
+import dev.duoime.ui.i18n.duoString
 import dev.duoime.ui.icon.DirectionalPadIcon
 import dev.duoime.ui.theme.DuoColorTokens
 import dev.duoime.ui.theme.DuoThemePreset
@@ -867,11 +867,11 @@ internal fun DirectionalJoystickChip(
     }
 
     val a11ySpec = DirectionalJoystickAccessibilitySpec(
-        description = stringResource(R.string.duo_toolbar_direction_pad),
-        leftLabel = stringResource(R.string.duo_toolbar_direction_left),
-        upLabel = stringResource(R.string.duo_toolbar_direction_up),
-        downLabel = stringResource(R.string.duo_toolbar_direction_down),
-        rightLabel = stringResource(R.string.duo_toolbar_direction_right)
+        description = duoString(DuoStringKey.DUO_TOOLBAR_DIRECTION_PAD),
+        leftLabel = duoString(DuoStringKey.DUO_TOOLBAR_DIRECTION_LEFT),
+        upLabel = duoString(DuoStringKey.DUO_TOOLBAR_DIRECTION_UP),
+        downLabel = duoString(DuoStringKey.DUO_TOOLBAR_DIRECTION_DOWN),
+        rightLabel = duoString(DuoStringKey.DUO_TOOLBAR_DIRECTION_RIGHT)
     )
     val isEink = LocalDuoThemePreset.current == DuoThemePreset.EINK
     val activeDir = activeDirectionState.value
