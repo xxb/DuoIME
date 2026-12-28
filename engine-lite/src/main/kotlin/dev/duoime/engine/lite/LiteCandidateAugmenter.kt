@@ -6,8 +6,6 @@
  */
 package dev.duoime.engine.lite
 
-import java.util.Locale
-
 internal object LiteCandidateAugmenter {
     private const val MIN_MIXED_ENGLISH_LEN = 2
 
@@ -186,7 +184,7 @@ internal object LiteCandidateAugmenter {
         val enRes = lexicon.suggest(raw, maxResults = 4)
         val exactWord = if (enRes.isExactWord) lexicon.canonicalDisplayOf(raw) else null
         val prefixWords = enRes.suggestions
-            .filter { !it.equals(raw, ignoreCase = true) && it.lowercase(Locale.ROOT).startsWith(raw) }
+            .filter { !it.equals(raw, ignoreCase = true) && asciiLowercase(it).startsWith(raw) }
             .take(2)
         if (exactWord == null && prefixWords.isEmpty()) return baseCandidates
 

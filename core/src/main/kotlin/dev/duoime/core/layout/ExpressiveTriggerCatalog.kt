@@ -2,7 +2,7 @@
 // Copyright (c) 2026 DuoIME Contributors
 package dev.duoime.core.layout
 
-import java.util.Locale
+import dev.duoime.core.util.asciiLowercase
 
 private data class ExpressiveTriggerRule(
     val words: Set<String>,
@@ -441,7 +441,11 @@ private fun normalizePinyinQuery(rawPreedit: String): String {
 private fun prioritizeRecents(pool: List<String>, recents: List<String>): List<String> {
     if (recents.isEmpty() || pool.size <= 1) return pool
     val recentRank = HashMap<String, Int>(recents.size)
-    recents.forEachIndexed { idx, item -> recentRank.putIfAbsent(item, idx) }
+    recents.forEachIndexed { idx, item ->
+        if (!recentRank.containsKey(item)) {
+            recentRank[item] = idx
+        }
+    }
     return pool.sortedBy { item -> recentRank[item] ?: Int.MAX_VALUE }
 }
 
@@ -595,7 +599,7 @@ public object ExpressiveTriggerCatalog {
             wordToRules[trimmed]?.let(matched::addAll)
         }
         if (normalizedPinyin.isNotEmpty()) {
-            pinyinToRules[normalizedPinyin.lowercase(Locale.ROOT)]?.let(matched::addAll)
+            pinyinToRules[asciiLowercase(normalizedPinyin)]?.let(matched::addAll)
         }
         return matched.toList()
     }

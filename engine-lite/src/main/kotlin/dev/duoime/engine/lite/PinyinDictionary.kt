@@ -417,21 +417,22 @@ public class PinyinDictionary private constructor(
         private const val MAX_TRIE_VISITS_PER_START = 3_500
         private const val MAX_PHRASE_SYLLABLES = 6
 
-        public fun fromStream(inputStream: InputStream): PinyinDictionary {
+        public fun fromLines(lines: Sequence<String>): PinyinDictionary {
             val root = TrieNode()
             var count = 0
 
-            BufferedReader(InputStreamReader(inputStream, Charsets.UTF_8)).useLines { lines ->
-                for (line in lines) {
-                    val entry = parseDictionaryLine(line) ?: continue
-                    insertWord(root, entry)
-                    count++
-                }
+            for (line in lines) {
+                val entry = parseDictionaryLine(line) ?: continue
+                insertWord(root, entry)
+                count++
             }
 
             sortTrie(root)
             return PinyinDictionary(root, count)
         }
+
+        public fun fromStream(inputStream: InputStream): PinyinDictionary =
+            BufferedReader(InputStreamReader(inputStream, Charsets.UTF_8)).useLines(::fromLines)
 
         private fun parseDictionaryLine(line: String): LexiconWord? {
             if (line.isEmpty() || line[0] == '#') return null

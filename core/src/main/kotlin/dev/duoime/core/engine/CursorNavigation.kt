@@ -3,7 +3,9 @@
 package dev.duoime.core.engine
 
 import dev.duoime.core.layout.KeyCodes
-import java.text.BreakIterator
+import dev.duoime.core.util.codePointAtUtf16
+import dev.duoime.core.util.isRtlOrBidiControlCodePoint
+import dev.duoime.core.util.utf16CharCount
 
 /**
  * Text and selection window centered around the active editor cursor, using indices relative to
@@ -77,11 +79,6 @@ public object CursorNavigation {
     public const val SURROUNDING_WINDOW_CHARS: Int = 1024
     private const val GRAPHEME_SLICE_RADIUS: Int = 256
     private const val BOUNDARY_PEEK_CHARS: Int = 32
-    private const val MIN_RTL_OR_BIDI_CODE_POINT: Int = 0x0590
-    private const val BIDI_EMBED_START: Int = 0x202A
-    private const val BIDI_EMBED_END: Int = 0x202E
-    private const val BIDI_ISOLATE_START: Int = 0x2066
-    private const val BIDI_ISOLATE_END: Int = 0x2069
 
     public fun isDpadKeyCode(keyCode: Int): Boolean = keyCode in KeyCodes.KEYCODE_DPAD_UP..KeyCodes.KEYCODE_DPAD_RIGHT
 
@@ -185,24 +182,11 @@ public object CursorNavigation {
         var index = 0
         val length = text.length
         while (index < length) {
-            val codePoint = Character.codePointAt(text, index)
-            if (isRtlOrBidiControl(codePoint)) return true
-            index += Character.charCount(codePoint)
+            val codePoint = codePointAtUtf16(text, index)
+            if (isRtlOrBidiControlCodePoint(codePoint)) return true
+            index += utf16CharCount(codePoint)
         }
         return false
-    }
-
-    private fun isRtlOrBidiControl(codePoint: Int): Boolean {
-        if (codePoint < MIN_RTL_OR_BIDI_CODE_POINT) return false
-        if (codePoint in BIDI_EMBED_START..BIDI_EMBED_END || codePoint in BIDI_ISOLATE_START..BIDI_ISOLATE_END) {
-            return true
-        }
-        return when (Character.getDirectionality(codePoint)) {
-            Character.DIRECTIONALITY_RIGHT_TO_LEFT,
-            Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC,
-            Character.DIRECTIONALITY_ARABIC_NUMBER -> true
-            else -> false
-        }
     }
 
     private fun resolvePagedLeftAcrossWindowEdge(
@@ -311,13 +295,7 @@ public object CursorNavigation {
         if (offset <= 0 || text.isEmpty()) return 0
         val (slice, sliceStart) = graphemeSliceAround(text, offset)
         val local = (offset - sliceStart).coerceIn(0, slice.length)
-        val iterator = BreakIterator.getCharacterInstance().apply { setText(slice) }
-        val prev = iterator.preceding(local)
-        return if (prev == BreakIterator.DONE) {
-            (offset - 1).coerceAtLeast(0)
-        } else {
-            sliceStart + prev
-        }
+        return sliceStart + GraphemeBreakProviders.default.precedingBoundary(slice, local)
     }
 
     private fun nextGraphemeBoundary(text: CharSequence, offset: Int): Int {
@@ -325,13 +303,7 @@ public object CursorNavigation {
         if (offset >= len || len == 0) return len
         val (slice, sliceStart) = graphemeSliceAround(text, offset)
         val local = (offset - sliceStart).coerceIn(0, slice.length)
-        val iterator = BreakIterator.getCharacterInstance().apply { setText(slice) }
-        val next = iterator.following(local)
-        return if (next == BreakIterator.DONE) {
-            (offset + 1).coerceAtMost(len)
-        } else {
-            sliceStart + next
-        }
+        return sliceStart + GraphemeBreakProviders.default.followingBoundary(slice, local)
     }
 
     private fun graphemeSliceAround(text: CharSequence, offset: Int): Pair<String, Int> {
@@ -340,11 +312,11 @@ public object CursorNavigation {
             return text.toString() to 0
         }
         var start = (offset - GRAPHEME_SLICE_RADIUS).coerceAtLeast(0)
-        while (start > 0 && Character.isLowSurrogate(text[start])) {
+        while (start > 0 && text[start].isLowSurrogate()) {
             start--
         }
         var end = (offset + GRAPHEME_SLICE_RADIUS).coerceAtMost(len)
-        while (end < len && Character.isLowSurrogate(text[end])) {
+        while (end < len && text[end].isLowSurrogate()) {
             end++
         }
         return text.subSequence(start, end).toString() to start

@@ -66,6 +66,7 @@ public final class dev/duoime/engine/lite/ChineseConverter {
 }
 
 public final class dev/duoime/engine/lite/ChineseConverter$Companion {
+	public final fun fromLines (Lkotlin/sequences/Sequence;)Ldev/duoime/engine/lite/ChineseConverter;
 	public final fun fromStream (Ljava/io/InputStream;)Ldev/duoime/engine/lite/ChineseConverter;
 }
 
@@ -79,6 +80,7 @@ public final class dev/duoime/engine/lite/ChineseReconversionIndex {
 
 public final class dev/duoime/engine/lite/ChineseReconversionIndex$Companion {
 	public final fun empty ()Ldev/duoime/engine/lite/ChineseReconversionIndex;
+	public final fun fromLines (Lkotlin/sequences/Sequence;Lkotlin/sequences/Sequence;)Ldev/duoime/engine/lite/ChineseReconversionIndex;
 	public final fun fromStreams (Ljava/io/InputStream;Ljava/io/InputStream;)Ldev/duoime/engine/lite/ChineseReconversionIndex;
 	public final fun isHanzi (C)Z
 }
@@ -102,6 +104,7 @@ public final class dev/duoime/engine/lite/EnglishLexicon {
 
 public final class dev/duoime/engine/lite/EnglishLexicon$Companion {
 	public final fun empty ()Ldev/duoime/engine/lite/EnglishLexicon;
+	public final fun fromLines (Lkotlin/sequences/Sequence;)Ldev/duoime/engine/lite/EnglishLexicon;
 	public final fun fromStream (Ljava/io/InputStream;)Ldev/duoime/engine/lite/EnglishLexicon;
 }
 
@@ -171,6 +174,15 @@ public final class dev/duoime/engine/lite/EnglishSuggestionResult {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class dev/duoime/engine/lite/InMemoryUserLearningStorage : dev/duoime/engine/lite/UserLearningStorage {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun readPayload ()Ljava/lang/String;
+	public final fun snapshotPayload ()Ljava/lang/String;
+	public fun writePayload (Ljava/lang/String;)V
+}
+
 public final class dev/duoime/engine/lite/LearnedEntry {
 	public static final field Companion Ldev/duoime/engine/lite/LearnedEntry$Companion;
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;IJ)V
@@ -231,6 +243,8 @@ public final class dev/duoime/engine/lite/LiteBundledResources {
 	public static synthetic fun loadEnglishLexiconFromClasspath$default (Ldev/duoime/engine/lite/LiteBundledResources;Ljava/lang/ClassLoader;ILjava/lang/Object;)Ldev/duoime/engine/lite/EnglishLexicon;
 	public final fun loadFromClasspath (Ljava/lang/ClassLoader;)Ldev/duoime/engine/lite/LiteDictionaryBundle;
 	public static synthetic fun loadFromClasspath$default (Ldev/duoime/engine/lite/LiteBundledResources;Ljava/lang/ClassLoader;ILjava/lang/Object;)Ldev/duoime/engine/lite/LiteDictionaryBundle;
+	public final fun loadFromLines (Lkotlin/sequences/Sequence;Lkotlin/sequences/Sequence;Lkotlin/sequences/Sequence;)Ldev/duoime/engine/lite/LiteDictionaryBundle;
+	public static synthetic fun loadFromLines$default (Ldev/duoime/engine/lite/LiteBundledResources;Lkotlin/sequences/Sequence;Lkotlin/sequences/Sequence;Lkotlin/sequences/Sequence;ILjava/lang/Object;)Ldev/duoime/engine/lite/LiteDictionaryBundle;
 	public final fun loadFromStreams (Ljava/io/InputStream;Ljava/io/InputStream;Ljava/io/InputStream;)Ldev/duoime/engine/lite/LiteDictionaryBundle;
 	public static synthetic fun loadFromStreams$default (Ldev/duoime/engine/lite/LiteBundledResources;Ljava/io/InputStream;Ljava/io/InputStream;Ljava/io/InputStream;ILjava/lang/Object;)Ldev/duoime/engine/lite/LiteDictionaryBundle;
 	public final fun loadReconversionIndexFromClasspath (Ljava/lang/ClassLoader;)Ldev/duoime/engine/lite/ChineseReconversionIndex;
@@ -501,6 +515,12 @@ public final class dev/duoime/engine/lite/LocalChineseInputEngine : dev/duoime/e
 	public fun unlockT9SyllablesFrom (I)Z
 }
 
+public final class dev/duoime/engine/lite/NoOpUserLearningStorage : dev/duoime/engine/lite/UserLearningStorage {
+	public static final field INSTANCE Ldev/duoime/engine/lite/NoOpUserLearningStorage;
+	public fun readPayload ()Ljava/lang/String;
+	public fun writePayload (Ljava/lang/String;)V
+}
+
 public final class dev/duoime/engine/lite/PinyinDictionary {
 	public static final field Companion Ldev/duoime/engine/lite/PinyinDictionary$Companion;
 	public synthetic fun <init> (Ldev/duoime/engine/lite/PinyinDictionary$TrieNode;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -512,6 +532,7 @@ public final class dev/duoime/engine/lite/PinyinDictionary {
 }
 
 public final class dev/duoime/engine/lite/PinyinDictionary$Companion {
+	public final fun fromLines (Lkotlin/sequences/Sequence;)Ldev/duoime/engine/lite/PinyinDictionary;
 	public final fun fromStream (Ljava/io/InputStream;)Ldev/duoime/engine/lite/PinyinDictionary;
 }
 
@@ -589,9 +610,16 @@ public final class dev/duoime/engine/lite/T9PrefixTokenizeResult {
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class dev/duoime/engine/lite/UserLearningStorage {
+	public abstract fun readPayload ()Ljava/lang/String;
+	public abstract fun writePayload (Ljava/lang/String;)V
+}
+
 public final class dev/duoime/engine/lite/UserLearningStore {
 	public static final field Companion Ldev/duoime/engine/lite/UserLearningStore$Companion;
 	public fun <init> ()V
+	public fun <init> (Ldev/duoime/engine/lite/UserLearningStorage;Lkotlin/jvm/functions/Function1;)V
+	public synthetic fun <init> (Ldev/duoime/engine/lite/UserLearningStorage;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun <init> (Ljava/io/File;Ljava/util/concurrent/Executor;)V
 	public synthetic fun <init> (Ljava/io/File;Ljava/util/concurrent/Executor;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun entriesForPinyin (Ljava/lang/String;)Ljava/util/List;

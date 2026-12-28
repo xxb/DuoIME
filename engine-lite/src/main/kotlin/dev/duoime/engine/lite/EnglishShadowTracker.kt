@@ -107,7 +107,7 @@ public class EnglishShadowTracker(
         val pendingUndo = lastAutoCorrectionRecord
         if (pendingUndo != null) {
             restoreWordState(pendingUndo.originalWord, suppressAutocorrect = true)
-            val correctedCp = pendingUndo.correctedWord.codePointCount(0, pendingUndo.correctedWord.length)
+            val correctedCp = countCodePoints(pendingUndo.correctedWord)
             val trailingCp = if (pendingUndo.trailingChar == '\u0000') 0 else 1
             return AutoCorrectUndoAction(
                 deleteCodePoints = correctedCp + trailingCp,
@@ -153,7 +153,7 @@ public class EnglishShadowTracker(
             return null
         }
 
-        val deleteCount = current.codePointCount(0, current.length)
+        val deleteCount = countCodePoints(current)
         lastAutoCorrectionRecord = AutoCorrectionRecord(
             originalWord = current,
             correctedWord = correction,
@@ -179,7 +179,7 @@ public class EnglishShadowTracker(
         if (tokenExempt || tokenBuilder.isEmpty() || replacement.isEmpty()) {
             return 0
         }
-        val deleteCount = tokenBuilder.toString().codePointCount(0, tokenBuilder.length)
+        val deleteCount = countCodePoints(tokenBuilder)
         reset()
         return deleteCount
     }
@@ -196,7 +196,7 @@ public class EnglishShadowTracker(
         }
         lastAutoCorrectionRecord = null
         if (previousCodePoints > 0 && tokenBuilder.isNotEmpty()) {
-            val existingCp = tokenBuilder.toString().codePointCount(0, tokenBuilder.length)
+            val existingCp = countCodePoints(tokenBuilder)
             val toPop = minOf(previousCodePoints, existingCp)
             repeat(toPop) {
                 popLastCodePoint()
@@ -239,8 +239,8 @@ public class EnglishShadowTracker(
 
     private fun popLastCodePoint() {
         if (tokenBuilder.isEmpty()) return
-        val start = tokenBuilder.offsetByCodePoints(tokenBuilder.length, -1)
-        tokenBuilder.delete(start, tokenBuilder.length)
+        val start = utf16OffsetByCodePoints(tokenBuilder, tokenBuilder.length, -1)
+        tokenBuilder.deleteRange(start, tokenBuilder.length)
     }
 
     private fun isTokenBoundaryChar(ch: Char): Boolean = ch.isWhitespace() || ch in BOUNDARY_PUNCTUATION

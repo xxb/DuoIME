@@ -24,8 +24,8 @@ public object CandidateRowLayout {
         var units = 0f
         var i = 0
         while (i < text.length) {
-            val cp = text.codePointAt(i)
-            i += Character.charCount(cp)
+            val cp = codePointAtUtf16(text, i)
+            i += utf16CharCount(cp)
             units += if (cp in 0x20..0x7E) ASCII_CHAR_UNITS else FULLWIDTH_CHAR_UNITS
         }
         return units
