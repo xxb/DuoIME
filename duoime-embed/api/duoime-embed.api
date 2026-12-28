@@ -693,6 +693,10 @@ public final class dev/duoime/embed/KeyboardUiState {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class dev/duoime/embed/PlatformLocaleKt {
+	public static final fun platformLocaleForTag (Ljava/lang/String;)Ljava/util/Locale;
+}
+
 public final class dev/duoime/embed/PostCommitPinyinRevisionKt {
 	public static final fun extractSurroundingTextFromWindow (Ldev/duoime/core/engine/CursorTextWindow;I)Ldev/duoime/core/engine/EditorSurroundingText;
 }

@@ -20,7 +20,23 @@ val requireRimeAarNative = providers.gradleProperty("requireRimeAarNative")
     .orNull
     ?.toBoolean() == true
 
+val requireIosKlibs = providers.gradleProperty("requireIosKlibs")
+    .orNull
+    ?.toBoolean() == true
+
 val aarVerification by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+}
+
+val kmpMetadataVerification by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+}
+
+val iosKlibVerification by configurations.creating {
     isCanBeConsumed = false
     isCanBeResolved = true
     isTransitive = false
@@ -32,8 +48,22 @@ dependencies {
     implementation("dev.duoime:model-download:$duoimeVersion")
     implementation("dev.duoime:engine-voice-online:$duoimeVersion")
 
-    aarVerification("dev.duoime:keyboard-ui:$duoimeVersion@aar")
-    aarVerification("dev.duoime:duoime-embed:$duoimeVersion@aar")
+    kmpMetadataVerification("dev.duoime:core:$duoimeVersion@module")
+    kmpMetadataVerification("dev.duoime:engine-lite:$duoimeVersion@module")
+    kmpMetadataVerification("dev.duoime:keyboard-ui:$duoimeVersion@module")
+    kmpMetadataVerification("dev.duoime:duoime-embed:$duoimeVersion@module")
+
+    if (requireIosKlibs) {
+        for (mod in listOf("core", "engine-lite", "keyboard-ui", "duoime-embed")) {
+            iosKlibVerification("dev.duoime:$mod-iosarm64:$duoimeVersion@klib")
+            iosKlibVerification("dev.duoime:$mod-iosarm64:$duoimeVersion@module")
+            iosKlibVerification("dev.duoime:$mod-iossimulatorarm64:$duoimeVersion@klib")
+            iosKlibVerification("dev.duoime:$mod-iossimulatorarm64:$duoimeVersion@module")
+        }
+    }
+
+    aarVerification("dev.duoime:keyboard-ui-android:$duoimeVersion@aar")
+    aarVerification("dev.duoime:duoime-embed-android:$duoimeVersion@aar")
     aarVerification("dev.duoime:duoime-runtime:$duoimeVersion@aar")
     aarVerification("dev.duoime:duoime-settings:$duoimeVersion@aar")
     aarVerification("dev.duoime:engine-rime:$duoimeVersion@aar")
@@ -52,12 +82,71 @@ kotlin {
     }
 }
 
+val verifyKmpMetadata by tasks.registering {
+    inputs.files(kmpMetadataVerification)
+    if (requireIosKlibs) {
+        inputs.files(iosKlibVerification)
+    }
+    doLast {
+        val resolvedModules = kmpMetadataVerification.files
+        require(resolvedModules.size == 4) {
+            "Expected 4 KMP root .module files (core, engine-lite, keyboard-ui, duoime-embed), got ${resolvedModules.map { it.name }}"
+        }
+        val resolvedIosArtifacts = if (requireIosKlibs) iosKlibVerification.files else emptySet()
+        val resolvedIosByName = resolvedIosArtifacts.associateBy { it.name }
+        resolvedModules.forEach { moduleFile ->
+            require(moduleFile.isFile && moduleFile.extension == "module") {
+                "Resolved non-module metadata artifact: ${moduleFile.absolutePath}"
+            }
+            val text = moduleFile.readText(Charsets.UTF_8)
+            require("\"metadataApiElements\"" in text) {
+                "${moduleFile.name} missing metadataApiElements variant"
+            }
+            val isJvmModule = moduleFile.name.startsWith("core-") || moduleFile.name.startsWith("engine-lite-")
+            if (isJvmModule) {
+                require("\"jvmApiElements" in text || "\"jvmRuntimeElements" in text) {
+                    "${moduleFile.name} missing expected JVM KMP variants"
+                }
+            } else {
+                require("\"releaseApiElements" in text || "\"releaseRuntimeElements" in text) {
+                    "${moduleFile.name} missing expected Android release KMP variants"
+                }
+            }
+            if (requireIosKlibs) {
+                val modName = moduleFile.name.removeSuffix("-$duoimeVersion.module")
+                for (target in listOf("iosarm64", "iossimulatorarm64")) {
+                    val targetModuleName = "$modName-$target-$duoimeVersion.module"
+                    val targetKlibName = "$modName-$target-$duoimeVersion.klib"
+                    require("\"$modName-$target\"" in text && "\"available-at\"" in text) {
+                        "${moduleFile.name} missing available-at pointer to $modName-$target"
+                    }
+                    val targetMod = resolvedIosByName[targetModuleName]
+                    require(targetMod != null && targetMod.length() > 0L) {
+                        "Missing resolved iOS target metadata $targetModuleName referenced by ${moduleFile.name}"
+                    }
+                    val targetKlib = resolvedIosByName[targetKlibName]
+                    require(targetKlib != null && targetKlib.length() > 0L) {
+                        "Missing resolved iOS target klib $targetKlibName referenced by ${moduleFile.name}"
+                    }
+                }
+            }
+            logger.lifecycle("Verified KMP root metadata: ${moduleFile.name} (${moduleFile.length()} bytes)")
+        }
+        if (requireIosKlibs) {
+            require(resolvedIosArtifacts.size == 16) {
+                "Expected 16 iOS KMP artifacts (8 .klib + 8 .module), got ${resolvedIosArtifacts.map { it.name }}"
+            }
+            logger.lifecycle("Verified all 8 iOS KMP .klib + 8 .module target publications referenced by root metadata.")
+        }
+    }
+}
+
 val verifyAars by tasks.registering {
     inputs.files(aarVerification)
     doLast {
         val resolvedAars = inputs.files.files
         require(resolvedAars.size == 7) {
-            "Expected 7 AAR files (keyboard-ui, duoime-embed, duoime-runtime, duoime-settings, " +
+            "Expected 7 AAR files (keyboard-ui-android, duoime-embed-android, duoime-runtime, duoime-settings, " +
                 "engine-rime, engine-handwriting, engine-voice-offline), got ${resolvedAars.map { it.name }}"
         }
         resolvedAars.forEach { aar ->
@@ -212,5 +301,5 @@ val runConsumerSmoke by tasks.registering(JavaExec::class) {
 }
 
 tasks.register("verifyConsumer") {
-    dependsOn(verifyAars, runConsumerSmoke)
+    dependsOn(verifyKmpMetadata, verifyAars, runConsumerSmoke)
 }

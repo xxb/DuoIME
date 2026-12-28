@@ -5,40 +5,45 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
-    `java-library`
-    `maven-publish`
-    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.kotlin.serialization)
+    `maven-publish`
     alias(libs.plugins.ktlint)
     alias(libs.plugins.detekt)
 }
 
-java {
-    sourceCompatibility = JavaVersion.VERSION_17
-    targetCompatibility = JavaVersion.VERSION_17
-    withSourcesJar()
-}
-
 kotlin {
     explicitApi()
+    applyDefaultHierarchyTemplate()
     compilerOptions {
-        jvmTarget.set(JvmTarget.JVM_17)
+        freeCompilerArgs.add("-Xexpect-actual-classes")
     }
-}
 
-dependencies {
-    api(libs.kotlinx.coroutines.core)
-    implementation(libs.kotlinx.serialization.json)
-
-    testImplementation(libs.junit)
-    testImplementation(libs.kotlinx.coroutines.test)
-}
-
-publishing {
-    publications {
-        create<MavenPublication>("maven") {
-            artifactId = "core"
-            from(components["java"])
+    jvm {
+        compilerOptions {
+            jvmTarget.set(JvmTarget.JVM_17)
         }
     }
+    iosArm64()
+    iosSimulatorArm64()
+
+    sourceSets {
+        commonMain.dependencies {
+            api(libs.kotlinx.coroutines.core)
+            implementation(libs.kotlinx.serialization.json)
+        }
+        commonTest.dependencies {
+            implementation(libs.kotlin.test)
+            implementation(libs.kotlinx.coroutines.test)
+        }
+        jvmTest.dependencies {
+            implementation(libs.junit)
+        }
+    }
+}
+
+tasks.register("test") {
+    group = "verification"
+    description = "Runs JVM unit tests for compatibility with existing single-target verification commands."
+    dependsOn("jvmTest")
 }

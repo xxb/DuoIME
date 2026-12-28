@@ -168,10 +168,10 @@ val generateRimeStarterAssets = tasks.register<GenerateRimeStarterAssetsTask>("g
     description = "Generates permissive starter Rime dictionary, OpenCC text config, and schemas into build assets."
     generatorScript.set(rootProject.layout.projectDirectory.file("scripts/generate_rime_starter_assets.py"))
     coreDictFile.set(
-        rootProject.layout.projectDirectory.file("engine-lite/src/main/resources/duoime/dict/core_dict.tsv")
+        rootProject.layout.projectDirectory.file("engine-lite/src/jvmMain/resources/duoime/dict/core_dict.tsv")
     )
     s2tFile.set(
-        rootProject.layout.projectDirectory.file("engine-lite/src/main/resources/duoime/dict/s2t.tsv")
+        rootProject.layout.projectDirectory.file("engine-lite/src/jvmMain/resources/duoime/dict/s2t.tsv")
     )
     schemasDir.set(rootProject.layout.projectDirectory.dir("native/rime/schemas"))
     outputAssetsDir.set(layout.buildDirectory.dir("generated/rimeStarterAssets"))

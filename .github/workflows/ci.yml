@@ -170,6 +170,10 @@ jobs:
       - name: Run unit tests, Android Lint, Maven Local publish, and assemble signed Release APKs (offline + online) & AARs
         run: |
           ./gradlew \
+            :core:compileCommonMainKotlinMetadata \
+            :engine-lite:compileCommonMainKotlinMetadata \
+            :keyboard-ui:compileCommonMainKotlinMetadata \
+            :duoime-embed:compileCommonMainKotlinMetadata \
             :core:apiCheck \
             :model-download:apiCheck \
             :engine-lite:apiCheck \
@@ -284,3 +288,104 @@ jobs:
         run: |
           git status --short
           test -z "$(git status --porcelain)"
+
+  kmp-ios-verify:
+    name: KMP iOS Verify
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Ensure Android SDK & licenses on macOS
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [[ -z "$SDK_ROOT" || ! -d "$SDK_ROOT" ]]; then
+            SDK_ROOT="${RUNNER_TEMP}/android-sdk"
+            mkdir -p "${SDK_ROOT}/cmdline-tools"
+            TOOLS_ZIP="${RUNNER_TEMP}/cmdline-tools-mac.zip"
+            curl -fsSL "https://dl.google.com/android/repository/commandlinetools-mac-11076708_latest.zip" -o "$TOOLS_ZIP"
+            unzip -q "$TOOLS_ZIP" -d "${SDK_ROOT}/cmdline-tools"
+            mv "${SDK_ROOT}/cmdline-tools/cmdline-tools" "${SDK_ROOT}/cmdline-tools/latest"
+            rm -f "$TOOLS_ZIP"
+          fi
+          {
+            echo "ANDROID_HOME=${SDK_ROOT}"
+            echo "ANDROID_SDK_ROOT=${SDK_ROOT}"
+          } >> "$GITHUB_ENV"
+          if [[ ! -f "${SDK_ROOT}/licenses/android-sdk-license" ]]; then
+            SDKM=""
+            if [[ -d "${SDK_ROOT}/cmdline-tools" ]]; then
+              SDKM="$(find "${SDK_ROOT}/cmdline-tools" -name sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)"
+            fi
+            if [[ -n "$SDKM" && -x "$SDKM" ]]; then
+              yes | "$SDKM" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+            fi
+          fi
+
+      - name: Run iOS Simulator tests and compile iOS arm64 & simulator klibs
+        run: |
+          ./gradlew \
+            :core:iosSimulatorArm64Test \
+            :engine-lite:iosSimulatorArm64Test \
+            :keyboard-ui:iosSimulatorArm64Test \
+            :duoime-embed:iosSimulatorArm64Test \
+            :keyboard-ui:compileKotlinIosArm64 \
+            :duoime-embed:compileKotlinIosArm64 \
+            :duoime-embed:verifyNoMaterial3 \
+            -PappVersionName=0.0.0-ci \
+            -PappVersionCode=1
+
+      - name: Verify iOS KMP static Maven publication (root metadata + all 8 Apple klibs)
+        run: |
+          IOS_REPO_DIR="${RUNNER_TEMP}/ci-ios-maven-repo"
+          mkdir -p "$IOS_REPO_DIR"
+          ./gradlew \
+            :core:publishKotlinMultiplatformPublicationToStaticRepoRepository \
+            :core:publishIosArm64PublicationToStaticRepoRepository \
+            :core:publishIosSimulatorArm64PublicationToStaticRepoRepository \
+            :engine-lite:publishKotlinMultiplatformPublicationToStaticRepoRepository \
+            :engine-lite:publishIosArm64PublicationToStaticRepoRepository \
+            :engine-lite:publishIosSimulatorArm64PublicationToStaticRepoRepository \
+            :keyboard-ui:publishKotlinMultiplatformPublicationToStaticRepoRepository \
+            :keyboard-ui:publishIosArm64PublicationToStaticRepoRepository \
+            :keyboard-ui:publishIosSimulatorArm64PublicationToStaticRepoRepository \
+            :duoime-embed:publishKotlinMultiplatformPublicationToStaticRepoRepository \
+            :duoime-embed:publishIosArm64PublicationToStaticRepoRepository \
+            :duoime-embed:publishIosSimulatorArm64PublicationToStaticRepoRepository \
+            -PduoimeVersion=0.0.0-ci \
+            -Pduoime.mavenRepoDir="$IOS_REPO_DIR" \
+            -PappVersionName=0.0.0-ci \
+            -PappVersionCode=1
+          python3 - "$IOS_REPO_DIR" <<'PY'
+          import json, pathlib, sys
+          repo = pathlib.Path(sys.argv[1])
+          for mod in ("core", "engine-lite", "keyboard-ui", "duoime-embed"):
+              root_mod = repo / f"dev/duoime/{mod}/0.0.0-ci/{mod}-0.0.0-ci.module"
+              assert root_mod.is_file() and root_mod.stat().st_size > 0, f"Missing {root_mod}"
+              data = json.loads(root_mod.read_text(encoding="utf-8"))
+              ios_variants = [v for v in data.get("variants", []) if v["name"].startswith(("iosArm64", "iosSimulatorArm64"))]
+              assert len(ios_variants) >= 4, f"{mod} missing iOS variants: {[v['name'] for v in ios_variants]}"
+              for variant in ios_variants:
+                  avail = variant.get("available-at")
+                  assert avail, f"{mod} variant {variant['name']} missing available-at"
+                  target_mod_file = (root_mod.parent / avail["url"]).resolve()
+                  assert target_mod_file.is_file() and target_mod_file.stat().st_size > 0, f"Broken available-at: {target_mod_file}"
+              for target in ("iosarm64", "iossimulatorarm64"):
+                  art = f"{mod}-{target}"
+                  klib = repo / f"dev/duoime/{art}/0.0.0-ci/{art}-0.0.0-ci.klib"
+                  assert klib.is_file() and klib.stat().st_size > 0, f"Missing {klib}"
+              print(f"Verified macOS root .module + available-at targets + klibs for dev.duoime:{mod}:0.0.0-ci")
+          PY

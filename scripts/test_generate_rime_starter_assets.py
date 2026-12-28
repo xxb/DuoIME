@@ -19,8 +19,8 @@ from generate_rime_starter_assets import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-CORE_DICT = REPO_ROOT / "engine-lite/src/main/resources/duoime/dict/core_dict.tsv"
-S2T_TSV = REPO_ROOT / "engine-lite/src/main/resources/duoime/dict/s2t.tsv"
+CORE_DICT = REPO_ROOT / "engine-lite/src/jvmMain/resources/duoime/dict/core_dict.tsv"
+S2T_TSV = REPO_ROOT / "engine-lite/src/jvmMain/resources/duoime/dict/s2t.tsv"
 SCHEMAS_DIR = REPO_ROOT / "native/rime/schemas"
 
 
