@@ -216,6 +216,42 @@ class EngineLitePureKotlinContractsTest {
     }
 
     @Test
+    fun userLearningStoreInlineSchedulerDispatchesOutsideMonitorWithoutLoadDeadlock() {
+        val storage = InMemoryUserLearningStorage()
+        var schedulerHeldMonitor = false
+        lateinit var store: UserLearningStore
+        store = UserLearningStore(
+            storage = storage,
+            asyncSaveScheduler = { task ->
+                if (Thread.holdsLock(store)) {
+                    schedulerHeldMonitor = true
+                }
+                task()
+            }
+        )
+        store.recordCommit("chu shi", "初始", nowMs = 1L)
+        assertFalse("Scheduler must never be invoked while holding store monitor", schedulerHeldMonitor)
+
+        val writer = Thread {
+            for (i in 0 until 200) {
+                store.recordCommit("k$i", "词$i", nowMs = i.toLong() + 10L)
+            }
+        }
+        val loader = Thread {
+            repeat(200) {
+                store.load()
+            }
+        }
+        writer.start()
+        loader.start()
+        writer.join(5_000L)
+        loader.join(5_000L)
+        assertFalse("Writer thread deadlocked", writer.isAlive)
+        assertFalse("Loader thread deadlocked", loader.isAlive)
+        assertFalse("Scheduler must never hold store monitor", schedulerHeldMonitor)
+    }
+
+    @Test
     fun engineLiteTextUtilsMatchIsoControlAndCodePointBehavior() {
         assertTrue(isIsoControlChar('\u0000'))
         assertTrue(isIsoControlChar('\u001F'))

@@ -63,33 +63,43 @@ public class UserLearningStore(
 
     private fun compositeKey(pinyinKey: String, word: String): String = "$pinyinKey|$word"
 
+    private sealed interface PostCommitAction {
+        data class SyncWrite(val version: Long, val entries: List<LearnedEntry>) : PostCommitAction
+        data class DispatchAsync(val scheduler: (() -> Unit) -> Unit) : PostCommitAction
+    }
+
     public fun recordCommit(pinyinKey: String, simplifiedWord: String, nowMs: Long = System.currentTimeMillis()) {
         if (pinyinKey.isBlank() || simplifiedWord.isBlank()) return
-        val syncSnapshot = synchronized(this) {
-            val k = compositeKey(pinyinKey, simplifiedWord)
-            val prev = map[k]
-            map[k] = LearnedEntry(
-                pinyinKey = pinyinKey,
-                word = simplifiedWord,
-                count = (prev?.count ?: 0) + 1,
-                lastUsedEpochMs = nowMs
-            )
-            mutationVersion++
-            if (storage === NoOpUserLearningStorage) {
-                null
-            } else {
-                val scheduler = asyncSaveScheduler
-                if (scheduler == null) {
-                    mutationVersion to buildTrimmedEntriesLocked()
-                } else {
-                    saveDirty = true
-                    enqueueAsyncSaveLocked(scheduler)
-                    null
-                }
-            }
+        val action = synchronized(this) {
+            recordCommitLocked(pinyinKey, simplifiedWord, nowMs)
         }
-        if (syncSnapshot != null) {
-            writeTrimmedEntries(syncSnapshot.first, syncSnapshot.second)
+        when (action) {
+            is PostCommitAction.SyncWrite -> writeTrimmedEntries(action.version, action.entries)
+            is PostCommitAction.DispatchAsync -> dispatchDrainTask(action.scheduler)
+            null -> Unit
+        }
+    }
+
+    private fun recordCommitLocked(pinyinKey: String, simplifiedWord: String, nowMs: Long): PostCommitAction? {
+        val k = compositeKey(pinyinKey, simplifiedWord)
+        val prev = map[k]
+        map[k] = LearnedEntry(
+            pinyinKey = pinyinKey,
+            word = simplifiedWord,
+            count = (prev?.count ?: 0) + 1,
+            lastUsedEpochMs = nowMs
+        )
+        mutationVersion++
+        if (storage === NoOpUserLearningStorage) return null
+        val scheduler = asyncSaveScheduler
+        if (scheduler == null) {
+            return PostCommitAction.SyncWrite(mutationVersion, buildTrimmedEntriesLocked())
+        }
+        saveDirty = true
+        return if (saveScheduled.compareAndSet(false, true)) {
+            PostCommitAction.DispatchAsync(scheduler)
+        } else {
+            null
         }
     }
 
@@ -112,22 +122,20 @@ public class UserLearningStore(
         }
     }
 
+    @Synchronized
     public fun load() {
         if (storage === NoOpUserLearningStorage) return
-        synchronized(writeIoLock) {
-            runCatching {
+        runCatching {
+            synchronized(writeIoLock) {
                 val raw = storage.readPayload() ?: return
                 val list = json.decodeFromString<List<LearnedEntry>>(raw)
-                val loadedVersion = synchronized(this) {
-                    map.clear()
-                    for (item in list) {
-                        map[compositeKey(item.pinyinKey, item.word)] = item
-                    }
-                    saveDirty = false
-                    mutationVersion++
-                    mutationVersion
+                map.clear()
+                for (item in list) {
+                    map[compositeKey(item.pinyinKey, item.word)] = item
                 }
-                lastWrittenVersion = loadedVersion
+                saveDirty = false
+                mutationVersion++
+                lastWrittenVersion = mutationVersion
             }
         }
     }
@@ -145,12 +153,7 @@ public class UserLearningStore(
         .sortedByDescending { it.lastUsedEpochMs }
         .take(MAX_PERSISTED_ENTRIES)
 
-    private fun enqueueAsyncSaveLocked(scheduler: (() -> Unit) -> Unit) {
-        if (!saveScheduled.compareAndSet(false, true)) return
-        dispatchDrainTaskLocked(scheduler)
-    }
-
-    private fun dispatchDrainTaskLocked(scheduler: (() -> Unit) -> Unit) {
+    private fun dispatchDrainTask(scheduler: (() -> Unit) -> Unit) {
         runCatching {
             scheduler(::drainAsyncSaves)
         }.onFailure {
@@ -183,13 +186,17 @@ public class UserLearningStore(
     }
 
     private fun releaseOrRescheduleDrain() {
-        synchronized(this) {
+        val schedulerToInvoke = synchronized(this) {
             val scheduler = asyncSaveScheduler
             if (saveDirty && scheduler != null) {
-                dispatchDrainTaskLocked(scheduler)
+                scheduler
             } else {
                 saveScheduled.set(false)
+                null
             }
+        }
+        if (schedulerToInvoke != null) {
+            dispatchDrainTask(schedulerToInvoke)
         }
     }
 
