@@ -112,17 +112,23 @@ public class UserLearningStore(
         }
     }
 
-    @Synchronized
     public fun load() {
         if (storage === NoOpUserLearningStorage) return
-        runCatching {
-            val raw = storage.readPayload() ?: return
-            val list = json.decodeFromString<List<LearnedEntry>>(raw)
-            map.clear()
-            for (item in list) {
-                map[compositeKey(item.pinyinKey, item.word)] = item
+        synchronized(writeIoLock) {
+            runCatching {
+                val raw = storage.readPayload() ?: return
+                val list = json.decodeFromString<List<LearnedEntry>>(raw)
+                val loadedVersion = synchronized(this) {
+                    map.clear()
+                    for (item in list) {
+                        map[compositeKey(item.pinyinKey, item.word)] = item
+                    }
+                    saveDirty = false
+                    mutationVersion++
+                    mutationVersion
+                }
+                lastWrittenVersion = loadedVersion
             }
-            mutationVersion++
         }
     }
 

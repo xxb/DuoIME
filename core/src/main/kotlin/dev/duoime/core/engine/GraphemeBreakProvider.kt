@@ -78,7 +78,43 @@ internal object PureKotlinGraphemeBreakProvider : GraphemeBreakProvider {
             }
             return consumeTrailingExtend(text, idx, baseIsPictographic = false)
         }
+        val firstHangul = hangulKind(firstCp)
+        if (firstHangul != HangulKind.NONE) {
+            idx = consumeHangulSyllable(text, idx, firstHangul)
+            return consumeTrailingExtend(text, idx, baseIsPictographic = false)
+        }
         return consumeTrailingExtend(text, idx, baseIsPictographic = isExtendedPictographicLike(firstCp))
+    }
+
+    private enum class HangulKind { NONE, L, V, T, LV, LVT }
+
+    private fun hangulKind(cp: Int): HangulKind = when {
+        cp in 0x1100..0x115F || cp in 0xA960..0xA97C -> HangulKind.L
+        cp in 0x1160..0x11A7 || cp in 0xD7B0..0xD7C6 -> HangulKind.V
+        cp in 0x11A8..0x11FF || cp in 0xD7CB..0xD7FB -> HangulKind.T
+        cp in 0xAC00..0xD7A3 -> if ((cp - 0xAC00) % 28 == 0) HangulKind.LV else HangulKind.LVT
+        else -> HangulKind.NONE
+    }
+
+    private fun consumeHangulSyllable(text: String, startIdx: Int, initialKind: HangulKind): Int {
+        val len = text.length
+        var idx = startIdx
+        var prev = initialKind
+        while (idx < len) {
+            val nextCp = codePointAtUtf16(text, idx)
+            val nextKind = hangulKind(nextCp)
+            if (!canJoinHangul(prev, nextKind)) break
+            idx += utf16CharCount(nextCp)
+            prev = nextKind
+        }
+        return idx
+    }
+
+    private fun canJoinHangul(prev: HangulKind, next: HangulKind): Boolean = when (prev) {
+        HangulKind.L -> next == HangulKind.L || next == HangulKind.V || next == HangulKind.LV || next == HangulKind.LVT
+        HangulKind.LV, HangulKind.V -> next == HangulKind.V || next == HangulKind.T
+        HangulKind.LVT, HangulKind.T -> next == HangulKind.T
+        HangulKind.NONE -> false
     }
 
     private fun consumeTrailingExtend(text: String, startIdx: Int, baseIsPictographic: Boolean): Int {
@@ -130,7 +166,8 @@ internal object PureKotlinGraphemeBreakProvider : GraphemeBreakProvider {
         else -> false
     }
 
-    private fun isGraphemeExtend(cp: Int): Boolean = isCombiningMark(cp) || isEmojiModifierOrSelector(cp)
+    private fun isGraphemeExtend(cp: Int): Boolean =
+        isCombiningMark(cp) || isIndicSpacingMark(cp) || isEmojiModifierOrSelector(cp)
 
     private fun isCombiningMark(cp: Int): Boolean = when (cp) {
         COMBINING_KEYCAP,
@@ -150,6 +187,34 @@ internal object PureKotlinGraphemeBreakProvider : GraphemeBreakProvider {
         in 0x1DC0..0x1DFF,
         in 0x20D0..0x20FF,
         in 0xFE20..0xFE2F -> true
+        else -> false
+    }
+
+    private fun isIndicSpacingMark(cp: Int): Boolean = when (cp) {
+        0x0903,
+        0x093B,
+        0x0982,
+        0x0983,
+        0x09D7,
+        0x0A03,
+        0x0A83,
+        0x0B02,
+        0x0B03,
+        0x0BBE,
+        0x0BBF,
+        0x0BD7 -> true
+        in 0x093E..0x0940,
+        in 0x0949..0x094C,
+        in 0x094E..0x094F,
+        in 0x09BE..0x09C0,
+        in 0x09C7..0x09C8,
+        in 0x09CB..0x09CC,
+        in 0x0A3E..0x0A40,
+        in 0x0ABE..0x0AC0,
+        in 0x0AC9..0x0ACC,
+        in 0x0BC1..0x0BC2,
+        in 0x0BC6..0x0BC8,
+        in 0x0BCA..0x0BCC -> true
         else -> false
     }
 

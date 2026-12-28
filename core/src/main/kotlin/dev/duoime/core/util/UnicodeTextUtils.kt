@@ -78,29 +78,34 @@ internal fun countCodePoints(text: CharSequence): Int {
 }
 
 /**
- * Pure-Kotlin equivalent of `String.offsetByCodePoints(startIndex, codePointOffset)` supporting
- * both forward and backward offsets across UTF-16 surrogate pairs.
+ * Pure-Kotlin exact equivalent of `String.offsetByCodePoints(startIndex, codePointOffset)`
+ * supporting forward and backward offsets across UTF-16 surrogate pairs and throwing
+ * [IndexOutOfBoundsException] if [startIndex] or the stepped offset falls out of bounds.
  */
 internal fun utf16OffsetByCodePoints(text: CharSequence, startIndex: Int, codePointOffset: Int): Int {
     val len = text.length
-    require(startIndex in 0..len) { "startIndex $startIndex out of bounds for length $len" }
+    if (startIndex !in 0..len) {
+        throw IndexOutOfBoundsException("startIndex $startIndex out of bounds for length $len")
+    }
     var idx = startIndex
-    if (codePointOffset >= 0) {
-        var remaining = codePointOffset
+    var remaining = codePointOffset
+    if (remaining >= 0) {
         while (remaining > 0 && idx < len) {
             val ch = text[idx]
             idx += if (ch.isHighSurrogate() && idx + 1 < len && text[idx + 1].isLowSurrogate()) 2 else 1
             remaining--
         }
-        return idx
-    }
-    var remaining = -codePointOffset
-    while (remaining > 0 && idx > 0) {
-        idx--
-        if (text[idx].isLowSurrogate() && idx > 0 && text[idx - 1].isHighSurrogate()) {
+    } else {
+        while (remaining < 0 && idx > 0) {
             idx--
+            if (text[idx].isLowSurrogate() && idx > 0 && text[idx - 1].isHighSurrogate()) {
+                idx--
+            }
+            remaining++
         }
-        remaining--
+    }
+    if (remaining != 0) {
+        throw IndexOutOfBoundsException("codePointOffset $codePointOffset out of bounds from $startIndex (len=$len)")
     }
     return idx
 }

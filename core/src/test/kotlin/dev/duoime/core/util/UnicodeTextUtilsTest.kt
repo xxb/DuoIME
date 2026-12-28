@@ -171,7 +171,10 @@ class UnicodeTextUtilsTest {
             "\t\u0301" to listOf(0, 1, 2),
             "a\u200Db" to listOf(0, 2, 3),
             "a\u200D\nb" to listOf(0, 2, 3, 4),
-            "\n\u0301" to listOf(0, 1, 2)
+            "\n\u0301" to listOf(0, 1, 2),
+            "\u0915\u093Ex" to listOf(0, 2, 3),
+            "\u1100\u1161\u11A8!" to listOf(0, 3, 4),
+            "\uAC00\u11A8!" to listOf(0, 2, 3)
         )
         for ((text, expectedBoundaries) in cases) {
             for (provider in listOf(PureKotlinGraphemeBreakProvider, JvmGraphemeBreakProvider)) {
@@ -196,5 +199,18 @@ class UnicodeTextUtilsTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun utf16OffsetByCodePointsThrowsIndexOutOfBoundsIncludingIntMinValue() {
+        val text = "a😀b"
+        assertTrue(runCatching { utf16OffsetByCodePoints(text, 0, 4) }.exceptionOrNull() is IndexOutOfBoundsException)
+        assertTrue(runCatching { utf16OffsetByCodePoints(text, 4, -4) }.exceptionOrNull() is IndexOutOfBoundsException)
+        assertTrue(
+            runCatching { utf16OffsetByCodePoints(text, 4, Int.MIN_VALUE) }
+                .exceptionOrNull() is IndexOutOfBoundsException
+        )
+        assertTrue(runCatching { utf16OffsetByCodePoints(text, -1, 0) }.exceptionOrNull() is IndexOutOfBoundsException)
+        assertTrue(runCatching { utf16OffsetByCodePoints(text, 5, 0) }.exceptionOrNull() is IndexOutOfBoundsException)
     }
 }

@@ -186,6 +186,36 @@ class EngineLitePureKotlinContractsTest {
     }
 
     @Test
+    fun userLearningStoreLoadInvalidatesPendingPreLoadAsyncSnapshot() {
+        val loadedSeed = InMemoryUserLearningStorage()
+        UserLearningStore(loadedSeed).recordCommit("jia zai", "加载", nowMs = 5_000L)
+        val externalLoadedJson = requireNotNull(loadedSeed.snapshotPayload())
+
+        val storage = InMemoryUserLearningStorage()
+        val queued = ArrayDeque<() -> Unit>()
+        val store = UserLearningStore(
+            storage = storage,
+            asyncSaveScheduler = { task -> queued.addLast(task) }
+        )
+        store.recordCommit("jiu shu ju", "旧数据", nowMs = 1_000L)
+        assertEquals(1, queued.size)
+
+        // External backup restore writes new payload to storage and calls load() before queued drain runs.
+        storage.writePayload(externalLoadedJson)
+        store.load()
+        assertTrue(store.getBoost("jia zai", "加载") > 0L)
+        assertEquals(0L, store.getBoost("jiu shu ju", "旧数据"))
+
+        // Draining the pre-load async task must NOT overwrite the loaded payload.
+        while (queued.isNotEmpty()) {
+            queued.removeFirst().invoke()
+        }
+        val reloaded = UserLearningStore(storage)
+        assertTrue(reloaded.getBoost("jia zai", "加载") > 0L)
+        assertEquals(0L, reloaded.getBoost("jiu shu ju", "旧数据"))
+    }
+
+    @Test
     fun engineLiteTextUtilsMatchIsoControlAndCodePointBehavior() {
         assertTrue(isIsoControlChar('\u0000'))
         assertTrue(isIsoControlChar('\u001F'))
@@ -200,5 +230,13 @@ class EngineLitePureKotlinContractsTest {
         assertEquals(1, utf16OffsetByCodePoints("a😀b", 3, -1))
         assertEquals(0x1F600, codePointAtUtf16("a😀b", 1))
         assertEquals(2, utf16CharCount(0x1F600))
+        assertTrue(
+            runCatching { utf16OffsetByCodePoints("a😀b", 4, Int.MIN_VALUE) }
+                .exceptionOrNull() is IndexOutOfBoundsException
+        )
+        assertTrue(
+            runCatching { utf16OffsetByCodePoints("a😀b", 0, 4) }
+                .exceptionOrNull() is IndexOutOfBoundsException
+        )
     }
 }
