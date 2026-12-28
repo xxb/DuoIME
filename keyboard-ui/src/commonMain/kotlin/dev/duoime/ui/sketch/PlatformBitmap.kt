@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 DuoIME Contributors
+package dev.duoime.ui.sketch
+
+import androidx.compose.ui.graphics.ImageBitmap
+import dev.duoime.core.sketch.SketchStroke
+
+/**
+ * Platform bitmap backing whiteboard backgrounds (`android.graphics.Bitmap` on Android via
+ * `actual typealias` for 100% binary compatibility; Compose [ImageBitmap] wrapper on iOS).
+ */
+public expect class PlatformBitmap
+
+internal expect fun PlatformBitmap.toComposeImageBitmap(): ImageBitmap
+
+internal expect fun PlatformBitmap.bitmapWidthPx(): Int
+
+internal expect fun PlatformBitmap.bitmapHeightPx(): Int
+
+internal expect fun PlatformBitmap.isBitmapRecycled(): Boolean
+
+/**
+ * Immutable snapshot captured on the Main thread for off-Main-thread whiteboard PNG export.
+ */
+public data class SketchExportSnapshot(
+    public val strokes: List<SketchStroke>,
+    public val backgroundBitmap: PlatformBitmap?,
+    public val aspectRatio: Float
+) {
+    public val isEmpty: Boolean
+        get() = strokes.isEmpty() && backgroundBitmap == null
+}
+
+/**
+ * Compressed PNG output produced off the Main thread by the platform whiteboard exporter.
+ */
+public class RenderedSketchPng(
+    public val pngBytes: ByteArray,
+    public val widthPx: Int,
+    public val heightPx: Int
+)
+
+internal expect fun renderPlatformWhiteboardPngBytes(
+    snapshot: SketchExportSnapshot,
+    palette: DuoSketchPalette
+): ByteArray?

@@ -26,14 +26,25 @@ val aarVerification by configurations.creating {
     isTransitive = false
 }
 
+val kmpMetadataVerification by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+}
+
 dependencies {
     implementation("dev.duoime:core:$duoimeVersion")
     implementation("dev.duoime:engine-lite:$duoimeVersion")
     implementation("dev.duoime:model-download:$duoimeVersion")
     implementation("dev.duoime:engine-voice-online:$duoimeVersion")
 
-    aarVerification("dev.duoime:keyboard-ui:$duoimeVersion@aar")
-    aarVerification("dev.duoime:duoime-embed:$duoimeVersion@aar")
+    kmpMetadataVerification("dev.duoime:core:$duoimeVersion@module")
+    kmpMetadataVerification("dev.duoime:engine-lite:$duoimeVersion@module")
+    kmpMetadataVerification("dev.duoime:keyboard-ui:$duoimeVersion@module")
+    kmpMetadataVerification("dev.duoime:duoime-embed:$duoimeVersion@module")
+
+    aarVerification("dev.duoime:keyboard-ui-android:$duoimeVersion@aar")
+    aarVerification("dev.duoime:duoime-embed-android:$duoimeVersion@aar")
     aarVerification("dev.duoime:duoime-runtime:$duoimeVersion@aar")
     aarVerification("dev.duoime:duoime-settings:$duoimeVersion@aar")
     aarVerification("dev.duoime:engine-rime:$duoimeVersion@aar")
@@ -52,12 +63,42 @@ kotlin {
     }
 }
 
+val verifyKmpMetadata by tasks.registering {
+    inputs.files(kmpMetadataVerification)
+    doLast {
+        val resolvedModules = inputs.files.files
+        require(resolvedModules.size == 4) {
+            "Expected 4 KMP root .module files (core, engine-lite, keyboard-ui, duoime-embed), got ${resolvedModules.map { it.name }}"
+        }
+        resolvedModules.forEach { moduleFile ->
+            require(moduleFile.isFile && moduleFile.extension == "module") {
+                "Resolved non-module metadata artifact: ${moduleFile.absolutePath}"
+            }
+            val text = moduleFile.readText(Charsets.UTF_8)
+            require("\"iosArm64" in text && "\"iosSimulatorArm64" in text) {
+                "${moduleFile.name} missing expected iOS KMP variants"
+            }
+            val isJvmModule = moduleFile.name.startsWith("core-") || moduleFile.name.startsWith("engine-lite-")
+            if (isJvmModule) {
+                require("\"jvmApiElements" in text || "\"jvmRuntimeElements" in text) {
+                    "${moduleFile.name} missing expected JVM KMP variants"
+                }
+            } else {
+                require("\"releaseApiElements" in text || "\"releaseRuntimeElements" in text) {
+                    "${moduleFile.name} missing expected Android release KMP variants"
+                }
+            }
+            logger.lifecycle("Verified KMP root metadata: ${moduleFile.name} (${moduleFile.length()} bytes)")
+        }
+    }
+}
+
 val verifyAars by tasks.registering {
     inputs.files(aarVerification)
     doLast {
         val resolvedAars = inputs.files.files
         require(resolvedAars.size == 7) {
-            "Expected 7 AAR files (keyboard-ui, duoime-embed, duoime-runtime, duoime-settings, " +
+            "Expected 7 AAR files (keyboard-ui-android, duoime-embed-android, duoime-runtime, duoime-settings, " +
                 "engine-rime, engine-handwriting, engine-voice-offline), got ${resolvedAars.map { it.name }}"
         }
         resolvedAars.forEach { aar ->
@@ -212,5 +253,5 @@ val runConsumerSmoke by tasks.registering(JavaExec::class) {
 }
 
 tasks.register("verifyConsumer") {
-    dependsOn(verifyAars, runConsumerSmoke)
+    dependsOn(verifyKmpMetadata, verifyAars, runConsumerSmoke)
 }

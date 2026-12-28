@@ -22,7 +22,7 @@ from pathlib import Path
 
 
 DICT_HEADER = """# SPDX-License-Identifier: MIT
-# Generated deterministically from engine-lite/src/main/resources/duoime/dict/core_dict.tsv
+# Generated deterministically from engine-lite/src/jvmMain/resources/duoime/dict/core_dict.tsv
 # Derived from mozillazg/pinyin-data (MIT), mozillazg/phrase-pinyin-data (MIT),
 # and fxsjy/jieba (MIT). See THIRD_PARTY_NOTICES.md.
 ---
@@ -34,7 +34,7 @@ use_preset_vocabulary: false
 """
 
 S2T_HEADER = """# SPDX-License-Identifier: Apache-2.0
-# Generated deterministically from engine-lite/src/main/resources/duoime/dict/s2t.tsv
+# Generated deterministically from engine-lite/src/jvmMain/resources/duoime/dict/s2t.tsv
 # Derived from BYVoid/OpenCC STCharacters.txt and STPhrases.txt (Apache-2.0).
 """
 
@@ -211,13 +211,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--core-dict",
         type=Path,
-        default=repo_root / "engine-lite/src/main/resources/duoime/dict/core_dict.tsv",
+        default=repo_root / "engine-lite/src/jvmMain/resources/duoime/dict/core_dict.tsv",
         help="Path to permissive core_dict.tsv",
     )
     parser.add_argument(
         "--s2t",
         type=Path,
-        default=repo_root / "engine-lite/src/main/resources/duoime/dict/s2t.tsv",
+        default=repo_root / "engine-lite/src/jvmMain/resources/duoime/dict/s2t.tsv",
         help="Path to permissive s2t.tsv",
     )
     parser.add_argument(

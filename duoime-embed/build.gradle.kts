@@ -6,11 +6,53 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.android.library)
-    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.multiplatform)
+    alias(libs.plugins.jetbrains.compose)
     alias(libs.plugins.kotlin.compose)
     `maven-publish`
     alias(libs.plugins.ktlint)
     alias(libs.plugins.detekt)
+}
+
+kotlin {
+    explicitApi()
+    applyDefaultHierarchyTemplate()
+    compilerOptions {
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
+
+    androidTarget {
+        publishLibraryVariants("release")
+        compilerOptions {
+            jvmTarget.set(JvmTarget.JVM_17)
+        }
+    }
+    iosArm64()
+    iosSimulatorArm64()
+
+    sourceSets {
+        commonMain.dependencies {
+            api(project(":core"))
+            api(project(":keyboard-ui"))
+            implementation(project(":engine-lite"))
+            implementation(compose.runtime)
+            implementation(compose.foundation)
+            implementation(compose.ui)
+            implementation(libs.kotlinx.coroutines.core)
+        }
+        commonTest.dependencies {
+            implementation(libs.kotlin.test)
+            implementation(libs.kotlinx.coroutines.test)
+        }
+        androidMain.dependencies {
+            implementation(libs.androidx.core.ktx)
+            implementation(libs.kotlinx.coroutines.android)
+        }
+        androidUnitTest.dependencies {
+            implementation(libs.junit)
+            implementation(libs.kotlinx.coroutines.test)
+        }
+    }
 }
 
 android {
@@ -37,19 +79,6 @@ android {
         abortOnError = true
         checkDependencies = true
     }
-
-    publishing {
-        singleVariant("release") {
-            withSourcesJar()
-        }
-    }
-}
-
-kotlin {
-    explicitApi()
-    compilerOptions {
-        jvmTarget.set(JvmTarget.JVM_17)
-    }
 }
 
 composeCompiler {
@@ -57,30 +86,20 @@ composeCompiler {
     stabilityConfigurationFile = rootProject.layout.projectDirectory.file("config/compose/stability.conf")
 }
 
-dependencies {
-    api(project(":core"))
-    api(project(":keyboard-ui"))
-    implementation(project(":engine-lite"))
-
-    implementation(libs.androidx.core.ktx)
-    implementation(platform(libs.androidx.compose.bom))
-    implementation(libs.androidx.compose.ui)
-    implementation(libs.androidx.compose.foundation)
-    implementation(libs.kotlinx.coroutines.core)
-    implementation(libs.kotlinx.coroutines.android)
-
-    testImplementation(libs.junit)
-    testImplementation(libs.kotlinx.coroutines.test)
-}
-
 tasks.register("verifyNoMaterial3") {
     group = "verification"
-    description = "Verifies :duoime-embed runtime classpaths contain zero Material 3 or Material Components."
+    description = "Verifies :duoime-embed Android and KMP classpaths contain zero Material 3 or Material Components."
     doLast {
         val forbidden = listOf("material3", "com.google.android.material")
-        val configNames = listOf("debugRuntimeClasspath", "releaseRuntimeClasspath")
+        val requiredAndroidConfigs = listOf("debugRuntimeClasspath", "releaseRuntimeClasspath")
+        val optionalKmpConfigs = listOf(
+            "commonMainCompileClasspath",
+            "iosMainCompileClasspath",
+            "iosArm64CompileKlibraries",
+            "iosSimulatorArm64CompileKlibraries"
+        )
         val violations = mutableListOf<String>()
-        for (configName in configNames) {
+        for (configName in requiredAndroidConfigs) {
             val config = configurations.findByName(configName)
                 ?: error("Expected configuration $configName in :duoime-embed")
             for (component in config.incoming.resolutionResult.allComponents) {
@@ -90,19 +109,18 @@ tasks.register("verifyNoMaterial3") {
                 }
             }
         }
+        for (configName in optionalKmpConfigs) {
+            val config = configurations.findByName(configName) ?: continue
+            if (!config.isCanBeResolved) continue
+            for (component in config.incoming.resolutionResult.allComponents) {
+                val coords = component.id.displayName
+                if (forbidden.any { coords.contains(it, ignoreCase = true) }) {
+                    violations += "$configName -> $coords"
+                }
+            }
+        }
         if (violations.isNotEmpty()) {
             error("Forbidden Material dependency found in :duoime-embed:\n${violations.joinToString("\n")}")
-        }
-    }
-}
-
-afterEvaluate {
-    publishing {
-        publications {
-            create<MavenPublication>("release") {
-                artifactId = "duoime-embed"
-                from(components["release"])
-            }
         }
     }
 }
