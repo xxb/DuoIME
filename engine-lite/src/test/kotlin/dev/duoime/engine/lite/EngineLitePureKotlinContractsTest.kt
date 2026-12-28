@@ -252,6 +252,35 @@ class EngineLitePureKotlinContractsTest {
     }
 
     @Test
+    fun userLearningStoreSyncCommitRemainsAtomicWithConcurrentLoad() {
+        val storage = InMemoryUserLearningStorage()
+        val store = UserLearningStore(storage)
+        store.recordCommit("seed", "初始", nowMs = 1L)
+
+        val writer = Thread {
+            for (i in 0 until 150) {
+                store.recordCommit("sync_$i", "同步$i", nowMs = i.toLong() + 10L)
+            }
+        }
+        val loader = Thread {
+            repeat(150) {
+                store.load()
+            }
+        }
+        writer.start()
+        loader.start()
+        writer.join(5_000L)
+        loader.join(5_000L)
+        assertFalse("Sync writer deadlocked", writer.isAlive)
+        assertFalse("Sync loader deadlocked", loader.isAlive)
+
+        val reloaded = UserLearningStore(storage)
+        for (i in 0 until 150) {
+            assertTrue("Missing sync commit #$i after concurrent load", reloaded.getBoost("sync_$i", "同步$i") > 0L)
+        }
+    }
+
+    @Test
     fun engineLiteTextUtilsMatchIsoControlAndCodePointBehavior() {
         assertTrue(isIsoControlChar('\u0000'))
         assertTrue(isIsoControlChar('\u001F'))

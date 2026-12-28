@@ -85,13 +85,19 @@ class UnicodeTextUtilsTest {
             assertTrue("Expected RTL/bidi true for U+${cp.toString(16)}", isRtlOrBidiControlCodePoint(cp))
         }
 
-        // Latin, Greek, Cyrillic, Hanzi, Hiragana, Hangul, BOM (U+FEFF), and Emoji.
+        // Latin, Greek, Cyrillic, Hanzi, Hiragana, Hangul, BOM (U+FEFF), Emoji,
+        // plus non-RTL chars inside Arabic block: U+060C (CS), U+06F0..U+06F9 (EN), U+064B (NSM).
         val expectedFalse = listOf(
             'A'.code,
             'z'.code,
             '0'.code,
             0x03B1,
             0x0410,
+            0x060C,
+            0x064B,
+            0x06F0,
+            0x06F5,
+            0x06F9,
             0x4E2D,
             0x3042,
             0xAC00,

@@ -63,24 +63,17 @@ public class UserLearningStore(
 
     private fun compositeKey(pinyinKey: String, word: String): String = "$pinyinKey|$word"
 
-    private sealed interface PostCommitAction {
-        data class SyncWrite(val version: Long, val entries: List<LearnedEntry>) : PostCommitAction
-        data class DispatchAsync(val scheduler: (() -> Unit) -> Unit) : PostCommitAction
-    }
-
     public fun recordCommit(pinyinKey: String, simplifiedWord: String, nowMs: Long = System.currentTimeMillis()) {
         if (pinyinKey.isBlank() || simplifiedWord.isBlank()) return
-        val action = synchronized(this) {
+        val schedulerToInvoke = synchronized(this) {
             recordCommitLocked(pinyinKey, simplifiedWord, nowMs)
         }
-        when (action) {
-            is PostCommitAction.SyncWrite -> writeTrimmedEntries(action.version, action.entries)
-            is PostCommitAction.DispatchAsync -> dispatchDrainTask(action.scheduler)
-            null -> Unit
+        if (schedulerToInvoke != null) {
+            dispatchDrainTask(schedulerToInvoke)
         }
     }
 
-    private fun recordCommitLocked(pinyinKey: String, simplifiedWord: String, nowMs: Long): PostCommitAction? {
+    private fun recordCommitLocked(pinyinKey: String, simplifiedWord: String, nowMs: Long): ((() -> Unit) -> Unit)? {
         val k = compositeKey(pinyinKey, simplifiedWord)
         val prev = map[k]
         map[k] = LearnedEntry(
@@ -93,14 +86,11 @@ public class UserLearningStore(
         if (storage === NoOpUserLearningStorage) return null
         val scheduler = asyncSaveScheduler
         if (scheduler == null) {
-            return PostCommitAction.SyncWrite(mutationVersion, buildTrimmedEntriesLocked())
+            writeTrimmedEntries(mutationVersion, buildTrimmedEntriesLocked())
+            return null
         }
         saveDirty = true
-        return if (saveScheduled.compareAndSet(false, true)) {
-            PostCommitAction.DispatchAsync(scheduler)
-        } else {
-            null
-        }
+        return if (saveScheduled.compareAndSet(false, true)) scheduler else null
     }
 
     @Synchronized
