@@ -289,13 +289,10 @@ public final class dev/duoime/engine/handwriting/PpOcrV5Dictionary {
 }
 
 public final class dev/duoime/engine/handwriting/PpOcrV5Dictionary$Companion {
+	public final fun fromFile (Ljava/io/File;)Ldev/duoime/engine/handwriting/PpOcrV5Dictionary;
 	public final fun fromLines (Lkotlin/sequences/Sequence;)Ldev/duoime/engine/handwriting/PpOcrV5Dictionary;
+	public final fun fromStream (Ljava/io/InputStream;)Ldev/duoime/engine/handwriting/PpOcrV5Dictionary;
 	public final fun fromText (Ljava/lang/String;)Ldev/duoime/engine/handwriting/PpOcrV5Dictionary;
-}
-
-public final class dev/duoime/engine/handwriting/PpOcrV5DictionaryAndroidKt {
-	public static final fun fromFile (Ldev/duoime/engine/handwriting/PpOcrV5Dictionary$Companion;Ljava/io/File;)Ldev/duoime/engine/handwriting/PpOcrV5Dictionary;
-	public static final fun fromStream (Ldev/duoime/engine/handwriting/PpOcrV5Dictionary$Companion;Ljava/io/InputStream;)Ldev/duoime/engine/handwriting/PpOcrV5Dictionary;
 }
 
 public final class dev/duoime/engine/handwriting/RasterizedHandwritingTensor {

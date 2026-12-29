@@ -11,6 +11,7 @@ import dev.duoime.core.handwriting.HandwritingResult
 import dev.duoime.core.handwriting.HandwritingStatus
 import dev.duoime.core.model.ChineseVariant
 import kotlin.concurrent.AtomicInt
+import kotlin.math.abs
 import kotlinx.cinterop.ObjCObjectVar
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
@@ -34,9 +35,9 @@ import platform.Vision.VNRequestTextRecognitionLevelAccurate
  * [HandwritingRecognizer] for iOS (`zh-Hans`, `zh-Hant`, and `en-US`).
  *
  * Strokes are rasterized via [IosHandwritingRasterizer] onto a high-contrast monochrome surface,
- * recognized serially off the main thread with [VNRecognizeTextRequest], and post-processed via
- * [CtcPrefixBeamDecoder.postProcessCandidates] for consistent Traditional variant transform and
- * confidence-sorted deduplication across Android and iOS.
+ * recognized serially off the main thread with [VNRecognizeTextRequest], ordered top-to-bottom
+ * by visual line then left-to-right, and post-processed via [CtcPrefixBeamDecoder.postProcessCandidates]
+ * for consistent Traditional variant transform and confidence-sorted deduplication.
  */
 public class IosVisionHandwritingRecognizer(
     private val s2tTransform: ((String) -> String)? = null,
@@ -100,13 +101,18 @@ public class IosVisionHandwritingRecognizer(
             vnRequest.recognitionLanguages = resolveVisionLanguages(request.variant)
 
             val handler = VNImageRequestHandler(cGImage = cgImage, options = emptyMap<Any?, Any>())
-            val succeeded = memScoped {
+            val errorMsg: String? = memScoped {
                 val errPtr = alloc<ObjCObjectVar<NSError?>>()
                 val ok = handler.performRequests(listOf(vnRequest), error = errPtr.ptr)
-                ok && errPtr.value == null
+                val err = errPtr.value
+                when {
+                    err != null -> err.localizedDescription
+                    !ok -> "VNImageRequestHandler.performRequests returned false"
+                    else -> null
+                }
             }
-            if (!succeeded) {
-                return emptyList()
+            if (errorMsg != null) {
+                error("Vision handwriting recognition failed: $errorMsg")
             }
             extractCandidates(vnRequest.results, request.maxCandidates)
         } finally {
@@ -120,60 +126,32 @@ public class IosVisionHandwritingRecognizer(
             .orEmpty()
         if (observations.isEmpty()) return emptyList()
 
-        val sorted = observations.sortedBy { obs -> obs.boundingBox.useContents { origin.x } }
-        val candidates = mutableListOf<HandwritingCandidate>()
         val topK = maxCandidates.coerceIn(1, MAX_VISION_CANDIDATES).toULong()
-
-        if (sorted.size == 1) {
-            appendObservationCandidates(sorted.first(), topK, weight = 1.0f, out = candidates)
-            return candidates
-        }
-
-        buildCombinedObservationCandidate(sorted)?.let { candidates += it }
-        for (obs in sorted) {
-            appendObservationCandidates(obs, topK, weight = SECONDARY_OBSERVATION_WEIGHT, out = candidates)
-        }
-        return candidates
-    }
-
-    private fun buildCombinedObservationCandidate(
-        observations: List<VNRecognizedTextObservation>
-    ): HandwritingCandidate? {
-        val pieces = mutableListOf<String>()
-        var minConfidence = 1.0f
-        for (obs in observations) {
-            val best = obs.topCandidates(1uL).firstOrNull() as? VNRecognizedText ?: continue
-            val piece = best.string.trim()
-            if (piece.isNotEmpty()) {
-                pieces += piece
-                if (best.confidence < minConfidence) minConfidence = best.confidence
+        val entries = observations.map { obs ->
+            val (minX, midY, boxHeight) = obs.boundingBox.useContents {
+                Triple(origin.x, origin.y + size.height * 0.5, size.height)
             }
-        }
-        val combined = joinVisionPieces(pieces)
-        return combined
-            .takeIf { it.isNotEmpty() }
-            ?.let { HandwritingCandidate(text = it, score = minConfidence) }
-    }
+            val alternatives = obs.topCandidates(topK)
+                .mapNotNull { it as? VNRecognizedText }
+                .mapNotNull { textObj ->
+                    textObj.string.trim().takeIf { it.isNotEmpty() }?.let {
+                        HandwritingCandidate(text = it, score = textObj.confidence)
+                    }
+                }
+            VisionObservationBox(
+                alternatives = alternatives,
+                minX = minX,
+                midY = midY,
+                height = boxHeight
+            )
+        }.filter { it.alternatives.isNotEmpty() }
 
-    private fun appendObservationCandidates(
-        observation: VNRecognizedTextObservation,
-        topK: ULong,
-        weight: Float,
-        out: MutableList<HandwritingCandidate>
-    ) {
-        for (item in observation.topCandidates(topK)) {
-            val textObj = item as? VNRecognizedText ?: continue
-            val clean = textObj.string.trim()
-            if (clean.isNotEmpty()) {
-                out += HandwritingCandidate(text = clean, score = textObj.confidence * weight)
-            }
-        }
+        return rankVisionObservationBoxes(entries)
     }
 
     public companion object {
         private const val DEFAULT_VISION_TARGET_HEIGHT_PX: Int = 128
         private const val MAX_VISION_CANDIDATES: Int = 10
-        private const val SECONDARY_OBSERVATION_WEIGHT: Float = 0.85f
 
         /**
          * Resolves Apple Vision `recognitionLanguages` priority order for [variant].
@@ -185,7 +163,66 @@ public class IosVisionHandwritingRecognizer(
     }
 }
 
+internal data class VisionObservationBox(
+    val alternatives: List<HandwritingCandidate>,
+    val minX: Double,
+    val midY: Double,
+    val height: Double
+)
+
 private const val CJK_BOUNDARY_CHAR: Char = '\u2E80'
+private const val LINE_GROUP_VERTICAL_TOLERANCE: Double = 0.55
+private const val SECONDARY_FRAGMENT_RATIO: Float = 0.85f
+
+internal fun rankVisionObservationBoxes(boxes: List<VisionObservationBox>): List<HandwritingCandidate> {
+    if (boxes.isEmpty()) return emptyList()
+    val ordered = orderVisionBoxesReadingOrder(boxes)
+    if (ordered.size == 1) {
+        return ordered.first().alternatives
+    }
+    val pieces = ordered.mapNotNull { it.alternatives.firstOrNull() }
+    if (pieces.isEmpty()) return emptyList()
+
+    val combinedText = joinVisionPieces(pieces.map { it.text })
+    val meanConfidence = (pieces.sumOf { it.score.toDouble() } / pieces.size.toDouble())
+        .toFloat()
+        .coerceIn(0f, 1f)
+    val fragmentCap = meanConfidence * SECONDARY_FRAGMENT_RATIO
+
+    val out = mutableListOf<HandwritingCandidate>()
+    if (combinedText.isNotEmpty()) {
+        out += HandwritingCandidate(text = combinedText, score = meanConfidence)
+    }
+    for (box in ordered) {
+        for (alt in box.alternatives) {
+            out += HandwritingCandidate(
+                text = alt.text,
+                score = minOf(alt.score * SECONDARY_FRAGMENT_RATIO, fragmentCap)
+            )
+        }
+    }
+    return out
+}
+
+internal fun orderVisionBoxesReadingOrder(boxes: List<VisionObservationBox>): List<VisionObservationBox> {
+    if (boxes.size <= 1) return boxes
+    // Vision uses normalized bottom-left coordinates (higher midY = visually higher line).
+    val topToBottom = boxes.sortedByDescending { it.midY }
+    val lines = mutableListOf<MutableList<VisionObservationBox>>()
+    for (box in topToBottom) {
+        val targetLine = lines.firstOrNull { line ->
+            val lineMidY = line.sumOf { it.midY } / line.size.toDouble()
+            val refHeight = maxOf(box.height, line.maxOf { it.height }).coerceAtLeast(0.01)
+            abs(box.midY - lineMidY) <= refHeight * LINE_GROUP_VERTICAL_TOLERANCE
+        }
+        if (targetLine != null) {
+            targetLine += box
+        } else {
+            lines += mutableListOf(box)
+        }
+    }
+    return lines.flatMap { line -> line.sortedBy { it.minX } }
+}
 
 internal fun joinVisionPieces(pieces: List<String>): String {
     if (pieces.isEmpty()) return ""

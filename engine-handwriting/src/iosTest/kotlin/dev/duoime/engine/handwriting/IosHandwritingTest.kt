@@ -118,6 +118,35 @@ class IosHandwritingTest {
         assertEquals("git status", joinVisionPieces(listOf("git", "status")))
         assertEquals("你好world", joinVisionPieces(listOf("你好", "world")))
 
+        // Multi-line reading order (Vision bottom-left coords: higher midY = top line) even when
+        // line 2 starts farther left than line 1, AND combined full line outranks partial fragment.
+        val multiLineBoxes = listOf(
+            VisionObservationBox(
+                alternatives = listOf(HandwritingCandidate("世界", 0.25f)),
+                minX = 0.05,
+                midY = 0.25,
+                height = 0.20
+            ),
+            VisionObservationBox(
+                alternatives = listOf(HandwritingCandidate("好", 0.95f)),
+                minX = 0.55,
+                midY = 0.74,
+                height = 0.20
+            ),
+            VisionObservationBox(
+                alternatives = listOf(HandwritingCandidate("你", 0.90f)),
+                minX = 0.20,
+                midY = 0.76,
+                height = 0.20
+            )
+        )
+        val rankedMulti = rankVisionObservationBoxes(multiLineBoxes)
+        assertEquals("你好世界", rankedMulti.first().text)
+        assertTrue(
+            rankedMulti.first().score > rankedMulti[1].score,
+            "Combined full-line candidate must outrank single fragments: $rankedMulti"
+        )
+
         val stroke = SketchStroke(
             id = 2L,
             tool = SketchTool.PEN,

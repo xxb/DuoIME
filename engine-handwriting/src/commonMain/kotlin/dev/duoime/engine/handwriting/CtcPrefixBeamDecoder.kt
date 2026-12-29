@@ -13,43 +13,32 @@ import kotlin.math.ln
  * - Classes `1..entries.size` -> dictionary lines `0 until entries.size` (preserving `U+3000` at index `1`)
  * - Class `entries.size + 1` -> ASCII space `' '` (`18384` for the 18,383-line `ppocrv5_dict.txt`)
  */
-public class PpOcrV5Dictionary(
-    private val entries: List<String>
-) {
+public expect class PpOcrV5Dictionary(entries: List<String>) {
     public val lineCount: Int
-        get() = entries.size
-
     public val numClasses: Int
-        get() = entries.size + 2
-
     public val spaceClassIndex: Int
-        get() = entries.size + 1
 
     /**
      * Resolves a CTC output class index to its raw token, or `null` for CTC blank (`0`) or
      * out-of-range indices.
      */
-    public fun tokenAt(classIndex: Int): String? = when {
-        classIndex <= 0 -> null
-        classIndex <= entries.size -> entries[classIndex - 1]
-        classIndex == spaceClassIndex -> " "
-        else -> null
-    }
+    public fun tokenAt(classIndex: Int): String?
 
     public companion object {
-        public fun fromLines(lines: Sequence<String>): PpOcrV5Dictionary {
-            val tokens = ArrayList<String>(HandwritingEngineMetadata.EXPECTED_DICT_LINES)
-            for (line in lines) {
-                val stripped = line.trimEnd('\r', '\n')
-                if (stripped.isNotEmpty()) {
-                    tokens.add(stripped)
-                }
-            }
-            return PpOcrV5Dictionary(tokens)
-        }
-
-        public fun fromText(text: String): PpOcrV5Dictionary = fromLines(text.lineSequence())
+        public fun fromLines(lines: Sequence<String>): PpOcrV5Dictionary
+        public fun fromText(text: String): PpOcrV5Dictionary
     }
+}
+
+internal fun parsePpOcrV5Lines(lines: Sequence<String>): List<String> {
+    val tokens = ArrayList<String>(HandwritingEngineMetadata.EXPECTED_DICT_LINES)
+    for (line in lines) {
+        val stripped = line.trimEnd('\r', '\n')
+        if (stripped.isNotEmpty()) {
+            tokens.add(stripped)
+        }
+    }
+    return tokens
 }
 
 /**
