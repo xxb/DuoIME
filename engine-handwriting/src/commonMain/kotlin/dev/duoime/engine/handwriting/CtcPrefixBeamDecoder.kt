@@ -4,10 +4,6 @@ package dev.duoime.engine.handwriting
 
 import dev.duoime.core.handwriting.HandwritingCandidate
 import dev.duoime.core.model.ChineseVariant
-import java.io.BufferedReader
-import java.io.File
-import java.io.InputStream
-import java.io.InputStreamReader
 import kotlin.math.exp
 import kotlin.math.ln
 
@@ -52,25 +48,12 @@ public class PpOcrV5Dictionary(
             return PpOcrV5Dictionary(tokens)
         }
 
-        public fun fromStream(inputStream: InputStream): PpOcrV5Dictionary =
-            BufferedReader(InputStreamReader(inputStream, Charsets.UTF_8)).use { reader ->
-                val tokens = ArrayList<String>(HandwritingEngineMetadata.EXPECTED_DICT_LINES)
-                while (true) {
-                    val line = reader.readLine() ?: break
-                    val stripped = line.trimEnd('\r')
-                    if (stripped.isNotEmpty()) {
-                        tokens.add(stripped)
-                    }
-                }
-                PpOcrV5Dictionary(tokens)
-            }
-
-        public fun fromFile(file: File): PpOcrV5Dictionary = file.inputStream().use(::fromStream)
+        public fun fromText(text: String): PpOcrV5Dictionary = fromLines(text.lineSequence())
     }
 }
 
 /**
- * Pure-JVM CTC prefix beam decoder for post-Softmax PP-OCRv5 outputs (`'fetch_name_0'`,
+ * Pure-Kotlin CTC prefix beam decoder for post-Softmax PP-OCRv5 outputs (`'fetch_name_0'`,
  * `[1, T, C]` where values are already probabilities in `[0f, 1f]` — NEVER re-applies Softmax).
  *
  * Features:
@@ -312,7 +295,7 @@ public object CtcPrefixBeamDecoder {
         maxCandidates: Int
     ): List<HandwritingCandidate> {
         val top1 = base.firstOrNull()?.text
-        val isSingleCharContext = top1 == null || top1.codePointCount(0, top1.length) == 1
+        val isSingleCharContext = top1 == null || utf16CodePointCount(top1) == 1
         if (!isSingleCharContext || base.size >= maxCandidates) return base
 
         val peakFrame = findPeakNonBlankFrame(probs, timeSteps, stride)
@@ -434,4 +417,15 @@ public object CtcPrefixBeamDecoder {
         a >= b -> a + ln(1.0 + exp(b - a))
         else -> b + ln(1.0 + exp(a - b))
     }
+}
+
+private fun utf16CodePointCount(text: String): Int {
+    var count = 0
+    var i = 0
+    while (i < text.length) {
+        val ch = text[i]
+        i += if (ch.isHighSurrogate() && i + 1 < text.length && text[i + 1].isLowSurrogate()) 2 else 1
+        count++
+    }
+    return count
 }

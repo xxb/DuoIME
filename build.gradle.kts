@@ -21,7 +21,6 @@ apiValidation {
         listOf(
             "app",
             "engine-rime",
-            "engine-handwriting",
             "engine-voice-offline",
             "engine-voice-online"
         )

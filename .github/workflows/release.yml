@@ -101,6 +101,7 @@ jobs:
             :engine-lite:iosSimulatorArm64Test \
             :keyboard-ui:iosSimulatorArm64Test \
             :duoime-embed:iosSimulatorArm64Test \
+            :engine-handwriting:iosSimulatorArm64Test \
             :duoime-embed:verifyNoMaterial3 \
             :core:publishKotlinMultiplatformPublicationToStaticRepoRepository \
             :core:publishIosArm64PublicationToStaticRepoRepository \
@@ -114,10 +115,13 @@ jobs:
             :duoime-embed:publishKotlinMultiplatformPublicationToStaticRepoRepository \
             :duoime-embed:publishIosArm64PublicationToStaticRepoRepository \
             :duoime-embed:publishIosSimulatorArm64PublicationToStaticRepoRepository \
+            :engine-handwriting:publishKotlinMultiplatformPublicationToStaticRepoRepository \
+            :engine-handwriting:publishIosArm64PublicationToStaticRepoRepository \
+            :engine-handwriting:publishIosSimulatorArm64PublicationToStaticRepoRepository \
             -PduoimeVersion="${VERSION_NAME}" \
             -Pduoime.mavenRepoDir="$IOS_STAGING_DIR" \
             -PappVersionName="${VERSION_NAME}"
-          for mod in core engine-lite keyboard-ui duoime-embed; do
+          for mod in core engine-lite keyboard-ui duoime-embed engine-handwriting; do
             for target in iosarm64 iossimulatorarm64; do
               art="${mod}-${target}"
               test -s "${IOS_STAGING_DIR}/dev/duoime/${art}/${VERSION_NAME}/${art}-${VERSION_NAME}.klib"
@@ -307,6 +311,7 @@ jobs:
             :duoime-embed:apiCheck \
             :duoime-runtime:apiCheck \
             :duoime-settings:apiCheck \
+            :engine-handwriting:apiCheck \
             :duoime-embed:verifyNoMaterial3 \
             :duoime-runtime:verifyNoMaterial3 \
             :core:test \
@@ -434,7 +439,7 @@ jobs:
             echo "ERROR: Timed out waiting for ${META_URL} to expose <version>${VERSION_NAME}</version>." >&2
             exit 1
           fi
-          for artifact in core core-jvm core-iosarm64 core-iossimulatorarm64 model-download engine-lite engine-lite-jvm engine-lite-iosarm64 engine-lite-iossimulatorarm64 keyboard-ui keyboard-ui-android keyboard-ui-iosarm64 keyboard-ui-iossimulatorarm64 duoime-embed duoime-embed-android duoime-embed-iosarm64 duoime-embed-iossimulatorarm64 duoime-runtime duoime-settings engine-rime engine-handwriting engine-voice-offline engine-voice-online; do
+          for artifact in core core-jvm core-iosarm64 core-iossimulatorarm64 model-download engine-lite engine-lite-jvm engine-lite-iosarm64 engine-lite-iossimulatorarm64 keyboard-ui keyboard-ui-android keyboard-ui-iosarm64 keyboard-ui-iossimulatorarm64 duoime-embed duoime-embed-android duoime-embed-iosarm64 duoime-embed-iossimulatorarm64 duoime-runtime duoime-settings engine-rime engine-handwriting engine-handwriting-android engine-handwriting-iosarm64 engine-handwriting-iossimulatorarm64 engine-voice-offline engine-voice-online; do
             curl -fsSL "https://xxb.github.io/duoime-maven/dev/duoime/${artifact}/maven-metadata.xml" | grep -Fq "<version>${VERSION_NAME}</version>"
           done
           ./gradlew -p scripts/consumer-smoke verifyConsumer \

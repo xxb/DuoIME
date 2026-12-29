@@ -192,6 +192,7 @@ if (( HAS_JAVA == 1 && HAS_ANDROID_SDK == 1 )); then
         :duoime-embed:apiCheck \
         :duoime-runtime:apiCheck \
         :duoime-settings:apiCheck \
+        :engine-handwriting:apiCheck \
         :duoime-embed:verifyNoMaterial3 \
         :duoime-runtime:verifyNoMaterial3 \
         :core:test \
