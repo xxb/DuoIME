@@ -79,9 +79,10 @@ dependencies {
     kmpMetadataVerification("dev.duoime:engine-lite:$duoimeVersion@module")
     kmpMetadataVerification("dev.duoime:keyboard-ui:$duoimeVersion@module")
     kmpMetadataVerification("dev.duoime:duoime-embed:$duoimeVersion@module")
+    kmpMetadataVerification("dev.duoime:engine-handwriting:$duoimeVersion@module")
 
     if (requireIosKlibs) {
-        for (mod in listOf("core", "engine-lite", "keyboard-ui", "duoime-embed")) {
+        for (mod in listOf("core", "engine-lite", "keyboard-ui", "duoime-embed", "engine-handwriting")) {
             iosArm64KlibVerification("dev.duoime:$mod:$duoimeVersion")
             iosSimulatorArm64KlibVerification("dev.duoime:$mod:$duoimeVersion")
         }
@@ -92,7 +93,7 @@ dependencies {
     aarVerification("dev.duoime:duoime-runtime:$duoimeVersion@aar")
     aarVerification("dev.duoime:duoime-settings:$duoimeVersion@aar")
     aarVerification("dev.duoime:engine-rime:$duoimeVersion@aar")
-    aarVerification("dev.duoime:engine-handwriting:$duoimeVersion@aar")
+    aarVerification("dev.duoime:engine-handwriting-android:$duoimeVersion@aar")
     aarVerification("dev.duoime:engine-voice-offline:$duoimeVersion@aar")
 }
 
@@ -114,8 +115,8 @@ val verifyKmpMetadata by tasks.registering {
     }
     doLast {
         val resolvedModules = kmpMetadataVerification.files
-        require(resolvedModules.size == 4) {
-            "Expected 4 KMP root .module files (core, engine-lite, keyboard-ui, duoime-embed), got ${resolvedModules.map { it.name }}"
+        require(resolvedModules.size == 5) {
+            "Expected 5 KMP root .module files (core, engine-lite, keyboard-ui, duoime-embed, engine-handwriting), got ${resolvedModules.map { it.name }}"
         }
         resolvedModules.forEach { moduleFile ->
             require(moduleFile.isFile && moduleFile.extension == "module") {
@@ -140,11 +141,11 @@ val verifyKmpMetadata by tasks.registering {
         if (requireIosKlibs) {
             val arm64Klibs = iosArm64KlibVerification.files
             val simKlibs = iosSimulatorArm64KlibVerification.files
-            require(arm64Klibs.size == 4) {
-                "Expected 4 iosArm64 .klib files resolved via root metadata, got ${arm64Klibs.map { it.name }}"
+            require(arm64Klibs.size == 5) {
+                "Expected 5 iosArm64 .klib files resolved via root metadata, got ${arm64Klibs.map { it.name }}"
             }
-            require(simKlibs.size == 4) {
-                "Expected 4 iosSimulatorArm64 .klib files resolved via root metadata, got ${simKlibs.map { it.name }}"
+            require(simKlibs.size == 5) {
+                "Expected 5 iosSimulatorArm64 .klib files resolved via root metadata, got ${simKlibs.map { it.name }}"
             }
             (arm64Klibs + simKlibs).forEach { klib ->
                 require(klib.isFile && klib.extension == "klib" && klib.length() > 0L) {
@@ -162,7 +163,7 @@ val verifyAars by tasks.registering {
         val resolvedAars = inputs.files.files
         require(resolvedAars.size == 7) {
             "Expected 7 AAR files (keyboard-ui-android, duoime-embed-android, duoime-runtime, duoime-settings, " +
-                "engine-rime, engine-handwriting, engine-voice-offline), got ${resolvedAars.map { it.name }}"
+                "engine-rime, engine-handwriting-android, engine-voice-offline), got ${resolvedAars.map { it.name }}"
         }
         resolvedAars.forEach { aar ->
             require(aar.isFile && aar.extension == "aar") {

@@ -1,0 +1,314 @@
+public final class dev/duoime/engine/handwriting/CtcPrefixBeamDecoder {
+	public static final field DEFAULT_BEAM_WIDTH I
+	public static final field DEFAULT_TOP_M_PER_FRAME I
+	public static final field INSTANCE Ldev/duoime/engine/handwriting/CtcPrefixBeamDecoder;
+	public static final field SINGLE_CHAR_SUPPLEMENT_MIN_PROB F
+	public final fun decode ([FIILdev/duoime/engine/handwriting/PpOcrV5Dictionary;ILdev/duoime/core/model/ChineseVariant;Lkotlin/jvm/functions/Function1;II)Ljava/util/List;
+	public static synthetic fun decode$default (Ldev/duoime/engine/handwriting/CtcPrefixBeamDecoder;[FIILdev/duoime/engine/handwriting/PpOcrV5Dictionary;ILdev/duoime/core/model/ChineseVariant;Lkotlin/jvm/functions/Function1;IIILjava/lang/Object;)Ljava/util/List;
+}
+
+public final class dev/duoime/engine/handwriting/HandwritingBitmapRasterizer {
+	public static final field INSTANCE Ldev/duoime/engine/handwriting/HandwritingBitmapRasterizer;
+	public final fun rasterize (Ljava/util/List;F)Ldev/duoime/engine/handwriting/RasterizedHandwritingTensor;
+}
+
+public final class dev/duoime/engine/handwriting/HandwritingEngineMetadata {
+	public static final field ASSET_ROOT_PATH Ljava/lang/String;
+	public static final field CUSTOM_MODEL_ID Ljava/lang/String;
+	public static final field DEFAULT_INTRA_OP_THREADS I
+	public static final field DICT_FILE_NAME Ljava/lang/String;
+	public static final field ENGINE_ID Ljava/lang/String;
+	public static final field EXPECTED_CLASS_COUNT I
+	public static final field EXPECTED_DICT_LINES I
+	public static final field INPUT_HEIGHT I
+	public static final field INPUT_TENSOR_NAME Ljava/lang/String;
+	public static final field INSTANCE Ldev/duoime/engine/handwriting/HandwritingEngineMetadata;
+	public static final field LEGACY_MODEL_ID Ljava/lang/String;
+	public static final field MANIFEST_FILE_NAME Ljava/lang/String;
+	public static final field MAX_INPUT_WIDTH I
+	public static final field MIN_INPUT_WIDTH I
+	public static final field MODEL_FILE_NAME Ljava/lang/String;
+	public static final field OUTPUT_TENSOR_NAME Ljava/lang/String;
+	public static final field WIDTH_ALIGNMENT I
+}
+
+public final class dev/duoime/engine/handwriting/HandwritingImportEntry {
+	public fun <init> (Ljava/lang/String;JLkotlin/jvm/functions/Function0;)V
+	public synthetic fun <init> (Ljava/lang/String;JLkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()J
+	public final fun component3 ()Lkotlin/jvm/functions/Function0;
+	public final fun copy (Ljava/lang/String;JLkotlin/jvm/functions/Function0;)Ldev/duoime/engine/handwriting/HandwritingImportEntry;
+	public static synthetic fun copy$default (Ldev/duoime/engine/handwriting/HandwritingImportEntry;Ljava/lang/String;JLkotlin/jvm/functions/Function0;ILjava/lang/Object;)Ldev/duoime/engine/handwriting/HandwritingImportEntry;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getOpenStream ()Lkotlin/jvm/functions/Function0;
+	public final fun getRelativePath ()Ljava/lang/String;
+	public final fun getSizeBytes ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/engine/handwriting/HandwritingImportFailureReason : java/lang/Enum {
+	public static final field EMPTY_ARCHIVE Ldev/duoime/engine/handwriting/HandwritingImportFailureReason;
+	public static final field FILE_TOO_LARGE Ldev/duoime/engine/handwriting/HandwritingImportFailureReason;
+	public static final field FORBIDDEN_FILE_TYPE Ldev/duoime/engine/handwriting/HandwritingImportFailureReason;
+	public static final field INVALID_DICTIONARY Ldev/duoime/engine/handwriting/HandwritingImportFailureReason;
+	public static final field INVALID_MODEL Ldev/duoime/engine/handwriting/HandwritingImportFailureReason;
+	public static final field IO_ERROR Ldev/duoime/engine/handwriting/HandwritingImportFailureReason;
+	public static final field MISSING_DICTIONARY Ldev/duoime/engine/handwriting/HandwritingImportFailureReason;
+	public static final field MISSING_MODEL Ldev/duoime/engine/handwriting/HandwritingImportFailureReason;
+	public static final field TOO_MANY_FILES Ldev/duoime/engine/handwriting/HandwritingImportFailureReason;
+	public static final field TOTAL_SIZE_TOO_LARGE Ldev/duoime/engine/handwriting/HandwritingImportFailureReason;
+	public static final field UNSAFE_PATH Ldev/duoime/engine/handwriting/HandwritingImportFailureReason;
+	public static final field VALIDATION_FAILED Ldev/duoime/engine/handwriting/HandwritingImportFailureReason;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/engine/handwriting/HandwritingImportFailureReason;
+	public static fun values ()[Ldev/duoime/engine/handwriting/HandwritingImportFailureReason;
+}
+
+public abstract interface class dev/duoime/engine/handwriting/HandwritingImportResult {
+}
+
+public final class dev/duoime/engine/handwriting/HandwritingImportResult$Failure : dev/duoime/engine/handwriting/HandwritingImportResult {
+	public fun <init> (Ldev/duoime/engine/handwriting/HandwritingImportFailureReason;Ljava/lang/String;Z)V
+	public final fun component1 ()Ldev/duoime/engine/handwriting/HandwritingImportFailureReason;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Z
+	public final fun copy (Ldev/duoime/engine/handwriting/HandwritingImportFailureReason;Ljava/lang/String;Z)Ldev/duoime/engine/handwriting/HandwritingImportResult$Failure;
+	public static synthetic fun copy$default (Ldev/duoime/engine/handwriting/HandwritingImportResult$Failure;Ldev/duoime/engine/handwriting/HandwritingImportFailureReason;Ljava/lang/String;ZILjava/lang/Object;)Ldev/duoime/engine/handwriting/HandwritingImportResult$Failure;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDetail ()Ljava/lang/String;
+	public final fun getReason ()Ldev/duoime/engine/handwriting/HandwritingImportFailureReason;
+	public final fun getRolledBack ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/engine/handwriting/HandwritingImportResult$Success : dev/duoime/engine/handwriting/HandwritingImportResult {
+	public fun <init> (JI)V
+	public final fun component1 ()J
+	public final fun component2 ()I
+	public final fun copy (JI)Ldev/duoime/engine/handwriting/HandwritingImportResult$Success;
+	public static synthetic fun copy$default (Ldev/duoime/engine/handwriting/HandwritingImportResult$Success;JIILjava/lang/Object;)Ldev/duoime/engine/handwriting/HandwritingImportResult$Success;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDictLineCount ()I
+	public final fun getModelSizeBytes ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/engine/handwriting/HandwritingLogitsOutput {
+	public fun <init> ([FII)V
+	public final fun getNumClasses ()I
+	public final fun getPostSoftmaxProbs ()[F
+	public final fun getTimeSteps ()I
+}
+
+public final class dev/duoime/engine/handwriting/HandwritingModelInfo {
+	public fun <init> (Ldev/duoime/engine/handwriting/HandwritingModelSource;Ljava/io/File;Ljava/io/File;JILjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Z)V
+	public synthetic fun <init> (Ldev/duoime/engine/handwriting/HandwritingModelSource;Ljava/io/File;Ljava/io/File;JILjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/duoime/engine/handwriting/HandwritingModelSource;
+	public final fun component10 ()Ljava/lang/String;
+	public final fun component11 ()Z
+	public final fun component2 ()Ljava/io/File;
+	public final fun component3 ()Ljava/io/File;
+	public final fun component4 ()J
+	public final fun component5 ()I
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Ljava/lang/String;
+	public final fun component9 ()Z
+	public final fun copy (Ldev/duoime/engine/handwriting/HandwritingModelSource;Ljava/io/File;Ljava/io/File;JILjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Z)Ldev/duoime/engine/handwriting/HandwritingModelInfo;
+	public static synthetic fun copy$default (Ldev/duoime/engine/handwriting/HandwritingModelInfo;Ldev/duoime/engine/handwriting/HandwritingModelSource;Ljava/io/File;Ljava/io/File;JILjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;ZILjava/lang/Object;)Ldev/duoime/engine/handwriting/HandwritingModelInfo;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAdapterId ()Ljava/lang/String;
+	public final fun getCanRollback ()Z
+	public final fun getDictFile ()Ljava/io/File;
+	public final fun getDictLineCount ()I
+	public final fun getHasBundledFallback ()Z
+	public final fun getIncompatibleAdapterId ()Ljava/lang/String;
+	public final fun getModelFile ()Ljava/io/File;
+	public final fun getModelId ()Ljava/lang/String;
+	public final fun getModelSizeBytes ()J
+	public final fun getSource ()Ldev/duoime/engine/handwriting/HandwritingModelSource;
+	public final fun getVersion ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun isInstalled ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/engine/handwriting/HandwritingModelSource : java/lang/Enum {
+	public static final field BUNDLED Ldev/duoime/engine/handwriting/HandwritingModelSource;
+	public static final field NONE Ldev/duoime/engine/handwriting/HandwritingModelSource;
+	public static final field USER_IMPORTED Ldev/duoime/engine/handwriting/HandwritingModelSource;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/duoime/engine/handwriting/HandwritingModelSource;
+	public static fun values ()[Ldev/duoime/engine/handwriting/HandwritingModelSource;
+}
+
+public final class dev/duoime/engine/handwriting/HandwritingRasterMath {
+	public static final field INSTANCE Ldev/duoime/engine/handwriting/HandwritingRasterMath;
+	public static final field MARGIN_FRACTION F
+	public final fun alignTensorWidth (I)I
+	public final fun buildNormalizedNchwTensor ([IIII)Ldev/duoime/engine/handwriting/RasterizedHandwritingTensor;
+	public static synthetic fun buildNormalizedNchwTensor$default (Ldev/duoime/engine/handwriting/HandwritingRasterMath;[IIIIILjava/lang/Object;)Ldev/duoime/engine/handwriting/RasterizedHandwritingTensor;
+	public final fun computePlan (Ljava/util/List;FI)Ldev/duoime/engine/handwriting/HandwritingRasterPlan;
+	public static synthetic fun computePlan$default (Ldev/duoime/engine/handwriting/HandwritingRasterMath;Ljava/util/List;FIILjava/lang/Object;)Ldev/duoime/engine/handwriting/HandwritingRasterPlan;
+	public final fun filterDrawableStrokes (Ljava/util/List;)Ljava/util/List;
+	public final fun mapPointToRenderSpace (Ldev/duoime/core/sketch/SketchPoint;Ldev/duoime/engine/handwriting/HandwritingRasterPlan;FF)Lkotlin/Pair;
+}
+
+public final class dev/duoime/engine/handwriting/HandwritingRasterPlan {
+	public fun <init> (FFFFFIIIF)V
+	public synthetic fun <init> (FFFFFIIIFILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()F
+	public final fun component2 ()F
+	public final fun component3 ()F
+	public final fun component4 ()F
+	public final fun component5 ()F
+	public final fun component6 ()I
+	public final fun component7 ()I
+	public final fun component8 ()I
+	public final fun component9 ()F
+	public final fun copy (FFFFFIIIF)Ldev/duoime/engine/handwriting/HandwritingRasterPlan;
+	public static synthetic fun copy$default (Ldev/duoime/engine/handwriting/HandwritingRasterPlan;FFFFFIIIFILjava/lang/Object;)Ldev/duoime/engine/handwriting/HandwritingRasterPlan;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCropHeight ()F
+	public final fun getCropLeft ()F
+	public final fun getCropTop ()F
+	public final fun getCropWidth ()F
+	public final fun getSafeAspectRatio ()F
+	public final fun getScaledWidth ()I
+	public final fun getStrokeWidthAtTargetPx ()F
+	public final fun getTargetHeight ()I
+	public final fun getTensorWidth ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/duoime/engine/handwriting/HandwritingStagingResult {
+}
+
+public final class dev/duoime/engine/handwriting/HandwritingStagingResult$Failure : dev/duoime/engine/handwriting/HandwritingStagingResult {
+	public fun <init> (Ldev/duoime/engine/handwriting/HandwritingImportFailureReason;Ljava/lang/String;)V
+	public final fun component1 ()Ldev/duoime/engine/handwriting/HandwritingImportFailureReason;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ldev/duoime/engine/handwriting/HandwritingImportFailureReason;Ljava/lang/String;)Ldev/duoime/engine/handwriting/HandwritingStagingResult$Failure;
+	public static synthetic fun copy$default (Ldev/duoime/engine/handwriting/HandwritingStagingResult$Failure;Ldev/duoime/engine/handwriting/HandwritingImportFailureReason;Ljava/lang/String;ILjava/lang/Object;)Ldev/duoime/engine/handwriting/HandwritingStagingResult$Failure;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDetail ()Ljava/lang/String;
+	public final fun getReason ()Ldev/duoime/engine/handwriting/HandwritingImportFailureReason;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/duoime/engine/handwriting/HandwritingStagingResult$Success : dev/duoime/engine/handwriting/HandwritingStagingResult {
+	public fun <init> (Ljava/io/File;Ljava/io/File;Ljava/io/File;JI)V
+	public final fun component1 ()Ljava/io/File;
+	public final fun component2 ()Ljava/io/File;
+	public final fun component3 ()Ljava/io/File;
+	public final fun component4 ()J
+	public final fun component5 ()I
+	public final fun copy (Ljava/io/File;Ljava/io/File;Ljava/io/File;JI)Ldev/duoime/engine/handwriting/HandwritingStagingResult$Success;
+	public static synthetic fun copy$default (Ldev/duoime/engine/handwriting/HandwritingStagingResult$Success;Ljava/io/File;Ljava/io/File;Ljava/io/File;JIILjava/lang/Object;)Ldev/duoime/engine/handwriting/HandwritingStagingResult$Success;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDictFile ()Ljava/io/File;
+	public final fun getDictLineCount ()I
+	public final fun getModelFile ()Ljava/io/File;
+	public final fun getModelSizeBytes ()J
+	public final fun getStagedDir ()Ljava/io/File;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/duoime/engine/handwriting/HandwritingTensorInferenceBackend : java/lang/AutoCloseable {
+	public abstract fun getDictionary ()Ldev/duoime/engine/handwriting/PpOcrV5Dictionary;
+	public abstract fun getStatus ()Ldev/duoime/core/handwriting/HandwritingStatus;
+	public abstract fun reload ()Ldev/duoime/core/handwriting/HandwritingStatus;
+	public abstract fun runInference (Ldev/duoime/engine/handwriting/RasterizedHandwritingTensor;)Ldev/duoime/engine/handwriting/HandwritingLogitsOutput;
+}
+
+public abstract interface class dev/duoime/engine/handwriting/HandwritingTensorRasterizer {
+	public abstract fun rasterize (Ljava/util/List;F)Ldev/duoime/engine/handwriting/RasterizedHandwritingTensor;
+}
+
+public final class dev/duoime/engine/handwriting/HandwritingWorkspaceInstaller {
+	public static final field INSTANCE Ldev/duoime/engine/handwriting/HandwritingWorkspaceInstaller;
+	public final fun bundledRootDir (Landroid/content/Context;)Ljava/io/File;
+	public final fun ensureBundledDictionaryFile (Landroid/content/Context;)Ljava/io/File;
+	public final fun hasBundledAssets (Landroid/content/Context;)Z
+	public final fun hasUserImportedModel (Landroid/content/Context;)Z
+	public final fun inspectModelStatus (Landroid/content/Context;)Ldev/duoime/engine/handwriting/HandwritingModelInfo;
+	public final fun resolveActiveModel (Landroid/content/Context;)Ldev/duoime/engine/handwriting/HandwritingModelInfo;
+	public final fun userModelDir (Landroid/content/Context;)Ljava/io/File;
+	public final fun workspaceRootDir (Landroid/content/Context;)Ljava/io/File;
+}
+
+public final class dev/duoime/engine/handwriting/HandwritingWorkspaceManager {
+	public static final field INSTANCE Ldev/duoime/engine/handwriting/HandwritingWorkspaceManager;
+	public static final field MAX_DICT_FILE_BYTES J
+	public static final field MAX_IMPORT_FILES I
+	public static final field MAX_ONNX_FILE_BYTES J
+	public static final field MAX_TOTAL_IMPORT_BYTES J
+	public final fun commitStagedModel (Ljava/io/File;Ldev/duoime/engine/handwriting/HandwritingStagingResult$Success;Lkotlin/jvm/functions/Function2;)Ldev/duoime/engine/handwriting/HandwritingImportResult;
+	public static synthetic fun commitStagedModel$default (Ldev/duoime/engine/handwriting/HandwritingWorkspaceManager;Ljava/io/File;Ldev/duoime/engine/handwriting/HandwritingStagingResult$Success;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Ldev/duoime/engine/handwriting/HandwritingImportResult;
+	public final fun commitVersionedModel (Ljava/io/File;Ldev/duoime/engine/handwriting/HandwritingStagingResult$Success;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function2;)Ldev/duoime/engine/handwriting/HandwritingImportResult;
+	public static synthetic fun commitVersionedModel$default (Ldev/duoime/engine/handwriting/HandwritingWorkspaceManager;Ljava/io/File;Ldev/duoime/engine/handwriting/HandwritingStagingResult$Success;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Ldev/duoime/engine/handwriting/HandwritingImportResult;
+	public final fun isPlausibleOnnxFile (Ljava/io/File;)Z
+	public final fun resetUserModel (Ljava/io/File;)Z
+	public final fun rollbackToPrevious (Ljava/io/File;)Z
+	public final fun stageArchiveEntries (Lkotlin/sequences/Sequence;Ljava/io/File;Ljava/io/File;)Ldev/duoime/engine/handwriting/HandwritingStagingResult;
+	public final fun stageArchiveEntries (Lkotlin/sequences/Sequence;Ljava/io/File;Ljava/io/File;J)Ldev/duoime/engine/handwriting/HandwritingStagingResult;
+	public static synthetic fun stageArchiveEntries$default (Ldev/duoime/engine/handwriting/HandwritingWorkspaceManager;Lkotlin/sequences/Sequence;Ljava/io/File;Ljava/io/File;ILjava/lang/Object;)Ldev/duoime/engine/handwriting/HandwritingStagingResult;
+	public static synthetic fun stageArchiveEntries$default (Ldev/duoime/engine/handwriting/HandwritingWorkspaceManager;Lkotlin/sequences/Sequence;Ljava/io/File;Ljava/io/File;JILjava/lang/Object;)Ldev/duoime/engine/handwriting/HandwritingStagingResult;
+	public final fun stageLocalModelFiles (Ljava/io/File;Ljava/io/File;Ljava/io/File;)Ldev/duoime/engine/handwriting/HandwritingStagingResult;
+	public final fun stageSingleOnnxStream (Ljava/io/InputStream;Ljava/io/File;Ljava/io/File;)Ldev/duoime/engine/handwriting/HandwritingStagingResult;
+}
+
+public final class dev/duoime/engine/handwriting/OnnxHandwritingRecognizer : dev/duoime/core/handwriting/HandwritingRecognizer {
+	public static final field Companion Ldev/duoime/engine/handwriting/OnnxHandwritingRecognizer$Companion;
+	public fun <init> (Landroid/content/Context;Lkotlin/jvm/functions/Function1;I)V
+	public synthetic fun <init> (Landroid/content/Context;Lkotlin/jvm/functions/Function1;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun close ()V
+	public fun getStatus ()Ldev/duoime/core/handwriting/HandwritingStatus;
+	public fun recognize (Ldev/duoime/core/handwriting/HandwritingRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun reloadModel ()Ldev/duoime/core/handwriting/HandwritingStatus;
+}
+
+public final class dev/duoime/engine/handwriting/OnnxHandwritingRecognizer$Companion {
+	public final fun validateModelFiles (Ljava/io/File;Ljava/io/File;)Ljava/lang/String;
+}
+
+public final class dev/duoime/engine/handwriting/PpOcrV5Dictionary {
+	public static final field Companion Ldev/duoime/engine/handwriting/PpOcrV5Dictionary$Companion;
+	public fun <init> (Ljava/util/List;)V
+	public final fun getLineCount ()I
+	public final fun getNumClasses ()I
+	public final fun getSpaceClassIndex ()I
+	public final fun tokenAt (I)Ljava/lang/String;
+}
+
+public final class dev/duoime/engine/handwriting/PpOcrV5Dictionary$Companion {
+	public final fun fromFile (Ljava/io/File;)Ldev/duoime/engine/handwriting/PpOcrV5Dictionary;
+	public final fun fromLines (Lkotlin/sequences/Sequence;)Ldev/duoime/engine/handwriting/PpOcrV5Dictionary;
+	public final fun fromStream (Ljava/io/InputStream;)Ldev/duoime/engine/handwriting/PpOcrV5Dictionary;
+	public final fun fromText (Ljava/lang/String;)Ldev/duoime/engine/handwriting/PpOcrV5Dictionary;
+}
+
+public final class dev/duoime/engine/handwriting/RasterizedHandwritingTensor {
+	public fun <init> ([FIII)V
+	public final fun getData ()[F
+	public final fun getHeight ()I
+	public final fun getScaledWidth ()I
+	public final fun getWidth ()I
+}
+
+public final class dev/duoime/engine/handwriting/TensorHandwritingRecognizer : dev/duoime/core/handwriting/HandwritingRecognizer {
+	public fun <init> (Ldev/duoime/engine/handwriting/HandwritingTensorRasterizer;Ldev/duoime/engine/handwriting/HandwritingTensorInferenceBackend;Lkotlin/jvm/functions/Function1;Lkotlinx/coroutines/CoroutineDispatcher;)V
+	public synthetic fun <init> (Ldev/duoime/engine/handwriting/HandwritingTensorRasterizer;Ldev/duoime/engine/handwriting/HandwritingTensorInferenceBackend;Lkotlin/jvm/functions/Function1;Lkotlinx/coroutines/CoroutineDispatcher;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun close ()V
+	public fun getStatus ()Ldev/duoime/core/handwriting/HandwritingStatus;
+	public fun recognize (Ldev/duoime/core/handwriting/HandwritingRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun reloadModel ()Ldev/duoime/core/handwriting/HandwritingStatus;
+}
+
